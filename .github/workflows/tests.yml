@@ -126,29 +126,39 @@ jobs:
         include:
           # Git Bash pays for every process it starts, and these suites start thousands, so
           # on Windows the same suites take about four times as long as on macOS, and one run
-          # can be twice as slow as another. Five shards of 15 to 19 minutes on a fast runner
-          # (about 40 on a slow one) keep each one under the 45-minute limit of the job.
-          # bootstrap.bats would not fit in its time budget at all.
+          # can be twice as slow as another. With five shards, two of them took 43 to 44 minutes
+          # and the slowest runners hit the 45-minute limit of the job. Seven shards of about 23
+          # to 25 minutes of tests each (the slowest time of every suite in two green runs of
+          # main, `--timing`) leave room for a slow runner. Rebalance from new timings when a
+          # shard goes past 30 minutes. bootstrap.bats would not fit in its time budget at all.
           - os: windows-latest
             python: "3.13"
-            shard: 1/5
-            suites: agent-ready-blocks.bats agent-ready-config.bats agent-ready-pack-examples.bats agent-ready-reviews.bats agent-ready-conflicts.bats agent-ready-rules.bats agent-ready-learning.bats
+            shard: 1/7
+            suites: agent-ready-state.bats agent-ready-learning-reorganize.bats
           - os: windows-latest
             python: "3.13"
-            shard: 2/5
-            suites: agent-ready-state.bats agent-ready-updates.bats agent-ready-ci.bats agent-ready-learning-reorganize.bats agent-ready-learning-share.bats
+            shard: 2/7
+            suites: agent-ready-cli.bats agent-ready-config.bats
           - os: windows-latest
             python: "3.13"
-            shard: 3/5
-            suites: agent-ready-content.bats agent-ready-detection.bats agent-ready-pack-clis.bats
+            shard: 3/7
+            suites: agent-ready-blocks.bats agent-ready-ci.bats
           - os: windows-latest
             python: "3.13"
-            shard: 4/5
-            suites: agent-ready-packs.bats agent-ready-pack-tools.bats
+            shard: 4/7
+            suites: agent-ready-packs.bats agent-ready-detection.bats agent-ready-reviews.bats
           - os: windows-latest
             python: "3.13"
-            shard: 5/5
-            suites: agent-ready-cli.bats agent-ready-workspaces.bats agent-ready-pack-scripts.bats
+            shard: 5/7
+            suites: agent-ready-updates.bats agent-ready-pack-scripts.bats agent-ready-pack-examples.bats
+          - os: windows-latest
+            python: "3.13"
+            shard: 6/7
+            suites: agent-ready-conflicts.bats agent-ready-content.bats agent-ready-learning.bats agent-ready-rules.bats
+          - os: windows-latest
+            python: "3.13"
+            shard: 7/7
+            suites: agent-ready-pack-tools.bats agent-ready-workspaces.bats agent-ready-pack-clis.bats agent-ready-learning-share.bats
           # On macOS every suite in one job took 42 to 44 minutes against the limit of 45. Three
           # shards of about 14 minutes (Python 3.13, which also runs bootstrap.bats) and two of
           # about 17 (Python 3.9), from the timing of each suite in that run.
