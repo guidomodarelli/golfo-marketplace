@@ -3,7 +3,7 @@ name: optimistic-action-mutations
 description: 'Optimistic UI y ciclo de vida de acciones. INVOCAR SIEMPRE, sin pedido explícito (con `~/.work`, solo a pedido), al crear, modificar, corregir o refactorizar cualquier flujo de UI o su lógica en cualquier stack (pantallas, formularios, botones, handlers, hooks, caché, consultas/refetch y endpoints que alimentan esa UI), aunque no pidan optimismo. Revisar estado inicial, carga, GET/POST/PATCH/DELETE, envío, guardado, toggle, selección, reintento, reenvío de SMS/OTP, reset, cancelar, deshacer, éxito, error, timeout, offline, duplicación, concurrencia, rollback y reconciliación. Decidir entre actualización optimista, estado pending y confirmación por servidor; no anticipar éxito en pagos, autenticación, permisos ni acciones irreversibles. Registrar siempre la cobertura por subflujo con skill-coverage (crear registro y unidad si faltan, salvo con `~/.work`) y complementar ui-ux-flow-patterns. No en tareas sin UI ni flujo de usuario.'
 license: MIT
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
   author: "Guido Modarelli"
   category: "frontend"
   tags: "optimistic-ui, mutations, concurrency, rollback, reconciliation, react, nextjs, tanstack-query"
@@ -30,7 +30,7 @@ La descripción pide cargarla en cada cambio de un flujo de UI, salvo con `~/.wo
 
 Un cambio mínimo produce una evaluación mínima. **No en**: jobs, migraciones, scripts CLI, workers o endpoints sin ninguna pantalla que los consuma, ni documentación sin código.
 
-**Complementaria de `ui-ux-flow-patterns`** (y de `nextjs-route-ui-boundaries` en Next.js con App Router). Las tres se cargan juntas en un cambio de UI y no se reemplazan: esta decide la intención, la concurrencia, la mutación, el rollback y la reconciliación; `ui-ux-flow-patterns` decide qué ve el usuario en cada estado y por qué canal; `nextjs-route-ui-boundaries`, los boundaries y el reparto server/client.
+**Complementaria de `ui-ux-flow-patterns`.** Las dos se cargan juntas en un cambio de UI y no se reemplazan: esta decide la intención, la concurrencia, la mutación, el rollback y la reconciliación; `ui-ux-flow-patterns` decide qué ve el usuario en cada estado y por qué canal. `nextjs-route-ui-boundaries` no se carga junto con esta skill.
 
 ## Modos
 
@@ -113,6 +113,6 @@ En modo liviano, una línea por operación tocada: `<operación> → <clase>: <d
 ## Límites con otras skills
 
 - `ui-ux-flow-patterns`: qué ve el usuario en cada estado, canales de feedback, copy y accesibilidad del feedback.
-- `nextjs-route-ui-boundaries`: boundaries de ruta y reparto server/client en Next.js.
+- `nextjs-route-ui-boundaries`: boundaries de ruta y reparto server/client en Next.js. No se carga junto con esta skill.
 - `async-operation-error-handling`: jobs, batches, polling, éxito parcial, reintentos distribuidos y contratos de operación entre capas.
 - `error-observability-diagnostics`: logs, correlación y diagnóstico de errores. La cobertura de `skill-coverage` registra qué revisó una skill; no es observabilidad de producción.

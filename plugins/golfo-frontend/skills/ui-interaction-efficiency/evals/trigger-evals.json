@@ -1,0 +1,22 @@
+[
+  {"query": "cargar un producto en el gestor de stock es un parto: si no existe el proveedor tengo que cerrar el producto, ir a Contactos, crearlo y volver a cargar todo. Arreglalo, el form está en src/ui/product-form.tsx (React)", "should_trigger": true},
+  {"query": "el botón de duración del compositor abre un modal en el medio de la pantalla solo para elegir un número y se siente lejísimo del botón. Mejoralo (React + Radix, components/composer/DurationButton.tsx)", "should_trigger": true},
+  {"query": "quiero un Ctrl+K en el panel de admin (Next 15 app router) para saltar a cualquier página y también crear un pedido o un cliente sin navegar", "should_trigger": true},
+  {"query": "la página de settings tiene como 50 opciones en 7 pestañas y nadie encuentra nada, soporte vive respondiendo dónde está cada cosa. Hacé algo", "should_trigger": true},
+  {"query": "auditá la productividad del flujo de cobro del POS: cuántos clics lleva cobrar una venta y qué atajos de teclado convendría sumar para los cajeros", "should_trigger": true},
+  {"query": "en la lista de pedidos la acción 'Marcar como enviado' está escondida en el menú de los tres puntitos y el depósito la usa como 200 veces por día", "should_trigger": true},
+  {"query": "agregá un buscador de productos en la barra de navegación para consultar stock y precio rápido desde cualquier pantalla del gestor de stock", "should_trigger": true},
+  {"query": "cada vez que entro al detalle de un cliente y vuelvo a la lista se pierden los filtros y el scroll, y tengo que filtrar de nuevo. Es una SPA en Vue 3 con vue-router", "should_trigger": true},
+  {"query": "revisá qué tan usable es el alta de turnos de la agenda, siento que hay demasiados pasos y idas y vueltas entre pantallas", "should_trigger": true},
+  {"query": "agregá al formulario de alta de tarea (src/tasks/TaskForm.vue) un selector de proyecto; los proyectos vienen de useProjects()", "should_trigger": true},
+  {"query": "la tabla de facturas queda en blanco cuando falla la API y cuando no hay facturas; agregá el estado de error con reintento y el vacío", "should_trigger": false},
+  {"query": "el toast de 'Guardado' aparece dos veces cuando edito un cliente, arreglalo", "should_trigger": false},
+  {"query": "el LCP de la home da 4,2 s en mobile según PageSpeed; medilo y optimizalo (Next 15)", "should_trigger": false},
+  {"query": "agregale a mi CLI de Node (readline) atajos de teclado para moverse por el menú con flechas y elegir con Enter", "should_trigger": false},
+  {"query": "configurá mis keybindings de Claude Code para que ctrl+s mande el mensaje", "should_trigger": false},
+  {"query": "el popover del datepicker se corta en el iPhone SE, se sale por la derecha de la pantalla; reproducilo y arreglalo", "should_trigger": false},
+  {"query": "escribí tests e2e de Playwright para el flujo de alta de producto que ya existe, sin cambiar la UI", "should_trigger": false},
+  {"query": "agregá rate limiting y caché al endpoint GET /api/search que usa el command palette (Express + Redis)", "should_trigger": false},
+  {"query": "cambiá los colores del command palette para que respeten el tema oscuro y el contraste AA", "should_trigger": false},
+  {"query": "escribí una migración de Drizzle que agregue la columna supplier_id a products con su foreign key e índice", "should_trigger": false}
+]

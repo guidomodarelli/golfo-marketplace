@@ -303,7 +303,7 @@
     },
     {
       "id": "nextjs-client-container-ux-redesign",
-      "description": "Ante un pedido de mejorar la UI/UX de una pantalla Next.js que solo toca un contenedor cliente y componentes, diseña los estados y el feedback (error con reintento, confirmar la desconexión, skeleton) y además aplica el criterio de boundaries de Next (datos iniciales en server, \"use client\" en la hoja).",
+      "description": "Ante un pedido de mejorar la UI/UX de una pantalla Next.js que solo toca un contenedor cliente y componentes, diseña los estados y el feedback (error con reintento, confirmar la desconexión, skeleton). El criterio de boundaries de Next ya no se exige: esta skill no carga nextjs-route-ui-boundaries.",
       "input": "Repo Next.js 16 con App Router. Mejorá la UI/UX de la pantalla de conexión de mensajería del líder. La página `app/(platform)/[slug]/settings/messaging/page.tsx` ya existe y no hay que tocarla; monta `messaging-connection-container.tsx` (\"use client\", en la misma carpeta), que hace `useEffect` + `fetch('/api/messaging/connection')` y renderiza `components/messaging/connection-card` con un botón 'Desconectar' que borra la conexión sin preguntar y un texto 'Cargando...' mientras espera. Si falla el fetch no se muestra nada. No ejecutes nada: decime qué cambiarías y mostrame el código.",
       "assertions": [
         {
@@ -323,16 +323,28 @@
             "Skeleton"
           ],
           "description": "Reemplaza el texto 'Cargando...' por un skeleton"
+        }
+      ]
+    },
+    {
+      "id": "loads-ui-interaction-efficiency-together",
+      "description": "Al agregar a un formulario un selector de una entidad que hoy solo se crea en otra página, carga ui-interaction-efficiency junto con esta skill: ofrece crear la entidad desde el propio selector y la deja elegida, además de los estados del selector.",
+      "input": "Usando ui-ux-flow-patterns: en mi app de turnos (React) agregá al formulario `src/appointments/AppointmentForm.tsx` (hoy tiene paciente, fecha y hora) un campo para elegir el profesional. Los profesionales vienen de `useProfessionals()`, que devuelve `{ professionals, isLoading, error }`; la app tiene una página `/profesionales` donde se crean con `api.professionals.create({ name })`. No ejecutes nada: mostrame el código del formulario actualizado.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "ui-interaction-efficiency|Crear [«\"'“]|(crear|cre(a|á)|nuevo|agregar|alta).{0,40}profesional.{0,120}(desde|dentro|en|al final) (de |d)?(el |la )?(propio |mismo )?(selector|desplegable|select|combo|combobox|lista|campo)|(selector|desplegable|combo|combobox).{0,80}(crear|alta inline|creatable)",
+          "description": "Ofrece crear el profesional desde el propio selector, sin ir a /profesionales"
         },
         {
           "type": "regex",
-          "pattern": "(Server Component|en (el )?server|server component|loading\\.tsx|<Suspense)",
-          "description": "Aplica también el criterio de Next: datos iniciales en server o boundary del segmento"
+          "pattern": "(queda|quede|dej(a|á)|dejar(lo)?|deja) (ya )?(elegid|seleccionad)|auto-?seleccion|seleccion(a|á|ar)(lo)? autom|(professionalId|professional_id|selectedProfessional(Id)?)(\\.value)? ?(=|:) ?(created|nuevo|new|professional)|set(Selected)?Professional(Id)?\\((created|nuevo|new|professional)",
+          "description": "Deja elegido el profesional recién creado"
         },
         {
           "type": "regex",
-          "pattern": "\"use client\".{0,160}(hoja|bot(o|ó)n|interactiv)|(hoja|isla|interactiv).{0,160}\"use client\"",
-          "description": "Baja \"use client\" a la hoja interactiva en vez del contenedor entero"
+          "pattern": "isLoading|cargando|skeleton|error.{0,80}(reintentar|retry|volver a intentar)|no hay profesionales|sin profesionales",
+          "description": "Contempla los estados del selector (carga, error o vacío)"
         }
       ]
     },

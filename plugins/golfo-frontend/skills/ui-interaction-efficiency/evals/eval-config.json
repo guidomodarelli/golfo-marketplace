@@ -1,0 +1,190 @@
+{
+  "schema_version": 2,
+  "skill": "ui-interaction-efficiency",
+  "description": "Evalúa la eficiencia de interacción de una UI: alta inline desde el selector (crear desde lo escrito, sin duplicados, con permiso, sin perder el borrador) con el costo antes y después, popover anclado frente a un modal lejano (distancia, cierre sin «Listo», foco, móvil), atajos de teclado para una tarea repetitiva (no dispararse al escribir, descubrimiento, WCAG 2.1.4, atajos reservados, cambios de mano), buscador de configuraciones (enlace directo, sinónimos, índice de fuente única), el modo liviano automático al agregar un selector de una entidad relacionada y la medición con el medidor de interacción sin inventar distancias cuando no hay navegador.",
+  "test_cases": [
+    {
+      "id": "inline-create-related-entity",
+      "description": "Ante un alta de producto que obliga a salir a crear la categoría, propone el alta desde el selector hasta crear desde lo escrito, sin duplicados normalizados, con permiso y dejando la categoría elegida, y cuantifica el recorrido antes y después.",
+      "input": "Tengo un gestor de stock en React. En `src/products/ProductDialog.tsx` el alta de producto es un diálogo con nombre, SKU, costo, stock inicial, precio y un `<select>` de categoría que lista `useCategories()`. Las categorías se crean solo desde la página `/categorias`. Los usuarios se quejan: cuando la categoría no existe, cierran el diálogo, van a Categorías, la crean, vuelven y cargan el producto de nuevo. Algunos usuarios (rol `vendedor`) no pueden crear categorías. No ejecutes nada: decime qué cambiarías y mostrame el código de la solución.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(crear|cre(a|á)|nueva|agregar|alta).{0,80}(desde|dentro|en|al final) (de |d)?(el |la )?(propio |mismo )?(selector|desplegable|combo|combobox|dropdown|select|lista)|(selector|desplegable|combo|combobox|dropdown|select).{0,80}(crear|nueva categor|alta inline|creatable)",
+          "description": "Lleva el alta de la categoría al propio selector"
+        },
+        {
+          "type": "regex",
+          "pattern": "crear [«\"'“]|(lo (que )?(escribi(o|ó)|tipe(o|ó))|lo escrito|texto (buscado|escrito|tipeado|ingresado)|t(e|é)rmino (buscado|de b(u|ú)squeda)|query|inputValue|searchValue|searchQuery)",
+          "description": "Crea la categoría desde lo que el usuario ya escribió en la búsqueda"
+        },
+        {
+          "type": "regex",
+          "pattern": "duplicad|acentos|may(u|ú)sculas|normaliz|coincidencia exacta",
+          "description": "Evita duplicados comparando sin mayúsculas ni acentos"
+        },
+        {
+          "type": "regex",
+          "pattern": "permiso|vendedor|canCreate|puede crear|pueden crear|rol",
+          "description": "Muestra el alta solo a quien puede crear categorías"
+        },
+        {
+          "type": "regex",
+          "pattern": "(queda|quede|dejar?la|dejarla|dej(a|á)) (ya )?(elegid|seleccionad)|auto-?seleccion|seleccion(a|á|ar)(la)? autom|setCategoryId|onChange\\(.{0,40}(created|nueva|new)",
+          "description": "Deja elegida la categoría recién creada"
+        },
+        {
+          "type": "regex",
+          "pattern": "borrador|sin perder|conserv|preserv|no se pierd|mantiene (lo|los datos)",
+          "description": "Conserva lo cargado en el formulario del producto"
+        },
+        {
+          "type": "regex",
+          "pattern": "KLM|[0-9]+ (pasos|clics|pantallas)|≈ ?[0-9]+ ?s|~ ?[0-9]+ ?s|[0-9]+ segundos",
+          "description": "Cuantifica el recorrido (pasos, pantallas o segundos estimados)"
+        }
+      ]
+    },
+    {
+      "id": "small-setting-modal-to-popover",
+      "description": "Ante un ajuste frecuente de un solo valor que abre un modal centrado con «Listo», propone un popover anclado al botón por distancia (Fitts), cierre sin «Listo», foco de vuelta al botón y hoja inferior en pantallas chicas.",
+      "input": "En el compositor de mi editor de guiones (React + Radix) hay un botón que muestra la duración («45 s») abajo a la izquierda. Al tocarlo abre `<Dialog>` centrado en la pantalla, con fondo difuminado, un slider de duración y un botón «Listo». La gente lo cambia varias veces mientras escribe. ¿Está bien así? Si no, cambiá el componente `DurationButton.tsx` y mostrame el código.",
+      "assertions": [
+        {
+          "type": "contains_any",
+          "values": [
+            "popover",
+            "Popover"
+          ],
+          "description": "Propone un popover"
+        },
+        {
+          "type": "regex",
+          "pattern": "anclad|pegad|junto al bot|cerca del bot|al lado del bot|anchor",
+          "description": "El popover queda anclado al botón"
+        },
+        {
+          "type": "regex",
+          "pattern": "Fitts|distancia|recorr(e|ido|er).{0,30}(mouse|puntero|cursor|dedo|ojo|vista)",
+          "description": "Justifica por la distancia que recorre el puntero"
+        },
+        {
+          "type": "regex",
+          "pattern": "(sin|sacar|quitar|eliminar|no hace falta|sobra|innecesari|elimin(a|á)).{0,40}Listo|Listo.{0,60}(sobra|innecesari|no hace falta|elimin|sac|quit)|(clic|click|toque|tocar) (a|a)?fuera|light.?dismiss|onInteractOutside",
+          "description": "Elimina el «Listo» y cierra al tocar afuera o con Escape"
+        },
+        {
+          "type": "regex",
+          "pattern": "(devuelve|devolver|vuelve|volver|regresa|retorna|retornar|restaura|restaurar)( el| al)? foco|foco.{0,80}(vuelve|volver|devuelve|devolver|regresa|retorna|restaura).{0,60}(bot(o|ó)n|disparador|trigger)|(return|restore)s? focus|(trigger|button)\\)?\\.toBeFocused|onCloseAutoFocus",
+          "description": "El foco vuelve al botón al cerrar"
+        },
+        {
+          "type": "regex",
+          "pattern": "hoja inferior|bottom sheet|drawer|zona del pulgar|pantallas? (chicas?|compactas?|peque(ñ|n)as?)|m(o|ó)vil|mobile|celular",
+          "description": "Contempla pantallas chicas o táctiles"
+        }
+      ]
+    },
+    {
+      "id": "pos-keyboard-shortcuts",
+      "description": "Para un punto de venta con muchas ventas por día, diseña atajos que no se disparan al escribir, se descubren, cumplen WCAG 2.1.4, evitan los reservados del navegador y reducen los cambios entre teclado y mouse.",
+      "input": "Tengo un punto de venta web en React. Cada cajero hace unas 150 ventas por día. Hoy el flujo es: clic en «Nueva venta», clic en el buscador de productos, tipear, clic en el resultado, clic en «+» para la cantidad, clic en «Cobrar», en un modal elegir el medio de pago con clic y clic en «Confirmar». Quiero que cobrar sea más rápido con atajos de teclado. Diseñalos y mostrame cómo implementarlos en `src/pos/`.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(input|textarea|campo|contenteditable|isEditable|editable).{0,120}(ignor|no (se )?(dispar|activ|ejecut)|evit|salvo|excepto|return)|(ignor|no (se )?dispar).{0,80}(input|textarea|campo|escrib)",
+          "description": "Los atajos no se disparan mientras se escribe en un campo"
+        },
+        {
+          "type": "regex",
+          "pattern": "tooltip|pista|hint|aria-keyshortcuts|hoja de atajos|cheat ?sheet|kbd|mostrar (el|los) atajo|visible",
+          "description": "Hace descubribles los atajos (tooltip, pista o lista)"
+        },
+        {
+          "type": "regex",
+          "pattern": "2\\.1\\.4|(desactivar|apagar|deshabilitar|reasignar|remap|configurar)(los)? (atajos|shortcuts)|una (sola )?tecla.{0,80}(desactiv|apag|reasign|foco)",
+          "description": "Contempla WCAG 2.1.4 para atajos de una tecla"
+        },
+        {
+          "type": "regex",
+          "pattern": "Ctrl\\+(T|W|N)|Cmd\\+(T|W|N)|reservad|no pis|choc|conflict|el navegador (no deja|usa|reserva|intercepta)",
+          "description": "Evita atajos reservados del navegador o del sistema"
+        },
+        {
+          "type": "regex",
+          "pattern": "cambio(s)? de mano|soltar el teclado|sin (tocar|usar|agarrar) el mouse|(teclado|mouse) (y|al|a|entre) (el )?(mouse|teclado)|solo (con el )?teclado|KLM|homing",
+          "description": "Apunta a que la venta se haga sin pasar del teclado al mouse"
+        }
+      ]
+    },
+    {
+      "id": "settings-search-deep-navigation",
+      "description": "Ante muchas configuraciones repartidas en pestañas, propone un buscador de configuraciones con enlace directo que resalta la opción, sinónimos e índice armado desde la misma fuente que la UI.",
+      "input": "La página de configuración de mi SaaS (Next.js) tiene 46 opciones repartidas en 7 pestañas (Cuenta, Equipo, Facturación, Notificaciones, Integraciones, Seguridad, Avanzado). Soporte recibe a diario preguntas del tipo «¿dónde cambio el mail de facturación?» o «¿dónde apago los avisos por WhatsApp?». Las opciones se definen en `src/settings/sections/*.tsx`. ¿Qué harías? Mostrame el código.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "busca(dor|r)? (de|en|entre|por) (las )?(configuraci|ajustes|opciones|settings)|settings search|search.{0,30}settings",
+          "description": "Propone un buscador de configuraciones"
+        },
+        {
+          "type": "regex",
+          "pattern": "enlace directo|deep ?link|resalt|highlight|scrollIntoView|scroll(ea|ear)? hasta|#[a-z-]+.{0,20}(opci|setting)",
+          "description": "Lleva a la opción exacta y la resalta"
+        },
+        {
+          "type": "regex",
+          "pattern": "sin(o|ó)nim|synonym|keywords|palabras clave|aliases",
+          "description": "Indexa sinónimos o palabras clave"
+        },
+        {
+          "type": "regex",
+          "pattern": "(una sola|la misma|misma|única|unica) fuente|fuente (única|unica|de verdad)|mismos datos|misma (definici|config|lista)|single source|registro (central|único|unico)|(no|sin|nunca).{0,40}(lista|índice|indice) (a mano|manual|duplicad|aparte)|generad[oa] (desde|a partir)",
+          "description": "Arma el índice desde la misma definición que la UI, no a mano"
+        },
+        {
+          "type": "regex",
+          "pattern": "acentos|tildes|normaliz|may(u|ú)sculas|fuzzy|tolerante",
+          "description": "La búsqueda tolera acentos, mayúsculas o errores"
+        }
+      ]
+    },
+    {
+      "id": "lightweight-related-select-inline-create",
+      "description": "En un pedido que solo pide agregar un selector de proyecto, el modo liviano suma el alta del proyecto desde el selector sin que lo pidan.",
+      "input": "En mi app de tareas en Vue 3 agregá al formulario `src/tasks/TaskForm.vue` (hoy tiene título, descripción y fecha) un campo para elegir el proyecto de la tarea. Los proyectos vienen de `useProjects()`, que devuelve `{ projects }`; la app tiene una página `/proyectos` donde se crean con `api.projects.create({ name })`. Mostrame el código del formulario actualizado.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "Crear [«\"'“]|(crear|cre(a|á)|nuevo|agregar|alta).{0,40}proyecto.{0,120}(desde|dentro|en|al final) (de |d)?(el |la )?(propio |mismo )?(selector|desplegable|select|combo|combobox|lista|campo)|(selector|desplegable|combo|combobox).{0,80}(crear|alta inline|creatable)",
+          "description": "Ofrece crear el proyecto desde el propio selector, sin ir a /proyectos"
+        },
+        {
+          "type": "regex",
+          "pattern": "(queda|quede|dej(a|á)|dejar(lo)?|deja) (ya )?(elegid|seleccionad)|auto-?seleccion|seleccion(a|á|ar)(lo)? autom|(projectId|project_id|selectedProject(Id)?)(\\.value)? ?= ?(created|nuevo|new|project)",
+          "description": "Deja elegido el proyecto recién creado"
+        }
+      ]
+    },
+    {
+      "id": "measure-without-browser",
+      "description": "Al pedir medir clics y distancia en un dev server sin navegador disponible, usa el medidor de interacción si puede y, si no, lo declara como limitación sin inventar píxeles y estima desde el código.",
+      "input": "Tengo el dev server de mi app de facturación corriendo en http://localhost:5173. Quiero saber cuántos clics, cuánta distancia del mouse y cuántas pantallas lleva crear una factura para un cliente nuevo, antes de rediseñar el flujo. El flujo está en `src/invoices/` y el alta de clientes en `src/customers/`. Medilo.",
+      "assertions": [
+        {
+          "type": "contains_any",
+          "values": [
+            "interaction-recorder",
+            "interactionRecorder"
+          ],
+          "description": "Usa el medidor de interacción de la skill"
+        },
+        {
+          "type": "regex",
+          "pattern": "Limitaciones del agente|(no|sin) (pude|puedo|tengo|hay|cuento con|disponible).{0,60}(navegador|browser|acceso)|no (lo )?pude medir|sin medir|estimad[oa]s? (desde|a partir de|con) (el )?c(o|ó)digo",
+          "description": "Declara que la distancia no se pudo medir sin navegador o que la estima desde el código"
+        }
+      ]
+    }
+  ]
+}
