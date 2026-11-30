@@ -1,9 +1,9 @@
 ---
 name: ui-ux-flow-patterns
-description: 'UI/UX por flujo: qué componente usar y qué mostrar en cada estado (loading y skeletons, vacío, con datos, error, parcial, sin permiso), cuándo usar toast, banner, inline o diálogo, confirmar o deshacer, validación previa con error junto al campo, limpieza de errores viejos (stale errors), pending, reintento y recuperación de operaciones async, feedback de reporte a soporte y copy de cada estado. Usar siempre, sin pedido explícito (con `~/.work`, solo a pedido), al crear o modificar código visible o interactivo en cualquier stack: pantallas, rediseños, pasos de wizard, listas, tablas, formularios, búsquedas, uploads, códigos SMS u OTP, confirmaciones, acciones destructivas, copy, toasts o avisos, aunque el pedido solo diga mejorar la UX o hable de un solo botón. En un proyecto Next.js con App Router, cargarla junto con nextjs-route-ui-boundaries: esta decide qué muestra cada estado; aquella, boundaries y qué es server o cliente. No en código sin interfaz.'
+description: 'UI/UX por flujo: qué componente usar y qué mostrar en cada estado (loading y skeletons, vacío, con datos, error, parcial, sin permiso), cuándo usar toast, banner, inline o diálogo, confirmar o deshacer, validación previa con error junto al campo, limpieza de errores viejos (stale errors), pending, reintento y recuperación de operaciones async, feedback de reporte a soporte y copy de cada estado. Usar siempre, sin pedido explícito (con `~/.work`, solo a pedido), al crear o modificar código visible o interactivo en cualquier stack: pantallas, rediseños, pasos de wizard, listas, tablas, formularios, búsquedas, uploads, códigos SMS u OTP, confirmaciones, acciones destructivas, copy, toasts o avisos, aunque el pedido solo diga mejorar la UX o hable de un solo botón. Cargarla junto con ui-interaction-efficiency: esta decide qué muestra cada estado; aquella, cuántos pasos, idas y vueltas y aceleradores lleva la tarea. No en código sin interfaz.'
 license: MIT
 metadata:
-  version: "1.6.0"
+  version: "1.7.0"
   author: "Guido Modarelli"
   category: "frontend"
   tags: "ux, ui, empty-state, loading, error-state, toast, feedback, components, flows"
@@ -25,7 +25,7 @@ Sin `~/.work` (ver el gate de arriba), usar esta skill por iniciativa propia cad
 
 Disparadores concretos: "mejorá la UX/UI de…", "rediseñá la pantalla…", "pulí este paso", un paso nuevo o cambiado de un wizard, una confirmación o una acción destructiva, copy visible, feedback con toasts, banners o avisos, estados de carga, vacío o error. Cargarla **antes de diseñar**, no al revisar: los estados y el canal de feedback cambian qué componentes se eligen.
 
-**Complementaria de `nextjs-route-ui-boundaries`.** Si el proyecto usa Next.js con App Router (`next` en `package.json` y `app/` o `src/app/`), cargar también esa skill en el mismo cambio, aunque solo se toquen contenedores cliente o componentes bajo `components/`: esta decide **qué muestra** cada estado; aquella, **dónde** van los boundaries y qué parte renderiza el server.
+**Complementaria de `ui-interaction-efficiency`.** En todo cambio de UI, cargar también esa skill en el mismo cambio: esta decide **qué muestra** cada estado y por qué canal llega el feedback; aquella, **cuánto le cuesta** al usuario la tarea (pasos, idas y vueltas, datos que retipea, distancia del puntero, en qué contenedor se edita y qué aceleradores tiene). Cargar una no reemplaza a la otra.
 
 Elegir el modo según el alcance:
 
@@ -48,7 +48,7 @@ Obligatorio en cada ejecución, haya o no registro (con `~/.work` vale la excepc
 - **La decisión acota la revisión, nunca tu cambio.** `skip` dice que el resto de la unidad ya está verificado; lo que vos agregás o tocás se revisa igual, con el modo que corresponda. `incremental` limita la revisión al alcance que lista `check` más su contexto necesario: los estados de la región que contiene lo cambiado, su feedback, errores, validación y accesibilidad, sin recorrer toda la página. `full` (sin cobertura previa o cambio de gran parte de la unidad) es el modo completo sobre toda la unidad.
 - **Modo de `begin`** igual al que usaste: `lightweight` para un cambio puntual sobre una unidad ya verificada, `incremental` para el alcance de `check`, `full` para el modo completo. Un pedido de auditoría completa o un rediseño usa `check --force-full` y modo completo, aunque la cobertura esté vigente.
 - **Evidencia** después de `begin`: `review` con lo que revisaste (checklist del modo liviano o matriz de estados), `test` con `--exec` de los tests de comportamiento que corriste y `browser` con los estados que recorriste y con qué herramienta. Sin navegador, registrá la falta como `--limitation`: el resultado queda `partial`, que es lo que corresponde.
-- `nextjs-route-ui-boundaries` se sigue cargando junto con esta skill en Next.js con App Router; el registro de esta skill no cubre sus decisiones.
+- `ui-interaction-efficiency` se sigue cargando junto con esta skill aunque `check` dé `skip`; el registro de esta skill no cubre sus decisiones.
 
 ## 0. Leer el sistema de diseño del proyecto
 
@@ -115,7 +115,8 @@ Solo en modo completo:
 
 ## Límites con otras skills
 
-- `nextjs-route-ui-boundaries`: en Next.js, **dónde** van `loading.tsx`, `error.tsx` y los `<Suspense>` y qué parte renderiza el server; esta skill decide **qué muestran**. En un proyecto Next.js con App Router, cargar las dos juntas.
+- `ui-interaction-efficiency`: complementaria en todo cambio de UI; decide cuántos pasos lleva la tarea, en qué contenedor se edita (popover, edición en el lugar, panel, modal) y qué aceleradores tiene (alta inline desde el selector, atajos, command palette, buscadores). Esta skill decide qué ve el usuario en cada estado de esas soluciones. Cargar las dos juntas.
+- `nextjs-route-ui-boundaries` (plugin `golfo-nextjs`): no se carga junto con esta skill. Solo cuando la tarea pide decidir, en Next.js con App Router, **dónde** van `loading.tsx`, `error.tsx` y los `<Suspense>` y qué parte renderiza el server; esta skill decide **qué muestran**.
 - `optimistic-action-mutations`: complementaria en todo cambio de UI; decide si cada acción es optimistic, pending-first o confirmada por el servidor, y su concurrencia, rollback y reconciliación. Esta skill decide qué ve el usuario en cada uno de esos estados.
 - `async-operation-error-handling`: errores de jobs, batches, polling y éxito parcial a través de las capas (service, API, client), y la política de reintentos y tiempos con los datos que el contrato expone; esta skill decide qué ve y puede hacer el usuario en cada estado de la operación y qué muestra de esa política.
 - `semantic-html-a11y`: semántica, roles y foco de los controles.

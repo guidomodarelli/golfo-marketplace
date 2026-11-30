@@ -1,9 +1,9 @@
 ---
 name: nextjs-route-ui-boundaries
-description: 'Next.js App Router: decide loading.tsx con skeleton, error.tsx, layouts compartidos, Suspense, server vs client (sidebar, header, tablas, contenedores) y las APIs de Next.js que conviene usar. Usar siempre, sin pedido explícito (con `~/.work`, solo a pedido), al crear o modificar cualquier código de un proyecto Next.js con App Router: archivos de app/ (page, layout, route), contenedores y componentes cliente que monta una ruta (app/**, components/**), hooks, formularios, server actions o next.config, aunque el cambio no toque page.tsx, loading.tsx ni error.tsx y el pedido solo diga mejorar la UI/UX, rediseñar una pantalla o agregar un botón. En un cambio de UI, cargarla junto con ui-ux-flow-patterns: esta decide boundaries y qué es server o cliente; aquella, qué muestra cada estado. No en Pages Router ni en repos sin Next.js.'
+description: 'Next.js App Router: decide loading.tsx con skeleton, error.tsx, layouts compartidos, Suspense, server vs client (sidebar, header, tablas, contenedores) y las APIs de Next.js que conviene usar. Usar siempre, sin pedido explícito (con `~/.work`, solo a pedido), al crear o modificar cualquier código de un proyecto Next.js con App Router: archivos de app/ (page, layout, route), contenedores y componentes cliente que monta una ruta (app/**, components/**), hooks, formularios, server actions o next.config, aunque el cambio no toque page.tsx, loading.tsx ni error.tsx y el pedido solo diga mejorar la UI/UX, rediseñar una pantalla o agregar un botón. No arrastra otras skills de UI: decide solo boundaries y qué es server o cliente. No en Pages Router ni en repos sin Next.js.'
 license: MIT
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
   author: "Guido Modarelli"
   category: "frontend"
   tags: "nextjs, app-router, loading, error-boundary, layout, suspense, skeleton, server-components"
@@ -17,7 +17,7 @@ Esta skill decide **qué archivo especial o boundary corresponde a cada segmento
 
 ## Gate de máquina de trabajo (`~/.work`)
 
-Primer paso, antes de leer cualquier referencia: aplicar el gate de [`references/work-machine-gate.md`](../../references/work-machine-gate.md). Con `~/.work` esta skill corre solo a pedido. Cuenta como pedido explícito, por ejemplo, «agregá `loading.tsx` y `error.tsx` a esta ruta» o «decidí qué va en server y qué en cliente en esta pantalla», y también cargarla desde `ui-ux-flow-patterns` cuando el usuario pidió esa skill; tocar un componente de una app con App Router por otro motivo, no.
+Primer paso, antes de leer cualquier referencia: aplicar el gate de [`references/work-machine-gate.md`](../../references/work-machine-gate.md). Con `~/.work` esta skill corre solo a pedido. Cuenta como pedido explícito, por ejemplo, «agregá `loading.tsx` y `error.tsx` a esta ruta» o «decidí qué va en server y qué en cliente en esta pantalla»; tocar un componente de una app con App Router por otro motivo, no.
 
 ## Invocación automática en cada cambio de Next.js
 
@@ -31,7 +31,7 @@ Disparadores concretos, aunque el diff no toque `page.tsx`, `loading.tsx` ni `er
 
 Que el cambio parezca "solo de componentes" no la deja afuera: esos componentes son los que deciden dónde cae `"use client"` y qué espera la ruta.
 
-**Complementaria de `ui-ux-flow-patterns`.** En cualquier cambio de UI dentro de un proyecto Next.js, cargar las dos antes de diseñar: esta decide **dónde** van los boundaries y qué renderiza el server; `ui-ux-flow-patterns` decide **qué muestra** cada estado y qué feedback recibe el usuario. Cargar una no reemplaza a la otra.
+**Alcance propio.** Esta skill decide **dónde** van los boundaries y qué renderiza el server. Qué muestra cada estado y qué feedback recibe el usuario es de `ui-ux-flow-patterns`, y la intención de cada mutación, de `optimistic-action-mutations`: ninguna se carga junto con esta por regla, cada una entra solo por su propio disparador.
 
 Detectar el proyecto: `next` en `package.json` y un directorio `app/` (o `src/app/`). Con solo `pages/`, la skill no aplica.
 
@@ -141,8 +141,8 @@ Un `loading.tsx` o un fallback de `<Suspense>` que devuelve texto ("Cargando..."
 
 - `refactor-ssr-data-fetching`: desde dónde se piden los datos (SSR, BFF o upstream) y qué DTO cruza al browser.
 - `prevent-ssr-hydration-mismatches`: que el HTML de server y el primer render cliente coincidan (por ejemplo, el estado colapsado del sidebar leído de cookie y no de `localStorage`).
-- `ui-ux-flow-patterns`: complementaria en todo cambio de UI; decide qué muestra cada estado (vacío, error, confirmación, toasts) y el feedback de cada acción. Cargar las dos juntas.
-- `optimistic-action-mutations`: complementaria en todo cambio de UI; decide la clase, la concurrencia, el rollback y la reconciliación de cada acción que monta la ruta.
+- `ui-ux-flow-patterns`: qué muestra cada estado (vacío, error, confirmación, toasts) y el feedback de cada acción. No se carga junto con esta skill.
+- `optimistic-action-mutations`: la clase, la concurrencia, el rollback y la reconciliación de cada acción que monta la ruta. No se carga junto con esta skill.
 - `async-operation-error-handling`: errores de mutations y validaciones dentro de una pantalla, no de la ruta.
 - `measured-performance-optimization`: medir el impacto (LCP, CLS, bundle) cuando el pedido es de rendimiento.
 - `mobile-first-responsive-layout`: el comportamiento responsive del sidebar y la chrome.

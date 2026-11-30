@@ -60,7 +60,7 @@ Cada plugin tiene un ámbito: una plataforma o una tecnología. Una skill va al 
 | `golfo-engineering` | Cualquier lenguaje, front, back o CLI | constants-refactor, refactor-modularize-code, simplify-code, async-operation-error-handling, error-observability-diagnostics, review-maintainability, review-performance, review-security, vivid-visual-output, undocumented-protocol-client |
 | `golfo-javascript` | Solo JavaScript y TypeScript, front o back | typed-errors-refactor, enforce-jsdoc-tsdoc, test-best-practices, mock-first-testing-design, golfo-lint-adoption, golfo-npm-package-release |
 | `golfo-testing` | Testing en cualquier lenguaje | test-planning, fix-tests-intelligently |
-| `golfo-frontend` | Cualquier tecnología de UI (web, mobile nativo o React) | ui-ux-flow-patterns, optimistic-action-mutations, widget-ui-proposals |
+| `golfo-frontend` | Cualquier tecnología de UI (web, mobile nativo o React) | ui-ux-flow-patterns, optimistic-action-mutations, ui-interaction-efficiency, widget-ui-proposals |
 | `golfo-react` | Solo React, web y React Native | react-render-performance-patterns |
 | `golfo-web` | Solo web, cualquier framework | measured-performance-optimization, semantic-html-a11y, mobile-first-responsive-layout, user-manual, installed-pwa-platform-quirks, device-visual-bug-repro |
 | `golfo-react-web` | Solo React en la web con SSR (Next.js, Remix, SSR propio) | prevent-ssr-hydration-mismatches, refactor-ssr-data-fetching, react-data-fetching-best-practices |
@@ -376,6 +376,10 @@ lectura por etapas y del adaptador de visor. Esta última usa `playwright-core` 
 necesita su Chromium: `pnpm exec playwright-core install chromium` lo descarga, o
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` apunta a un binario ya instalado. En local, sin Playwright, se marca
 como omitida; en la CI (`CI` definido) es obligatoria y falla si no puede correr.
+`pnpm run test:ui-interaction-efficiency` corre con `node --test` la suite del medidor de interacción
+de `ui-interaction-efficiency` (`scripts/interaction-recorder.js`) en un navegador real: clics, teclado y
+rueda reales sobre páginas servidas con `page.route`, incluidas navegaciones completas. Usa
+`playwright-core` y su Chromium como las dos anteriores, y se omite o falla con las mismas reglas.
 `skill-eval-runner/install.sh` instala `run-evals` como symlink al script del repo o, donde no hay
 symlinks reales (Git Bash en Windows), como un lanzador que lo ejecuta: nunca una copia que quede vieja.
 
@@ -443,6 +447,7 @@ se vuelve más lento. Durante una tarea, corré solo lo que cubre el cambio y de
 | Un archivo de `shared/`, `shared/shared-files.json`, un link entre skills o `metadata.plugin-dependencies` | `pnpm sync-shared-files --check`, `pnpm check-plugin-boundaries` y `bash scripts/run-bats.sh tests/sync-shared-files.bats tests/check-plugin-boundaries.bats` |
 | `user-manual`: navegación de `DESIGN.md`, `scripts/check-*`, `build-manual.mjs` o `assets/` | `pnpm run test:user-manual` (con Playwright para la suite de navegador) y, si se tocó la paleta, `bash scripts/run-bats.sh plugins/golfo-web/skills/user-manual/tests/check-design-tokens.bats` |
 | `pr-flow-graph`: el modelo de flujo, `scripts/` o `assets/flow-graph-template.html` | `pnpm run test:pr-flow-graph` (con Playwright para la suite de navegador) |
+| Medidor de `ui-interaction-efficiency` (`scripts/interaction-recorder.js`) | `pnpm run test:ui-interaction-efficiency` (con Playwright) |
 | Helper de `jira-ticket` (`scripts/jira-ticket.py`) | `pnpm run test:jira-ticket` (necesita `pytest`: `python3 -m pip install pytest`) |
 | Frontmatter de una skill o `plugin.json` de un plugin | `pnpm validate-portable-plugins` |
 
