@@ -8,7 +8,7 @@
 ## A. Resumen ejecutivo
 
 - **Fecha de auditoría:** 2026-10-23 (generado 2026-10-23T21:00:00Z).
-- **Total de skills analizadas:** 59.
+- **Total de skills analizadas:** 60.
 - **Funcionalidades deshabilitadas:** 0.
 - **Adaptaciones implementadas:** 44; verificadas: 20.
 - **Problemas críticos pendientes:** ninguno.
@@ -43,7 +43,7 @@ Dependencias implícitas de navegador de measured-performance-optimization, prev
 | `adapted` | 0 | 1 | 1 |
 | `partial` | 0 | 0 | 0 |
 | `incompatible` | 0 | 0 | 0 |
-| `unverified` | 55 | 58 | 58 |
+| `unverified` | 56 | 59 | 59 |
 
 ### Regla de derivación del estado
 
@@ -119,6 +119,7 @@ Una funcionalidad `disabled` lista las alternativas investigadas y ninguna es vi
 | `test-best-practices` | `unverified` | `unverified` | `unverified` |
 | `test-planning` | `unverified` | `unverified` | `unverified` |
 | `typed-errors-refactor` | `unverified` | `unverified` | `unverified` |
+| `ui-interaction-efficiency` | `unverified` | `unverified` | `unverified` |
 | `ui-ux-flow-patterns` | `unverified` | `unverified` | `unverified` |
 | `undocumented-protocol-client` | `unverified` | `unverified` | `unverified` |
 | `user-manual` | `unverified` | `unverified` | `unverified` |
@@ -3987,6 +3988,79 @@ Pendiente de verificar:
 - Ejecutar la skill en Claude Code con un caso real.
 - Ejecutar la skill en Codex CLI con un caso real.
 - Ejecutar la skill en Hermes Agent con un caso real.
+
+### `ui-interaction-efficiency`
+
+**Identificación**
+
+- Nombre: Productividad y eficiencia de interacción de una UI; versión: 1.0.0; SKILL.md: `plugins/golfo-frontend/skills/ui-interaction-efficiency/SKILL.md`.
+- Propósito: Mide cuánto le cuesta al usuario cada tarea de una UI y reduce pasos, idas y vueltas y cambios de contexto en el código.
+- Funcionalidades principales: tabla de recorrido y estimación KLM; medidor de interacción en el navegador; alta inline, popover, edición en el lugar, atajos y command palette.
+- Agentes soportados declarados: no declara.
+
+**Dependencias**
+
+| Dependencia | Tipo | Obligatoria | Agentes que la tienen |
+|---|---|---|---|
+| Medición en navegador: el que exista en la sesión según agent-capabilities.md | tool | no | `claude_code`; `codex`; `hermes` |
+
+**Compatibilidad por agente**
+
+#### ui-interaction-efficiency / `claude_code`: `unverified`
+
+Sin dependencias obligatorias de agente. La medición en el navegador usa el que exista en la sesión según agent-capabilities.md; sin navegador, el recorrido y el KLM salen del código. No ejecutada en Claude Code en esta auditoría.
+
+- Capacidades faltantes: ninguna.
+- Alternativas investigadas: ninguna.
+
+| Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
+|---|---|---|---|---|---|---|---|
+| `core-workflow` | sí | `unverified` | `native` | Instrucciones de la skill; no usa herramientas específicas de agente. | — | Sin dependencias específicas detectadas por inspección; no ejecutada en Claude Code en esta auditoría. | Inspección estática (prueba static-inspection).; prueba `static-inspection` |
+| `browser-measurement` | no | `unverified` | `native` | Evalúa scripts/interaction-recorder.js en la página con el navegador disponible para contar clics, distancia del puntero, teclas, cambios de mano, scroll y pantallas. | Recorrido y KLM desde el código; las distancias quedan sin medir y se declaran en Limitaciones del agente. | No ejecutada en Claude Code en esta auditoría. | — |
+
+#### ui-interaction-efficiency / `codex`: `unverified`
+
+Sin dependencias obligatorias de agente. La medición en el navegador usa el que exista en la sesión según agent-capabilities.md; sin navegador, el recorrido y el KLM salen del código. No ejecutada en Codex CLI en esta auditoría.
+
+- Capacidades faltantes: ninguna.
+- Alternativas investigadas: ninguna.
+
+| Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
+|---|---|---|---|---|---|---|---|
+| `core-workflow` | sí | `unverified` | `native` | Instrucciones de la skill; no usa herramientas específicas de agente. | — | Sin dependencias específicas detectadas por inspección; no ejecutada en Codex CLI en esta auditoría. | Inspección estática (prueba static-inspection).; prueba `static-inspection` |
+| `browser-measurement` | no | `unverified` | `native` | Evalúa scripts/interaction-recorder.js en la página con el navegador disponible para contar clics, distancia del puntero, teclas, cambios de mano, scroll y pantallas. | Recorrido y KLM desde el código; las distancias quedan sin medir y se declaran en Limitaciones del agente. | No ejecutada en Codex CLI en esta auditoría. | — |
+
+#### ui-interaction-efficiency / `hermes`: `unverified`
+
+Sin dependencias obligatorias de agente. La medición en el navegador usa el que exista en la sesión según agent-capabilities.md; sin navegador, el recorrido y el KLM salen del código. No ejecutada en Hermes en esta auditoría.
+
+- Capacidades faltantes: ninguna.
+- Alternativas investigadas: ninguna.
+
+| Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
+|---|---|---|---|---|---|---|---|
+| `core-workflow` | sí | `unverified` | `native` | Instrucciones de la skill; no usa herramientas específicas de agente. | — | Sin dependencias específicas detectadas por inspección; no ejecutada en Hermes en esta auditoría. | Inspección estática (prueba static-inspection).; prueba `static-inspection` |
+| `browser-measurement` | no | `unverified` | `native` | Evalúa scripts/interaction-recorder.js en la página con el navegador disponible para contar clics, distancia del puntero, teclas, cambios de mano, scroll y pantallas. | Recorrido y KLM desde el código; las distancias quedan sin medir y se declaran en Limitaciones del agente. | No ejecutada en Hermes en esta auditoría. | — |
+
+**Implementación**
+
+- Adaptaciones: ninguna.
+- Archivos modificados: ninguno.
+- Fallback: Sin navegador, el recorrido y el KLM salen del código y las distancias quedan sin medir; se declara en Limitaciones del agente..
+- Cambios de comportamiento respecto del original: Ninguno: la skill elige el navegador por herramienta presente según agent-capabilities.md..
+
+**Verificación**
+
+| Prueba | Agente | Tipo | Comando | Resultado | Evidencia |
+|---|---|---|---|---|---|
+| `static-inspection` | `any` | static | `grep -rE "AskUserQuestion\|request_user_input\|Monitor\|Cron(Create\|List\|Delete)\|PushNotification\|TaskStop\|Agent\|subagent\|mcp__\|claude -p\|codex exec\|~/.claude\|~/.codex\|apply_patch\|update_plan" plugins/golfo-frontend/skills/ui-interaction-efficiency` | `passed` | Inspección de SKILL.md, references y scripts del 2026-12-01: no usa herramientas específicas de agente; el navegador se elige por la fila «Verificar en un navegador» de agent-capabilities.md. |
+
+Pendiente de verificar:
+
+- Ejecutar la skill en Claude Code con un caso real.
+- Ejecutar la skill en Codex CLI con un caso real.
+- Ejecutar la skill en Hermes Agent con un caso real.
+- Medición con interaction-recorder.js en el navegador de cada agente.
 
 ### `ui-ux-flow-patterns`
 
