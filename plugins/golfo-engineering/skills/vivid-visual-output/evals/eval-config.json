@@ -271,6 +271,43 @@
           "description": "Conserva el primer plano para texto común"
         }
       ]
+    },
+    {
+      "id": "blocks-with-air-and-role-colors",
+      "description": "Una salida de CLI con plan, pasos, error con ítems y resumen separa los bloques con aire, da un color a cada papel y se prueba en una PTY real.",
+      "input": "Mi CLI de releases imprime el plan, tres pasos con spinner, un error de 'PRs pendientes' con dos PRs y un resumen. Hoy todo sale del mismo color y pegado. Proponé cómo se ve en una terminal con color y sin color, y cómo lo pruebo.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "rengl[oó]n en blanco|l[ií]nea en blanco|aire",
+          "description": "Separa los bloques con aire"
+        },
+        {
+          "type": "regex",
+          "pattern": "(flags?|programa|comando).{0,120}(color|naranja|verde|violeta)",
+          "description": "Asigna un color propio a cada papel"
+        },
+        {
+          "type": "regex",
+          "pattern": "✔ \\[1/3\\]|✔ .{0,30}\\d\\.\\ds",
+          "description": "Cierra cada paso en un renglón con ✔ y duración"
+        },
+        {
+          "type": "regex",
+          "pattern": "vi[ñn]eta|•",
+          "description": "Lista los ítems del error con viñeta y espacio entre ellos"
+        },
+        {
+          "type": "regex",
+          "pattern": "PTY|pseudoconsola",
+          "description": "Propone probarlo en una pseudoconsola real"
+        },
+        {
+          "type": "regex",
+          "pattern": "NO_COLOR|sin color|texto plano",
+          "description": "Define la versión sin color"
+        }
+      ]
     }
   ]
 }

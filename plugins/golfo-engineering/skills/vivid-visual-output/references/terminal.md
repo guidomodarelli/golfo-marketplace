@@ -6,7 +6,7 @@ Cómo lograr una salida linda y con vida que se degrade bien. Los kits resuelven
 
 1. [Capacidades](#1-capacidades)
 2. [Anatomía de una corrida](#2-anatomía-de-una-corrida)
-3. [Estados, tablas y listas](#3-estados-tablas-y-listas)
+3. [Estados, tablas y listas](#3-estados-tablas-y-listas) · [Bloques que se reutilizan](#bloques-que-se-reutilizan)
 4. [Ancho](#4-ancho)
 5. [Esperas](#5-esperas)
 6. [Salida limpia](#6-salida-limpia)
@@ -121,13 +121,40 @@ Diferenciar marca, texto y estados en vez de teñir todo del color de marca. Ele
 | Datos secundarios | `<valores>`, `[ ]`, `\|`, `(default …)`, duración, versión, bordes | Atenuado |
 | Estados | Los cinco de arriba, los códigos de salida (`0`, `1`, `2`) y lo destructivo (`BORRA`) | Los de los estados: lo destructivo y el `1`, con el de error |
 
+- **Excepción para lo que convive en la misma pantalla.** Programa, flags, variables de entorno, comandos y valores aparecen juntos en la ayuda y en los planes: ahí cada papel lleva su propio color (por ejemplo programa violeta en negrita, flags naranja en negrita, variables magenta, comandos verde en negrita, valores atenuados, enlaces en el acento), y eso reemplaza, para esos papeles, la columna «Color» de la tabla. Más matices sí, pero fijos por papel y en una sola tabla de constantes: el color nunca depende de la opción, y marca, foco, títulos y estados siguen como en la tabla.
 - **Tonos medios**, que se lean sobre fondo oscuro y claro: el Terminal de macOS arranca con fondo claro, y un amarillo o un cian muy claros ahí desaparecen. Renderizar la salida sobre los dos fondos antes de darla por buena.
-- Los temas de los kits traen pocos colores de ejemplo (`accent`, `muted` y los estados), y alcanzan: combinarlos con negrita y atenuación en vez de sumar un matiz por papel. Agregar un segundo acento solo si dos papeles que aparecen juntos no se distinguen de ninguna otra forma.
+- Fuera de esa excepción, los temas de los kits traen pocos colores de ejemplo (`accent`, `muted` y los estados), y alcanzan: combinarlos con negrita y atenuación en vez de sumar un matiz por papel. Agregar un segundo acento solo si dos papeles que aparecen juntos no se distinguen de ninguna otra forma.
 - En PTY, verificar que contador, foco y títulos usen el mismo acento, que el texto común siga el primer plano del terminal y que el significado de los estados no dependa solo del color.
 
 - **Tablas:** alinear por ancho visible, con los escapes ya quitados. Números y duraciones a la derecha. Títulos en negrita o atenuados, sin grilla completa.
 - **Listas:** la jerarquía va con sangría, no solo con color. Viñetas de una celda.
 - **Columnas alineadas:** usar glifos de una celda. Un emoji ocupa dos en casi todas las terminales, pero no en todas.
+
+### Bloques que se reutilizan
+
+Patrones medidos en una CLI real y verificados en una pseudoconsola. Cada uno tiene su versión sin color; los renglones en blanco solo existen con color.
+
+| Bloque | Con color | Sin color / agente |
+|---|---|---|
+| **Aire** | Un renglón en blanco antes de la tarjeta, de cada sección, del plan, del resumen, del error y del bloque de comando; nunca dos seguidos | Sin renglones extra |
+| **Tarjeta** | Borde con degradé por carácter (con menos de 24 bits, el acento), título del programa en negrita, versión atenuada a la derecha, divisor y descripción atenuada; hasta 80 columnas | Recuadro ASCII `+---+` (o nada bajo un agente) |
+| **Sección** | `── Título ──────` con regla atenuada de 44 columnas como máximo y el título en el acento | Solo el título |
+| **Datos de un plan** | Etiqueta atenuada con `:` y valor en el primer plano; el comando, con el color de comando | `Etiqueta: valor` |
+| **Paso** | Un renglón por paso: spinner, `[1/3]` atenuado, título, barra de progreso `━━━───` (16 celdas, solo con total conocido) y `7s / 120s`; al terminar, ese renglón se reemplaza por `✔ [1/3] título 1.2s`, o por `✖ [1/3] título` si falló. Un resultado esperado (código «no encontrado») cuenta como hecho | Título, `  + hecho · 2s` y latido cada 20 s; el agente solo ve el título |
+| **Pregunta** | Activa: `?` en el acento, etiqueta en negrita, pista `[S/n]` atenuada. Respondida: sube, borra y deja `✔ etiqueta › respuesta` con la respuesta en el acento. Enter acepta el valor por defecto, que va en mayúscula | `etiqueta [S/n]: ` y `+ etiqueta: respuesta` |
+| **Menú** | Opción enfocada con `❯` en el acento y negrita; el resto sangrado | Lista numerada |
+| **Aviso** | `▲ Título` en ámbar y negrita y, debajo, `│ detalle` con la barra ámbar; el comando de recuperación va resaltado | `! título: detalle` |
+| **Error** | Renglón en blanco, etiqueta `✖ error:` en rojo y el mensaje en el primer plano; cada ítem del mensaje con viñeta `•` sangrada y un renglón en blanco entre ítems; el enlace de un ítem va debajo, sangrado el doble y con el color de enlace; las notas finales, cada una en su párrafo con sangría | `x error:` y viñetas `-` |
+| **Bloque de comando** | Encabezado con ícono de terminal (o `$`) y etiqueta en negrita; el comando sangrado en verde, partido con ` \` atenuado y sin cortar nunca un argumento | `$ etiqueta` y el comando plano |
+| **Resumen** | Recuadro verde: título `✔ …` en negrita con el distintivo (versión, sitio, ámbito) a la derecha, secciones `├─ Título ───┤` y etiquetas atenuadas alineadas; si no entra, cada valor debajo de su etiqueta; un dato indivisible (URL, SHA) va entero, sin borde | Líneas `  Etiqueta · valor` |
+| **Ayuda** | Títulos en el acento, una tabla de dos columnas por sección y, dentro de cada descripción, flags, `<valores>`, variables y `` `comandos` `` pintados con su rol (solo variables conocidas, para no teñir siglas como ASCII); apilada a 40 columnas o menos | Mismo texto sin escapes |
+
+Reglas que evitan los fallos más comunes:
+
+- Pintar por partes (glifo, etiqueta, valor) hace que un test que busque `✔ etiqueta › valor` en los bytes crudos no lo encuentre. Probar sobre el texto visible, sin secuencias de color, y usar los bytes crudos solo para verificar el color.
+- Un paso que termina con un código de salida esperado no se marca como fallo.
+- La línea del spinner se arma priorizando el tiempo (`7s / 120s`) y recorta primero el título.
+- El resumen no suma su propio renglón en blanco final si lo que sigue es una sección: dos renglones seguidos rompen el ritmo.
 
 ### Emojis
 
@@ -1735,6 +1762,43 @@ tool --json | node -e "JSON.parse(require('fs').readFileSync(0, 'utf8'))"   # JS
 **En una terminal real, a 120, 80 y 40 columnas, en color y con `NO_COLOR=1`.** Ninguna fila partida, todos los datos a la vista y el tema correcto. A 120 columnas, tablas, recuadros y la tarjeta de encabezado no pasan de 80.
 
 **Ctrl+C durante el spinner.** Cursor visible, línea limpia y estado de salida distinto de 0.
+
+**Presentación en una pseudoconsola real.** Cada bloque de «Bloques que se reutilizan» lleva sus pruebas en una PTY real, sin simular la detección de color: color por papel (bytes crudos), texto visible, anchos a 120, 80, 40 y 24 columnas, profundidades truecolor, 256 y 16, aire entre bloques (nunca dos renglones en blanco seguidos), y modo plano, `NO_COLOR` y agente sin escapes. Conviene además una mutación manual (cambiar un color o quitar un renglón en blanco) para confirmar que la prueba falla. Un arnés mínimo en Python (Linux y macOS; en Windows, el equivalente con `pywinpty` o `node-pty`) corre el programa real, fija el ancho y separa bytes crudos de texto visible:
+
+```python
+import fcntl, os, pty, re, struct, subprocess, termios
+
+ESCAPE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+
+def run_in_pty(command, environment, columns=80):
+    """Corre el comando real en una PTY de `columns` columnas; devuelve (estado, salida cruda)."""
+    leader, follower = pty.openpty()
+    fcntl.ioctl(follower, termios.TIOCSWINSZ, struct.pack("HHHH", 40, columns, 0, 0))
+    process = subprocess.Popen(command, stdin=follower, stdout=follower, stderr=follower, env=environment)
+    os.close(follower)
+    chunks = []
+    while True:
+        try:
+            chunk = os.read(leader, 4096)
+        except OSError:  # EIO en Linux: el hijo cerró la PTY
+            break
+        if not chunk:
+            break
+        chunks.append(chunk)
+    os.close(leader)
+    return process.wait(), b"".join(chunks).decode("utf-8", "replace")
+
+def visible_lines(screen):
+    return ESCAPE.sub("", screen).replace("\r\n", "\n").split("\n")
+
+# En cada test: el color con los bytes crudos, el contenido y el aire con el texto visible.
+status, screen = run_in_pty(["tool", "release"], {**base_environment, "COLORTERM": "truecolor"}, columns=40)
+assert "1;38;2;52;131;250mPlan" in screen                       # título en el acento
+lines = visible_lines(screen)
+assert all(lines[i] or lines[i + 1] for i in range(len(lines) - 1))  # nunca dos renglones en blanco seguidos
+```
+
+Cada perfil (truecolor, 256, 16, `NO_COLOR=1`, agente) es un entorno explícito que el test arma desde cero, sin heredar el de quien lo corre.
 
 **Un error forzado durante el spinner.** Lo mismo, más una línea de error clara.
 
