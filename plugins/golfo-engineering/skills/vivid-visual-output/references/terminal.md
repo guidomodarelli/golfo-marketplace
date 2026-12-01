@@ -1763,12 +1763,10 @@ tool --json | node -e "JSON.parse(require('fs').readFileSync(0, 'utf8'))"   # JS
 
 **Ctrl+C durante el spinner.** Cursor visible, línea limpia y estado de salida distinto de 0.
 
-**Presentación en una pseudoconsola real.** Cada bloque de «Bloques que se reutilizan» lleva sus pruebas en una PTY real, sin simular la detección de color: color por papel (bytes crudos), texto visible, anchos a 120, 80, 40 y 24 columnas, profundidades truecolor, 256 y 16, aire entre bloques (nunca dos renglones en blanco seguidos), y modo plano, `NO_COLOR` y agente sin escapes. Conviene además una mutación manual (cambiar un color o quitar un renglón en blanco) para confirmar que la prueba falla. Un arnés mínimo en Python (Linux y macOS; en Windows, el equivalente con `pywinpty` o `node-pty`) corre el programa real, fija el ancho y separa bytes crudos de texto visible:
+**Presentación en una pseudoconsola real.** Cada bloque de «Bloques que se reutilizan» lleva sus pruebas en una PTY real, sin simular la detección de color: color por papel (bytes crudos), texto visible, anchos a 120, 80, 40 y 24 columnas, profundidades truecolor, 256 y 16, aire entre bloques (nunca dos renglones en blanco seguidos), y modo plano, `NO_COLOR` y agente sin escapes. Conviene además una mutación manual (cambiar un color o quitar un renglón en blanco) para confirmar que la prueba falla. Un arnés mínimo en Python (Linux y macOS; en Windows, el equivalente con `pywinpty` o `node-pty`) corre el programa real, fija el ancho y separa los bytes crudos (para el color) de lo que la terminal muestra al final (para contenido, ancho y aire). Quitar los escapes no alcanza: un spinner que se redibuja con `\r` dejaría todos sus cuadros pegados en un renglón, así que el texto visible sale del `ScreenEmulator` de más abajo:
 
 ```python
-import fcntl, os, pty, re, struct, subprocess, termios
-
-ESCAPE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+import fcntl, os, pty, struct, subprocess, termios
 
 def run_in_pty(command, environment, columns=80):
     """Corre el comando real en una PTY de `columns` columnas; devuelve (estado, salida cruda)."""
@@ -1788,13 +1786,16 @@ def run_in_pty(command, environment, columns=80):
     os.close(leader)
     return process.wait(), b"".join(chunks).decode("utf-8", "replace")
 
-def visible_lines(screen):
-    return ESCAPE.sub("", screen).replace("\r\n", "\n").split("\n")
+def visible_lines(screen, columns):
+    """Lo que queda en pantalla después de cada redibujo (\\r, ESC[nA, ESC[K), sin los escapes de color."""
+    emulator = ScreenEmulator(columns)
+    emulator.feed(screen)
+    return emulator.lines()
 
-# En cada test: el color con los bytes crudos, el contenido y el aire con el texto visible.
+# En cada test: el color con los bytes crudos; el contenido, el ancho y el aire con la pantalla final.
 status, screen = run_in_pty(["tool", "release"], {**base_environment, "COLORTERM": "truecolor"}, columns=40)
 assert "1;38;2;52;131;250mPlan" in screen                       # título en el acento
-lines = visible_lines(screen)
+lines = visible_lines(screen, columns=40)
 assert all(lines[i] or lines[i + 1] for i in range(len(lines) - 1))  # nunca dos renglones en blanco seguidos
 ```
 
@@ -1820,7 +1821,7 @@ Cada perfil (truecolor, 256, 16, `NO_COLOR=1`, agente) es un entorno explícito 
 
 - **Reloj y `sleep` inyectados.** Un `FakeClock` vuelve deterministas las duraciones. `sleep=self.fail` prueba que no hay pausas decorativas; `sleep=delays.append` verifica la secuencia exacta de reintentos sin esperar.
 - **`TtyStream`:** un `io.StringIO` que dice ser terminal, para ejercitar el camino con color y animación.
-- **Emulador de pantalla mínimo:** interpreta `\n`, `\r`, `ESC[nA` y `ESC[2K`, con el salto diferido en la última columna. Verifica qué queda en pantalla después de redibujar: la pregunta una sola vez, sin restos y ninguna fila más ancha que la terminal.
+- **Emulador de pantalla mínimo:** interpreta `\n`, `\r`, `ESC[nA`, `ESC[2K` y `ESC[K`, con el salto diferido en la última columna. Verifica qué queda en pantalla después de redibujar: la pregunta una sola vez, sin restos y ninguna fila más ancha que la terminal.
 - **Override del chequeo de terminal** en `can_prompt` para tests, que nunca anula `--no-input`.
 
 ```python
@@ -1841,7 +1842,7 @@ class TtyStream(io.StringIO):
 SCREEN_CONTROL = re.compile(r"\x1b\[([?\d;]*)([A-Za-z])")
 
 class ScreenEmulator:
-    """Lo que queda en pantalla: \\n, \\r, ESC[nA y ESC[2K, con salto diferido en la última columna."""
+    """Lo que queda en pantalla: \\n, \\r, ESC[nA, ESC[2K y ESC[K, con salto diferido en la última columna."""
 
     def __init__(self, columns):
         self.columns, self.rows, self.row, self.column, self.wrap_pending = columns, [[]], 0, 0, False
@@ -1857,6 +1858,8 @@ class ScreenEmulator:
                     self.row, self.wrap_pending = max(self.row - count, 0), False
                 elif command == "K" and parameters == "2":
                     self.rows[self.row] = []
+                elif command == "K" and parameters in ("", "0"):
+                    del self.rows[self.row][self.column:]   # borra hasta el final del renglón
                 position = control.end()          # ESC[...m, ESC[?25h y el resto no mueven el cursor
                 continue
             character = text[position]
