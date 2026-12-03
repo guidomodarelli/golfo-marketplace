@@ -38,7 +38,8 @@ test: {
       test: {
         name: 'components',
         environment: 'jsdom',
-        include: ['src/**/*.test.tsx'],
+        // Todo test que no sea de `logic` sigue acá: un `*.test.ts` sin renombrar no puede quedar afuera de los dos.
+        include: ['src/**/*.test.{ts,tsx}'],
         exclude: ['src/**/*.node.test.ts'],
         setupFiles: ['tests/setup.ts'],
       },
