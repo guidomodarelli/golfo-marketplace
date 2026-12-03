@@ -57,6 +57,7 @@ test: {
 }
 ```
 
+- **Sacar el setup de DOM del nivel raíz.** Con `extends: true` cada project hereda la config raíz y los `setupFiles` se suman, así que un setup de jsdom en la raíz también corre en `logic`: falla con `document is not defined` o le vuelve a cargar el costo que se quería sacar. Mover a `components` todo setup que use DOM (Testing Library, `jest-dom`, mocks de `window`) y dejar en la raíz solo el que no depende del entorno.
 - Marcarlos con una convención de nombre que el `include` pueda distinguir, por ejemplo el sufijo `*.node.test.ts`. Renombrar el archivo sin cambiar su contenido: el test es el mismo, solo cambia dónde corre.
 - **Verificar corriéndolo.** Un test puede tocar `window`, `document` o `localStorage` por un import indirecto (un módulo que al cargarse lee `window.matchMedia`, un store que se inicializa al importarse). Que el archivo no importe React no alcanza: correr el project `logic` y confirmar que pasa.
 - En este project, `isolate: false` (reutilizar el worker entre archivos) suele ser seguro de probar, porque la lógica pura rara vez deja estado global. Igual se verifica: correr la suite completa varias veces y en otro orden (`--sequence.shuffle`).
