@@ -1,12 +1,12 @@
 ---
 name: test-best-practices
-description: Standardizes automated tests with Vitest and Testing Library — naming and AAA structure, placement per the project's AGENTS.md (colocated *.test.ts(x) by default, never inside App Router routes), coverage expectations, strict assertions, isolation limited to injected domain ports and nock HTTP fixtures (no mocks of internal services, components, the design system or platform packages), per-locale or per-market variants, error-reporting feedback contracts (retries, loading, empty states, stale errors, async modal flows), and running tests before closing any change. Use whenever creating, updating, refactoring, or reviewing tests, including drafts that use Jest APIs.
+description: "Standardizes automated tests with Vitest and Testing Library — naming and AAA structure, placement per the project's AGENTS.md (colocated *.test.ts(x) by default, never inside App Router routes), coverage expectations, strict assertions, isolation limited to injected domain ports and nock HTTP fixtures (no mocks of internal services, components, the design system or platform packages), per-locale or per-market variants, error-reporting feedback contracts (retries, loading, empty states, stale errors, async modal flows), and running tests before closing any change. Use whenever creating, updating, refactoring, or reviewing tests, including drafts that use Jest APIs. Also use when tests or the CI job that runs them are slow and need speeding up (tests lentos, acelerar la suite, CI lento por los tests): measure first, move DOM-free tests out of jsdom, parallelize CI jobs and shard Vitest without deleting tests."
 license: MIT
 metadata:
-  version: "2.0.0"
+  version: "2.1.0"
   author: "Guido Modarelli"
   category: "testing"
-  tags: "testing, vitest, react, testing-library, nock, i18n"
+  tags: "testing, vitest, react, testing-library, nock, i18n, ci, sharding, test-performance"
   command: "/test-best-practices"
 ---
 
@@ -16,6 +16,7 @@ metadata:
 - Open `references/conventions.md` for every request: mandatory execution, naming, structure, placement, coverage, error-reporting contracts, and the output blocks.
 - For component/hook tests, also open `references/tests-by-component.md`, `references/expectations.md`, and `references/before-applying-mocks.md`.
 - For texts or behavior that vary by locale, market, or tenant, open `references/tests-by-locale.md` and apply the `describe.each` pattern.
+- Si la suite o el job de CI que la corre es lento y piden acelerarlo, abrí `references/suite-speed.md`: medir por archivo y por suite antes de tocar, sacar de jsdom los tests sin DOM, paralelizar los jobs, elegir los shards por duraciones medidas y nunca borrar ni saltear tests para ganar tiempo.
 
 ## Non-negotiable rules
 
@@ -32,3 +33,4 @@ metadata:
 - See [expectations.md](references/expectations.md) for assertion rules and examples.
 - See [before-applying-mocks.md](references/before-applying-mocks.md) for the isolation workflow: injected ports, `nock`, and time.
 - See [tests-by-locale.md](references/tests-by-locale.md) for `describe.each` patterns across locales, markets, or tenants.
+- Ver [suite-speed.md](references/suite-speed.md) para acelerar una suite de Vitest o un job de CI lento: medición, projects `node` y `jsdom`, `isolate`, `pool`, jobs paralelos, shards, costo y reporte.

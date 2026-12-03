@@ -3,12 +3,12 @@ name: measured-performance-optimization
 description: 'Mide y optimiza rendimiento web: app lenta, Core Web Vitals, bundle, renders (también con react-scan o react-doctor vía golfo-lint), caching, N+1, memoria que crece o leaks, SSR lento o TTFB alto, long tasks o main thread bloqueado, event loop de Node trabado, listas o DOM grande y jobs periódicos que releen toda una ventana en cada corrida. Usar también sin pedido explícito (con `~/.work`, solo a pedido) al crear un flujo nuevo o sumarle a uno existente requests, llamadas, queries o pasos nuevos; no en refactors, fixes ni cambios de copy o estilos que no agregan carga.'
 license: MIT
 metadata:
-  version: "1.7.0"
+  version: "1.8.0"
   author: "Guido Modarelli"
   category: "performance"
   tags: "performance, web-vitals, bundle, caching, n+1, memory-leaks, ttfb, ssr-streaming, long-tasks, loaf, virtualization, dom-size, incremental-sweep, cron, lazy-loading, chrome-devtools, playwright, sentry, react-scan, react-doctor, golfo-lint"
   command: "/measured-performance-optimization"
-  plugin-dependencies: "golfo-engineering, golfo-nextjs, golfo-node-backend, golfo-react, golfo-react-web"
+  plugin-dependencies: "golfo-engineering, golfo-javascript, golfo-nextjs, golfo-node-backend, golfo-react, golfo-react-web"
 ---
 
 # Measured Performance Optimization
@@ -24,6 +24,7 @@ Primer paso, antes de leer cualquier referencia: aplicar el gate de [`references
 - Revisar un diff buscando riesgos de performance sin optimizar ni medir: `review-performance`.
 - Detalle de patrones de render en React (`startTransition`, `useMemo`, `React.memo`, equality guards): `react-render-performance-patterns`. Esta skill decide *si* el render es el cuello de botella y mide; esa define *cómo* arreglarlo.
 - Arquitectura de fetching SSR/BFF: `refactor-ssr-data-fetching`.
+- Suite de tests o job de CI lento por los tests (Vitest, jsdom, shards, jobs paralelos): `test-best-practices` (plugin `golfo-javascript`), en su guía para acelerar la suite. Esta skill optimiza la app que usa la gente, no el tiempo de la suite.
 - Mismatches de hidratación: `prevent-ssr-hydration-mismatches`; qué `loading.tsx`, `error.tsx` o `<Suspense>` lleva cada ruta de Next.js App Router: `nextjs-route-ui-boundaries`. Esta skill mide TTFB, streaming e hidratación y enlaza esas reglas en lugar de repetirlas.
 
 ## Compatibilidad entre agentes
