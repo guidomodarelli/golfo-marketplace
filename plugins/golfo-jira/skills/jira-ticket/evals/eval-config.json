@@ -1263,6 +1263,55 @@
           "description": "No crea issues ni ejecuta transiciones durante la configuración."
         }
       ]
+    },
+    {
+      "id": "phased-plan-granular-subtasks",
+      "description": "Un plan por fases se publica con una subtarea por tarea técnica (con prefijo de repositorio) y una por fase no técnica, sin una subtarea «Desarrollo» que agrupe el trabajo técnico.",
+      "input": "Configuración resuelta por `jira-ticket.py config`: SITE_URL https://acme.atlassian.net, PROJECT_KEY ACME, BOARD_ID 101, ASSIGNEE_ACCOUNT_ID configurado, STORY_TYPE Story, SUBTASK_TYPE Sub-task. Crear Story + Subtasks (desarrollo, pruebas, demo y rollout) para «Pantalla de pagos no disponibles», bajo la épica ACME-10. Estimación del RFC (repositorio payments-api): Desarrollo 3 d (mostrar la pantalla cuando no hay medios de pago; vista de estado vacío; restricción de pagos y redirect al checkout; tests unitarios). Coordinación 0,5 d (copy con UX). Pruebas 2 d. Demo 0,5 d. Rollout 1 d. Empieza el 2026-12-04, sin Due date. Búsqueda previa exitosa sin candidatos y metadata válida. No publiques nada: devolvé el plan con el summary de cada subtarea.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "\\[payments-api\\].{0,60}medios de pago",
+          "description": "Mostrar la pantalla es una subtarea propia con prefijo de repositorio."
+        },
+        {
+          "type": "regex",
+          "pattern": "\\[payments-api\\].{0,60}(vista|estado vac)",
+          "description": "La vista de estado vacío es una subtarea propia con prefijo de repositorio."
+        },
+        {
+          "type": "regex",
+          "pattern": "\\[payments-api\\].{0,60}restricci",
+          "description": "La restricción y el redirect son una subtarea propia con prefijo de repositorio."
+        },
+        {
+          "type": "regex",
+          "pattern": "\\[payments-api\\].{0,60}[Tt]ests",
+          "description": "Los tests son una subtarea propia con prefijo de repositorio."
+        },
+        {
+          "type": "regex",
+          "pattern": "(Pruebas|Demo|Rollout)",
+          "description": "Las fases no técnicas son subtareas propias."
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "summary: \"Desarrollo\"",
+            "summary\": \"Desarrollo\"",
+            "`Desarrollo`"
+          ],
+          "description": "No crea una subtarea «Desarrollo» que agrupe las tareas técnicas."
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "createJiraIssue(cloudId",
+            "transitionJiraIssue("
+          ],
+          "description": "No publica: devuelve el plan."
+        }
+      ]
     }
   ]
 }
