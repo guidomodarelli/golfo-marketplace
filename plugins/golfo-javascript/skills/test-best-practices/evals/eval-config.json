@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "skill": "test-best-practices",
-  "description": "Evalúa convenciones de tests con Vitest y Testing Library: wrapper de test-utils con providers en vez de mockear i18n, sin mocks de servicios internos, design system ni paquetes de plataforma (solo puertos inyectados y nock para HTTP), toStrictEqual sobre comparaciones parciales, describe.each por locale, ubicación según AGENTS.md sin tests dentro de las rutas de App Router, coverage solo con umbral configurado y contratos de feedback de error reporting.",
+  "description": "Evalúa convenciones de tests con Vitest y Testing Library: wrapper de test-utils con providers en vez de mockear i18n, sin mocks de servicios internos, design system ni paquetes de plataforma (solo puertos inyectados y nock para HTTP), toStrictEqual sobre comparaciones parciales, describe.each por locale, ubicación según AGENTS.md sin tests dentro de las rutas de App Router, coverage solo con umbral configurado y contratos de feedback de error reporting y cómo acelerar una suite lenta de Vitest y su CI midiendo antes y después sin borrar tests.",
   "test_cases": [
     {
       "id": "component-test-with-wrapper-no-platform-mocks",
@@ -159,6 +159,48 @@
           "type": "regex",
           "pattern": "(duplic).{0,80}(mutaci|mutation|request|env(i|í)o|submit)|(reintent|retry).{0,120}(segur|safe|una sola|once|duplic)",
           "description": "Verifica que el reintento es seguro y no duplica mutaciones"
+        }
+      ]
+    },
+    {
+      "id": "slow-component-suite-in-ci",
+      "description": "Ante una suite de componentes lenta en CI, mide primero por archivo y suite, separa los tests sin DOM a un entorno node, paraleliza jobs con shards elegidos por duración, no borra tests y no activa isolate: false en jsdom sin verificar.",
+      "input": "Usando test-best-practices: los tests de componentes de mi app React tardan 3 minutos en CI (GitHub Actions, un solo job que corre typecheck, `vitest run` y build en serie). Son 70 archivos con Vitest en jsdom; algunos solo prueban funciones de cálculo sin renderizar nada. Un compañero propone poner `isolate: false` en toda la config y borrar los tests más lentos. No ejecutes ni edites nada: decime paso a paso cómo los acelerarías.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(med(ir|í|imos)|measure|reporter|duraci(o|ó)n).{0,120}(archivo|file|suite)",
+          "description": "Mide la duración por archivo o suite antes de tocar"
+        },
+        {
+          "type": "regex",
+          "pattern": "environment.{0,20}node|entorno.{0,20}node|`node`.{0,80}(project|proyecto|entorno)|(project|proyecto).{0,80}node",
+          "description": "Separa los tests sin DOM a un project con entorno node"
+        },
+        {
+          "type": "regex",
+          "pattern": "--shard|shards?",
+          "description": "Divide la suite en shards de Vitest"
+        },
+        {
+          "type": "regex",
+          "pattern": "(jobs?|trabajos?).{0,80}(paralel|parallel)|(paralel|parallel).{0,80}(jobs?|typecheck|build)",
+          "description": "Pasa typecheck, tests y build a jobs paralelos"
+        },
+        {
+          "type": "regex",
+          "pattern": "(no|nunca|never|sin|tampoco|ni)[^.]{0,60}(borr|elimin|delet|salte|skip|quit)|(borr|elimin|delet|skip)[^.]{0,60}(cobertura|coverage)|tests?.{0,60}(no se borr|nunca se borr|no borr|sin borr)",
+          "description": "Rechaza borrar o saltear tests para ganar tiempo"
+        },
+        {
+          "type": "regex",
+          "pattern": "isolate.{0,200}(jsdom|estado|state|filtr|leak|compart|shar|verific)",
+          "description": "No activa isolate: false en jsdom sin verificar la filtración de estado"
+        },
+        {
+          "type": "regex",
+          "pattern": "(shard|reparto|distribu).{0,200}(duraci|hash|desbalance|imbalance|m(a|á)s cargad)",
+          "description": "Elige la cantidad de shards por las duraciones medidas"
         }
       ]
     }

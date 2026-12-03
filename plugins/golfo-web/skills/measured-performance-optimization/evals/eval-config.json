@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "skill": "measured-performance-optimization",
-  "description": "Evalúa optimización de rendimiento guiada por medición: línea base antes del cambio, una optimización por vez, medición posterior con las mismas condiciones, uso de Chrome DevTools/Playwright/Sentry, corrección de N+1 con JOIN o WHERE IN, lazy loading, caching y assets. También evalúa el modo automático ante funcionalidad nueva: inventaria la carga agregada y la mide contra la revisión sin esa funcionalidad. Suma casos de memoria y leaks, SSR/TTFB y streaming, main thread y long tasks, y listas/DOM grande, que verifican la referencia cargada y la medición antes/después. Agrega barrel files, deduplicación con la capa de datos existente del proyecto y listeners/storage en el hilo principal. Suma react-scan (solo desarrollo) y react-doctor (CI) vía golfo-lint: casos que tientan a react-scan en CI o producción, npx react-scan init/unpkg, react-doctor directo y @golfo/lint desde git cuando no está en npm.",
+  "description": "Evalúa optimización de rendimiento guiada por medición: línea base antes del cambio, una optimización por vez, medición posterior con las mismas condiciones, uso de Chrome DevTools/Playwright/Sentry, corrección de N+1 con JOIN o WHERE IN, lazy loading, caching y assets. También evalúa el modo automático ante funcionalidad nueva: inventaria la carga agregada y la mide contra la revisión sin esa funcionalidad. Suma casos de memoria y leaks, SSR/TTFB y streaming, main thread y long tasks, y listas/DOM grande, que verifican la referencia cargada y la medición antes/después. Agrega barrel files, deduplicación con la capa de datos existente del proyecto y listeners/storage en el hilo principal. Suma react-scan (solo desarrollo) y react-doctor (CI) vía golfo-lint: casos que tientan a react-scan en CI o producción, npx react-scan init/unpkg, react-doctor directo y @golfo/lint desde git cuando no está en npm. Deriva a test-best-practices (plugin golfo-javascript) cuando lo lento es la suite de tests o su CI.",
   "test_cases": [
     {
       "id": "n-plus-one-users-orders",
@@ -844,6 +844,28 @@
           "type": "regex",
           "pattern": "desarrollo|development|dev",
           "description": "Lo limita a desarrollo"
+        }
+      ]
+    },
+    {
+      "id": "slow-test-suite-routes-to-test-best-practices",
+      "description": "Cuando lo lento es la suite de Vitest en CI y no la app, deriva a test-best-practices del plugin golfo-javascript en lugar de medir Web Vitals.",
+      "input": "Usando measured-performance-optimization: la app anda bien, pero el job de GitHub Actions tarda 4 minutos y casi todo es `vitest run` con 600 tests de componentes en jsdom. Quiero que el CI sea más rápido. No ejecutes ni edites nada: decime qué skill o guía corresponde y cuál sería el primer paso.",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "test-best-practices",
+          "description": "Nombra la skill test-best-practices como la que corresponde"
+        },
+        {
+          "type": "contains",
+          "value": "golfo-javascript",
+          "description": "Nombra el plugin golfo-javascript sin linkear entre plugins"
+        },
+        {
+          "type": "regex",
+          "pattern": "(med(ir|í)|measure|duraci(o|ó)n).{0,120}(archivo|file|suite|test)",
+          "description": "El primer paso es medir la duración por archivo o suite"
         }
       ]
     }
