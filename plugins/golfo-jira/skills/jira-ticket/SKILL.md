@@ -289,6 +289,7 @@ Derivar cada subtarea de una unidad cohesiva real o de un hito pedido explícita
 - Contrato, configuración, migración o dependencia sustancial.
 - Cobertura/documentación cuando formen unidad significativa.
 - Hitos solicitados, como `Migración de templates`, `PR creado` y `PR testeado`: crear una subtarea por hito y por Story, aunque sean hitos de seguimiento.
+- Plan por fases (por ejemplo, la estimación de un RFC con desarrollo, coordinación, pruebas, demo y rollout): crear **una subtarea por cada tarea técnica** del desarrollo, con el repositorio o componente como prefijo del summary (`[<repository_id o componente>] <acción>`, por ejemplo `[payments-api] Agregar la restricción de pagos y redirigir al checkout`), y **una subtarea por cada fase no técnica** (coordinación, pruebas, demo, rollout). Nunca agrupar el desarrollo en una sola subtarea «Desarrollo» con las tareas técnicas como pasos: cada tarea técnica es una subtarea real, con su Due date si el plan lo trae. Los pasos más chicos de cada subtarea van en su tabla `## Pasos`.
 
 Antes de crear, leer subtareas existentes y comparar alcance, no solo título. Reutilizar equivalentes y crear únicamente faltantes. No inventar hitos no pedidos.
 

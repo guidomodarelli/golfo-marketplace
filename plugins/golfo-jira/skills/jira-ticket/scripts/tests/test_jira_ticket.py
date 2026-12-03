@@ -195,6 +195,22 @@ def test_sprint_pick_two_candidates_is_ambiguous():
     assert result["status"] == "ambiguous" and result["sprint"] is None
 
 
+RELEASE_OPTIONAL_SPRINT_REGEX = r"^(?P<year>[0-9]{4})\.Q(?P<quarter>[1-4])\.R[0-9]+(?:\.S[0-9]+)?$"
+
+
+def test_sprint_pick_accepts_release_only_names_with_optional_sprint_suffix():
+    regex_config = config(JIRA_TICKET_SPRINT_NAME_REGEX=RELEASE_OPTIONAL_SPRINT_REGEX)
+    release_only = jira_ticket.pick_sprint(jql_with(sprint(9, "2026.Q4.R3")), dt.date(2026, 12, 4), regex_config)
+    with_sprint = jira_ticket.pick_sprint(jql_with(sprint(10, "2026.Q4.R2.S4")), dt.date(2026, 11, 20), regex_config)
+    assert release_only["status"] == "ok" and release_only["sprint"]["id"] == 9 and release_only["quarter_checked"] is True
+    assert with_sprint["status"] == "ok" and with_sprint["sprint"]["id"] == 10
+
+
+def test_sprint_pick_rejects_release_only_names_with_strict_regex():
+    result = jira_ticket.pick_sprint(jql_with(sprint(9, "2026.Q4.R3")), dt.date(2026, 12, 4), config())
+    assert result["status"] == "none" and result["sprint"] is None
+
+
 def test_sprint_pick_without_regex_only_filters_board_and_state():
     result = jira_ticket.pick_sprint(jql_with(sprint(7, "Sprint 34"), sprint(8, "Otro", board=999)), dt.date(2026, 11, 13), config(JIRA_TICKET_SPRINT_NAME_REGEX=None))
     assert result["status"] == "ok" and result["sprint"]["id"] == 7 and result["quarter_checked"] is False

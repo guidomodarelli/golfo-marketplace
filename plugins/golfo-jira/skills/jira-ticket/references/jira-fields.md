@@ -69,7 +69,7 @@ Padre y subtareas usan mismo quarter esperado.
 ## Sprint
 
 Solo si `<SPRINT_FIELD>` y `<BOARD_ID>` están configurados. Nunca calcular nombre ni id del sprint: descubrirlo en Jira.
-`<SPRINT_NAME_REGEX>` (opcional) describe el nombre de los sprints del tablero. Si define los grupos `year` y `quarter`, el sprint además debe coincidir en año y quarter con la fecha de sistema. Ejemplo de convención año, quarter, release y sprint: `^(?P<year>[0-9]{4})\.Q(?P<quarter>[1-4])\.R[0-9]+\.S[0-9]+$`.
+`<SPRINT_NAME_REGEX>` (opcional) describe el nombre de los sprints del tablero. Si define los grupos `year` y `quarter`, el sprint además debe coincidir en año y quarter con la fecha de sistema. Ejemplo de convención año, quarter, release y sprint opcional (acepta `2026.Q4.R2.S4` y también `2026.Q4.R3`, para tableros que pasan a sprints de release completa): `^(?P<year>[0-9]{4})\.Q(?P<quarter>[1-4])\.R[0-9]+(?:\.S[0-9]+)?$`. Si el tablero cambia de convención y la regex deja de cubrir el sprint activo, `sprint-pick` devuelve `none`: actualizar `JIRA_TICKET_SPRINT_NAME_REGEX` en vez de elegir el sprint a mano.
 
 ### Descubrimiento
 
