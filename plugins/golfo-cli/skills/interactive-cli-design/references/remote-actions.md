@@ -148,7 +148,8 @@ Un POST puede responder 5xx **después** de aplicarse: el CLI informa un fallo y
 
 1. **Releer el estado real** antes de cualquier reintento.
 2. **Si ya quedó aplicado**, el paso está hecho. Se registra aparte, para que se sepa que no lo confirmó la respuesta: `confirmed_by_readback: true` en el JSON y en el registro, y en el paso `✓ hecho (confirmado al releer, HTTP 503)`.
-3. **Si no**, reintentar con esperas crecientes de una constante, mandando **solo lo que falta** según la relectura (las restricciones que no encontró, no la lista entera), y releer antes de cada intento.
+3. **Si no**, reintentar con esperas crecientes de una constante, mandando **solo lo que falta** según la relectura (las restricciones que no encontró, no la lista entera). Se relee también **después de cada espera, justo antes de reenviar**: un POST que venció puede terminar durante la espera, y con la relectura de antes se mandaría de nuevo lo que ya quedó aplicado.
+   Si la relectura puede quedar atrasada (una API con consistencia eventual, que tarda en mostrar lo escrito), releer no alcanza: reintentar solo con una clave de idempotencia que la API respete (`Idempotency-Key`) o con una garantía de que lo ausente no está en camino; si no hay ninguna, no reintentar el POST y decir cómo comprobarlo a mano.
 4. **Si la relectura falla, no repetir el POST** y propagar el error original del POST: sin saber qué quedó, otro intento puede duplicar. Un 404 de la relectura no es una falla: significa «todavía no existe», o sea, no aplicado.
 5. **El error final dice cuántos intentos hizo** (`HTTP 503 tras 4 intentos`), con el `attempts` del error original.
 
@@ -175,9 +176,16 @@ def create_with_readback(send, read_current, wanted, delays_seconds=CREATE_RETRY
     `confirmed_by_readback`: True si el POST falló pero la relectura lo encontró aplicado."""
     maximum_attempts = len(delays_seconds) + 1
     missing = set(wanted)
-    attempt = 0
-    while True:
-        attempt += 1
+    last_error = None
+    for attempt in range(1, maximum_attempts + 1):
+        if last_error is not None:
+            if on_retry:
+                on_retry(attempt, maximum_attempts)
+            sleep(delays_seconds[attempt - 2])
+            # Un POST que venció puede terminar durante la espera: releer justo antes de reenviar.
+            missing, done = remaining(read_current, wanted, last_error)
+            if done:
+                return True
         try:
             send(missing)
             return False
@@ -185,18 +193,21 @@ def create_with_readback(send, read_current, wanted, delays_seconds=CREATE_RETRY
             post_error.attempts = attempt
             if not is_transient_for_create(post_error):
                 raise
-            try:
-                applied = read_applied(read_current)
-            except ApiError:
-                raise post_error from None  # sin saber qué quedó, otro POST podría duplicar
-            missing = set(wanted) - applied
-            if not missing:
+            last_error = post_error
+            missing, done = remaining(read_current, wanted, post_error)
+            if done:
                 return True
-            if attempt > len(delays_seconds):
-                raise post_error
-        if on_retry:
-            on_retry(attempt + 1, maximum_attempts)
-        sleep(delays_seconds[attempt - 1])
+    raise last_error
+
+def remaining(read_current, wanted, post_error):
+    """Lo que falta según la relectura. Si la relectura falla, propaga el error del POST:
+    sin saber qué quedó, otro POST podría duplicar."""
+    try:
+        applied = read_applied(read_current)
+    except ApiError:
+        raise post_error from None
+    missing = set(wanted) - applied
+    return missing, not missing
 ```
 
 La relectura que falla propaga el error del POST, no el suyo, porque es el que explica qué no se pudo hacer; el de la relectura va al log de `--debug`. El 424 entra como pasajero solo en este flujo: es el «todavía no veo la dependencia» de una API que tarda en enterarse de un alta anterior ([Esperas de propagación](#esperas-de-propagación)).

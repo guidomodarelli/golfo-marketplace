@@ -4,11 +4,12 @@ Para cuando el proyecto no tiene librería de prompts y no conviene sumar una, o
 
 ## Índice
 
-1. [Menú con flechas y filtro](#menú-con-flechas-y-filtro) · [Windows (msvcrt)](#windows-msvcrt) · [Leyenda de teclas](#leyenda-de-teclas) · [Multiselect con filtro](#multiselect-con-filtro)
-2. [Trampas del menú](#trampas-del-menú)
-3. [Recordar respuestas](#recordar-respuestas)
-4. [Secretos](#secretos) · [Del wrapper al programa](#del-wrapper-al-programa)
-5. [Ctrl+C una sola vez](#ctrlc-una-sola-vez)
+1. [Menú con flechas y filtro](#menú-con-flechas-y-filtro) · [Windows (msvcrt)](#windows-msvcrt) · [Ventana de opciones](#ventana-de-opciones) · [Leyenda de teclas](#leyenda-de-teclas) · [Multiselect con filtro](#multiselect-con-filtro) · [Opción «Otro…»](#opción-otro)
+2. [Teclas globales: una sola sesión de teclado](#teclas-globales-una-sola-sesión-de-teclado)
+3. [Trampas del menú](#trampas-del-menú)
+4. [Recordar respuestas](#recordar-respuestas)
+5. [Secretos](#secretos) · [Del wrapper al programa](#del-wrapper-al-programa)
+6. [Ctrl+C una sola vez](#ctrlc-una-sola-vez)
 
 ## Menú con flechas y filtro
 
@@ -196,6 +197,45 @@ Las pistas son constantes, como el resto del copy:
 FILTER_NO_MATCHES = "nada coincide: Backspace borra, Esc limpia"
 ```
 
+### Ventana de opciones
+
+Una lista que no entra en el alto de la terminal rompe el redibujo igual que una fila más ancha que ella: las filas de arriba salen de la pantalla, el menú sube menos de lo que ocupa y queda repetido. Por eso el menú muestra una ventana de a lo sumo `MAXIMUM_VISIBLE_OPTIONS` filas que sigue al resaltado, y dice cuántas quedan afuera de cada lado:
+
+```text
+? ¿Qué servicios publico? · 1 marcadas
+  ↑ 3 más
+  ○ geolocation    ubicación de choferes
+❯ ◉ notifications  push, mail y SMS
+  ○ search         índices de búsqueda
+  ↓ 5 más
+
+ ↑/↓  mover · Espacio  marcar · Enter  confirmar · escribí  filtrar
+```
+
+- **El resaltado queda en el medio** mientras se puede, y la ventana se pega al principio o al final en los bordes: así al bajar se ve lo que viene, sin saltos de una página entera.
+- **`↑ N más` y `↓ N más` van en su propia fila**, con el estilo de texto secundario del proyecto (`vivid-visual-output`), y solo si hay opciones de ese lado. Cuentan en las filas que el redibujo sube, y el alto total del menú cambia con ellos.
+- **El tope sale del alto de la terminal**: `min(MAXIMUM_VISIBLE_OPTIONS, filas - filas fijas)`, con las filas fijas de la pregunta, las dos flechas, la leyenda y lo que el script tenga reservado arriba (un encabezado fijo). Nunca menos de 3.
+- **Cada cambio de filtro recalcula la ventana** desde la primera coincidencia, como el resaltado. Las flechas en círculo saltan del último al primero y la ventana va con él.
+- **En el menú numerado no hay ventana**: se listan todas, porque el número sirve justamente para no recorrerlas.
+
+```python
+MAXIMUM_VISIBLE_OPTIONS = 8
+MINIMUM_VISIBLE_OPTIONS = 3
+HIDDEN_ABOVE = "↑ {count} más"
+HIDDEN_BELOW = "↓ {count} más"
+
+def visible_window(cursor: int, total: int, size: int) -> range:
+    """Las posiciones que se dibujan: `size` filas con el resaltado en el medio, pegadas a los bordes."""
+    size = max(1, min(size, total))
+    start = min(max(0, cursor - size // 2), total - size)
+    return range(start, start + size)
+
+def window_size(terminal_rows: int, fixed_rows: int) -> int:
+    return max(MINIMUM_VISIBLE_OPTIONS, min(MAXIMUM_VISIBLE_OPTIONS, terminal_rows - fixed_rows))
+```
+
+Con 15 opciones y ventana de 8: el resaltado en 0 dibuja 0 a 7 (`↓ 7 más`), en 6 dibuja 2 a 9 (`↑ 2 más`, `↓ 5 más`) y en 14 dibuja 7 a 14 (`↑ 7 más`).
+
 ### Leyenda de teclas
 
 La ayuda de atajos de un select o un multiselect es un bloque con forma fija, no una pista suelta al lado de la pregunta:
@@ -208,13 +248,13 @@ La ayuda de atajos de un select o un multiselect es un bloque con forma fija, no
  ↑/↓  mover · Espacio  marcar · Enter  confirmar · Esc  limpiar
 ```
 
-- **Cada par es tecla + acción.** La tecla va como chip en el acento y en negrita; la acción, atenuada al lado; entre pares, un `·` atenuado. Sin color, la tecla va entre corchetes (`[Espacio] marcar · [Enter] confirmar`), así sigue distinguiéndose del texto.
-- **Renglón propio, debajo de la lista, con uno en blanco antes**: separada de las opciones, la vista la encuentra sin leer la lista. Cuenta en las filas que el redibujo sube.
+- **Cómo se ve** (chip de la tecla, acción atenuada, separador, forma sin color, renglón propio debajo de la lista con uno en blanco antes) lo define `vivid-visual-output` (`references/terminal.md`, «Bloques que se reutilizan», fila «Leyenda de teclas»). Acá solo va qué teclas lleva y cómo se redibuja.
+- **Cuenta en las filas que el redibujo sube**, junto con el renglón en blanco que la separa de la lista.
 - **Solo lo que vale ahora.** Las teclas del widget y del estado actual: `Espacio marcar` solo en un multiselect, `Esc limpiar` y `Backspace borrar` solo con filtro escrito, `escribí filtrar` solo si la lista filtra. Se recalcula en cada tecla, como el resto del menú.
 - **El contador va en el encabezado** (`· 2 marcadas`), no en la leyenda: la leyenda dice qué se puede hacer, el encabezado en qué estado está.
-- **En una terminal angosta se parte por pares**, nunca en medio de uno: si el próximo par no entra en `columnas - 1`, pasa al renglón siguiente con su `·` al principio omitido.
+- **En una terminal angosta se parte por pares**, nunca en medio de uno: si el próximo par no entra en `columnas - 1`, pasa al renglón siguiente sin el separador al principio. Cada renglón de más también cuenta en el redibujo.
 - **Se borra al responder**, junto con la lista: queda sola la línea `✓ pregunta › respuesta`.
-- **Bajo un agente no hay leyenda**, porque no hay prompt. Cómo se ve en cada modo: `vivid-visual-output` (`references/terminal.md`, «Bloques que se reutilizan», fila «Leyenda de teclas»).
+- **Bajo un agente no hay leyenda**, porque no hay prompt.
 
 Los pares son constantes, y la leyenda se arma con los que aplican:
 
@@ -241,7 +281,7 @@ def legend_lines(pairs: list, columns: int, paint_key, paint_muted) -> list:
     lines, current, current_width = [], "", 0
     separator = paint_muted(KEY_LEGEND_SEPARATOR)
     for key, action in pairs:
-        chip = paint_key(key)  # sin color: f"[{key}]"
+        chip = paint_key(key)  # estilo y forma sin color: vivid-visual-output, «Leyenda de teclas»
         piece = f"{chip} {paint_muted(action)}"
         piece_width = visible_width(piece)
         extra = visible_width(KEY_LEGEND_SEPARATOR) if current else 0
@@ -307,6 +347,54 @@ def confirm(question: str, default: bool, read_line=input) -> bool:
         print("Respondé s o n.", file=sys.stderr)
 ```
 
+### Opción «Otro…»
+
+Cuando la lista sugiere valores pero cualquier otro también vale (una etiqueta de release, una rama, un motivo), la última opción es `✎ Otro…` y abre un input de texto libre. Así se elige con flechas lo común sin perder lo que la lista no tiene.
+
+- **Va siempre última**, con su ícono y atenuada su descripción (`escribir un valor`), y el filtro también la encuentra (`otro`). Si el filtro no deja nada, la fila de «nada coincide» puede ofrecerla: Enter abre el input con lo escrito ya cargado.
+- **El input usa la misma validación que el flag** (`--tag`), y el error va junto al prompt sin cerrarlo. Esc vacía lo escrito; un segundo Esc vuelve a la lista.
+- **La respuesta resumida muestra el valor escrito**, no «Otro…»: `✓ ¿Con qué etiqueta? › 2.3.0-rc1`. Es lo mismo que va al comando equivalente.
+- **Solo si el dato lo admite.** Un entorno, un usuario existente o un valor de una fuente viva no llevan «Otro…»: escribir uno que no existe falla después. En un multiselect tampoco: ahí lo libre va en una pregunta aparte, separada por comas.
+
+```python
+OTHER_OPTION = ("✎ Otro…", "escribir un valor")
+
+def resolve_choice(chosen: str, ask_text, validate) -> str:
+    """`ask_text` abre el input; `validate` es la misma función que valida el flag."""
+    return ask_text(validate=validate) if chosen == OTHER_OPTION[0] else chosen
+```
+
+## Teclas globales: una sola sesión de teclado
+
+Un atajo que vale en todo el script y no solo dentro de un menú (F2 para cambiar el encabezado, `?` para la ayuda, `p` para pausar un proceso largo) necesita que el teclado se lea siempre, también mientras corre un paso o se responde una pregunta. Eso pide una sola sesión de teclado para toda la corrida, no una por pregunta:
+
+- **Se entra en modo crudo una vez**, al arrancar, y se sale una vez, al terminar o en el `finally` del corte. Ninguna pregunta lo apaga y vuelve a prender.
+- **Un solo lector reparte las teclas.** Separa cada lectura en teclas (como `split_first_key`) y decide: Ctrl+C corta, los atajos globales van a su acción, y el resto va a la pregunta abierta, si hay una. Sin pregunta abierta, las teclas que no son atajos se descartan.
+- **Las preguntas se dibujan con el mismo lector**: un confirm, un input o un secreto son estados que reciben teclas, no llamadas a `input()` o a `readline`. Así el atajo también anda en medio de una pregunta y la pregunta se redibuja después.
+- **El atajo no ensucia la pregunta.** Si su acción dibuja (el encabezado), lo hace en su zona guardando y restaurando el cursor (`ESC 7` / `ESC 8`), y la pregunta no pierde lo que se iba escribiendo.
+- **La leyenda de cada pregunta lo nombra** al final (`F2 encabezado`), porque es una tecla que vale ahí también.
+
+**Por qué no alternar modos (Node en Windows).** El camino obvio, apagar el modo crudo, preguntar con `readline` y volver a prenderlo, en Windows deja a stdin sin entregar teclas después de la pregunta: `isRaw` y `readableFlowing` dicen que todo está bien, pero no llega ningún `data`. Reproducido en una ConPTY con Node 24 y un script mínimo: después de responder, una tecla llega si el script nunca apagó el modo crudo, o si lo apagó pero leyó la línea sin `readline`; con el ciclo completo (apagar, `readline`, prender) no llega. Por eso, en un CLI con atajos globales, ninguna pregunta usa `readline`: se dibujan con el lector único.
+
+```js
+const keyboard = { activePrompt: null };
+
+function dispatchKey(key) {
+  if (key === INTERRUPT_KEY) return interrupt();
+  const globalAction = GLOBAL_SHORTCUTS.get(key); // F2: '\x1bOQ', '\x1b[12~', '\x1b[[B' según la terminal
+  if (globalAction) return globalAction();
+  keyboard.activePrompt?.onKey(key);
+}
+
+process.stdin.setRawMode(true); // una vez; se apaga solo al salir
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (chunk) => {
+  for (const key of chunk.match(KEY_TOKENIZER) ?? []) dispatchKey(key);
+});
+```
+
+Cada pregunta se registra en `keyboard.activePrompt` con su `onKey`, se redibuja después de cada tecla y, al responder, se borra y deja `✓ pregunta › respuesta`. En Python con `msvcrt` no aparece este problema, pero la regla es la misma: un solo `KeyReader` en una sola `session()` para toda la corrida si hay atajos globales.
+
 ## Trampas del menú
 
 - **Una opción más ancha que la terminal rompe el redibujo.** Ocupa dos filas, el menú sube menos de lo que ocupa y la pregunta queda repetida arriba. Cortar cada fila a `columnas - 1`. La última columna queda libre porque en varias terminales escribir ahí ya pasa a la fila siguiente.
@@ -318,6 +406,8 @@ def confirm(question: str, default: bool, read_line=input) -> bool:
 - **Secuencias que el menú no usa** (flecha derecha, Supr `\x1b[3~`, Inicio, Fin, F1) vuelven enteras: ignorarlas. Al filtro se suman solo caracteres imprimibles (`typed_text`), así un pegado con `\n` o `\t` no ensucia la búsqueda.
 - **Etiquetas con color.** Filtrar y medir sobre el texto sin escapes; si no, `m` o un dígito coinciden con el código de color.
 - **Fin de la entrada.** `os.read` devuelve vacío y `readline()` devuelve `""`: tratarlo como cancelación, no como Enter.
+- **Atajos globales con una sesión por pregunta.** Si cada pregunta abre y cierra su modo crudo, el atajo no anda mientras se responde, y en Node sobre Windows deja de andar del todo después de la primera pregunta con `readline`: [Teclas globales](#teclas-globales-una-sola-sesión-de-teclado).
+- **Listas más altas que la terminal.** Sin [ventana](#ventana-de-opciones), las filas de arriba salen de la pantalla y el redibujo repite la pregunta.
 - **Letras como atajos.** Con filtro, `j` y `k` son texto. Si el proyecto ya usaba esos atajos, avisarlo en el cambio.
 
 ## Recordar respuestas
