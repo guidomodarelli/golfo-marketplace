@@ -104,6 +104,31 @@ run_watcher_without_timeout() {
   ! grep -q 'chatgpt-codex-connector' "$FAKE_GH_DIR/calls.log"
 }
 
+@test "a repeated --bot watches Codex and Claude in the same poll" {
+  printf 'EMPTY
+EVENT comment 321 claude[bot]
+' > "$FAKE_GH_DIR/issue-comments"
+
+  run_watcher --timeout-seconds 10 --max-polls 3 --bot 'chatgpt-codex-connector[bot]' --bot 'claude[bot]'
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"EVENT comment 321 claude[bot]"* ]]
+  grep -q 'issues/42/comments.*select(.user.login=="chatgpt-codex-connector\[bot\]" or .user.login=="claude\[bot\]")' "$FAKE_GH_DIR/calls.log"
+  grep -q 'pulls/42/reviews.*select(.user.login=="chatgpt-codex-connector\[bot\]" or .user.login=="claude\[bot\]")' "$FAKE_GH_DIR/calls.log"
+}
+
+@test "a comma-separated --bot list watches every reviewer like the repeated flag" {
+  printf '1
+3
+' > "$FAKE_GH_DIR/reviews"
+
+  run_watcher --timeout-seconds 10 --max-polls 3 --bot 'chatgpt-codex-connector[bot],claude[bot]'
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"EVENT review 3"* ]]
+  grep -q 'pulls/42/comments.*select(.user.login=="chatgpt-codex-connector\[bot\]" or .user.login=="claude\[bot\]")' "$FAKE_GH_DIR/calls.log"
+}
+
 @test "exits 0 when Codex submits a new review or checks change" {
   printf '1\n2\n' > "$FAKE_GH_DIR/reviews"
   printf 'pass=2\npass=1,fail=1\n' > "$FAKE_GH_DIR/checks"
@@ -230,6 +255,13 @@ OPEN bbbbbbb2222222
   [ "$status" -eq 2 ]
 
   run bash "$watcher" --repo acme/widgets --pr 42 --unknown
+  [ "$status" -eq 2 ]
+
+  run bash "$watcher" --repo acme/widgets --pr 42 --bot 'claude[bot],evil")|halt'
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"invalid login"* ]]
+
+  run bash "$watcher" --repo acme/widgets --pr 42 --bot ','
   [ "$status" -eq 2 ]
 
   [ ! -f "$FAKE_GH_DIR/pr-view.calls" ]

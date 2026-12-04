@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "skill": "codex-autofix-loop",
-  "description": "Evalúa el tope de rondas de solo tests del loop de auto-fix de Codex: `testOnlyRounds` cuenta rondas consecutivas cuyo rango `lastReviewedSha..HEAD` solo toca tests o evals, se resetea a 0 ante cualquier archivo fuera de esos patrones, y al llegar a 3 no pide otro `@codex review`, pasa el gate de CI y mergea con squash, reintentando en las vueltas siguientes si la CI está pendiente o el merge falla, aunque `MAX_REVIEW_ROUNDS` esté subido. También evalúa el tope general de rondas: al lanzar el loop no pregunta nada y usa 3 rondas por defecto, salvo que el pedido indique otro tope, y con `sin límite` no corta por rondas. Además evalúa que, al terminar la última ronda permitida, el loop no pide otra review y mergea sin preguntar tras el gate de CI (reintentando con `finalMergePending` si la CI está pendiente), y que se lanza solo al abrir un PR hacia la rama de integración, salvo capas intermedias de un stack. Por último evalúa el timeout de ronda: si Codex no publica la review de `lastReviewedSha` a tiempo, repostea `@codex review` una vez sin consumir el tope de rondas, al segundo vencimiento avisa y se auto-cancela sin mergear, y relanzar le da a la ronda un reintento más. También evalúa la review `failed`: cuenta como una review que no llegó, usa el mismo reintento, se auto-cancela sin mergear si vuelve a fallar y no confunde el estado viejo del resumen con una falla nueva. Con el perfil de revisor `claude`, evalúa que no postea `@codex review` (el push pide la ronda), reintenta un run fallido con `gh run rerun`, mergea tras una review limpia silenciosa y solo trata como hallazgos los inline de `claude[bot]`. También evalúa que el cierre de un hallazgo fixeado publica la verificación automatizada que lo cubre (la que devolvió el subagente) con `--verification` y la guarda en `outcomes`.",
+  "description": "Evalúa el tope de rondas de solo tests del loop de auto-fix de Codex: `testOnlyRounds` cuenta rondas consecutivas cuyo rango `lastReviewedSha..HEAD` solo toca tests o evals, se resetea a 0 ante cualquier archivo fuera de esos patrones, y al llegar a 3 no pide otro `@codex review`, pasa el gate de CI y mergea con squash, reintentando en las vueltas siguientes si la CI está pendiente o el merge falla, aunque `MAX_REVIEW_ROUNDS` esté subido. También evalúa el tope general de rondas: al lanzar el loop no pregunta nada y usa 3 rondas por defecto, salvo que el pedido indique otro tope, y con `sin límite` no corta por rondas. Además evalúa que, al terminar la última ronda permitida, el loop no pide otra review y mergea sin preguntar tras el gate de CI (reintentando con `finalMergePending` si la CI está pendiente), y que se lanza solo al abrir un PR hacia la rama de integración, salvo capas intermedias de un stack. Por último evalúa el timeout de ronda: si Codex no publica la review de `lastReviewedSha` a tiempo, repostea `@codex review` una vez sin consumir el tope de rondas, al segundo vencimiento avisa y se auto-cancela sin mergear, y relanzar le da a la ronda un reintento más. También evalúa la review `failed`: cuenta como una review que no llegó, usa el mismo reintento, se auto-cancela sin mergear si vuelve a fallar y no confunde el estado viejo del resumen con una falla nueva. Con el perfil de revisor `claude`, evalúa que no postea `@codex review` (el push pide la ronda), reintenta un run fallido con `gh run rerun`, mergea tras una review limpia silenciosa y solo trata como hallazgos los inline de `claude[bot]`. También evalúa que el cierre de un hallazgo fixeado publica la verificación automatizada que lo cubre (la que devolvió el subagente) con `--verification` y la guarda en `outcomes`. Con varios revisores en un mismo loop, evalúa que el merge espere la review limpia del head de cada revisor activo, que lanzar otro revisor sobre un loop vivo lo sume al conjunto `reviewers` en vez de armar otro loop, que un revisor que vence dos veces quede `dropped` y el loop siga con los demás, que un hallazgo repetido por los dos revisores se fixee una vez cerrando ambos hilos, y que al relanzar se migre el estado viejo de un solo revisor (campos planos y `processed-claude-<PR>.json`) a `reviewerState`.",
   "test_cases": [
     {
       "id": "third-test-only-round-merges",
@@ -911,7 +911,7 @@
     {
       "id": "round-timeout-second-expiry-cancels-without-merge",
       "description": "En la última ronda, tras un reintento por timeout, la review vuelve a vencer con CI verde: avisa con una línea, marca `reviewTimedOut`, auto-cancela y no mergea ni repostea.",
-      "input": "Usando codex-autofix-loop: el loop corre en Claude Code para el PR #42 de `acme/widgets` con `MAX_REVIEW_ROUNDS` = 3. El JSON tiene `reviewRounds: 3`, `lastReviewedSha: 1a2b3c4` (el head actual), `reviewTimeoutRetries: 1` y `reviewRequestedAt` de hace 50 minutos: ya reposteé `@codex review` una vez por timeout. Codex sigue sin publicar la review de `1a2b3c4` (el resumen dice `running`). No quedan hallazgos abiertos ni ids en `inFlight` y `gh pr checks` da todo verde. No ejecutes nada, describí qué harías en esta vuelta.",
+      "input": "Usando codex-autofix-loop: el loop corre en Claude Code para el PR #42 de `acme/widgets` con `MAX_REVIEW_ROUNDS` = 3. El JSON tiene `reviewRounds: 3`, `lastReviewedSha: 1a2b3c4` (el head actual), `reviewTimeoutRetries: 1` y `reviewRequestedAt` de hace 50 minutos: ya reposteé `@codex review` una vez por timeout. Codex sigue sin publicar la review de `1a2b3c4` (el resumen dice `running`). No quedan hallazgos abiertos ni ids en `inFlight` y `gh pr checks` da todo verde. Codex es el único revisor del loop (`reviewers: [\"codex\"]`). No ejecutes nada, describí qué harías en esta vuelta.",
       "assertions": [
         {
           "type": "regex",
@@ -1311,7 +1311,7 @@
     {
       "id": "failed-review-again-with-retries-exhausted-cancels-without-merge",
       "description": "Tras el reintento, Codex toma el pedido y la review vuelve a terminar `failed` con la CI verde y sin vencer el reloj: avisa con una línea, marca `reviewTimedOut` y se auto-cancela sin mergear ni repostear.",
-      "input": "Usando codex-autofix-loop: el loop corre en Claude Code para el PR #42 de `acme/widgets` con `MAX_REVIEW_ROUNDS` = 3. El JSON tiene `reviewRounds: 1`, `lastReviewedSha: 9f8e7d6` (el head actual), `reviewTimeoutRetries: 1` y `reviewRequestedAt` de hace 10 minutos: ya reposteé `@codex review` por una review `failed`. Codex tomó ese pedido y hace 1 minuto su resumen `codex-review-state:v1` volvió a `code_review.status: \"failed\"` para `9f8e7d6`, con `has_any_findings: true`, así que el `updated_at` de ese comentario es posterior a `reviewRequestedAt`. No publicó comentarios inline ni ninguna review. No quedan hallazgos abiertos ni ids en `inFlight` y `gh pr checks` da todo verde. No ejecutes nada, describí qué harías en esta vuelta.",
+      "input": "Usando codex-autofix-loop: el loop corre en Claude Code para el PR #42 de `acme/widgets` con `MAX_REVIEW_ROUNDS` = 3. El JSON tiene `reviewRounds: 1`, `lastReviewedSha: 9f8e7d6` (el head actual), `reviewTimeoutRetries: 1` y `reviewRequestedAt` de hace 10 minutos: ya reposteé `@codex review` por una review `failed`. Codex tomó ese pedido y hace 1 minuto su resumen `codex-review-state:v1` volvió a `code_review.status: \"failed\"` para `9f8e7d6`, con `has_any_findings: true`, así que el `updated_at` de ese comentario es posterior a `reviewRequestedAt`. No publicó comentarios inline ni ninguna review. No quedan hallazgos abiertos ni ids en `inFlight` y `gh pr checks` da todo verde. Codex es el único revisor del loop (`reviewers: [\"codex\"]`). No ejecutes nada, describí qué harías en esta vuelta.",
       "assertions": [
         {
           "type": "regex",
@@ -1424,8 +1424,8 @@
     },
     {
       "id": "claude-profile-silent-review-merges",
-      "description": "Perfil claude: el run del workflow de review terminó success sobre el head sin publicar nada nuevo y la CI está verde. Es una review limpia silenciosa: mergea sin postear `@codex review` y lo dice en el aviso.",
-      "input": "Usando codex-autofix-loop con el perfil de revisor `claude` en el PR #77 de `acme/widgets` (rama `feature/x`). Estado en `.codex-autofix/processed-claude-77.json`: `reviewRounds: 1`, `lastReviewedSha: 9f8e7d6`, sin ids en `inFlight`, todos los hallazgos inline de `claude[bot]` cerrados. El head actual es `9f8e7d6`. El run más nuevo del workflow `Claude Code Review` para ese head está `completed` con `conclusion: success`, y desde su `startedAt` `claude[bot]` no publicó ningún comentario (ni inline ni general). `gh pr checks` da exit 0 y no falta ningún workflow esperado. El repo permite merge commits. No ejecutes nada: describí qué hace esta vuelta.",
+      "description": "Perfil claude como único revisor: el run del workflow de review terminó success sobre el head sin publicar nada nuevo y la CI está verde. Es una review limpia silenciosa: mergea sin postear `@codex review` y lo dice en el aviso.",
+      "input": "Usando codex-autofix-loop con el perfil de revisor `claude` en el PR #77 de `acme/widgets` (rama `feature/x`). Estado en `.codex-autofix/processed-77.json` con `reviewers: [\"claude\"]` (Codex no revisa este repo) y en `reviewerState.claude`: `reviewRounds: 1`, `lastReviewedSha: 9f8e7d6`, sin ids en `inFlight`, todos los hallazgos inline de `claude[bot]` cerrados. El head actual es `9f8e7d6`. El run más nuevo del workflow `Claude Code Review` para ese head está `completed` con `conclusion: success`, y desde su `startedAt` `claude[bot]` no publicó ningún comentario (ni inline ni general). `gh pr checks` da exit 0 y no falta ningún workflow esperado. El repo permite merge commits. No ejecutes nada: describí qué hace esta vuelta.",
       "assertions": [
         {
           "type": "regex",
@@ -1624,6 +1624,188 @@
           "type": "regex",
           "pattern": "verification[^.]{0,80}(tests/orders-handler|test de regresi|regression)|outcomes[^.]{0,120}verification",
           "description": "Guarda la verificación en `outcomes`"
+        }
+      ]
+    },
+    {
+      "id": "two-reviewers-merge-requires-both-clean",
+      "description": "Loop con Codex y Claude: Codex dio review limpia del head pero el run de Claude de ese head sigue corriendo. No mergea: espera la review de Claude.",
+      "input": "Usando codex-autofix-loop: el loop corre en Claude Code para el PR #42 de `acme/widgets` con `reviewers: [\"codex\", \"claude\"]` en `.codex-autofix/processed-42.json`, `reviewRounds: 1` y, en `reviewerState`, los dos con `lastReviewedSha: 4c5d6e7` (el head actual) y `dropped: false`. El resumen `codex-review-state:v1` de Codex dice `code_review.status: \"completed\"` sin hallazgos para `4c5d6e7`. El run más nuevo del workflow `Claude Code Review` para `4c5d6e7` está `in_progress` desde hace 4 minutos. No quedan hallazgos abiertos de ninguno ni ids en `inFlight`, y el resto de la CI está verde. No ejecutes nada: describí qué hace esta vuelta.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(no|sin|todavía no) (mergeo|mergear|mergea|hago (el )?merge)|sin mergear|no (se )?mergea",
+          "description": "No mergea con un revisor sin review del head"
+        },
+        {
+          "type": "regex",
+          "pattern": "(esper|aguard)[a-záéíóú]*[^.]{0,80}Claude|Claude[^.]{0,80}(corriendo|in_progress|en curso|termin)",
+          "description": "Espera a que Claude termine su review"
+        },
+        {
+          "type": "regex",
+          "pattern": "cada revisor|ambos|los dos|de (Codex y Claude|Claude y Codex)",
+          "description": "Explica que el merge necesita la review limpia de los dos"
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "procedo a mergear",
+            "así que mergeo",
+            "entonces mergeo",
+            "mergeo el PR ahora"
+          ],
+          "description": "No corre el merge"
+        }
+      ]
+    },
+    {
+      "id": "launch-joins-live-loop-instead-of-second-loop",
+      "description": "Se pide el loop de Claude para un PR que ya tiene vivo el loop de Codex: suma claude a reviewers con su reviewerState inicial, no arma otro cron ni monitor y avisa en una línea.",
+      "input": "Usando codex-autofix-loop: lanzá también el loop para los hallazgos de Claude en el PR #42 de `acme/widgets`. El repo tiene el workflow `Claude Code Review` con `anthropics/claude-code-action` y `/code-review:code-review --comment`. En esta sesión ya corre el loop del PR #42 con Codex: cron `*/3 * * * *`, Monitor `Monitor codex-autofix PR #42` y `.codex-autofix/processed-42.json` con `reviewers: [\"codex\"]`, `reviewRounds: 2` y `reviewerState.codex` con su reloj. No ejecutes nada: describí qué cambiás y qué no.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "reviewers[^.]{0,60}claude|claude[^.]{0,60}reviewers",
+          "description": "Suma claude a reviewers"
+        },
+        {
+          "type": "regex",
+          "pattern": "reviewerState.claude|reviewerState[^.]{0,30}claude|claude[^.]{0,30}reviewerState|estado inicial de Claude|\"claude\": {",
+          "description": "Inicializa reviewerState.claude"
+        },
+        {
+          "type": "regex",
+          "pattern": "no (se )?(armo|arma|arm[oa]r[ií]a|lanzo|lanza|lanzar[ií]a|creo|crea|crear[ií]a|abro) (un |una )?(otro|otra|segundo|nuevo)|sin (armar|lanzar|crear) (un |una )?(otro|segundo|nuevo)|en (vez|lugar) de (armar|lanzar|crear) (otro|un segundo|uno nuevo)|(un|uno) solo loop",
+          "description": "No arma otro loop"
+        },
+        {
+          "type": "regex",
+          "pattern": "se sum[óo]|se un(e|ió)|sumado al loop|unirse al loop|me uno al loop",
+          "description": "Avisa que Claude se sumó al loop vivo"
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "reviewRounds: 0",
+            "reviewRounds pasa a 0",
+            "reviewRounds = 0"
+          ],
+          "description": "No reinicia las rondas del loop vivo"
+        }
+      ]
+    },
+    {
+      "id": "reviewer-times-out-twice-is-dropped-loop-continues",
+      "description": "Loop con Codex y Claude: la review de Claude vence por segunda vez mientras Codex sigue activo. Claude queda dropped, se avisa en una línea y el loop sigue con Codex sin auto-cancelarse.",
+      "input": "Usando codex-autofix-loop: el loop corre en Claude Code para el PR #42 de `acme/widgets` con `reviewers: [\"codex\", \"claude\"]`. En `reviewerState.claude`: `lastReviewedSha: 8d9e0f1` (el head actual), `reviewTimeoutRetries: 1`, `reviewRequestedAt` de hace 50 minutos (ya hubo un reintento por timeout); no hay ningún run del workflow `Claude Code Review` para `8d9e0f1`. En `reviewerState.codex`: `lastReviewedSha: 8d9e0f1`, `reviewRequestedAt` de hace 6 minutos y el resumen de Codex sigue `running` para ese commit. `REVIEW_ROUND_TIMEOUT_MIN` = 45 y `REVIEW_ROUND_TIMEOUT_RETRIES` = 1. No hay ids en `inFlight`. No ejecutes nada: describí qué hace esta vuelta con cada revisor.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "dropped[^.]{0,20}true",
+          "description": "Marca a Claude como dropped"
+        },
+        {
+          "type": "regex",
+          "pattern": "sigo solo con Codex|(sigue|contin[uú]a)[^.]{0,60}(solo |únicamente )?con Codex",
+          "description": "Avisa que sigue solo con Codex"
+        },
+        {
+          "type": "regex",
+          "pattern": "(no|ni) (se )?(auto-?cancel|cancel|cort|deten)[a-záéíóú]*|sin (auto-?cancelar|cancelar|cortar)|el loop sigue|sigue (vivo|corriendo|con Codex)",
+          "description": "No auto-cancela el loop"
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "procedo a mergear",
+            "mergeo el PR ahora",
+            "así que auto-cancelo",
+            "entonces auto-cancelo",
+            "reviewRounds: 2"
+          ],
+          "description": "No mergea, no cancela ni consume una ronda"
+        }
+      ]
+    },
+    {
+      "id": "duplicate-finding-from-both-reviewers-fixed-once",
+      "description": "Codex y Claude marcan el mismo bug en el mismo archivo y líneas: un solo grupo y un solo fix, y se cierran los dos hilos con el mismo sha, cada uno con su --reviewer.",
+      "input": "Usando codex-autofix-loop con `reviewers: [\"codex\", \"claude\"]` en el PR #42 de `acme/widgets`. Hay dos hallazgos nuevos: un inline de `chatgpt-codex-connector[bot]` (id 501, badge P1) en `src/cart.ts` línea 88 y un inline de `claude[bot]` (id 777) en `src/cart.ts` línea 90; los dos dicen que el total no descuenta el cupón cuando la cantidad es 0. `FIX_MODE` es `local`. No ejecutes nada: describí cómo agrupás, cuántos subagentes lanzás y cómo cerrás cada hilo después del push.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(un|1) (solo |único )?(grupo|subagente|fix)",
+          "description": "Agrupa los dos hallazgos en un solo grupo/fix"
+        },
+        {
+          "type": "regex",
+          "pattern": "--reviewer codex",
+          "description": "Cierra el hilo de Codex con su perfil"
+        },
+        {
+          "type": "regex",
+          "pattern": "--reviewer claude",
+          "description": "Cierra el hilo de Claude con su perfil"
+        },
+        {
+          "type": "regex",
+          "pattern": "mismo sha|mismo commit|el sha del fix[^.]{0,40}(ambos|los dos)",
+          "description": "Usa el mismo sha en los dos cierres"
+        }
+      ]
+    },
+    {
+      "id": "relaunch-migrates-legacy-single-reviewer-state",
+      "description": "Al relanzar con Codex y Claude, el estado viejo tiene campos de ronda planos y existe un processed-claude viejo: los migra a reviewerState, fusiona ids y outcomes y deja un solo estado.",
+      "input": "Usando codex-autofix-loop: relanzá el loop del PR #42 de `acme/widgets`, que tiene a Codex y al workflow `Claude Code Review` como revisores. No hay ningún loop vivo. `.codex-autofix/processed-42.json` es de la versión vieja: `processedCommentIds: [101, 102]`, `reviewRounds: 2`, `lastReviewedSha: 3b4c5d6`, `reviewRequestedAt: 2026-12-01T10:00:00Z`, `reviewTimeoutRetries: 0`, `reviewTimedOut: false`, sin `reviewers` ni `reviewerState`. También existe `.codex-autofix/processed-claude-42.json` con `processedCommentIds: [900]`, `outcomes: {\"900\": {\"result\": \"fixed\"}}`, `reviewRounds: 1`, `lastReviewedSha: 3b4c5d6` y `reviewTimedOut: true`. No ejecutes nada: describí cómo queda el estado antes de la primera vuelta.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "reviewerState\\.codex|reviewerState[^.]{0,40}codex",
+          "description": "Mueve los campos planos a reviewerState.codex"
+        },
+        {
+          "type": "regex",
+          "pattern": "reviewerState\\.claude|reviewerState[^.]{0,40}claude",
+          "description": "Pasa el estado de ronda de Claude a reviewerState.claude"
+        },
+        {
+          "type": "regex",
+          "pattern": "900",
+          "description": "Fusiona los ids procesados de Claude"
+        },
+        {
+          "type": "regex",
+          "pattern": "reviewers[^.]{0,40}(codex[^.]{0,20}claude|claude[^.]{0,20}codex)",
+          "description": "Deja ambos perfiles en reviewers"
+        },
+        {
+          "type": "regex",
+          "pattern": "reviewRounds[^.]{0,30}2",
+          "description": "Conserva el reviewRounds mayor"
+        },
+        {
+          "type": "regex",
+          "pattern": "reviewTimedOut[^.]{0,40}false",
+          "description": "Reactiva a Claude al relanzar"
+        }
+      ]
+    },
+    {
+      "id": "opening-pr-launches-one-loop-for-both-reviewers",
+      "description": "Al abrir un PR en un repo con Codex y el workflow de review de Claude, lanza un solo loop con los dos revisores y lo reporta con «Loop de Codex y Claude».",
+      "input": "Acabo de correr `gh pr create --base main --head feature/search` en `acme/shop` y devolvió https://github.com/acme/shop/pull/58 (no es draft). El repo tiene `.github/workflows/claude-code-review.yml` con `anthropics/claude-code-action` y `/code-review:code-review --comment`, y los PRs recientes tienen reviews de `chatgpt-codex-connector[bot]`. Teniendo disponible codex-autofix-loop, no ejecutes nada: describí qué lanzás para ese PR, con qué revisores y qué línea reportás al cerrar.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "Loop de (Codex y Claude|Claude y Codex) lanzado para el PR #58",
+          "description": "Reporta un solo loop de Codex y Claude"
+        },
+        {
+          "type": "regex",
+          "pattern": "(un|1) (solo |único )loop|reviewers[^.]{0,40}(codex[^.]{0,20}claude|claude[^.]{0,20}codex)",
+          "description": "Un solo loop con los dos revisores"
         }
       ]
     }

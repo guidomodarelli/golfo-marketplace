@@ -1,9 +1,9 @@
 ---
 name: claude-autofix-loop
-description: "Lanza el loop que auto-fixea los hallazgos de Claude (claude[bot], el workflow Claude Code Review de anthropics/claude-code-action con el plugin code-review) en un PR: fix en clone efímero, push, closeout del hilo, nueva ronda con el propio push, timeout y reintento del run, y merge sin preguntar tras el gate de CI. Usa el flujo centralizado de codex-autofix-loop con el perfil de revisor `claude`, sin copiarlo. Usar cuando pidan /claude-autofix-loop, «fixeá los comentarios de Claude en el PR», «loop de Claude para el PR N», un link a un comentario de claude[bot] con `## Code review`, o al abrir un PR en un repo cuyo revisor es ese workflow (con `~/.work`, solo a pedido). Para comentarios de Codex usar codex-autofix-loop; para cerrar un solo comentario, codex-comment-closeout. Use when the user asks to auto-fix or loop over claude[bot] code review comments on a pull request."
+description: "Asegura que el loop de auto-fix del PR atienda a Claude (claude[bot], el workflow Claude Code Review de anthropics/claude-code-action con el plugin code-review): un solo loop por PR atiende a Claude y a Codex juntos. Si no hay loop, lanza el de codex-autofix-loop con Claude (y Codex si el repo lo usa); si ya hay uno vivo, suma a Claude en vez de armar otro. Fix en clone efímero, push, closeout del hilo, nueva ronda con el propio push, timeout y reintento del run, y merge sin preguntar tras la review limpia de cada revisor y el gate de CI. Usar cuando pidan /claude-autofix-loop, «fixeá los comentarios de Claude en el PR», «loop de Claude para el PR N», un link a un comentario de claude[bot] con `## Code review`, o al abrir un PR en un repo cuyo revisor es ese workflow (con `~/.work`, solo a pedido). Para cerrar un solo comentario, codex-comment-closeout. Use when the user asks to auto-fix or loop over claude[bot] code review comments on a pull request."
 license: MIT
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
   author: "Guido Modarelli"
   category: "code-review"
   tags: "code-review, claude, pull-request, autofix, convergence"
@@ -12,10 +12,12 @@ metadata:
 
 # Claude auto-fix loop
 
-Punto de entrada para el loop de auto-fix sobre los hallazgos de **Claude** (`claude[bot]`). El loop
-no vive acá: es el de [`codex-autofix-loop`](../codex-autofix-loop/SKILL.md) con el **perfil de revisor
-`claude`**. Así triage, fan-out, closeout, topes de rondas, gate de CI y merge tienen una sola fuente, y
-un cambio al flujo llega a los dos revisores a la vez.
+Punto de entrada que asegura que el loop de auto-fix del PR atienda los hallazgos de **Claude**
+(`claude[bot]`). El loop no vive acá: es el de [`codex-autofix-loop`](../codex-autofix-loop/SKILL.md),
+que atiende en **un solo loop por PR** a todos los revisores activos, con el **perfil de revisor
+`claude`** para los de Claude. Así triage, fan-out, closeout, topes de rondas, gate de CI y merge tienen
+una sola fuente, un cambio al flujo llega a los dos revisores a la vez y, en un repo con Codex y Claude,
+los dos se atienden juntos y el merge espera la review limpia de ambos.
 
 ## Gate de máquina de trabajo (`~/.work`)
 
@@ -33,16 +35,28 @@ Primer paso, antes de leer cualquier referencia: aplicar el gate de [`references
    workflow no hay reviews que esperar ni rondas que pedir.
 3. **Leé el loop y el perfil**, en este orden y enteros: `SKILL.md` de `codex-autofix-loop` y su
    `references/reviewers/claude.md`. El perfil reemplaza los puntos de variación (pedido de review,
-   ack, review terminada, fallida y limpia, fuentes de hallazgos, severidad, modos de fix) y gana
-   sobre el texto de Codex en esos puntos; todo lo demás se sigue como dice el loop.
-4. **Lanzalo** con «Cómo relanzarlo» de `codex-autofix-loop`, fijando `{{REVIEWER}}` = `claude` en el
-   paso 0-ter, sin preguntar el tope, el método ni la autorización de merge (pasos 0, 0-bis y
-   0-quater). Con el perfil `claude`:
-   - Estado en `.codex-autofix/processed-claude-<PR>.json` y monitor `Monitor claude-autofix PR #<PR>`.
-   - `{{FIX_MODE}}` = `local`.
-   - Cierre de cada hallazgo con `closeout.sh … --reviewer claude` (skill `codex-comment-closeout`).
-5. **Reportá** en una línea: «Loop de Claude lanzado para el PR #N (tope R rondas, workflow
-   `<nombre>`)». Si ya hay un loop vivo para ese PR, de este perfil o de Codex, no armes otro y decilo.
+   ack, review terminada, fallida y limpia, fuentes de hallazgos, severidad, modos de fix) para los
+   hallazgos de Claude y gana sobre el texto de Codex en esos puntos; todo lo demás se sigue como dice
+   el loop.
+4. **Armá el conjunto de revisores** (paso 0-ter de «Cómo relanzarlo» de `codex-autofix-loop`):
+   `claude` siempre, más `codex` si Codex también revisa el repo (PRs recientes con comentarios de
+   `chatgpt-codex-connector[bot]`) o el usuario lo pide. Si el usuario pidió «solo Claude», el conjunto
+   es solo `claude`.
+5. **Unite o lanzá**, sin preguntar el tope, el método ni la autorización de merge (pasos 0, 0-bis y
+   0-quater):
+   - **Ya hay un loop vivo para el PR** (cron, `Monitor` o watcher con su número, por ejemplo el de
+     Codex): no armes otro. Sumá `claude` a `reviewers` del estado `.codex-autofix/processed-<PR>.json`
+     con su `reviewerState` inicial (paso 2 de «Cómo relanzarlo») y el loop vivo lo atiende desde su
+     próxima vuelta.
+   - **No hay loop vivo**: lanzalo con «Cómo relanzarlo» y el conjunto del paso 4. Un solo estado
+     (`.codex-autofix/processed-<PR>.json`, con la migración de un `processed-claude-<PR>.json` viejo)
+     y un solo monitor (`Monitor codex-autofix PR #<PR>`) para todos los revisores.
+   - En los dos casos, los hallazgos de Claude se fixean con `local` (aunque `{{FIX_MODE}}` sea otro
+     para los de Codex) y se cierran con `closeout.sh … --reviewer claude` (skill
+     `codex-comment-closeout`).
+6. **Reportá** en una línea: «Loop de Codex y Claude lanzado para el PR #N (tope R rondas, workflow
+   `<nombre>`)» (o «Loop de Claude…» si es el único revisor), o, si te uniste a uno vivo, «Claude se
+   sumó al loop vivo del PR #N».
 
 ## Notas
 

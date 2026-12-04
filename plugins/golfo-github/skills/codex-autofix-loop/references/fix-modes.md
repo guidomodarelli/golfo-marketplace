@@ -2,6 +2,8 @@
 
 Leelo desde `SKILL.md` cuando `{{FIX_MODE}}` no es `local` (el default) o cuando haya que delegar un fix a Codex.
 
+`{{FIX_MODE}}` solo decide cómo se fixean los hallazgos **de Codex**. En un loop que también atiende a otros revisores (por ejemplo Claude), sus hallazgos van siempre a subagente local, y un grupo de archivo que mezcla hallazgos de Codex y de otro revisor también va local: así un solo clone resuelve todo el archivo y no compite con una tarea de Codex sobre el mismo `path`.
+
 `{{FIX_MODE}}` decide quién aplica el fix de cada grupo (el triage, la agrupación y el
 closeout son los mismos en todos los modos):
 

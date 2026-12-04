@@ -4,7 +4,7 @@ description: "Ship current branch changes end-to-end: create a feature/* branch 
 allowed-tools: Bash(git:*) Bash(gh:*)
 license: MIT
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
   author: "Guido Modarelli"
   category: "git-workflow"
   tags: "git, branch, commit, push, pull-request"
@@ -24,7 +24,7 @@ Ejecutar únicamente cierre solicitado: inspeccionar estado, crear/reutilizar br
 - No invocar skills, agentes o workflows ajenos al flujo, excepto `pr-description-template` y, tras crear el PR, `codex-autofix-loop` (ver paso 6). Si una regla de mayor prioridad obliga una invocación, limitarla a determinar aplicabilidad; no expandir alcance.
 - No modificar código, dependencias o configuración para corregir problemas descubiertos durante cierre.
 - Si hook, commit, push o creación PR falla por contenido del repositorio, detener y reportar blocker; no aplicar fixes automáticos.
-- No crear ni actualizar Jira, review comments, approvals, merge, labels ni estado del PR. Los fixes y el merge posteriores son del loop de Codex, no de esta skill.
+- No crear ni actualizar Jira, review comments, approvals, merge, labels ni estado del PR. Los fixes y el merge posteriores son del loop de revisores (Codex y Claude), no de esta skill.
 - Writes permitidos: branch local, index Git, commit, push y creación/title/body del PR solicitado.
 - Si una acción no es requisito directo para cierre pedido, omitirla.
 
@@ -164,7 +164,7 @@ gh pr create --title "<english subject>" --body-file <tmp-body.md> --base "$BASE
   ```
 
 - Capture the returned PR URL.
-- Right after the PR is created, launch the Codex auto-fix loop for it without asking, following the «Arranque automático al abrir un PR» section of [codex-autofix-loop](../codex-autofix-loop/SKILL.md) (it also lists when not to launch it).
+- Right after the PR is created, launch the reviewer auto-fix loop for it without asking (one loop for every active reviewer, Codex and Claude), following the «Arranque automático al abrir un PR» section of [codex-autofix-loop](../codex-autofix-loop/SKILL.md) (it also lists when not to launch it).
 
 ### 7. Report the summary table (Spanish)
 

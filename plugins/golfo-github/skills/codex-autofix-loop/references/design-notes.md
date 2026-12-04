@@ -30,8 +30,8 @@ Por qué el loop funciona como funciona: útil para cambiar la skill, no para co
   subagente trabajando. Se registran antes de spawnear y se liberan al volver
   (éxito o fallo); una vuelta nueva los saltea. Las entradas sin subagente vivo
   por más de `{{INFLIGHT_TTL_MIN}}` min se liberan para no bloquear para siempre.
-- **Estado por PR**: un archivo `processed-<PR>.json` por cada PR en seguimiento;
-  así un mismo loop o varios loops no reprocesan lo ya hecho. `processedCommentIds`
+- **Estado por PR**: un archivo `processed-<PR>.json` por cada PR en seguimiento, uno solo
+  aunque haya varios revisores; así un relanzamiento no reprocesa lo ya hecho. `processedCommentIds`
   contiene únicamente fixes aplicados/cerrados. Los review-bodies se guardan
   namespaceados (`"review:<id>"`) para no colisionar con ids de comentarios
   inline/generales (espacios de id distintos).
@@ -48,7 +48,8 @@ Por qué el loop funciona como funciona: útil para cambiar la skill, no para co
   (`codex-review-state:v1`) marca la code review `completed` sin hallazgos para
   el **head actual** (se valida `code_review.commit_sha` contra `headRefOid`; en el
   formato viejo, el texto "Codex Review: Didn't find any major issues" y su
-  `**Reviewed commit:**`), no quedan pendientes y todos los
+  `**Reviewed commit:**`), los demás revisores activos también dieron su review limpia del
+  mismo head (cada uno con la evidencia de su perfil), no quedan pendientes y todos los
   checks de CI del head están en verde, el loop mergea el PR y se auto-cancela,
   sin esperar revisión humana.
   El check de sha evita mergear con commits posteriores aún sin re-revisar, y el
@@ -58,6 +59,16 @@ Por qué el loop funciona como funciona: útil para cambiar la skill, no para co
   permiten el repo y las reglas de la rama base (paso 0-bis de «Cómo relanzarlo»), siempre con
   `--delete-branch`. Si el merge falla (checks
   pendientes, conflicto, branch protection), el loop NO se corta y reintenta.
+- **Un loop para varios revisores**: antes cada perfil tenía su loop y la regla «un solo loop vivo
+  por PR» hacía que, con el de Codex corriendo, el de Claude no arrancara, así que en un repo con
+  los dos revisores los hallazgos de Claude quedaban sin atender. Dos loops vivos tampoco sirven:
+  compiten por el merge y uno mergearía con la review limpia de su revisor sin esperar la del
+  otro. Por eso un solo loop atiende al conjunto `reviewers`: comparte dedup, `inFlight`, topes y
+  gate de CI (el merge necesita la review limpia de cada revisor), y separa por revisor solo lo
+  que de verdad difiere, el reloj de ronda (`reviewerState`). Lanzar otro revisor sobre un loop
+  vivo lo suma en vez de rechazarlo. Un revisor que vence dos veces queda `dropped` en lugar de
+  cancelar el loop entero: el otro sigue revisando, y cortar todo por una cola lenta de un solo
+  bot dejaba el PR sin ninguna review.
 - **Re-disparo de `@codex review` caído**: Codex pone 👀 (eyes) sobre el comentario
   al recibirlo. Si en una vuelta el último comentario general del PR es un
   `@codex review` sin esa reacción del bot, el trigger no fue leído (caído) y el
@@ -88,9 +99,10 @@ Por qué el loop funciona como funciona: útil para cambiar la skill, no para co
   commit y, en `auto`, el grupo cae a subagente local. Las respuestas del bot al pedido
   se registran en `delegationReplyIds` para no tratarlas como hallazgos nuevos.
   El `Monitor` del PR (paso 0) detecta el push de Codex y dispara la vuelta que cierra.
-- **Timeout de ronda**: si Codex no publica la review de una ronda en
-  `{{REVIEW_ROUND_TIMEOUT_MIN}}` min, el loop repostea `@codex review` una vez sin consumir
-  el tope de rondas; si vuelve a vencer, avisa y se auto-cancela sin mergear. Relanzarlo
+- **Timeout de ronda**: si un revisor no publica la review de una ronda en
+  `{{REVIEW_ROUND_TIMEOUT_MIN}}` min, el loop se la repide una vez sin consumir
+  el tope de rondas; si vuelve a vencer, ese revisor queda `dropped` y el loop sigue con los
+  demás, o avisa y se auto-cancela sin mergear si era el último. Relanzarlo
   le da a esa ronda un reintento más (ver «Timeout de ronda»).
 - **Review `failed` como review que no llegó**: reusa el reintento del timeout en vez de
   sumar otro contador, porque el efecto es el mismo (no hay review que procesar) y así una

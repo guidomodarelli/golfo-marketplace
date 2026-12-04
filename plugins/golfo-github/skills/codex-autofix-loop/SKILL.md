@@ -1,9 +1,9 @@
 ---
 name: codex-autofix-loop
-description: "Lanza y opera el loop que auto-fixea los comentarios de un revisor bot en un PR, Codex (chatgpt-codex-connector[bot], default) o Claude (claude[bot], perfil `claude`): clone efímero → fix → push → closeout del hilo, o `@codex fix` en el hilo (modos `codex`/`auto`), con dedup por PR, tope de rondas, timeout por ronda, guard de auto-cancelación y merge sin preguntar ni esperar revisión humana tras el gate de CI, también al terminar la última ronda. Lanzarlo solo, sin que lo pidan (con `~/.work`, solo a pedido), apenas el agente abre un PR con `gh pr create`. Adapta la espera a cada agente (Monitor en Claude Code, watcher en Hermes o Codex, o una ronda por invocación). Para un solo comentario alcanza con `codex-comment-closeout`. Use when the user asks to start the Codex or Claude auto-fix loop for a PR, right after the agent opens a pull request (gh pr create) even if nobody asked, set up reviewer comment auto-fixing, mentions docs/codex-autofix-loop.md, processed-PR.json, or the codex-autofix workflow."
+description: "Lanza y opera UN loop por PR que auto-fixea a la vez los comentarios de Codex (chatgpt-codex-connector[bot]) y Claude (claude[bot], workflow Claude Code Review): clone efímero → fix → push → closeout del hilo, o `@codex fix` (modos `codex`/`auto`, solo Codex), con un estado por PR, tope de rondas, timeout por revisor, guard de auto-cancelación y merge sin preguntar tras la review limpia de cada revisor y el gate de CI, también al terminar la última ronda. Si el PR ya tiene loop vivo, se suma a él. Lanzarlo solo (con `~/.work`, solo a pedido) apenas el agente abre un PR con `gh pr create`. Adapta la espera a cada agente (Monitor, watcher o una ronda por invocación). Para un solo comentario, `codex-comment-closeout`. Use when the user asks to start the Codex or Claude auto-fix loop for a PR, right after the agent opens a pull request (gh pr create) even if nobody asked, set up reviewer comment auto-fixing, mentions docs/codex-autofix-loop.md, processed-PR.json, or the codex-autofix workflow."
 license: MIT
 metadata:
-  version: "1.10.0"
+  version: "1.11.0"
   author: "Guido Modarelli"
   category: "code-review"
   tags: "code-review, codex, claude, pull-request, autofix, convergence"
@@ -13,13 +13,14 @@ metadata:
 
 # Auto-fix loop de revisores bot (Codex y Claude)
 
-> El texto de este skill nombra a Codex porque es el perfil de revisor default. Con otro revisor
-> (por ejemplo Claude, vía `claude-autofix-loop`), las reglas son las mismas y solo cambian los
-> puntos de «Perfiles de revisor»: donde dice Codex, `@codex review` o su estado JSON, usá lo que
-> define el perfil.
+> Un solo loop por PR atiende a **todos los revisores activos** del conjunto `{{REVIEWERS}}`
+> (por ejemplo Codex y Claude a la vez). El texto nombra a Codex porque es el perfil default: para
+> cada hallazgo o paso que depende del revisor (pedido de review, ack, review terminada, fallida o
+> limpia, severidad, modos de fix, cierre), usá lo que define el perfil de ese revisor en
+> «Perfiles de revisor».
 
-Loop local que escucha comentarios de **Codex** (`chatgpt-codex-connector[bot]`)
-en un PR y **spawnea subagentes en paralelo** (uno por GRUPO de archivo, tantos
+Loop local que escucha comentarios de **Codex** (`chatgpt-codex-connector[bot]`) y de los demás
+revisores activos (por ejemplo **Claude**, `claude[bot]`) en un PR y **spawnea subagentes en paralelo** (uno por GRUPO de archivo, tantos
 como permitan la CPU, la RAM y el disco libres en cada vuelta) que delegan el fix en la skill
 `fix-in-ephemeral-clone` (plugin `golfo-git`) —invocada vía
 la herramienta `Skill` (`/fix-in-ephemeral-clone`)— tratando cada comentario
@@ -39,7 +40,7 @@ deja un comentario `@codex fix …` en el propio hilo del hallazgo (o en el PR c
 no hay hilo), Codex abre una tarea cloud con el PR como contexto y pushea el fix a la
 rama si tiene permiso. Qué camino se usa lo decide `{{FIX_MODE}}` (ver «Modo de fix» y `references/fix-modes.md`).
 
-Cubre **tres fuentes** de comentarios de Codex:
+Cubre **tres fuentes** de comentarios de cada revisor (descritas con Codex; cada perfil dice cuáles cuentan como hallazgo):
 1. **Inline** (`pulls/{pr}/comments`): atados a un `path` + `line`; closeout = 👍 + reply en el hilo + resolver el hilo.
 2. **Generales** (`issues/{pr}/comments`): comentarios sueltos del PR; closeout = 👍 + reply.
 3. **Review-body de primer nivel** (`pulls/{pr}/reviews`, anchor `#pullrequestreview-…`): el resumen que Codex postea al enviar una review. Se procesa **solo cuando el body trae una sugerencia accionable real** (no un mero resumen). Closeout = 👍 + **quote reply** (citando el body). Cuando el review-body **y todos sus comments inline** quedan resueltos, se **minimiza la review con estado `RESOLVED`** (queda oculta/colapsada). `PullRequestReview` implementa `Reactable` y `Minimizable`, así que reacción y minimize van por GraphQL sobre su `node_id`.
@@ -57,8 +58,7 @@ un revisor a otro son estos **puntos de variación**, y cada perfil los define e
 
 | Punto de variación | Qué define el perfil |
 |---|---|
-| Bot | `{{REVIEWER_BOT}}`, el login cuyos comentarios se procesan |
-| Estado y monitor | `{{STATE_FILE}}` y `{{MONITOR_LABEL}}`, uno por perfil para que dos loops no compartan dedup |
+| Bot | El login cuyos comentarios se procesan (`{{REVIEWER_BOTS}}` junta los de todos los perfiles activos) |
 | Fuentes de hallazgos | Qué comentarios son hallazgos y cuáles se descartan (resúmenes, receipts, respuestas) |
 | Pedido de review y ack | Cómo se pide la review de una ronda y qué prueba que el revisor la tomó |
 | Review terminada, fallida y limpia | La evidencia que usan el timeout de ronda, el fin de la última ronda y la terminación por review limpia |
@@ -72,16 +72,45 @@ Perfiles:
   perfil con el que está escrito el prompt.
 - **`claude`**: [references/reviewers/claude.md](references/reviewers/claude.md). Procesa los
   hallazgos de `claude[bot]` que publica el workflow de `anthropics/claude-code-action` con el
-  plugin `code-review --comment`. Lo lanza la skill
-  [`claude-autofix-loop`](../claude-autofix-loop/SKILL.md). Leé su perfil antes de la primera vuelta.
+  plugin `code-review --comment`. La skill [`claude-autofix-loop`](../claude-autofix-loop/SKILL.md)
+  asegura que esté en el conjunto. Leé su perfil antes de la primera vuelta en que esté activo.
 
 Un perfil nuevo es otro archivo en `references/reviewers/` que completa la tabla; el flujo no se
-copia. Un PR tiene **un solo loop vivo**, sea del revisor que sea: si ya corre el de otro perfil, no
-armes otro y decilo en una línea, porque dos loops mergeando el mismo PR compiten.
+copia.
+
+### Varios revisores en un loop
+
+Un PR tiene **un solo loop vivo**, con un solo estado (`.codex-autofix/processed-<PR>.json`) y un
+solo `Monitor`/cron, que atiende a todos los perfiles de `reviewers` del estado. Dos loops
+mergeando el mismo PR compiten, y un loop por revisor mergearía con la review limpia de uno sin
+esperar al otro.
+
+- **Conjunto activo**: `reviewers` del JSON (lo fija el paso 0-ter de «Cómo relanzarlo»). Manda
+  sobre el `{{REVIEWERS}}` con el que se completó el prompt: si un perfil se unió después, la vuelta
+  siguiente ya lo atiende.
+- **Unirse en vez de rechazar**: si se lanza el loop (o `claude-autofix-loop`) para un PR que ya
+  tiene un loop vivo, no armes otro: sumá los perfiles que falten a `reviewers`, inicializá su
+  `reviewerState` y avisá en una línea («Claude se sumó al loop vivo del PR #N»). Ver paso 2 de
+  «Cómo relanzarlo».
+- **Hallazgos juntos**: los de todos los revisores se triagean y se agrupan por archivo en la misma
+  vuelta, aunque vengan de bots distintos (un subagente por archivo). Cada comentario se cierra con
+  `closeout.sh --reviewer <perfil de ese comentario>`. Un hallazgo que los dos revisores repiten
+  sobre lo mismo se fixea una vez y se cierran los dos hilos con el mismo sha.
+- **Rondas**: una ronda es una vez que el loop pide review después de pushear; en esa ronda se pide
+  la review a cada revisor activo según su perfil (Codex: `@codex review`; Claude: el push mismo).
+  `reviewRounds` cuenta rondas del loop, no por revisor, y los topes (`{{MAX_REVIEW_ROUNDS}}`,
+  `{{MAX_TEST_ONLY_ROUNDS}}`) son uno solo.
+- **Reloj por revisor**: `reviewerState.<perfil>` guarda `lastReviewedSha`, `reviewRequestedAt`,
+  `reviewTimeoutRetries`, `reviewTimedOut` y `dropped`. Ver «Timeout de ronda».
+- **Merge**: la review limpia exige una review limpia del head actual de **cada** revisor activo no
+  `dropped`, sin ítems pendientes de ninguno. Un revisor `dropped` no bloquea el merge, pero la
+  PushNotification del merge lo menciona.
+- **Modos de fix**: `{{FIX_MODE}}` `codex`/`auto` solo aplica a hallazgos de Codex; los de los demás
+  perfiles van siempre `local`.
 
 ## Cierre de cada comentario
 
-Toda respuesta, reacción o resolución de un comentario de Codex sigue la skill
+Toda respuesta, reacción o resolución de un comentario de Codex o de Claude sigue la skill
 [`codex-comment-closeout`](../codex-comment-closeout/SKILL.md): plantilla, checklist,
 reacción y verificación del body publicado. Leela antes del primer closeout de la corrida.
 Este loop solo decide **cuándo** cerrar y con qué variante.
@@ -138,10 +167,10 @@ simple, aplicá la mitigación razonable, documentá el riesgo residual y cerrá
 Si Codex repite en una review posterior un hallazgo ya cerrado como «Sin cambios», volvé
 a cerrarlo igual, con el mismo motivo, sin spawnear subagente.
 
-**Corte por convergencia:** si en una vuelta todos los hallazgos de la última review de
-Codex se cerraron como «Sin cambios» (rebuscados, preexistentes, nits o repetidos) y no
-hubo ningún commit nuevo, el head no cambió y Codex no va a publicar una review limpia. En
-ese caso NO postees otro `@codex review` y mergeá, igual que en la terminación por review
+**Corte por convergencia:** si en una vuelta todos los hallazgos de las últimas reviews de
+todos los revisores activos (no `dropped`) se cerraron como «Sin cambios» (rebuscados,
+preexistentes, nits o repetidos) y no hubo ningún commit nuevo, el head no cambió y esos
+revisores no van a publicar una review limpia. En ese caso NO pidas otra review a ninguno y mergeá, igual que en la terminación por review
 limpia (paso 5-bis), siempre después del GATE DE CI. Mergeá con
 `gh pr merge {{PR}} --repo {{OWNER}}/{{REPO}} {{MERGE_FLAG}} --delete-branch`. Si el merge tiene
 éxito, auto-cancelá el loop y mandá una PushNotification de una línea («PR #N mergeado:
@@ -149,10 +178,12 @@ solo quedaban hallazgos cerrados como Sin cambios»). Si el merge falla (checks 
 conflicto, branch protection), dejá el loop vivo para reintentar en la próxima vuelta y
 avisá el motivo una sola vez.
 
-**Tope de rondas (merge al terminar la última ronda):** una ronda es cada `@codex review`
-que postea el loop; la review inicial del PR es la ronda 0. La última ronda es la review
-que llega después de postear el `@codex review` número `{{MAX_REVIEW_ROUNDS}}`. El loop la
-termina como cualquier otra: triagea sus hallazgos, fixea los realistas, cierra los hilos y
+**Tope de rondas (merge al terminar la última ronda):** una ronda es cada vez que el loop
+pide review tras pushear (a cada revisor activo, según su perfil: `@codex review` para Codex,
+el push mismo para Claude); la review inicial del PR es la ronda 0. La última ronda son las
+reviews que llegan después del pedido número `{{MAX_REVIEW_ROUNDS}}`: el loop espera la review
+terminada de cada revisor activo (o su vencimiento, que lo deja `dropped`). La termina como
+cualquier otra: triagea sus hallazgos, fixea los realistas, cierra los hilos y
 espera a que se vacíe `inFlight`. Después NO postea otro `@codex review` y **mergea sin
 preguntar**: no usa `AskUserQuestion`, no pide confirmación en el chat y no espera
 aprobación humana. El merge final se rige por estas reglas:
@@ -175,7 +206,7 @@ aprobación humana. El merge final se rige por estas reglas:
   merge de la rama base) y ya no quedan rondas, el loop no pide review ni mergea: avisa y
   se auto-cancela (paso 6, «Head avanzado sin review»).
 
-Los fixes de la última ronda no pasan por otra review de Codex: es el costo de cortar en
+Los fixes de la última ronda no pasan por otra review de ningún revisor: es el costo de cortar en
 el tope, y la CI verde sigue siendo obligatoria. Con `{{MAX_REVIEW_ROUNDS}}` =
 `sin límite`, este tope nunca se agota (`reviewRounds >= {{MAX_REVIEW_ROUNDS}}` es
 siempre falso): el loop sigue hasta la review limpia, el corte por convergencia, el tope
@@ -198,16 +229,19 @@ levantado `{{MAX_REVIEW_ROUNDS}}`, y gana el que se alcance primero. El tope alc
 queda persistido: el loop lo reevalúa en cada vuelta (aunque esa vuelta no fixee nada)
 hasta que el merge salga o el PR se cierre, y mientras siga alcanzado no pide más reviews.
 
-**Timeout de ronda:** cada ronda (cada `@codex review` que postea el loop, incluida la
-review inicial pedida en el paso 2-ter) tiene un reloj. Así el loop no queda vivo para
-siempre si Codex nunca publica la review: en el PR #29 la review de la ronda 1 quedó
-`running` 9,5 h y el loop esperó sin hacer nada.
+**Timeout de ronda:** cada ronda (cada pedido de review del loop, incluida la
+review inicial pedida en el paso 2-ter) tiene un reloj **por revisor**, en
+`reviewerState.<perfil>`. Así el loop no queda vivo para siempre si un revisor nunca publica la
+review: en el PR #29 la review de Codex de la ronda 1 quedó `running` 9,5 h y el loop esperó sin
+hacer nada. Lo que sigue describe a Codex; cada perfil define su pedido, su reintento y su
+evidencia de review terminada o fallida, y todos los campos (`lastReviewedSha`,
+`reviewRequestedAt`, `reviewTimeoutRetries`, `reviewTimedOut`, `dropped`) son los de ese revisor.
 
 - **Reloj**: `reviewRequestedAt` guarda el momento en que el loop posteó el `@codex review`
   de la ronda. El repost de un trigger sin 👀 (paso 2-bis) no lo reinicia, así que un
   trigger que Codex nunca leyó también termina en este timeout.
-- **Vencimiento**: la ronda vence cuando pasaron `{{REVIEW_ROUND_TIMEOUT_MIN}}` min desde
-  `reviewRequestedAt` y Codex no publicó una review **terminada** de `lastReviewedSha`. La
+- **Vencimiento**: la ronda vence para ese revisor cuando pasaron `{{REVIEW_ROUND_TIMEOUT_MIN}}` min desde
+  su `reviewRequestedAt` y no publicó una review **terminada** de su `lastReviewedSha`. La
   evidencia es la misma que en el «Fin de la última ronda» del paso 6. La 👀 y un estado
   `running` no frenan el reloj: muestran que Codex tomó el pedido, no que la review vaya a
   llegar, y el PR #29 quedó colgado justo en `running`.
@@ -216,36 +250,41 @@ siempre si Codex nunca publica la review: en el PR #29 la review de la ronda 1 q
   a `reviewTimeoutRetries`, poné `reviewRequestedAt` en ahora, guardá el head actual en
   `lastReviewedSha` y persistí el JSON. **No sumes a `reviewRounds`**: una review que nunca
   llegó no consume el tope de rondas.
-- **Segundo vencimiento**: mandá una PushNotification de una línea («PR #N: Codex no
-  publicó la review en X min», con X = `{{REVIEW_ROUND_TIMEOUT_MIN}}` ×
-  (`{{REVIEW_ROUND_TIMEOUT_RETRIES}}` + 1)), poné `reviewTimedOut: true` y **auto-cancelá
-  el loop**. Si quedan ids en `inFlight`, esperá a que vuelvan sus subagentes y cancelá en
-  la primera vuelta sin `inFlight`. Se auto-cancela, en vez de quedar vivo con un aviso, porque sin review no
-  hay nada que procesar: cada vuelta del cron o del watcher gasta un turno del agente
-  (unas 190 vueltas en las 9,5 h del PR #29) y el aviso queda perdido entre ellas. El
-  JSON se conserva, así que relanzar retoma la misma ronda.
+- **Segundo vencimiento**: el revisor queda **afuera**: poné `dropped: true` y
+  `reviewTimedOut: true` en su `reviewerState`. Si quedan otros revisores activos no `dropped`,
+  mandá una PushNotification de una línea («PR #N: Claude no publicó la review en X min; sigo
+  solo con Codex», con X = `{{REVIEW_ROUND_TIMEOUT_MIN}}` × (`{{REVIEW_ROUND_TIMEOUT_RETRIES}}` + 1))
+  y el loop sigue con ellos: un revisor `dropped` ya no bloquea el merge ni el fin de la última
+  ronda, y la PushNotification del merge lo menciona. Si con él quedan **todos** `dropped`, la
+  PushNotification es «PR #N: Codex no publicó la review en X min» (con los nombres de los que
+  vencieron) y **auto-cancelá el loop** sin mergear. Si quedan ids en `inFlight`, esperá a que
+  vuelvan sus subagentes y cancelá en la primera vuelta sin `inFlight`. Se auto-cancela, en vez
+  de quedar vivo con un aviso, porque sin ninguna review no hay nada que procesar: cada vuelta
+  del cron o del watcher gasta un turno del agente (unas 190 vueltas en las 9,5 h del PR #29) y
+  el aviso queda perdido entre ellas. El JSON se conserva, así que relanzar retoma la misma ronda.
 - **Review fallida**: si el último estado `codex-review-state:v1` del head actual trae
   `code_review.status == "failed"` («We couldn't complete this review»), Codex terminó sin
   revisar y no va a publicar nada más: cuenta como una review que no llegó, sin esperar al
   reloj. En el PR #52 no había regla para este estado y el loop se quedó esperando sin
   reloj, hasta que alguien reposteó a mano. La primera falla se trata como el primer
   vencimiento (un repost, sin sumar a `reviewRounds`). Si vuelve a fallar con los reintentos
-  agotados, se trata como el segundo vencimiento (aviso, `reviewTimedOut: true` y
-  auto-cancelación sin mergear).
+  agotados, se trata como el segundo vencimiento (aviso, `dropped` y `reviewTimedOut: true`, y
+  auto-cancelación sin mergear solo si ya no queda ningún revisor activo).
   - **Solo cuenta una falla posterior al pedido**: el resumen sigue en `failed` hasta que
     Codex arranca la review pedida. Por eso se compara el `updated_at` de ese comentario con
     `reviewRequestedAt`. Sin esa comparación, la vuelta siguiente al repost tomaría la misma
     falla como la segunda y cancelaría el loop antes de que Codex reintente.
   - **Sin hallazgos**: `has_any_findings: true` y `has_unresolved_findings: true` junto a
     `failed` no son hallazgos: Codex no publicó comentarios ni review, así que no hay nada que triagear.
-- **Nunca mergea**: una ronda vencida o una review `failed` no es una review limpia.
-  Tampoco cuenta para el corte por convergencia, el tope de solo tests ni el fin de la
-  última ronda, aunque la CI esté verde y no queden hallazgos abiertos.
-- **Relanzar tras el timeout**: con `reviewTimedOut: true`, el paso 2 de «Cómo
-  relanzarlo» lo vuelve a `false` y pone `reviewTimeoutRetries` en `0`. Como el reloj ya
-  venció o la falla sigue siendo posterior al último pedido, la primera vuelta repostea
-  `@codex review` y arranca un reloj nuevo. Relanzar un
-  loop que no se canceló por timeout no toca estos campos, así que no regala reintentos.
+- **Nunca mergea por sí sola**: una ronda vencida o una review `failed` no es una review limpia
+  de ese revisor. Mientras el revisor no esté `dropped`, tampoco cuenta para el corte por
+  convergencia, el tope de solo tests ni el fin de la última ronda, aunque la CI esté verde y no
+  queden hallazgos abiertos. Ya `dropped`, el merge se decide con los demás revisores.
+- **Relanzar tras el timeout**: el paso 2 de «Cómo relanzarlo» vuelve a activar a cada revisor
+  con `dropped` o `reviewTimedOut` en `true`: pone los dos en `false` y su `reviewTimeoutRetries`
+  en `0`. Como el reloj ya venció o la falla sigue siendo posterior al último pedido, la primera
+  vuelta le repide la review y arranca un reloj nuevo. Relanzar no toca los campos de un revisor
+  que no venció, así que no regala reintentos.
 
 **Esperando al usuario:** cuando el loop queda frenado por algo que solo el usuario puede
 resolver, por ejemplo un merge que el repo rechaza por su configuración, ninguna vuelta del
@@ -255,7 +294,7 @@ aviso. Por eso, en ese caso:
 - **Entrar**: poné `awaitingUser: {reason, since}` en el JSON (motivo en una línea, ISO-8601 UTC),
   mandá una PushNotification de una línea con el motivo y qué decisión hace falta, y borrá el
   cron del loop con `CronDelete`. El `Monitor` del PR sigue vivo (rearmalo al vencer): un head
-  nuevo, un comentario o review de Codex, o el PR cerrado disparan una vuelta como siempre.
+  nuevo, un comentario o review de un revisor activo, o el PR cerrado disparan una vuelta como siempre.
 - **En cada vuelta con `awaitingUser`**: primero rearmá el `Monitor` si no está vivo (también
   cuando la vuelta es el aviso de que venció), porque sin cron es lo único que despierta al
   loop. Después reevaluá solo lo que lo frenó (por ejemplo, volvé a
@@ -268,7 +307,7 @@ aviso. Por eso, en ese caso:
 
 **Sin espera de revisión humana:** el loop no frena el merge para que una persona
 apruebe, sin importar qué archivos toque el PR ni el tamaño del diff. Los únicos
-requisitos para mergear son la review limpia de Codex (o el corte por convergencia, el
+requisitos para mergear son la review limpia de cada revisor activo (o el corte por convergencia, el
 tope de solo tests o el fin de la última ronda), el GATE DE CI y el merge autorizado
 (`{{MERGE_ALLOWED}}` = `true`, paso 0-quater de «Cómo relanzarlo»). Ningún merge del loop
 se consulta con el usuario: sin autorización, el loop avisa que el PR quedó listo para
@@ -279,7 +318,8 @@ falla y el loop lo trata como cualquier merge fallido: avisa el motivo una vez y
 
 `{{FIX_MODE}}` decide quién aplica cada fix: `local` (default, subagentes con
 `fix-in-ephemeral-clone`), `codex` (`@codex fix` en el hilo) o `auto` (Codex primero y local si falla).
-El triage, la agrupación y el cierre son iguales en los tres. Las reglas de `codex` y `auto` (dónde
+El triage, la agrupación y el cierre son iguales en los tres. `codex` y `auto` solo aplican a los
+hallazgos de Codex: los de otros revisores (por ejemplo Claude) van siempre `local`. Las reglas de `codex` y `auto` (dónde
 se comenta, texto del pedido, respuestas y fallas) viven en
 [references/fix-modes.md](references/fix-modes.md): leelo antes de usar uno de esos modos.
 
@@ -309,16 +349,16 @@ modo desactiva se reporta al cierre en `Limitaciones del agente`.
 Con `~/.work` este arranque no corre (ver «Gate de máquina de trabajo» arriba). Sin `~/.work`, cada vez que el agente abre un PR con `gh pr create`, lanzá este loop para ese PR **en el
 mismo turno, sin preguntar ni esperar a que alguien lo pida**. Vale para cualquier flujo:
 `feature-branch-pr`, `stacked-pr`, un release o un fix en otro repo. Así ningún PR queda
-esperando la review de Codex sin nadie que procese sus comentarios.
+esperando las reviews de Codex o de Claude sin nadie que procese sus comentarios.
 
 1. Leé el PR recién creado con `gh pr view <url-devuelta> --json number,headRefName,baseRefName,isDraft`
    y tomá de ahí `{{OWNER}}/{{REPO}}`, `{{PR}}` y `{{BRANCH}}`.
 2. Seguí «Cómo relanzarlo» con el tope del paso 0 (por defecto
-   `{{DEFAULT_MAX_REVIEW_ROUNDS}}`), el perfil del paso 0-ter y el modo de «Compatibilidad
-   entre agentes». Si el revisor no hace la review automática, el paso (2-ter) del prompt la
-   pide o arranca su reloj.
-3. En el cierre del flujo que abrió el PR, reportá una línea: «Loop de <revisor> lanzado
-   para el PR #N (tope R rondas)».
+   `{{DEFAULT_MAX_REVIEW_ROUNDS}}`), **todos** los revisores que detecte el paso 0-ter (un solo
+   loop para todos) y el modo de «Compatibilidad entre agentes». Si un revisor no hace la review
+   automática, el paso (2-ter) del prompt la pide o arranca su reloj.
+3. En el cierre del flujo que abrió el PR, reportá una línea con los revisores del loop: «Loop de
+   Codex y Claude lanzado para el PR #N (tope R rondas)» (o «Loop de Codex…» si es uno solo).
 
 No lo lances, y decí en una línea por qué, cuando:
 
@@ -331,7 +371,7 @@ No lo lances, y decí en una línea por qué, cuando:
 - El PR es draft: `gh pr merge` no puede mergearlo.
 - El usuario pidió explícitamente no lanzarlo.
 - Ya hay un loop vivo para ese PR (cron, `Monitor` o watcher con su número): reutilizalo
-  en vez de armar otro.
+  en vez de armar otro y sumale los revisores que le falten (paso 2 de «Cómo relanzarlo»).
 
 ## Cómo relanzarlo (cualquier PR)
 
@@ -355,14 +395,16 @@ No lo lances, y decí en una línea por qué, cuando:
      (con los métodos del repo y de las reglas). Al llegar al merge se trata como un merge
      fallido: aviso una vez y loop vivo. No cambies la configuración del repo sin que el usuario
      lo pida.
-0-ter. Definí `{{REVIEWER}}`, también **sin preguntar**, en este orden:
-   - El que pida el usuario o la skill que lanzó el loop (`claude-autofix-loop` fija `claude`).
-   - Si no, el que realmente revisa el repo: `claude` si `.github/workflows/` del head tiene el
-     workflow de `anthropics/claude-code-action` con `code-review` (perfil `claude`) y ningún PR
-     reciente del repo tiene comentarios de `chatgpt-codex-connector[bot]`; si no, `codex`.
-   - Con el perfil elegido, completá sus valores derivados: `{{REVIEWER_NAME}}` (`Codex` o
-     `Claude`), `{{REVIEWER_BOT}}`, `{{STATE_FILE}}` y `{{MONITOR_LABEL}}` (tabla del perfil) y, con
-     `claude`, `{{CLAUDE_REVIEW_WORKFLOW}}`. Leé el archivo del perfil si no es `codex`.
+0-ter. Definí el conjunto `{{REVIEWERS}}`, también **sin preguntar**, en este orden:
+   - Los que pida el usuario o la skill que lanzó el loop (`claude-autofix-loop` asegura que
+     esté `claude` y suma `codex` si el repo también lo tiene).
+   - Si no, **todos** los revisores activos en el repo: `claude` si `.github/workflows/` del head
+     tiene el workflow de `anthropics/claude-code-action` con `code-review` (perfil `claude`);
+     `codex` si Codex revisa el repo (PRs recientes con comentarios de
+     `chatgpt-codex-connector[bot]`) o si no se detectó ningún otro revisor.
+   - Con el conjunto, completá los valores derivados: `{{REVIEWER_NAMES}}` (por ejemplo `Codex y
+     Claude`), `{{REVIEWER_BOTS}}` (los bots de cada perfil, separados por comas) y, con `claude`,
+     `{{CLAUDE_REVIEW_WORKFLOW}}`. Leé el archivo de cada perfil que no sea `codex`.
 0-quater. Definí `{{MERGE_ALLOWED}}` (`true` o `false`), también **sin preguntar**. Comprobá
    `~/.work` con un solo comando de lectura (`test -e ~/.work` en bash o zsh, `Test-Path ~/.work`
    en PowerShell) en cada lanzamiento, también cuando el loop se pidió de forma explícita: el
@@ -374,35 +416,62 @@ No lo lances, y decí en una línea por qué, cuando:
      por ejemplo «fixeá los comentarios de Codex y mergeá el PR 12»); si no, `false`. Lanzar el
      loop o pedir que fixee no es pedir el merge.
 1. Reemplazá los placeholders del prompt de `references/prompt-template.md` (`{{OWNER}}`, `{{REPO}}`,
-   `{{PR}}`, `{{BRANCH}}`, `{{MERGE_FLAG}}`, `{{MERGE_ALLOWED}}` y los del perfil) por los del PR objetivo.
-2. Inicializá el estado de dedup del PR en `{{STATE_FILE}}` (vacío procesa todo el backlog; con ids
-   ya cargados procesa solo los nuevos):
+   `{{PR}}`, `{{BRANCH}}`, `{{MERGE_FLAG}}`, `{{MERGE_ALLOWED}}` y los del conjunto de revisores) por
+   los del PR objetivo.
+2. **Si ya hay un loop vivo para el PR** (cron, `Monitor` o watcher con su número), no armes otro:
+   unite a él. Sumá a `reviewers` del JSON los perfiles de `{{REVIEWERS}}` que falten, inicializá su
+   `reviewerState` (`{"lastReviewedSha":null,"reviewRequestedAt":null,"reviewTimeoutRetries":0,"reviewTimedOut":false,"dropped":false}`),
+   persistí el JSON y avisá en una línea («Claude se sumó al loop vivo del PR #N»). No toques el
+   resto del estado (tampoco `mergeAllowed`, salvo que este pedido autorice el merge y el JSON traiga
+   `false`). El loop vivo atiende al perfil nuevo desde su próxima vuelta: rearma el `Monitor` con
+   los bots nuevos y le pide la review inicial (paso 2-ter). Si el loop vivo es de una versión
+   anterior de un solo revisor (monitor `Monitor claude-autofix PR #N`, o un loop que usa
+   `processed-claude-<PR>.json`), no sabe atender varios: cancelalo (`CronDelete` + `TaskStop`) y
+   seguí con este paso como un relanzamiento, con la migración de abajo.
+
+   Si no hay loop vivo, inicializá el estado de dedup del PR en `{{STATE_FILE}}` (vacío procesa todo el
+   backlog; con ids ya cargados procesa solo los nuevos), con un `reviewerState` por perfil de
+   `{{REVIEWERS}}` (acá, `codex` y `claude`):
    ```
-   {{STATE_FILE}}  ->  {"pr":{{PR}},"processedCommentIds":[],"inFlight":{},"codexAttempts":{},"delegationReplyIds":[],"reviewRounds":0,"testOnlyRounds":0,"testOnlyHeadSha":null,"lastReviewedSha":null,"reviewRequestedAt":null,"reviewTimeoutRetries":0,"reviewTimedOut":false,"finalMergePending":false,"awaitingUser":null,"mergeAllowed":{{MERGE_ALLOWED}},"outcomes":{}}
+   {{STATE_FILE}}  ->  {"pr":{{PR}},"reviewers":["codex","claude"],"processedCommentIds":[],"inFlight":{},"codexAttempts":{},"delegationReplyIds":[],"reviewRounds":0,"testOnlyRounds":0,"testOnlyHeadSha":null,"finalMergePending":false,"awaitingUser":null,"mergeAllowed":{{MERGE_ALLOWED}},"outcomes":{},"reviewerState":{"codex":{"lastReviewedSha":null,"reviewRequestedAt":null,"reviewTimeoutRetries":0,"reviewTimedOut":false,"dropped":false},"claude":{"lastReviewedSha":null,"reviewRequestedAt":null,"reviewTimeoutRetries":0,"reviewTimedOut":false,"dropped":false}}}
    ```
-   (`inFlight` registra los comentarios que tienen un subagente o un pedido
+   (`reviewers` es el conjunto activo y manda sobre `{{REVIEWERS}}` del prompt; `reviewerState`
+   guarda por perfil los campos del reloj de ronda que se describen abajo, más `dropped`, que queda
+   en `true` cuando ese revisor venció o falló por segunda vez y el loop siguió sin él (ver «Timeout
+   de ronda»); `inFlight` registra los comentarios que tienen un subagente o un pedido
    `@codex fix` trabajando; `codexAttempts` cuenta los pedidos a Codex por comment id;
    `delegationReplyIds` guarda los ids de los pedidos `@codex fix` y de las respuestas
-   de Codex a esos pedidos; `reviewRounds` cuenta los `@codex review` que posteó el loop;
+   de Codex a esos pedidos; `reviewRounds` cuenta las rondas de review que pidió el loop (una por ronda, sin importar cuántos revisores);
    `testOnlyRounds` cuenta las rondas consecutivas cuyos commits solo tocaron tests o evals
    (ver «Tope de rondas de solo tests») y `testOnlyHeadSha` es el head de la última
    clasificación (o, antes de la primera, el head previo a los primeros fixes del loop);
-   `lastReviewedSha` es el head al postear el último; `reviewRequestedAt` (ISO-8601 UTC) es
-   el momento en que se posteó el `@codex review` de la ronda en curso y
+   en `reviewerState.<perfil>`, `lastReviewedSha` es el head al pedirle la última review a ese
+   revisor; `reviewRequestedAt` (ISO-8601 UTC) es el momento del pedido de la ronda en curso;
    `reviewTimeoutRetries` cuenta los reposts de esa ronda por vencimiento o por una review
-   `failed` y `reviewTimedOut` queda en `true` cuando el loop se auto-canceló porque la ronda
-   volvió a vencer o la review volvió a fallar (ver «Timeout de ronda»); `finalMergePending` queda en `true`
+   `failed` y `reviewTimedOut` queda en `true` cuando su ronda volvió a vencer o su review volvió
+   a fallar (ver «Timeout de ronda»); `finalMergePending` queda en `true`
    cuando terminó la última ronda permitida y solo falta el merge final (ver «Tope de
    rondas»); `awaitingUser` es `{reason, since}` mientras el loop espera una decisión del
    usuario y `null` el resto del tiempo (ver «Esperando al usuario»); `mergeAllowed` es el
    `{{MERGE_ALLOWED}}` del último lanzamiento (paso 0-quater) y, en `false`, ninguna vuelta mergea
    (regla «MERGE NO AUTORIZADO» del prompt); `outcomes` es el registro de
-   findings de la política de convergencia: `id -> {result, severity, round, path, sha?, verification?, reason?}`,
+   findings de la política de convergencia: `id -> {result, severity, round, path, reviewer, sha?, verification?, reason?}`,
    con `result` en `fixed`, `rejected`, `pre-existing`, `nit-skipped`, `edge-case` o
-   `failed`. Si falta alguna clave, el loop la trata como vacía o `0`.)
-   Si el archivo ya existe (relanzar), conservalo. Solo si trae `reviewTimedOut: true`,
-   ponelo en `false` y `reviewTimeoutRetries` en `0`: el loop se había auto-cancelado por el
-   «Timeout de ronda» y relanzarlo es pedir un reintento más. Si trae `awaitingUser`, ponelo en
+   `failed` y `reviewer` en el perfil del comentario. Si falta alguna clave,
+   el loop la trata como vacía o `0`.)
+   Si el archivo ya existe (relanzar), conservalo y migralo si es de un solo revisor:
+   - **Campos planos viejos** (`lastReviewedSha`, `reviewRequestedAt`, `reviewTimeoutRetries`,
+     `reviewTimedOut` en la raíz): pasalos a `reviewerState.<perfil que tenían>` (`codex` en
+     `processed-<PR>.json`) y borralos de la raíz. Sin `reviewers`, el conjunto es ese perfil más
+     los de `{{REVIEWERS}}`.
+   - **`processed-claude-<PR>.json` viejo**: fusioná sus `processedCommentIds`, `outcomes` y
+     `delegationReplyIds` en el estado del PR (unión, sin duplicar), pasá sus campos de ronda a
+     `reviewerState.claude`, sumá `claude` a `reviewers` y conservá el `reviewRounds` y el
+     `testOnlyRounds` mayores. Después borrá el archivo viejo para que nadie lo vuelva a leer.
+   - Perfiles de `{{REVIEWERS}}` que falten: sumalos a `reviewers` con un `reviewerState` vacío.
+   Después, por cada revisor con `reviewTimedOut` o `dropped` en `true`, ponelos en `false` y su
+   `reviewTimeoutRetries` en `0`: el loop lo había dejado afuera (o se había auto-cancelado) por
+   el «Timeout de ronda» y relanzarlo es pedir un reintento más. Si trae `awaitingUser`, ponelo en
    `null`: relanzar es la respuesta del usuario. Escribí siempre `mergeAllowed` con el
    `{{MERGE_ALLOWED}}` de este lanzamiento, aunque el archivo ya traiga otro valor.
    (`.codex-autofix/` está gitignored: es estado de runtime, no se commitea.)
@@ -410,15 +479,18 @@ No lo lances, y decí en una línea por qué, cuando:
    ```
    /loop {{INTERVAL}} <pegá acá el prompt ya completado>
    ```
-   O, más simple, decile a Claude: «relanzá el loop de Codex para el PR {{PR}}
+   O, más simple, decile a Claude: «relanzá el loop de revisores para el PR {{PR}}
    usando el skill codex-autofix-loop» y completa la plantilla por vos (con el tope de
-   rondas del paso 0).
+   rondas del paso 0 y los revisores del paso 0-ter).
 
 > **Variables globales del loop** (única fuente de verdad — cambiá SOLO estos
 > números y se propagan a todo el documento):
-> - `{{REVIEWER}}` = `codex` (default) o `claude` — perfil de revisor (paso 0-ter de «Cómo
->   relanzarlo» y «Perfiles de revisor»). De él salen `{{REVIEWER_NAME}}`, `{{REVIEWER_BOT}}`,
->   `{{STATE_FILE}}` y `{{MONITOR_LABEL}}`, que no se editan a mano.
+> - `{{REVIEWERS}}` = lista de perfiles separados por comas, por ejemplo `codex,claude` (paso 0-ter
+>   de «Cómo relanzarlo» y «Perfiles de revisor»). De ella salen `{{REVIEWER_NAMES}}` y
+>   `{{REVIEWER_BOTS}}`, que no se editan a mano. En cada vuelta manda `reviewers` del JSON.
+> - `{{STATE_FILE}}` = `.codex-autofix/processed-{{PR}}.json` — un solo estado por PR, para todos
+>   los revisores.
+> - `{{MONITOR_LABEL}}` = `Monitor codex-autofix PR #{{PR}}` — un solo monitor por PR.
 > - `{{CLAUDE_REVIEW_WORKFLOW}}` = `Claude Code Review` — `name:` del workflow que revisa con
 >   Claude; solo lo usa el perfil `claude`, que lo detecta en el repo al lanzar.
 > - `{{INTERVAL_MIN}}` = `3` — minutos entre corridas del cron de respaldo (el disparador principal es el Monitor del PR).
@@ -459,12 +531,12 @@ No lo lances, y decí en una línea por qué, cuando:
 > - `{{INITIAL_REVIEW_GRACE_MIN}}` = `5` — minutos desde que se abrió el PR que el loop
 >   espera la review automática de Codex antes de pedirla con `@codex review` (paso 2-ter).
 > - `{{REVIEW_ROUND_TIMEOUT_MIN}}` = `45` — minutos que el loop espera, desde el
->   `@codex review` de una ronda, a que Codex publique la review terminada de
+>   pedido de review de una ronda, a que cada revisor publique la review terminada de su
 >   `lastReviewedSha` (ver «Timeout de ronda»). Codex suele tardar entre 5 y 15 min. Los 45
 >   dan margen para un PR grande o una cola lenta, y el timeout se evalúa en varias vueltas
 >   del cron o del watcher antes de vencer.
 > - `{{REVIEW_ROUND_TIMEOUT_RETRIES}}` = `1` — reposts de `@codex review` que el loop hace por
->   una ronda vencida antes de avisar y auto-cancelarse.
+>   una ronda vencida antes de dejar a ese revisor `dropped` (o auto-cancelarse si era el último).
 > - `{{MAX_TEST_ONLY_ROUNDS}}` = `3` — rondas consecutivas en las que los fixes solo tocan
 >   tests o evals antes de dejar de pedir reviews y mergear (ver «Tope de rondas de solo
 >   tests»). Aplica aunque se suba o se levante `{{MAX_REVIEW_ROUNDS}}`.
@@ -480,21 +552,23 @@ No lo lances, y decí en una línea por qué, cuando:
 
 El disparador principal es un `Monitor` del PR (paso 0 del prompt): consulta GitHub cada
 `{{MONITOR_POLL_SEC}}` s y corre una vuelta apenas hay un head nuevo, un comentario o review
-de Codex o un cambio en los checks. El cron de `{{INTERVAL}}` queda como respaldo para los
+de cualquier revisor activo o un cambio en los checks. El cron de `{{INTERVAL}}` queda como respaldo para los
 timeouts y para rearmar el monitor si murió. Monitor y cron son session-only: si cerrás
 Claude, hay que relanzarlo. El loop se
 **auto-cancela** en estos casos: (a) cuando el PR deja de estar `OPEN`
-(mergeado/cerrado/borrado); (b) cuando Codex responde con una **review limpia**
-para el head actual, no quedan ítems pendientes y pasa el gate de CI (o se da el corte
+(mergeado/cerrado/borrado); (b) cuando **cada** revisor activo no `dropped` publicó una
+**review limpia** para el head actual, no quedan ítems pendientes de ninguno y pasa el gate de CI (o se da el corte
 por convergencia): ahí el loop **mergea el PR** sin esperar revisión humana y se corta
 solo; (c) cuando termina la última ronda permitida (`{{MAX_REVIEW_ROUNDS}}`): ahí también
 mergea sin preguntar tras el gate de CI; (d) cuando se alcanzan
 `{{MAX_TEST_ONLY_ROUNDS}}` rondas seguidas que solo corrigen tests y el PR se mergea tras el
-gate de CI; (e) cuando la review de una ronda vence por segunda vez o vuelve a terminar
-`failed` (ver «Timeout de ronda»): ahí avisa y corta **sin mergear**. Con `{{MERGE_ALLOWED}}` =
-`false`, en (b), (c) y (d) tampoco mergea: avisa que el PR quedó listo para mergear y corta igual. La review limpia se reconoce por el estado JSON del resumen de Codex
+gate de CI; (e) cuando todos los revisores quedaron `dropped` porque su review venció por
+segunda vez o volvió a terminar `failed` (ver «Timeout de ronda»): ahí avisa y corta **sin
+mergear**; si queda alguno activo, el loop sigue con él. Con `{{MERGE_ALLOWED}}` =
+`false`, en (b), (c) y (d) tampoco mergea: avisa que el PR quedó listo para mergear y corta igual. La review limpia de Codex se reconoce por el estado JSON de su resumen
 (`<!-- codex-review-state:v1 {...} -->` sin hallazgos) o, en el formato viejo, por el
-texto "Codex Review: Didn't find any major issues" (ver paso 5-bis).
+texto "Codex Review: Didn't find any major issues" (ver paso 5-bis); la de cada otro revisor, por
+la regla de su perfil.
 
 ## Prompt (plantilla parametrizable)
 

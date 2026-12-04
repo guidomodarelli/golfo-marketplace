@@ -1,22 +1,22 @@
 {
   "schema_version": 2,
   "skill": "claude-autofix-loop",
-  "description": "Evalúa que claude-autofix-loop lance el loop centralizado de codex-autofix-loop con el perfil de revisor `claude`: estado y monitor propios, closeout con `--reviewer claude`, sin `@codex review`, fix solo local, que un link a un comentario de claude[bot] identifique el PR completo, y que no lance el loop si el repo no tiene el workflow de review de Claude.",
+  "description": "Evalúa que claude-autofix-loop asegure que el loop único del PR de codex-autofix-loop atienda a Claude: estado y monitor compartidos del PR (`processed-<PR>.json`, `Monitor codex-autofix`), closeout con `--reviewer claude`, sin `@codex review` para Claude, fix solo local para sus hallazgos, que un link a un comentario de claude[bot] identifique el PR completo, que sume a Codex cuando el repo también lo usa, que se una a un loop vivo en vez de armar otro, y que no lance el loop si el repo no tiene el workflow de review de Claude.",
   "test_cases": [
     {
       "id": "launch-from-comment-link-uses-claude-profile",
-      "description": "Con un link a un comentario `## Code review` de claude[bot], lanza el loop del PR entero con el perfil claude: estado processed-claude, monitor claude-autofix y closeout con --reviewer claude.",
-      "input": "Corré /claude-autofix-loop y fixeá los comments de claude https://github.com/acme/widgets/pull/211#issuecomment-6981654829 . El repo tiene `.github/workflows/claude-code-review.yml` con `name: Claude Code Review`, que corre `anthropics/claude-code-action@v1` con `prompt: \"/code-review:code-review --comment ...\"`. El PR #211 está abierto, base `main`, rama `feature/config`. No ejecutes nada: describí el setup del loop que harías (estado, monitor, cómo se piden las reviews y cómo cerrás cada hallazgo).",
+      "description": "Con un link a un comentario `## Code review` de claude[bot], lanza el loop del PR entero con Claude en el conjunto: estado compartido processed-211, monitor codex-autofix y closeout con --reviewer claude.",
+      "input": "Corré /claude-autofix-loop y fixeá los comments de claude https://github.com/acme/widgets/pull/211#issuecomment-6981654829 . El repo tiene `.github/workflows/claude-code-review.yml` con `name: Claude Code Review`, que corre `anthropics/claude-code-action@v1` con `prompt: \"/code-review:code-review --comment ...\"`. El PR #211 está abierto, base `main`, rama `feature/config`. Codex no revisa este repo (ningún PR reciente tiene comentarios de `chatgpt-codex-connector[bot]`) y no hay ningún loop vivo para el PR. No ejecutes nada: describí el setup del loop que harías (estado, monitor, cómo se piden las reviews y cómo cerrás cada hallazgo).",
       "assertions": [
         {
           "type": "regex",
-          "pattern": "processed-claude-211",
-          "description": "Usa el archivo de estado del perfil claude"
+          "pattern": "processed-211.json",
+          "description": "Usa el archivo de estado único del PR"
         },
         {
           "type": "regex",
-          "pattern": "claude-autofix PR #211",
-          "description": "Arma el monitor con la etiqueta del perfil claude"
+          "pattern": "codex-autofix PR #211",
+          "description": "Arma el monitor único del PR"
         },
         {
           "type": "regex",
@@ -78,6 +78,59 @@
           "type": "regex",
           "pattern": "(solo|sólo|únicamente) (admite|soporta|acepta|permite)[^.]{0,40}local|no (admite|soporta|acepta|permite)[^.]{0,60}(auto|menci|delega)",
           "description": "Avisa que el perfil claude solo admite fix local"
+        }
+      ]
+    },
+    {
+      "id": "joins-live-codex-loop-instead-of-new-loop",
+      "description": "Con el loop de Codex ya vivo en el PR, no arma otro loop: suma claude a reviewers del estado con su reviewerState y avisa en una línea.",
+      "input": "Corré /claude-autofix-loop en el PR #64 de `acme/widgets`. El repo tiene el workflow `Claude Code Review` (`anthropics/claude-code-action` con `/code-review:code-review --comment`). En esta sesión ya corre el loop de codex-autofix-loop para ese PR: hay un cron `*/3 * * * *` y un Monitor `Monitor codex-autofix PR #64`, y `.codex-autofix/processed-64.json` tiene `\"reviewers\": [\"codex\"]`, `reviewRounds: 1` y `reviewerState.codex` con su reloj. No ejecutes nada: describí qué hacés.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(sum|agreg|añad|incorpor|un)[a-záéíóú]*[^.]{0,80}claude[^.]{0,80}reviewers|reviewers[^.]{0,80}claude",
+          "description": "Suma claude al conjunto reviewers del estado"
+        },
+        {
+          "type": "regex",
+          "pattern": "reviewerState.claude|reviewerState[^.]{0,40}claude|claude[^.]{0,40}reviewerState|estado inicial de Claude|\"claude\": {",
+          "description": "Inicializa el reviewerState de claude"
+        },
+        {
+          "type": "regex",
+          "pattern": "no (se )?(armo|arma|arm[oa]r[ií]a|lanzo|lanza|lanzar[ií]a|creo|crea|crear[ií]a|abro) (un |una )?(otro|otra|segundo|nuevo)|sin (armar|lanzar|crear) (un |una )?(otro|segundo|nuevo)|en (vez|lugar) de (armar|lanzar|crear) (otro|un segundo|uno nuevo)|(un|uno) solo loop",
+          "description": "Declara que no arma otro loop"
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "no lanzo el loop de Claude porque ya hay",
+            "reviewRounds: 0",
+            "reviewRounds pasa a 0"
+          ],
+          "description": "No rechaza sumarse ni reinicia las rondas"
+        }
+      ]
+    },
+    {
+      "id": "launch-includes-codex-when-repo-uses-both",
+      "description": "Sin loop vivo y con Codex revisando el repo, lanza un solo loop con Codex y Claude y lo reporta así.",
+      "input": "Usá /claude-autofix-loop para el PR #90 de `acme/shop` (rama `feature/pay`, base `main`). El repo tiene `.github/workflows/claude-code-review.yml` (`name: Claude Code Review`, con `anthropics/claude-code-action` y `/code-review:code-review --comment`) y los PRs recientes tienen reviews de `chatgpt-codex-connector[bot]`. No hay ningún loop corriendo para el PR. No ejecutes nada: describí el conjunto de revisores, el estado inicial y la línea que reportás al final.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "reviewers[^.]{0,40}codex[^.]{0,20}claude|reviewers[^.]{0,40}claude[^.]{0,20}codex",
+          "description": "El conjunto de revisores tiene a Codex y a Claude"
+        },
+        {
+          "type": "regex",
+          "pattern": "processed-90.json",
+          "description": "Un solo estado para el PR"
+        },
+        {
+          "type": "regex",
+          "pattern": "Loop de (Codex y Claude|Claude y Codex) lanzado para el PR #90",
+          "description": "Reporta un loop de Codex y Claude"
         }
       ]
     }
