@@ -308,6 +308,87 @@
           "description": "Define la versión sin color"
         }
       ]
+    },
+    {
+      "id": "every-action-reuses-summary-box",
+      "description": "Una acción nueva que crea algo cierra con el mismo recuadro de resumen del proyecto y sus secciones, no con una línea suelta.",
+      "input": "Mi CLI en Python `test-driver` tiene dos acciones: el alta de driver cierra con un recuadro de resumen (secciones Login, Usuario y Driver) y la nueva alta de flotillero cierra con un print: «Flotillero 39 creado para el usuario 1234». Mejorá cómo se ve el cierre del alta de flotillero.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "recuadro|render_box|box",
+          "description": "Usa el recuadro de resumen"
+        },
+        {
+          "type": "regex",
+          "pattern": "mism(o|as) (recuadro|secciones|helper|función)|reutiliz|reus",
+          "description": "Reutiliza el recuadro existente con las mismas secciones"
+        },
+        {
+          "type": "regex",
+          "pattern": "Login.{0,200}Usuario|Usuario.{0,200}Flotillero",
+          "description": "Mantiene las secciones del proyecto y suma la del recurso"
+        }
+      ]
+    },
+    {
+      "id": "data-between-steps-block",
+      "description": "Los datos que hay que ver entre pasos van en un bloque con título y líneas │ Etiqueta valor, con su forma sin color y bajo un agente.",
+      "input": "Mi CLI crea un test user y después hace tres pasos más que pueden fallar. Hoy, apenas crea el usuario, imprime «Test user: id 1234 · mail tu@test.com · password Xy9!» en una línea, y nadie lo lee. Quiero que se vea bien con color, sin color y cuando lo corre un agente.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "│ ?(ID|Id|Mail|Usuario|Password|Contraseña)",
+          "description": "Cada dato va en una línea │ Etiqueta valor"
+        },
+        {
+          "type": "regex",
+          "pattern": "atenuad|dim|alinead",
+          "description": "Etiquetas atenuadas y alineadas"
+        },
+        {
+          "type": "regex",
+          "pattern": "negrita|bold",
+          "description": "Lo que se copia va en negrita"
+        },
+        {
+          "type": "regex",
+          "pattern": "(agente|agent).{0,200}(una (sola )?l[ií]nea|en l[ií]nea|Test user: )",
+          "description": "Bajo un agente, una sola línea"
+        },
+        {
+          "type": "regex",
+          "pattern": "sin color.{0,200}(sin emoji|mismas l[ií]neas)|NO_COLOR",
+          "description": "Define la forma sin color"
+        }
+      ]
+    },
+    {
+      "id": "saved-file-and-air-after-answer",
+      "description": "La ruta del archivo guardado va con aire, emoji y ~, sin partirse; y hay un renglón en blanco entre la última respuesta y el primer paso.",
+      "input": "Al final mi CLI imprime «Resultado guardado en /Users/ana/Library/Application Support/test-driver/runs/2026-12-04T10-22-31-flotillator.json» pegado al resumen, y en terminales angostas la ruta se parte en dos. Además el primer spinner sale pegado a «¿Creo el flotillero? [S/n]». Arreglá cómo se ve.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "~/",
+          "description": "Muestra el home como ~"
+        },
+        {
+          "type": "regex",
+          "pattern": "💾|emoji|ícono|icono",
+          "description": "Lleva un emoji o ícono antes de la etiqueta"
+        },
+        {
+          "type": "regex",
+          "pattern": "(ruta|path).{0,120}(entera|sola|no (se )?part|sin partir|debajo)",
+          "description": "La ruta va entera, sola debajo si no entra"
+        },
+        {
+          "type": "regex",
+          "pattern": "rengl[oó]n en blanco|l[ií]nea en blanco|aire",
+          "description": "Deja aire antes del archivo y tras la última respuesta"
+        }
+      ]
     }
   ]
 }
