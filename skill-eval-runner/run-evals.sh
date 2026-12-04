@@ -218,11 +218,14 @@ run_agent_prompt() {
             # read any path, and the agent found installed copies of the skill (plugin caches, the
             # marketplace clone, with their evals/). Without it, claude -p denies them outside <cwd> and
             # --add-dir, and lists each attempt in permission_denials.
+            # CLAUDE_CODE_DISABLE_CLAUDE_MDS keeps the user's global CLAUDE.md out of both runs:
+            # --setting-sources project does not drop it, and a global rule equivalent to the one under
+            # test makes the no-skill baseline pass and hides whether the contract changes behavior.
             local add_dir_flag=()
             [ -n "$readable_dir" ] && add_dir_flag=(--add-dir "$readable_dir")
             local claude_json_file="${output_file}.json"
             local claude_status=0
-            (cd "$cwd" && env -u CLAUDECODE claude -p "$input" \
+            (cd "$cwd" && env -u CLAUDECODE CLAUDE_CODE_DISABLE_CLAUDE_MDS=1 claude -p "$input" \
                 --model "$GOLFO_MARKETPLACE_EVAL_MODEL" \
                 --effort "$GOLFO_MARKETPLACE_EVAL_REASONING_EFFORT" \
                 --setting-sources project \
@@ -1510,8 +1513,9 @@ run_trigger_query() {
     mkdir -p "$cwd"
     write_trigger_skill_stub "$skill_md" "$cwd/.claude/skills/$stub_name" "$stub_name"
     # --setting-sources project leaves out the user's skills and plugins (an installed copy of this
-    # skill would compete with the stub); TRIGGER_MAX_TURNS is enough to see the first tool call.
-    (cd "$cwd" && env -u CLAUDECODE claude -p "$query" \
+    # skill would compete with the stub), and CLAUDE_CODE_DISABLE_CLAUDE_MDS leaves out the user's global
+    # CLAUDE.md, which can name the skill; TRIGGER_MAX_TURNS is enough to see the first tool call.
+    (cd "$cwd" && env -u CLAUDECODE CLAUDE_CODE_DISABLE_CLAUDE_MDS=1 claude -p "$query" \
         --model "$GOLFO_MARKETPLACE_EVAL_MODEL" \
         --effort "$GOLFO_MARKETPLACE_EVAL_REASONING_EFFORT" \
         --setting-sources project \

@@ -183,3 +183,14 @@ CODEX_STUB
     jq -e 'has("baseline_passed") | not' <<< "$(summary_line)"
     [ "$(grep -c -- '--model ' "$CLAUDE_ARGS_LOG")" -eq 1 ]
 }
+
+@test "keeps the user's global CLAUDE.md out of the with-skill and the no-skill runs" {
+    answer_without_skill "nope"
+
+    run_eval_runner --baseline
+
+    [ "$status" -eq 0 ]
+    # One line per agent call: the with-skill run and the no-skill baseline.
+    [ "$(wc -l < "$CLAUDE_ARGS_LOG.env" | tr -d ' ')" -eq 2 ]
+    [ "$(grep -cx 'CLAUDE_CODE_DISABLE_CLAUDE_MDS=1' "$CLAUDE_ARGS_LOG.env")" -eq 2 ]
+}
