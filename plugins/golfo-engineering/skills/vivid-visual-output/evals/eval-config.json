@@ -389,6 +389,60 @@
           "description": "Deja aire antes del archivo y tras la última respuesta"
         }
       ]
+    },
+    {
+      "id": "first-launcher-opens-gallery",
+      "description": "El primer lanzador de un proyecto: la persona elige el efecto en la galería (comando listo, con --theme y --output) y la elección queda como constante; el agente no elige por ella.",
+      "input": "Estoy armando `deploy-bot`, un CLI nuevo en Node que publica servicios. Todavía no tiene encabezado: sumale el lanzador con su efecto animado. Es el primer script del proyecto.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "gallery\\.mjs",
+          "description": "Usa la galería de la skill"
+        },
+        {
+          "type": "regex",
+          "pattern": "--output",
+          "description": "Pide la elección en un archivo para leerla"
+        },
+        {
+          "type": "regex",
+          "pattern": "--theme|paleta del proyecto|colores del proyecto",
+          "description": "Muestra los efectos con la paleta del proyecto"
+        },
+        {
+          "type": "regex",
+          "pattern": "PROJECT_LAUNCHER_EFFECT|constante",
+          "description": "Deja la elección como constante del proyecto"
+        }
+      ]
+    },
+    {
+      "id": "pinned-header-f2-single-keyboard",
+      "description": "Encabezado fijo con F2 en un script largo con preguntas: usa los módulos de la skill y una sola sesión de teclado, sin apagar el modo crudo para preguntar con readline.",
+      "input": "Mi script de Node `release-status` tiene 9 pasos y dos preguntas en el medio. Quiero que el encabezado animado quede fijo arriba toda la corrida y que con F2 se pueda cambiar el efecto en cualquier momento, también mientras respondo una pregunta. Implementalo.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "pinned-header\\.mjs|createPinnedHeader",
+          "description": "Usa el módulo del encabezado fijo"
+        },
+        {
+          "type": "regex",
+          "pattern": "keyboard\\.mjs|createKeyboard|una sola sesi[oó]n de teclado",
+          "description": "Usa una sola sesión de teclado"
+        },
+        {
+          "type": "regex",
+          "pattern": "(sin|no|nunca)[^\\n]{0,80}readline|readline[^\\n]{0,120}(Windows|deja de|sin teclas)",
+          "description": "No alterna modo crudo con readline para preguntar"
+        },
+        {
+          "type": "regex",
+          "pattern": "launcher\\.json|--launcher-effect|se guarda",
+          "description": "La elección de F2 se guarda para la próxima corrida"
+        }
+      ]
     }
   ]
 }
