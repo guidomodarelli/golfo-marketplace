@@ -439,7 +439,7 @@
         },
         {
           "type": "regex",
-          "pattern": "launcher\\.json|--launcher-effect|se guarda",
+          "pattern": "launcher\\.json|--launcher-effect|launcherConfigFile|resolveEffect|se guarda|queda guardad[ao]",
           "description": "La elección de F2 se guarda para la próxima corrida"
         }
       ]
