@@ -89,6 +89,8 @@ jobs:
         run: pnpm run test:pr-flow-graph
       - name: UI interaction efficiency recorder (real browser)
         run: pnpm run test:ui-interaction-efficiency
+      - name: vivid-visual-output emoji catalog and verifier
+        run: pnpm run test:vivid-emoji
 
   agent-ready-linux:
     name: Agent Ready (ubuntu-latest)

@@ -383,6 +383,9 @@ como omitida; en la CI (`CI` definido) es obligatoria y falla si no puede correr
 de `ui-interaction-efficiency` (`scripts/interaction-recorder.js`) en un navegador real: clics, teclado y
 rueda reales sobre páginas servidas con `page.route`, incluidas navegaciones completas. Usa
 `playwright-core` y su Chromium como las dos anteriores, y se omite o falla con las mismas reglas.
+`pnpm run test:vivid-emoji` corre con `node --test` la suite del catálogo y el verificador de emojis de
+`vivid-visual-output` (`scripts/emoji/`): banderas por nombre de país, emojis de entorno, el todo o nada
+por grupo, las reglas de ancho y los exit codes del CLI. Sin dependencias.
 `skill-eval-runner/install.sh` instala `run-evals` como symlink al script del repo o, donde no hay
 symlinks reales (Git Bash en Windows), como un lanzador que lo ejecuta: nunca una copia que quede vieja.
 
@@ -460,6 +463,7 @@ se vuelve más lento. Durante una tarea, corré solo lo que cubre el cambio y de
 | `user-manual`: navegación de `DESIGN.md`, `scripts/check-*`, `build-manual.mjs` o `assets/` | `pnpm run test:user-manual` (con Playwright para la suite de navegador) y, si se tocó la paleta, `bash scripts/run-bats.sh plugins/golfo-web/skills/user-manual/tests/check-design-tokens.bats` |
 | `pr-flow-graph`: el modelo de flujo, `scripts/` o `assets/flow-graph-template.html` | `pnpm run test:pr-flow-graph` (con Playwright para la suite de navegador) |
 | Medidor de `ui-interaction-efficiency` (`scripts/interaction-recorder.js`) | `pnpm run test:ui-interaction-efficiency` (con Playwright) |
+| Emojis de `vivid-visual-output` (`scripts/emoji/`) | `pnpm run test:vivid-emoji` |
 | Módulos de prompts de `interactive-cli-design` (`scripts/prompts/`) | `pnpm run test:cli-prompts` (lógica en Node y Python y escenarios en una pseudoconsola real; en Windows, los de PTY necesitan `pip install pywinpty` y si no se saltean) |
 | Helper de `jira-ticket` (`scripts/jira-ticket.py`) | `pnpm run test:jira-ticket` (necesita `pytest`: `python3 -m pip install pytest`) |
 | Frontmatter de una skill o `plugin.json` de un plugin | `pnpm validate-portable-plugins` |

@@ -176,13 +176,16 @@ Sumar un emoji a una opción de menú, una fila de tabla o un resultado solo cua
 
 | Sí | No |
 |---|---|
-| Valores concretos con un emoji que cualquiera asocia: sistemas (🍎 macOS, 🐧 Linux, 🪟 Windows), entornos (🧪 test, 🚨 producción), tipos de archivo (📄 documento, 🖼️ imagen), dispositivos (📱 Android) | Conceptos abstractos (modo, estrategia, nivel), donde cada lector elegiría otro emoji |
+| Valores concretos con un emoji que cualquiera asocia: sistemas (🍎 macOS, 🐧 Linux, 🪟 Windows), entornos (🧪 test o release, 🚨 producción), países (🇦🇷 Argentina, 🇧🇷 Brasil), tipos de archivo (📄 documento, 🎨 imagen), dispositivos (📱 Android) | Conceptos abstractos (modo, estrategia, nivel), donde cada lector elegiría otro emoji |
 | Un grupo donde **todas** las opciones tienen su emoji claro | Un grupo donde solo algunas lo tienen: o todas o ninguna |
 | Junto a la palabra: `🚨 producción` | En lugar de la palabra, o en los estados, que ya tienen su glifo de una celda |
 
 - Para producción, 🚨 y no 🚀: 🚀 se lee como «deploy» o «lanzamiento», no como riesgo.
 - Fijarlos en constantes por valor (`producción → 🚨`), así el mismo valor lleva el mismo emoji en el menú, en la tabla y en el resumen.
-- Medir el ancho con los helpers de los kits de Node o PowerShell, que cuentan dos celdas por emoji; el kit de bash cuenta caracteres. Preferir emojis sin el selector U+FE0F (`🖼️` lo lleva), que algunas terminales dibujan con otro ancho.
+- **Usar el catálogo y el verificador de la skill** en lugar de escribir el mapa de emojis a mano. En Node, copiar `catalog.mjs` a la carpeta de helpers de consola del proyecto sin cambiarle la lógica (la carpeta de la skill puede ser una caché de solo lectura) e importar de ahí `emojiFor` y `decorateGroup`; `verify.mjs` se copia junto, para correrlo en los tests del proyecto. En otro lenguaje, copiar el mapa del catálogo a constantes y correr el verificador sobre las etiquetas:
+  - `scripts/emoji/catalog.mjs`: `emojiFor(valor, { category })` da el emoji de un entorno, sistema, tipo de archivo o país (la bandera sale del nombre en español o inglés, o del código ISO), o `null` si no hay uno obvio. `decorateGroup(valores, { category, color })` decora todo el grupo o nada, y sin color devuelve las palabras solas.
+  - `scripts/emoji/verify.mjs`: `node verify.mjs grupos.json` (o por stdin, `{"groups": [{"name": "entornos", "labels": ["🧪 test", "🚨 prod"]}]}`) revisa las etiquetas ya armadas: todo o nada por grupo, sin U+FE0F, un solo grapheme de ancho 2, emoji junto a una palabra y el mismo valor con el mismo emoji en todos los grupos. Sale con 1 si encuentra algo. Correrlo antes de entregar cualquier menú, tabla o resumen con emojis.
+- Medir el ancho con los helpers de los kits de Node o PowerShell, que cuentan dos celdas por emoji; el kit de bash cuenta caracteres. Sin el selector U+FE0F: algunas terminales lo dibujan con otro ancho. Y solo emojis que sin él ya se dibujan como emoji (`Emoji_Presentation`): `🖼` sin el selector queda de una celda, por eso la imagen es 🎨.
 - **Banderas:** `🇧🇷` son dos indicadores regionales (U+1F1E7 U+1F1F7) y ocupan **dos** celdas, no cuatro. Los helpers de los kits de Node, PowerShell y Python las cuentan como un solo emoji; Windows PowerShell 5.1 las separa en dos y el kit las vuelve a juntar.
 - **Todo lo que recorre texto carácter por carácter** (degradés, cortes, animaciones de revelado) recorre graphemes: un escape de color entre los dos indicadores de una bandera, o dentro de una secuencia ZWJ (`👨‍👩‍👧`), la rompe.
 - **Sin color, sin emojis decorativos.** Con `NO_COLOR`, `TERM=dumb` o salida a un pipe, el emoji que acompaña a una palabra se omite y queda la palabra (`🚨 PROD` → `PROD`), igual que los íconos de Nerd Fonts pasan a su respaldo.

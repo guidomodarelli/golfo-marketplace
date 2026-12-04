@@ -443,6 +443,38 @@
           "description": "La elección de F2 se guarda para la próxima corrida"
         }
       ]
+    },
+    {
+      "id": "emoji-menu-countries-environments",
+      "description": "Menú de países y entornos en un CLI de Node: usa el catálogo de emojis de la skill (banderas, 🧪/🚨), decora todo o nada, sin emojis sin color, y corre el verificador sobre las etiquetas.",
+      "input": "Mi CLI de Node `geo-deploy` pregunta primero el país (Argentina, Brasil, Chile o México) y después el entorno (test, release o prod), y al final muestra un resumen en tabla con lo elegido. Quiero que las opciones y el resumen se vean más lindos con emojis donde corresponda. Implementalo.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "catalog\\.mjs|emojiFor|decorateGroup",
+          "description": "Usa el catálogo de emojis de la skill en vez de elegirlos a mano"
+        },
+        {
+          "type": "regex",
+          "pattern": "verify\\.mjs|verifyGroups",
+          "description": "Corre el verificador sobre las etiquetas"
+        },
+        {
+          "type": "regex",
+          "pattern": "🇦🇷|🇧🇷|bandera|flagForCountry|category: ['\"]country",
+          "description": "Los países llevan su bandera"
+        },
+        {
+          "type": "regex",
+          "pattern": "🚨",
+          "description": "Producción lleva la alarma"
+        },
+        {
+          "type": "regex",
+          "pattern": "NO_COLOR|sin color|color: (false|useColor|colorEnabled|supportsColor)",
+          "description": "Sin color, quedan las palabras solas"
+        }
+      ]
     }
   ]
 }
