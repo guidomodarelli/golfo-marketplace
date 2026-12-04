@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "about": "Catálogo de emojis de vivid-visual-output, compartido por las versiones de cada lenguaje. Los alias y nombres están normalizados: NFD sin diacríticos, sin espacios de más y en minúsculas («Producción » → «produccion»). categories, extraCountryNames y nonFlagRegionCodes se editan a mano; countries y regionAliases los regenera build-catalog.mjs.",
+  "about": "Catálogo de emojis de vivid-visual-output, la fuente de catalog.mjs y de las constantes que copian los scripts de otros lenguajes. Los alias y nombres están normalizados: NFD sin diacríticos, sin espacios de más y en minúsculas («Producción » → «produccion»). categories, extraCountryNames y nonFlagRegionCodes se editan a mano; countries y regionAliases los regenera build-catalog.mjs.",
   "categories": {
     "environment": {
       "🧪": ["test", "tests", "testing", "qa", "staging", "stage", "sandbox", "release", "rc", "preprod", "pre-prod", "uat", "pruebas", "prueba"],
