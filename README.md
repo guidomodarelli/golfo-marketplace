@@ -366,6 +366,9 @@ skills (`shared/tools/skill-coverage/`, la fuente que `pnpm sync-shared-files` c
 de las devDependencies para el análisis por símbolos.
 `pnpm run test:pr-reply-hook` corre con `node --test` la suite del hook de respuestas de PR de
 `golfo-github`: ejecuta el hook como proceso, igual que Claude Code, contra los templates reales del plugin.
+`pnpm run test:vivid-launcher` corre con `node --test` la suite del lanzador de `vivid-visual-output`
+(`scripts/launcher/`): tamaños del wordmark, efectos, la sesión de teclado con secuencias partidas, el
+encabezado fijo con F2 sobre una terminal falsa y los errores de uso de la galería.
 `pnpm run test:pr-flow-graph` corre con `node --test` las suites de `pr-flow-graph`: el
 validador del modelo, los renderers de Mermaid y HTML, la compuerta de Lean, el contrato del CLI y la
 página del grafo en un navegador real. Esta última usa `playwright-core` y su Chromium, igual que la
@@ -444,6 +447,7 @@ se vuelve más lento. Durante una tarea, corré solo lo que cubre el cambio y de
 | `review-fix-loop`, `sibling-worktree`, `create-version`, `check-version-bump`, `validate-portable-plugins` o el eval runner | Su suite (`pnpm run test:review-fix-loop`, `pnpm run test:sibling-worktree`, `bash scripts/run-bats.sh tests/create-version.bats tests/check-version-bump.bats tests/validate-portable-plugins.bats`, `bash scripts/run-bats.sh skill-eval-runner/tests/*.bats`) |
 | Motor de cobertura de skills (`shared/tools/skill-coverage/**`) | `pnpm run test:skill-coverage` y `pnpm sync-shared-files` |
 | Hook de respuestas de PR de `golfo-github` (`plugins/golfo-github/hooks/**`) o los templates de `codex-comment-closeout` e `inline-thread-autofix` | `pnpm run test:pr-reply-hook` |
+| Lanzador de `vivid-visual-output` (`plugins/golfo-engineering/skills/vivid-visual-output/scripts/launcher/**`) | `pnpm run test:vivid-launcher` |
 | Un archivo de `shared/`, `shared/shared-files.json`, un link entre skills o `metadata.plugin-dependencies` | `pnpm sync-shared-files --check`, `pnpm check-plugin-boundaries` y `bash scripts/run-bats.sh tests/sync-shared-files.bats tests/check-plugin-boundaries.bats` |
 | `user-manual`: navegación de `DESIGN.md`, `scripts/check-*`, `build-manual.mjs` o `assets/` | `pnpm run test:user-manual` (con Playwright para la suite de navegador) y, si se tocó la paleta, `bash scripts/run-bats.sh plugins/golfo-web/skills/user-manual/tests/check-design-tokens.bats` |
 | `pr-flow-graph`: el modelo de flujo, `scripts/` o `assets/flow-graph-template.html` | `pnpm run test:pr-flow-graph` (con Playwright para la suite de navegador) |
