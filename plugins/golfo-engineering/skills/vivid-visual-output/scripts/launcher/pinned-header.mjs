@@ -16,8 +16,21 @@ import { F2_KEYS, SHIFT_F2_KEYS } from './keyboard.mjs';
 export const MINIMUM_SCROLL_ROWS = 8;
 /** Cuánto se ve el aviso del efecto elegido en la línea de meta. */
 export const SWITCH_NOTICE_MS = 1800;
+/** Profundidad de color que pide el degradé del encabezado (color de 24 bits). */
+export const REQUIRED_COLOR_DEPTH = 24;
+
+/**
+ * Si la terminal admite el encabezado fijo animado: TTY, color de 24 bits y animación permitida. Sin TTY, con
+ * `NO_COLOR`, `TERM=dumb`, en CI o con menos de 24 bits de color, false: va el lanzador de siempre.
+ */
+export function canPinHeader(stream = process.stdout, env = process.env) {
+  if (!stream.isTTY || env.NO_COLOR || env.TERM === 'dumb' || env.CI) return false;
+  return (stream.getColorDepth?.(env) ?? 1) >= REQUIRED_COLOR_DEPTH;
+}
 const CHIP_BACKGROUND = [44, 62, 70];
 const NOTICE_MARK = '✦';
+/** Ancho de la línea de meta cuando el stream no informa columnas. */
+const MAXIMUM_META_COLUMNS = 120;
 const WARNING_COLOR = [240, 190, 90];
 
 const SEQUENCES = {
@@ -101,6 +114,7 @@ export function createPinnedHeader({
   theme = DEFAULT_THEME,
   effects = LAUNCHER_EFFECTS,
   stream = process.stdout,
+  env = process.env,
   now = () => Date.now(),
 }) {
   const paint = (rgb, text, { bold = false } = {}) => `${bold ? `${ESCAPE}1m` : ''}${foreground(rgb)}${text}${RESET}`;
@@ -110,10 +124,22 @@ export function createPinnedHeader({
 
   const state = { effectName: effect, pinned: false, animation: null, settled: null, rows: 0, startedAt: 0, timer: null, notice: null };
 
+  /**
+   * La línea de meta, en una sola fila física: con el aviso o el chip de F2 si entran, sin la descripción si hace
+   * falta, y si ni así entra, solo la versión. Si ocupara más de una fila, la terminal la partiría y la fila de más
+   * caería en la región de scroll, donde cada cuadro pisaría la pregunta o el paso de abajo.
+   */
   function metaLine() {
-    const base = `${accent(`v${version}`)} ${muted(`· ${description}`)}`;
-    if (state.notice && now() < state.notice.until) return `${base}   ${state.notice.text}`;
-    return `${base}   ${chip('F2')} ${muted('cambia el encabezado')}`;
+    const notice = state.notice && now() < state.notice.until ? state.notice : null;
+    const suffix = notice ?? { plain: ' F2  cambia el encabezado', text: `${chip('F2')} ${muted('cambia el encabezado')}` };
+    const versionPart = { plain: `v${version}`, text: accent(`v${version}`) };
+    const descriptionPart = { plain: ` · ${description}`, text: ` ${muted(`· ${description}`)}` };
+    const suffixPart = { plain: `   ${suffix.plain}`, text: `   ${suffix.text}` };
+    const candidates = [[versionPart, descriptionPart, suffixPart], [versionPart, suffixPart], [versionPart, descriptionPart], [versionPart]];
+    const plainWidth = (parts) => parts.reduce((total, part) => total + [...part.plain].length, 0);
+    const columns = stream.columns ?? MAXIMUM_META_COLUMNS;
+    const fitting = candidates.find((parts) => plainWidth(parts) <= columns) ?? [versionPart];
+    return fitting.map((part) => part.text).join('');
   }
 
   const headerLines = (frame) => ['', ...frame, metaLine(), ''];
@@ -147,9 +173,11 @@ export function createPinnedHeader({
     if (!load(nextName)) return;
     try {
       if (configFile) saveEffect(configFile, nextName);
-      state.notice = { text: `${paint(theme.highlight, NOTICE_MARK)} ${accent(nextName)} ${muted(`· ${EFFECTS[nextName].description} · guardado`)}`, until: now() + SWITCH_NOTICE_MS };
+      const detail = `· ${EFFECTS[nextName].description} · guardado`;
+      state.notice = { plain: `${NOTICE_MARK} ${nextName} ${detail}`, text: `${paint(theme.highlight, NOTICE_MARK)} ${accent(nextName)} ${muted(detail)}`, until: now() + SWITCH_NOTICE_MS };
     } catch (writeError) {
-      state.notice = { text: paint(WARNING_COLOR, `⚠ no pude guardar la elección (${writeError.code ?? writeError.message})`), until: now() + SWITCH_NOTICE_MS };
+      const warning = `⚠ no pude guardar la elección (${writeError.code ?? writeError.message})`;
+      state.notice = { plain: warning, text: paint(WARNING_COLOR, warning), until: now() + SWITCH_NOTICE_MS };
     }
     if (state.rows !== previousRows) setScrollRegion();
     draw(state.animation.frame(0));
@@ -165,11 +193,13 @@ export function createPinnedHeader({
   }
 
   /**
-   * Limpia la pantalla, fija el encabezado y empieza a animarlo. Devuelve false (sin tocar la terminal) si no hay
-   * lugar: un nombre que no entra o menos de MINIMUM_SCROLL_ROWS filas libres debajo.
+   * Limpia la pantalla, fija el encabezado y empieza a animarlo. Devuelve false (sin tocar la terminal) si la
+   * terminal no lo admite (`canPinHeader`) o si no hay lugar: un nombre que no entra o menos de MINIMUM_SCROLL_ROWS
+   * filas libres debajo.
    */
   function pin() {
     if (state.pinned) return true;
+    if (!canPinHeader(stream, env)) return false;
     if (!load(state.effectName)) return false;
     if ((stream.rows ?? 0) - state.rows < MINIMUM_SCROLL_ROWS) return false;
     stream.write(`${SEQUENCES.clearScreen}${SEQUENCES.hideCursor}`);

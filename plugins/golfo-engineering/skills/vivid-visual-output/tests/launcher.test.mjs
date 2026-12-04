@@ -11,7 +11,7 @@ import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { EFFECTS, LAUNCHER_EFFECTS, MAXIMUM_HEADER_COLUMNS, canDrawWordmark, createAnimation, fittingCanvas } from '../scripts/launcher/effects.mjs';
 import { F2_KEYS, SHIFT_F2_KEYS, createKeyboard, splitKeys } from '../scripts/launcher/keyboard.mjs';
-import { MINIMUM_SCROLL_ROWS, createPinnedHeader, launcherConfigFile, readSavedEffect, resolveEffect, saveEffect } from '../scripts/launcher/pinned-header.mjs';
+import { MINIMUM_SCROLL_ROWS, canPinHeader, createPinnedHeader, launcherConfigFile, readSavedEffect, resolveEffect, saveEffect } from '../scripts/launcher/pinned-header.mjs';
 
 const ESC = String.fromCharCode(27);
 const GALLERY = fileURLToPath(new URL('../scripts/launcher/gallery.mjs', import.meta.url));
@@ -43,6 +43,14 @@ describe('tamaño y ancho del wordmark', () => {
     const canvas = fittingCanvas('release-status', 'estrellas', { terminalColumns: 58 });
     assert.equal(canvas.size, 1);
     assert.ok(canvas.cellColumns <= 58);
+  });
+
+  test('compact deja el lanzador de arranque en 2 filas con cualquier efecto', () => {
+    for (const effectName of LAUNCHER_EFFECTS) {
+      const canvas = fittingCanvas('release-status', effectName, { terminalColumns: 80, requestedSize: 1, compact: true });
+      assert.equal(canvas.cellRows, 2, effectName);
+      assert.equal(createAnimation(effectName, canvas).frame(400).length, 2, effectName);
+    }
   });
 
   test('devuelve null si ni el tamaño 1 entra, para caer a la línea de texto', () => {
@@ -162,13 +170,15 @@ describe('encabezado fijo', () => {
   /** Terminal falsa: guarda lo escrito y emite `resize`. */
   function fakeTerminal(columns, rows) {
     const terminal = new EventEmitter();
-    Object.assign(terminal, { columns, rows, output: '', write: (text) => { terminal.output += text; } });
+    Object.assign(terminal, { columns, rows, isTTY: true, getColorDepth: () => 24, output: '', write: (text) => { terminal.output += text; } });
     return terminal;
   }
+  // env vacío: fuera de CI y con color, aunque los tests corran en la CI.
+  const makeHeader = (stream, options = {}) => createPinnedHeader({ name: 'release-status', version: '1.0.0', description: 'Prueba.', effect: 'brillo', stream, env: {}, ...options });
 
   test('fija la región de scroll debajo del encabezado y la devuelve al soltarlo', () => {
     const stream = fakeTerminal(100, 40);
-    const header = createPinnedHeader({ name: 'release-status', version: '1.0.0', description: 'Prueba.', effect: 'brillo', stream });
+    const header = makeHeader(stream);
     assert.equal(header.pin(), true);
     assert.ok(stream.output.includes(`${ESC}[${header.rows + 1};40r`));
     header.unpin();
@@ -178,7 +188,7 @@ describe('encabezado fijo', () => {
 
   test('no se fija si no quedan filas para los pasos', () => {
     const stream = fakeTerminal(100, 10);
-    const header = createPinnedHeader({ name: 'release-status', version: '1.0.0', description: 'Prueba.', effect: 'brillo', stream });
+    const header = makeHeader(stream);
     assert.equal(header.pin(), false);
     assert.equal(stream.output, '');
     assert.ok(MINIMUM_SCROLL_ROWS > 0);
@@ -187,7 +197,7 @@ describe('encabezado fijo', () => {
   test('F2 y Shift+F2 recorren los efectos en círculo, guardan y no cambian el alto', () => {
     const stream = fakeTerminal(110, 40);
     const configFile = join(temporaryDirectory(), 'launcher.json');
-    const header = createPinnedHeader({ name: 'release-status', version: '1.0.0', description: 'Prueba.', effect: 'brillo', configFile, stream });
+    const header = makeHeader(stream, { configFile });
     header.pin();
     const rows = header.rows;
     const nextAction = header.shortcuts.find((shortcut) => shortcut.keys === F2_KEYS).action;
@@ -202,9 +212,38 @@ describe('encabezado fijo', () => {
     header.unpin();
   });
 
+  test('no se fija sin TTY, con NO_COLOR, TERM=dumb, en CI o sin color de 24 bits', () => {
+    for (const env of [{ NO_COLOR: '1' }, { TERM: 'dumb' }, { CI: 'true' }]) {
+      const stream = fakeTerminal(100, 40);
+      assert.equal(makeHeader(stream, { env }).pin(), false, JSON.stringify(env));
+      assert.equal(stream.output, '');
+    }
+    const paletteOnly = Object.assign(fakeTerminal(100, 40), { getColorDepth: () => 8 });
+    assert.equal(makeHeader(paletteOnly).pin(), false);
+    assert.equal(canPinHeader(Object.assign(fakeTerminal(100, 40), { isTTY: false }), {}), false);
+    assert.equal(canPinHeader(fakeTerminal(100, 40), {}), true);
+  });
+
+  test('en una ventana angosta, la línea de meta y el aviso de F2 ocupan una sola fila', () => {
+    const stream = fakeTerminal(60, 40);
+    const header = makeHeader(stream, { description: 'Publica los servicios del monorepo en el entorno elegido.' });
+    try {
+      assert.equal(header.pin(), true);
+      header.shortcuts.find((shortcut) => shortcut.keys === F2_KEYS).action();
+      // Cada fila del encabezado empieza con un salto de cursor; sin los escapes, ninguna puede pasar de 60.
+      const rowJump = new RegExp(`${ESC}\\[\\d+;1H`, 'g');
+      const anyEscape = new RegExp(`${ESC}(\\[[0-9;?]*[A-Za-z]|[78])`, 'g');
+      const rows = stream.output.replace(rowJump, '\n').replace(anyEscape, '').split('\n');
+      assert.ok(rows.some((row) => row.includes('guardado') || row.includes('v1.0.0')), 'dibujó la línea de meta');
+      for (const row of rows) assert.ok([...row].length <= 60, `mide ${[...row].length}: ${JSON.stringify(row)}`);
+    } finally {
+      header.unpin();
+    }
+  });
+
   test('al achicar la ventana sin lugar, se suelta solo', () => {
     const stream = fakeTerminal(100, 40);
-    const header = createPinnedHeader({ name: 'release-status', version: '1.0.0', description: 'Prueba.', effect: 'brillo', stream });
+    const header = makeHeader(stream);
     header.pin();
     stream.rows = 9;
     stream.emit('resize');

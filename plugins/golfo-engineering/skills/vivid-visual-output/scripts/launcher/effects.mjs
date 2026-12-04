@@ -314,12 +314,13 @@ export function headerWidth(terminalColumns) {
 /**
  * El lienzo más grande (hasta `requestedSize`) que entra en el ancho del encabezado. Debajo de 80 columnas queda en
  * tamaño 1 (2 filas). Con `uniformRows`, todos los efectos usan el mismo alto, para el encabezado fijo con F2.
+ * Con `compact`, sin filas de margen de partículas: para el lanzador de arranque, que queda en 2 filas.
  * Devuelve null si ni el tamaño 1 entra: ahí va la línea de texto del lanzador.
  */
-export function fittingCanvas(name, effectName, { terminalColumns, requestedSize = LARGEST_SIZE, uniformRows = false } = {}) {
+export function fittingCanvas(name, effectName, { terminalColumns, requestedSize = LARGEST_SIZE, uniformRows = false, compact = false } = {}) {
   const width = headerWidth(terminalColumns);
   const [effectMarginRows, effectMarginColumns] = EFFECTS[effectName].margin ?? [0, 0];
-  const marginRows = uniformRows ? UNIFORM_MARGIN_ROWS : effectMarginRows;
+  const marginRows = compact ? 0 : uniformRows ? UNIFORM_MARGIN_ROWS : effectMarginRows;
   const largestAllowed = width < MINIMUM_COLUMNS_FOR_LARGE ? 1 : Math.min(requestedSize, LARGEST_SIZE);
   for (let size = largestAllowed; size >= 1; size -= 1) {
     for (const marginColumns of [effectMarginColumns, 0]) {
