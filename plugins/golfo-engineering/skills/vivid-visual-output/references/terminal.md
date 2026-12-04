@@ -90,6 +90,7 @@ api-gateway     3.14.2   ✓ hecho
 - **El brillo del lanzador** (como el `colorshift` con que Omarchy anima su logo). Con TTY, color de 24 bits y animación posible, una franja clara recorre el wordmark en diagonal y vuelve a empezar mientras dura **la espera de arranque**: leer la configuración, autenticar, la primera consulta. Cuando la espera termina, el wordmark queda fijo en el degradé.
   - Acompaña una espera real, nunca la crea: no hay `sleep` para mostrarlo, y si la espera termina antes del primer cuadro, no hay animación. Medirlo con trabajo de 0 ms.
   - Mientras corre, el brillo **es** el indicador de esa espera: no se suma un spinner, y nada más escribe en la terminal, porque redibuja subiendo el cursor sobre el wordmark y cualquier línea nueva lo descoloca. Por eso cubre solo la espera de arranque, que es corta; una espera que puede pasar de unos segundos va en un paso con spinner y tiempo transcurrido.
+  - **Solo si el lanzador entra en el alto de la terminal.** Si la terminal tiene menos filas que el lanzador, su primera fila ya salió por arriba y `ESC[nA` se frena en el borde: el redibujo caería un renglón más abajo, duplicando la fila de arriba y pisando la línea de meta. Medir las filas antes de empezar y en cada cuadro (un panel se puede achicar en medio); si no entra, no dibujar ese cuadro.
   - Con menos de 24 bits, sin TTY, en CI o bajo un agente, no hay brillo: el wordmark (o la línea) se dibuja una vez y el trabajo corre igual.
   - Cuadros cada 40 ms; la franja mide 7 columnas, avanza 2 por cuadro y, entre barrido y barrido, el wordmark descansa 12 cuadros en el degradé. Los cuadros del ciclo se calculan una sola vez (el kit de PowerShell, el más lento, calcula cada uno la primera vez que lo usa, así un trabajo corto no los paga todos). Un Ctrl+C en medio deja el cursor visible y el wordmark donde estaba.
   - Los kits lo corren con `withLauncherShimmer` (Node, sobre una promesa), `Wait-WithLauncherShimmer` (PowerShell, hasta que `-IsFinished` dé verdadero), `run_with_launcher_shimmer` (bash, sobre un comando) y `launcher_shimmer` (Python, un `with`).
@@ -600,20 +601,25 @@ function shimmerCycle(output, rows) {
 /**
  * Espera `work` (una promesa ya en marcha) con el brillo sobre el lanzador recién escrito, que tiene que ser lo
  * último en la terminal. Mientras dura, nada más escribe: el brillo sube el cursor para redibujar el wordmark.
- * Sin 24 bits o sin animación, solo espera.
+ * Sin 24 bits, sin animación o en una terminal más baja que el lanzador, solo espera.
  */
 async function withLauncherShimmer(output, launcher, work) {
   if (!launcher.wordmark || !output.canAnimate || output.depth < 24) return work;
   const frames = shimmerCycle(output, launcher.wordmark);
   const linesAbove = launcher.lines.length; // el cursor está en el renglón siguiente a la última línea
   const linesBelowWordmark = linesAbove - launcher.wordmark.length + 1;
+  // Con menos filas, el wordmark ya salió por arriba: ESC[nA se frena en el borde y redibujaría un renglón más
+  // abajo, pisando la línea de meta. Se mide en cada cuadro, porque la terminal puede achicarse en medio.
+  const fitsOnScreen = () => (output.stream.rows ?? 0) > linesAbove;
   const draw = (paintedRows) => {
     const rows = paintedRows.map((row) => `${ESCAPE}2K${row}`).join('\n');
     output.stream.write(`${ESCAPE}${linesAbove}A\r${rows}\r${ESCAPE}${linesBelowWordmark}B`);
   };
+  if (!fitsOnScreen()) return work;
   let frameIndex = 0;
   output.stream.write(HIDE_CURSOR);
   const timer = setInterval(() => {
+    if (!fitsOnScreen()) return;
     draw(frames[frameIndex % frames.length]);
     frameIndex += 1;
   }, THEME.shimmer.frameMs);
@@ -621,7 +627,7 @@ async function withLauncherShimmer(output, launcher, work) {
     return await work;
   } finally {
     clearInterval(timer);
-    if (frameIndex > 0) draw(paintWordmark(output, launcher.wordmark)); // se asienta en el degradé
+    if (frameIndex > 0 && fitsOnScreen()) draw(paintWordmark(output, launcher.wordmark)); // se asienta en el degradé
     output.stream.write(SHOW_CURSOR);
   }
 }
@@ -1113,21 +1119,30 @@ function Wait-WithLauncherShimmer {
     $body = ($PaintedRows | ForEach-Object { "$($script:Escape)[2K$_" }) -join "`r`n"
     Write-Ui "$($script:Escape)[${linesAbove}A`r$body`r$($script:Escape)[${linesBelowWordmark}B" -NoNewline
   }
+  # Con menos filas, el wordmark ya salio por arriba: ESC[nA se frena en el borde y redibujaria un renglon mas
+  # abajo, pisando la linea de meta. Se mide en cada cuadro, porque la consola puede achicarse en medio.
+  $fitsOnScreen = { try { [Console]::WindowHeight -gt $linesAbove } catch { $false } }
+  if (-not (& $fitsOnScreen)) {
+    while (-not (& $IsFinished)) { Start-Sleep -Milliseconds $shimmer.FrameMs }
+    return
+  }
   $frameIndex = 0
   Write-Ui "$($script:Escape)[?25l" -NoNewline
   try {
     while (-not (& $IsFinished)) {
-      $slot = $frameIndex % $frameCount
-      if (-not $frames.ContainsKey($slot)) {
-        if ($slot -lt $bandCenters.Count) { $frames[$slot] = Format-Wordmark -Output $Output -Rows $rows -BandCenter $bandCenters[$slot] }
-        else { $frames[$slot] = Format-Wordmark -Output $Output -Rows $rows }
+      if (& $fitsOnScreen) {
+        $slot = $frameIndex % $frameCount
+        if (-not $frames.ContainsKey($slot)) {
+          if ($slot -lt $bandCenters.Count) { $frames[$slot] = Format-Wordmark -Output $Output -Rows $rows -BandCenter $bandCenters[$slot] }
+          else { $frames[$slot] = Format-Wordmark -Output $Output -Rows $rows }
+        }
+        & $drawFrame $frames[$slot]
+        $frameIndex++
       }
-      & $drawFrame $frames[$slot]
-      $frameIndex++
       Start-Sleep -Milliseconds $shimmer.FrameMs
     }
   } finally {
-    if ($frameIndex -gt 0) { & $drawFrame (Format-Wordmark -Output $Output -Rows $rows) } # se asienta en el degradado
+    if ($frameIndex -gt 0 -and (& $fitsOnScreen)) { & $drawFrame (Format-Wordmark -Output $Output -Rows $rows) } # se asienta en el degradado
     Write-Ui "$($script:Escape)[?25h" -NoNewline
   }
 }
@@ -1584,15 +1599,31 @@ render_launcher() { # profundidad, ancho (de layout_width), nombre, versión, de
   LAUNCHER_LINE_COUNT=$(printf '%s\n' "$launcher_text" | wc -l | tr -d ' ')
 }
 
+# Filas de la terminal, o 0 si no se pueden leer.
+terminal_rows() {
+  terminal_size=$(stty size </dev/tty 2>/dev/null)
+  case "${terminal_size%% *}" in
+    '' | *[!0-9]*) echo 0 ;;
+    *) echo "${terminal_size%% *}" ;;
+  esac
+}
+
+# Con menos filas que el lanzador, el wordmark ya salió por arriba: ESC[nA se frena en el borde y redibujaría
+# un renglón más abajo, pisando la línea de meta.
+launcher_fits_on_screen() {
+  [ "$(terminal_rows)" -gt "$LAUNCHER_LINE_COUNT" ]
+}
+
 # Corre el comando con el brillo sobre el lanzador recién escrito, que tiene que ser lo último en la terminal:
-# el brillo sube el cursor para redibujar el wordmark. Sin 24 bits o sin animación, solo espera el comando.
+# el brillo sube el cursor para redibujar el wordmark. Sin 24 bits, sin animación o en una terminal más baja que
+# el lanzador, solo espera el comando. El alto se vuelve a medir en cada cuadro, por si la terminal se achica.
 run_with_launcher_shimmer() { # comando...
   (
     set -e
     "$@"
   ) &
   WORK_PID=$!
-  if [ -n "$LAUNCHER_NAME" ] && [ "$UI_ANIMATES" = 1 ] && [ "$UI_DEPTH" = 24 ]; then
+  if [ -n "$LAUNCHER_NAME" ] && [ "$UI_ANIMATES" = 1 ] && [ "$UI_DEPTH" = 24 ] && launcher_fits_on_screen; then
     shimmer_frames=$(wordmark_frames "$UI_DEPTH" "$LAUNCHER_NAME" frames)
     lines_below_wordmark=$((LAUNCHER_LINE_COUNT - 1))
     shimmer_drawn=0
@@ -1600,14 +1631,16 @@ run_with_launcher_shimmer() { # comando...
     while kill -0 "$WORK_PID" 2>/dev/null; do
       while IFS= read -r shimmer_frame; do
         kill -0 "$WORK_PID" 2>/dev/null || break
-        printf '%s[%sA\r%b\r%s[%sB' "$ESC" "$LAUNCHER_LINE_COUNT" "$shimmer_frame" "$ESC" "$lines_below_wordmark" >&2
-        shimmer_drawn=1
+        if launcher_fits_on_screen; then
+          printf '%s[%sA\r%b\r%s[%sB' "$ESC" "$LAUNCHER_LINE_COUNT" "$shimmer_frame" "$ESC" "$lines_below_wordmark" >&2
+          shimmer_drawn=1
+        fi
         sleep "$SHIMMER_FRAME_SECONDS"
       done <<SHIMMER_FRAMES
 $shimmer_frames
 SHIMMER_FRAMES
     done
-    if [ "$shimmer_drawn" = 1 ]; then # se asienta en el degradé
+    if [ "$shimmer_drawn" = 1 ] && launcher_fits_on_screen; then # se asienta en el degradé
       printf '%s[%sA\r%b\r%s[%sB' "$ESC" "$LAUNCHER_LINE_COUNT" "$(wordmark_frames "$UI_DEPTH" "$LAUNCHER_NAME" settled)" \
         "$ESC" "$lines_below_wordmark" >&2
     fi
@@ -1991,7 +2024,8 @@ def render_launcher(name: str, version: str, description: str, width: int, color
 @contextmanager
 def launcher_shimmer(stream, launcher, animate):
     """Brillo sobre el lanzador recién escrito mientras corre el bloque, que no escribe nada en la terminal: el
-    brillo sube el cursor para redibujar el wordmark. Sin animación o sin wordmark, solo corre el bloque."""
+    brillo sube el cursor para redibujar el wordmark. Sin animación, sin wordmark o en una terminal más baja que
+    el lanzador, solo corre el bloque."""
     lines, rows = launcher
     if not (animate and rows):
         yield
@@ -2005,12 +2039,22 @@ def launcher_shimmer(stream, launcher, animate):
         stream.write(f"{ESCAPE}{len(lines)}A\r{body}\r{ESCAPE}{lines_below_wordmark}B")
         stream.flush()
 
+    def fits_on_screen():
+        # Con menos filas que el lanzador, el wordmark ya salió por arriba: ESC[nA se frena en el borde y
+        # redibujaría un renglón más abajo, pisando la línea de meta. Se mide en cada cuadro.
+        try:
+            return os.get_terminal_size(stream.fileno()).lines > len(lines)
+        except (AttributeError, OSError, ValueError, io.UnsupportedOperation):
+            return False
+
     def run():
         last_diagonal = len(rows[0]) - 1 + 2 * (len(rows) - 1)
         centers = range(-SHIMMER_BAND_COLUMNS, last_diagonal + SHIMMER_BAND_COLUMNS + 1, SHIMMER_STEP_COLUMNS)
         frames = [paint_wordmark(rows, center) for center in centers] + [paint_wordmark(rows)] * SHIMMER_REST_FRAMES
         frame_index = 0
         while not stop_event.wait(SHIMMER_FRAME_SECONDS):   # corta enseguida, sin esperar el intervalo
+            if not fits_on_screen():
+                continue
             draw(frames[frame_index % len(frames)])
             drawn.append(True)
             frame_index += 1
@@ -2023,7 +2067,7 @@ def launcher_shimmer(stream, launcher, animate):
     finally:
         stop_event.set()
         thread.join()
-        if drawn:
+        if drawn and fits_on_screen():
             draw(paint_wordmark(rows))                     # se asienta en el degradé
         stream.write(SHOW_CURSOR)
         stream.flush()
@@ -2295,6 +2339,7 @@ Cada perfil (truecolor, 256, 16, `NO_COLOR=1`, agente) es un entorno explícito 
 | `tool > archivo` con stderr en una terminal de 40 columnas | La interfaz se dibuja a 40 |
 | `NO_COLOR=1` con opciones con emoji | Solo la palabra |
 | Lanzador a 80, a 40 y sin color, y con un nombre con `ñ` | A 80, wordmark de 2 filas y la línea de meta; a 40 o con `ñ`, el nombre en una línea; sin color, `nombre vX.Y.Z` y la descripción sin escapes |
+| Brillo en una terminal de 3 filas (menos que el lanzador) | Ningún cuadro: el wordmark queda como se escribió y la línea de meta sigue ahí |
 | Brillo con una espera de 1 s, con TTY y 24 bits forzados y stderr a un archivo | Unos 20 cuadros, cada uno sube tantos renglones como líneas tiene el lanzador y baja hasta el renglón siguiente; cursor oculto al empezar y visible al final; algún color cerca de la franja clara |
 | Producción elegida, a 80, a 24 y sin color | Cartel rojo con letras grandes; a 24, sin letras grandes; sin color, con bordes `│`. Ninguna fila más ancha que la terminal |
 
