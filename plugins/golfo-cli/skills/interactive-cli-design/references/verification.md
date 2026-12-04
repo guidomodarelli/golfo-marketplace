@@ -72,7 +72,7 @@ Si el CLI resuelve secretos en un wrapper, chequea permisos, crea recursos por A
 | ccc | Servidor de prueba que responde 503 dos veces y después 200; otra espera sin tope ni máximo | Ambos | Con terminal, la nota del spinner dice `reintentando, 2/N` y `3/N`, con N de la constante de esperas (otra constante en el test, otro N), y el tope si lo hay; sin terminal, una línea por cambio. La espera sin tope no muestra `/N` ni un tope. Ctrl+C sigue cortando con 130 |
 | ddd | Consulta sin resultados | Sin terminal | Exit 0, stdout vacío (con `--json`, la lista vacía) y stderr dice qué se buscó y cómo ampliarlo |
 | eee | Menú de subcomandos: escribir la primera letra de uno cuyo nombre empieza así, cuando otra opción la tiene en la descripción | Con terminal | Resalta el que empieza así, no el primero de la lista |
-| fff | Sin subcomando (con y sin un flag global), elegir uno en el menú, y repetir | Con terminal | Una sola tarjeta. Corre con los mismos defaults que escrito a mano, conserva el flag global que ya vino y al final imprime el comando equivalente con él. En la segunda corrida, el elegido aparece primero con su marca entera aunque la fila se corte |
+| fff | Sin subcomando (con y sin un flag global), elegir uno en el menú, y repetir | Con terminal | Un solo lanzador. Corre con los mismos defaults que escrito a mano, conserva el flag global que ya vino y al final imprime el comando equivalente con él. En la segunda corrida, el elegido aparece primero con su marca entera aunque la fila se corte |
 | ggg | Menú en Windows: ↓, ↑, Enter y Ctrl+C en una ConPTY | Con terminal | Las flechas mueven el resaltado, Enter elige y Ctrl+C sale con 130 y el cursor visible |
 | hhh | `--help` después de un flag desconocido o de un valor inválido (`--json=x --help`) | Sin terminal | Exit 0 con la ayuda del subcomando, como en a |
 | iii | Selector corto (menú de acciones o radio): ↓, ↑, ↓ y Enter, sin escribir números | Con terminal | El foco se mueve con cada flecha y Enter elige la acción enfocada. El menú numerado aparece solo con `TERM=dumb` o sin poder redibujar |
@@ -86,7 +86,7 @@ Modo agente ([agent-mode.md](agent-mode.md)):
 | ag1 | Faltan datos, con `CLAUDECODE=1` (o `AI_AGENT=x`) y **con** pseudoconsola | Con terminal | No pregunta. Exit 2, todos los faltantes con sus valores y un comando listo para completar. Con un archivo de respuestas recordadas, no usa esos valores |
 | ag2 | Lo mismo con `<TOOL>_AGENT=0` | Con terminal | Pregunta como siempre |
 | ag3 | Sin agente y `<TOOL>_AGENT=1`, con terminal | Con terminal | Como ag1 |
-| ag4 | Modo agente con pseudoconsola y `FORCE_COLOR=1` | Con terminal | Sin escapes, sin tarjeta, sin spinner ni emojis. Una línea por paso |
+| ag4 | Modo agente con pseudoconsola y `FORCE_COLOR=1` | Con terminal | Sin escapes, sin lanzador, sin spinner ni emojis. Una línea por paso |
 | ag5 | `--json` en éxito, error de uso, falla después del primer efecto, `--dry-run` y `--list` | Sin terminal | stdout es un solo JSON válido (`python3 -m json.tool`) en los cinco, con `ok`, `error.code`, `done` y `resume_command` donde corresponde. El exit code es el mismo que sin `--json` |
 | ag6 | Modo agente sin secreto disponible y con un login interactivo configurado | Sin terminal | No corre el login. Exit 2 con `--token-file` o la variable |
 | ag7 | Acción peligrosa en modo agente sin su flag | Ambos | Exit 2 con el flag exacto y la sugerencia de `--dry-run`. No pregunta |

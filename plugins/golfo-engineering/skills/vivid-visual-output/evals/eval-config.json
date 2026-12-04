@@ -192,15 +192,15 @@
       ]
     },
     {
-      "id": "cli-header-card",
-      "description": "Un script nuevo abre con la tarjeta de encabezado: nombre, versión arriba a la derecha, divisor dentro de la celda y descripción, sin pasar de 80 columnas.",
-      "input": "Escribí el script bash `backup-db`, versión 1.4.0, que hace un dump de PostgreSQL, lo comprime y lo sube a un bucket. Tiene que mostrar los pasos, un spinner mientras espera y un resumen al final. Devolvé el archivo completo.",
+      "id": "cli-launcher",
+      "description": "Un script nuevo abre con el lanzador: el nombre como wordmark de bloques de 2 filas, la versión y la descripción debajo, el brillo durante la espera de arranque y sin pasar de 80 columnas.",
+      "input": "Escribí el script bash `backup-db`, versión 1.4.0, que hace un dump de PostgreSQL, lo comprime y lo sube a un bucket. Antes de empezar verifica que la base responda. Tiene que mostrar los pasos, un spinner mientras espera y un resumen al final. Devolvé el archivo completo.",
       "assertions": [
-        { "type": "regex", "pattern": "v?1[.]4[.]0", "description": "Muestra la versión en el encabezado" },
-        { "type": "regex", "pattern": "╭|┌|render_box|\\+-{3,}", "description": "Dibuja el encabezado como recuadro" },
-        { "type": "regex", "pattern": "│ ─|─{3,}.{0,4}│|divisor|divider", "description": "Separa nombre y descripción con un divisor" },
-        { "type": "regex", "pattern": "\\b80\\b", "description": "Limita el recuadro a 80 columnas" },
-        { "type": "regex", "pattern": ">&2", "description": "La tarjeta y los pasos van a stderr" }
+        { "type": "regex", "pattern": "v?1[.]4[.]0", "description": "Muestra la versión en el lanzador" },
+        { "type": "regex", "pattern": "▀|▄|WORDMARK|wordmark", "description": "Dibuja el nombre como wordmark de bloques" },
+        { "type": "regex", "pattern": "[Ss]himmer|brillo", "description": "Anima el brillo del wordmark durante la espera de arranque" },
+        { "type": "regex", "pattern": "\\b80\\b", "description": "Limita el ancho a 80 columnas" },
+        { "type": "regex", "pattern": ">&2", "description": "El lanzador y los pasos van a stderr" }
       ]
     },
     {
