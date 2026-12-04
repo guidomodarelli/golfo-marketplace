@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # wait-for-pr-event.sh
 # Bounded watcher for codex-autofix-loop on agents without the Claude Code
-# `Monitor` tool. It takes a baseline of the pull request (head, Codex reviews,
-# CI checks), polls GitHub until something changes, and exits with a code that
+# `Monitor` tool. It takes a baseline of the pull request (head, reviews of the
+# watched reviewer bots, CI checks), polls GitHub until something changes, and exits with a code that
 # tells the caller what to do next. It never waits past --timeout-seconds or
 # --max-polls, so it cannot outlive its supervisor indefinitely.
 #
@@ -26,10 +26,13 @@ readonly DEFAULT_TIMEOUT_SECONDS=300
 readonly DEFAULT_MAX_POLLS=100
 readonly DEFAULT_MAX_FAILURES=5
 readonly GH_CALL_TIMEOUT_SECONDS=60
+# A GitHub login, optionally with the "[bot]" suffix. Anything else is rejected
+# because each login is spliced into a jq filter.
+readonly BOT_LOGIN_PATTERN='^[A-Za-z0-9][A-Za-z0-9_.-]*(\[bot\])?$'
 
 repository=""
 pull_request=""
-bot_login="$DEFAULT_BOT_LOGIN"
+bot_logins=""
 poll_seconds="$DEFAULT_POLL_SECONDS"
 timeout_seconds="$DEFAULT_TIMEOUT_SECONDS"
 max_polls="$DEFAULT_MAX_POLLS"
@@ -44,7 +47,9 @@ Options:
   --timeout-seconds N Wall-clock budget in seconds (default 300).
   --max-polls N       Maximum number of polls (default 100).
   --max-failures N    Consecutive failed polls before giving up (default 5).
-  --bot LOGIN         Reviewer bot login (default chatgpt-codex-connector[bot]).
+  --bot LOGIN[,LOGIN] Reviewer bot login(s) to watch. Repeat the flag or separate
+                      logins with commas to watch several reviewers at once
+                      (default chatgpt-codex-connector[bot]).
   -h, --help          Show this help.
 
 Exit codes: 0 event, 2 usage, 3 timeout, 4 GitHub unavailable, 5 PR not open.
@@ -69,7 +74,7 @@ while [[ $# -gt 0 ]]; do
       case "$1" in
         --repo) repository="$2" ;;
         --pr) pull_request="$2" ;;
-        --bot) bot_login="$2" ;;
+        --bot) bot_logins="${bot_logins:+$bot_logins,}$2" ;;
         --poll-seconds) poll_seconds="$2" ;;
         --timeout-seconds) timeout_seconds="$2" ;;
         --max-polls) max_polls="$2" ;;
@@ -93,6 +98,23 @@ require_positive_integer --poll-seconds "$poll_seconds"
 require_positive_integer --timeout-seconds "$timeout_seconds"
 require_positive_integer --max-polls "$max_polls"
 require_positive_integer --max-failures "$max_failures"
+[[ -n "$bot_logins" ]] || bot_logins="$DEFAULT_BOT_LOGIN"
+
+# Builds the jq condition that matches any watched login, for example
+# `.user.login=="a[bot]" or .user.login=="b[bot]"`. Kept to bash 3.2 features.
+build_bot_filter() {
+  local remaining="$1," login filter=""
+  while [[ -n "$remaining" ]]; do
+    login="${remaining%%,*}"
+    remaining="${remaining#*,}"
+    [[ -n "$login" ]] || continue
+    [[ "$login" =~ $BOT_LOGIN_PATTERN ]] || fail_usage "--bot got an invalid login '$login'"
+    filter="${filter:+$filter or }.user.login==\"$login\""
+  done
+  [[ -n "$filter" ]] || fail_usage "--bot requires at least one login"
+  printf '%s' "$filter"
+}
+bot_filter=$(build_bot_filter "$bot_logins") || exit "$EXIT_USAGE"
 command -v gh >/dev/null 2>&1 || fail_usage "gh CLI not found in PATH"
 
 # The whole run, baseline included, must fit in --timeout-seconds.
@@ -152,7 +174,7 @@ read_pull_request_snapshot() {
 count_bot_reviews() {
   local page_counts
   page_counts=$(run_gh api "repos/$repository/pulls/$pull_request/reviews" --paginate \
-    --jq "[.[] | select(.user.login==\"$bot_login\")] | length") || return 1
+    --jq "[.[] | select($bot_filter)] | length") || return 1
   printf '%s\n' "$page_counts" | awk '{ total += $1 } END { print total + 0 }'
 }
 
@@ -165,7 +187,7 @@ list_new_bot_comments() {
   local since_timestamp="$1" endpoint
   for endpoint in "issues/$pull_request/comments" "pulls/$pull_request/comments"; do
     run_gh api "repos/$repository/$endpoint?since=$since_timestamp" \
-      --jq ".[] | select(.user.login==\"$bot_login\") | \"EVENT comment \(.id)\""
+      --jq ".[] | select($bot_filter) | \"EVENT comment \(.id) \(.user.login)\""
   done
 }
 
