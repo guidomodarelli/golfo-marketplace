@@ -4,7 +4,7 @@ Para cuando el proyecto no tiene librería de prompts y no conviene sumar una, o
 
 ## Índice
 
-1. [Menú con flechas y filtro](#menú-con-flechas-y-filtro) · [Windows (msvcrt)](#windows-msvcrt)
+1. [Menú con flechas y filtro](#menú-con-flechas-y-filtro) · [Windows (msvcrt)](#windows-msvcrt) · [Leyenda de teclas](#leyenda-de-teclas) · [Multiselect con filtro](#multiselect-con-filtro)
 2. [Trampas del menú](#trampas-del-menú)
 3. [Recordar respuestas](#recordar-respuestas)
 4. [Secretos](#secretos) · [Del wrapper al programa](#del-wrapper-al-programa)
@@ -183,7 +183,7 @@ El menú elige el lector al arrancar: `WindowsKeyReader` en Windows, `KeyReader(
 
 El dibujo: ocultar el cursor, escribir la pregunta y una fila por opción. En cada tecla, subir `\033[<n>A` las filas dibujadas y reescribirlas con `\r\033[2K` delante. Si el filtro dejó menos filas, limpiar las que sobran y volver a subir. Al elegir, o en un `finally` si se cancela, borrar todo el menú, mostrar el cursor y escribir la línea `✔ pregunta › respuesta`. Todo va a stderr.
 
-- **Que se sepa que se puede filtrar.** Al lado de la pregunta va una pista atenuada, `(↑/↓ y Enter · escribí para filtrar)`: los menús de flechas no suelen filtrar, y sin la pista nadie prueba a escribir. Lo tipeado va a la derecha de la pista, después de `›`, en el color de acento y en negrita.
+- **Que se sepa que se puede filtrar.** La [leyenda de teclas](#leyenda-de-teclas), debajo de la lista, lleva `escribí filtrar`: los menús de flechas no suelen filtrar, y sin la pista nadie prueba a escribir. Lo tipeado va en el renglón de la pregunta, después de `›`, en el color de acento y en negrita.
 - **Filtro sin resultados.** No dejar la lista vacía: una fila atenuada `nada coincide: Backspace borra, Esc limpia`. Enter y las flechas no hacen nada hasta que haya resultados. Las teclas de navegación se atienden antes que el filtro y nunca caen en él: el lector las devuelve con nombre (`"enter"`, `"up"`), y si el código sigue de largo hasta «sumar al filtro», la palabra `enter` entra como texto.
 - **La marca va antes de la descripción** (`status  (último usado) los keepwarm que…`): al cortar la fila a `columnas - 1` se pierde el final de la descripción y no la marca, que es lo que explica por qué esa opción está primera.
 - **El resaltado vuelve a la primera coincidencia** cada vez que cambia el filtro (al escribir, con Backspace o con Esc). Si conserva la posición anterior, con menos filas queda fuera de rango o sobre una opción que no se ve.
@@ -193,8 +193,96 @@ El dibujo: ocultar el cursor, escribir la pregunta y una fila por opción. En ca
 Las pistas son constantes, como el resto del copy:
 
 ```python
-ARROW_MENU_HINT = "↑/↓ y Enter · escribí para filtrar"
 FILTER_NO_MATCHES = "nada coincide: Backspace borra, Esc limpia"
+```
+
+### Leyenda de teclas
+
+La ayuda de atajos de un select o un multiselect es un bloque con forma fija, no una pista suelta al lado de la pregunta:
+
+```text
+? ¿Qué restricciones? · 2 marcadas › bil
+❯ ◉ billing        Cobros y facturas
+  ◯ billing-test   Cobros en sandbox
+
+ ↑/↓  mover · Espacio  marcar · Enter  confirmar · Esc  limpiar
+```
+
+- **Cada par es tecla + acción.** La tecla va como chip en el acento y en negrita; la acción, atenuada al lado; entre pares, un `·` atenuado. Sin color, la tecla va entre corchetes (`[Espacio] marcar · [Enter] confirmar`), así sigue distinguiéndose del texto.
+- **Renglón propio, debajo de la lista, con uno en blanco antes**: separada de las opciones, la vista la encuentra sin leer la lista. Cuenta en las filas que el redibujo sube.
+- **Solo lo que vale ahora.** Las teclas del widget y del estado actual: `Espacio marcar` solo en un multiselect, `Esc limpiar` y `Backspace borrar` solo con filtro escrito, `escribí filtrar` solo si la lista filtra. Se recalcula en cada tecla, como el resto del menú.
+- **El contador va en el encabezado** (`· 2 marcadas`), no en la leyenda: la leyenda dice qué se puede hacer, el encabezado en qué estado está.
+- **En una terminal angosta se parte por pares**, nunca en medio de uno: si el próximo par no entra en `columnas - 1`, pasa al renglón siguiente con su `·` al principio omitido.
+- **Se borra al responder**, junto con la lista: queda sola la línea `✓ pregunta › respuesta`.
+- **Bajo un agente no hay leyenda**, porque no hay prompt. Cómo se ve en cada modo: `vivid-visual-output` (`references/terminal.md`, «Bloques que se reutilizan», fila «Leyenda de teclas»).
+
+Los pares son constantes, y la leyenda se arma con los que aplican:
+
+```python
+KEY_LEGEND_MOVE = ("↑/↓", "mover")
+KEY_LEGEND_MARK = ("Espacio", "marcar")
+KEY_LEGEND_CONFIRM = ("Enter", "confirmar")
+KEY_LEGEND_TYPE = ("escribí", "filtrar")
+KEY_LEGEND_ERASE = ("Backspace", "borrar")
+KEY_LEGEND_CLEAR = ("Esc", "limpiar")
+KEY_LEGEND_SEPARATOR = " · "
+
+def legend_pairs(multiple: bool, filterable: bool, query: str) -> list:
+    pairs = [KEY_LEGEND_MOVE]
+    if multiple:
+        pairs.append(KEY_LEGEND_MARK)
+    pairs.append(KEY_LEGEND_CONFIRM)
+    if filterable:
+        pairs.extend([KEY_LEGEND_ERASE, KEY_LEGEND_CLEAR] if query else [KEY_LEGEND_TYPE])
+    return pairs
+
+def legend_lines(pairs: list, columns: int, paint_key, paint_muted) -> list:
+    """Parte la leyenda por pares en renglones de `columns - 1` celdas; un par nunca se corta."""
+    lines, current, current_width = [], "", 0
+    separator = paint_muted(KEY_LEGEND_SEPARATOR)
+    for key, action in pairs:
+        chip = paint_key(key)  # sin color: f"[{key}]"
+        piece = f"{chip} {paint_muted(action)}"
+        piece_width = visible_width(piece)
+        extra = visible_width(KEY_LEGEND_SEPARATOR) if current else 0
+        if current and current_width + extra + piece_width > columns - 1:
+            lines.append(current)
+            current, current_width, extra = "", 0, 0
+        current += (separator if extra else "") + piece
+        current_width += extra + piece_width
+    if current:
+        lines.append(current)
+    return lines
+```
+
+`visible_width` mide sin escapes y con el ancho de cada grapheme, como el corte de las filas.
+
+### Multiselect con filtro
+
+Con 10 opciones o más, un multiselect necesita lo mismo que el select: marcar 2 de 20 sin filtro son 20 flechazos.
+
+| Tecla | Efecto |
+|---|---|
+| Letras o texto pegado | Se suman al filtro, con el mismo `matching` del select (sin mayúsculas ni acentos; primero lo que empieza con lo escrito, al final lo que solo está en la descripción) |
+| Espacio | Marca o desmarca la resaltada. **No entra al filtro**, aunque el filtro tenga texto |
+| Backspace | Borra la última letra del filtro |
+| Esc | Limpia el filtro |
+| Enter | Confirma lo marcado |
+
+- **Las marcadas persisten aunque el filtro las oculte.** La marca se guarda por valor, no por posición en la lista visible: filtrar `bil`, marcar `billing`, pulsar Esc y filtrar `loc` deja `billing` marcada aunque ya no se vea.
+- **El encabezado dice cuántas hay** (`? ¿Qué restricciones? · 2 marcadas`), justamente porque algunas pueden estar ocultas.
+- **La respuesta resumida lleva los valores**, no las etiquetas con descripción, en el orden de la lista original: `✓ ¿Qué restricciones? › geolocation, billing`. Son los mismos valores que van al comando equivalente (`--restrictions geolocation,billing`).
+- **Sin nada marcado no se preselecciona nada.** Lo que se marca lo elige el usuario explícitamente. Si el flag tiene un default por compatibilidad (`--restrictions` sin pasarlo equivale a `billing`), decirlo en la ayuda del flag, no marcarlo en el prompt. Si el vacío no vale, Enter sin marcas no confirma y la leyenda o una fila atenuada lo dice.
+- **Las teclas de la leyenda** son las de un multiselect: `↑/↓ mover · Espacio marcar · Enter confirmar` y, según el filtro, `escribí filtrar` o `Backspace borrar · Esc limpiar` ([Leyenda de teclas](#leyenda-de-teclas)).
+
+```python
+def toggle(marked: set, value: str) -> set:
+    """La marca va por valor: sobrevive a cualquier filtro."""
+    return marked - {value} if value in marked else marked | {value}
+
+def marked_summary(question: str, options: list, marked: set) -> str:
+    values = [value for value, _description in options if value in marked]
+    return f"✓ {question} › {', '.join(values) if values else 'ninguna'}"
 ```
 
 **Menú numerado sin default.** Si ninguna opción es la preseleccionada, Enter vacío no elige nada ni se muestra «(por defecto)»: repite la pregunta. El menú con flechas siempre tiene una opción resaltada, así que ahí Enter elige la que se ve.

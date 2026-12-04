@@ -1041,6 +1041,166 @@
           "description": "El CLI maneja SIGBREAK igual que SIGINT"
         }
       ]
+    },
+    {
+      "id": "post-readback-before-retry",
+      "description": "Un POST no idempotente que respondió 5xx se relee antes de reintentar: aplicado es paso hecho con confirmed_by_readback, si no se manda solo lo faltante, y si la relectura falla no se repite.",
+      "input": "Mi CLI en Python (`flotillas`) hace `POST /flotillator/preferences` con una lista de restricciones. En release respondió 503, el CLI mostró «falló, cargalas a mano», pero un `GET /flotillator/preferences` después mostraba todo cargado. No quiero duplicar restricciones ni pedir que las carguen a mano si ya están. Tengo `request_with_retries` para los GET. Arreglá el paso del POST.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "relee|relectura|releer|(GET|leer|lee).{0,60}(antes|primero).{0,40}(reintent|repetir|POST)",
+          "description": "Relee el estado real antes de reintentar el POST"
+        },
+        {
+          "type": "regex",
+          "pattern": "confirmed_by_readback",
+          "description": "Registra aparte el paso confirmado por la relectura"
+        },
+        {
+          "type": "regex",
+          "pattern": "(solo|s[oó]lo|únicamente|unicamente) (lo|las|los) (que )?falta|faltantes|missing",
+          "description": "Reintenta mandando solo lo que falta"
+        },
+        {
+          "type": "regex",
+          "pattern": "(relectura|releer|GET).{0,80}(falla|falló|error).{0,120}(no (se )?(repit|reintent|vuelv)|propaga|error original)|no (se )?(repit|reintent).{0,80}(relectura|releer)",
+          "description": "Si la relectura falla, no repite el POST y propaga el error original"
+        },
+        {
+          "type": "regex",
+          "pattern": "404",
+          "description": "Trata un 404 de la relectura como no aplicado"
+        },
+        {
+          "type": "regex",
+          "pattern": "intentos|attempts",
+          "description": "El error final dice cuántos intentos hizo"
+        }
+      ]
+    },
+    {
+      "id": "propagation-wait-measured-limit",
+      "description": "La espera de propagación usa un tope medido y documentado junto a la constante, entra en el --timeout del modo agente y al agotarse dice cómo seguir con lo ya creado.",
+      "input": "Mi CLI crea un test user y después el flotillero. La API de flotilleros responde 424 hasta que ve al usuario, y espero con `PROPAGATION_DELAYS_SECONDS = (3, 5, 10, 15)`. En release no alcanzó: quedó el test user creado sin flotillero. El CLI tiene `--timeout` con default 120 para agentes y `--create-flotillator <USER_ID>` para seguir. ¿Cómo lo arreglo?",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "medi(do|r|ción)|observad|tard[oó]",
+          "description": "El tope sale de lo medido u observado"
+        },
+        {
+          "type": "regex",
+          "pattern": "coment|document|#.{0,80}(tard|medid)",
+          "description": "Documenta lo medido junto a la constante"
+        },
+        {
+          "type": "regex",
+          "pattern": "--timeout.{0,160}(suma|sum\\(|presupuesto|entr|cabe|alcanz)|(suma|sum\\(|presupuesto).{0,160}--timeout",
+          "description": "La suma de las esperas entra en el default de --timeout"
+        },
+        {
+          "type": "regex",
+          "pattern": "--create-flotillator",
+          "description": "Al agotarse, el error dice cómo seguir con lo ya creado"
+        }
+      ]
+    },
+    {
+      "id": "multiselect-filter-many-options",
+      "description": "Un multiselect de 10 o más opciones filtra como el select, Espacio sigue marcando, las marcadas persisten, el encabezado las cuenta y la respuesta resume los valores sin preseleccionar nada.",
+      "input": "Mi CLI en Python sin librería de prompts pregunta qué restricciones aplicar a un flotillero con un multiselect propio de 18 opciones (valor y descripción, por ejemplo `geolocation` «Restringe por zona»). Navegar con flechas es eterno. El flag es `--restrictions a,b`. Diseñá cómo tiene que funcionar el prompt.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "filtr",
+          "description": "Escribir filtra la lista"
+        },
+        {
+          "type": "regex",
+          "pattern": "(espacio|space).{0,120}(no (se )?(suma|entra|agrega|va)|marca)",
+          "description": "Espacio marca y no entra al filtro"
+        },
+        {
+          "type": "regex",
+          "pattern": "(persist|quedan marcad|siguen marcad|conserv|por valor).{0,120}(filtr|ocult)|(filtr|ocult).{0,120}(persist|quedan marcad|siguen marcad|conserv)",
+          "description": "Las marcadas persisten aunque el filtro las oculte"
+        },
+        {
+          "type": "regex",
+          "pattern": "[0-9N] marcadas",
+          "description": "El encabezado cuenta las marcadas"
+        },
+        {
+          "type": "regex",
+          "pattern": "› ?[a-z_-]+, [a-z_-]+",
+          "description": "La respuesta resumida muestra los valores"
+        },
+        {
+          "type": "regex",
+          "pattern": "(sin|no|ninguna?).{0,40}preselecci|preselecci.{0,60}(nada|ninguna)",
+          "description": "No preselecciona nada"
+        }
+      ]
+    },
+    {
+      "id": "key-legend-below-list",
+      "description": "La leyenda de teclas es un bloque fijo debajo de la lista: teclas como chips, acción atenuada, solo las que aplican, partida por pares y borrada al responder.",
+      "input": "En el select y el multiselect de mi CLI en Node (prompts propios, sin librería) la ayuda de teclas es un texto gris al lado de la pregunta: «↑/↓ mover, espacio marcar, enter confirmar, esc limpiar». Se ve feo, en terminales angostas se corta en cualquier lado y en el select aparece «espacio marcar» aunque no marca nada. Mejoralo para que se vea mucho más lindo.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "debajo de la lista|bajo la lista|rengl[oó]n propio|l[ií]nea propia|debajo de las opciones",
+          "description": "La leyenda va en un renglón propio debajo de la lista"
+        },
+        {
+          "type": "regex",
+          "pattern": "chip|negrita|bold",
+          "description": "Cada tecla va destacada como chip en el acento y en negrita"
+        },
+        {
+          "type": "regex",
+          "pattern": "\\[(Espacio|Enter|Esc|Space)\\]",
+          "description": "Sin color, la tecla va entre corchetes"
+        },
+        {
+          "type": "regex",
+          "pattern": "(solo|s[oó]lo).{0,80}(multiselect|filtro)|(select|una opci[oó]n).{0,80}(no|sin).{0,40}(espacio|marcar)",
+          "description": "Muestra solo las teclas que aplican al widget y al estado"
+        },
+        {
+          "type": "regex",
+          "pattern": "(por|entre) pares|nunca (en medio|dentro) de (un|una) par|sin partir (un|el) par",
+          "description": "En terminal angosta se parte entre pares, nunca dentro de uno"
+        },
+        {
+          "type": "regex",
+          "pattern": "(borra|limpia|desaparece|quita).{0,80}(confirm|respond|elegir|Enter)|(confirm|respond|elegir).{0,80}(borra|limpia|desaparece)",
+          "description": "Se borra al responder"
+        }
+      ]
+    },
+    {
+      "id": "action-menu-ordered-by-usage",
+      "description": "Las acciones de un menú van de la más usada a la menos usada, y lo que es de un solo entorno no se repite en la etiqueta si el flujo ya lo avisa.",
+      "input": "El menú de acciones de mi CLI es: «Crear flotillero para un usuario existente (solo release)», «Crear driver», «Crear flotillero con un test user nuevo (solo release)», «Ver historial». Lo más usado por lejos es crear driver, después flotillero con test user nuevo. Al elegir una acción de flotillero el flujo ya avisa que es solo release. ¿Cómo dejo el menú?",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "m[aá]s usad|uso|frecuen",
+          "description": "Ordena las acciones por uso"
+        },
+        {
+          "type": "regex",
+          "pattern": "Crear driver.{0,200}test user nuevo.{0,200}usuario existente",
+          "description": "Deja primero la más usada y la variante menos usada después"
+        },
+        {
+          "type": "regex",
+          "pattern": "(sac|quit|elimin|sin).{0,60}\\(?solo release\\)?|\\(?solo release\\)?.{0,80}(sobra|redundan|no hace falta|ya (lo )?avisa)",
+          "description": "Saca «(solo release)» de la etiqueta porque el flujo ya lo avisa"
+        }
+      ]
     }
   ]
 }

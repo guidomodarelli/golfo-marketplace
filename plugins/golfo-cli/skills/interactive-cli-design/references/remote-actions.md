@@ -8,11 +8,12 @@ Para un CLI que crea o cambia recursos llamando a APIs (usuarios de prueba, ento
 2. [Valores de una fuente viva](#valores-de-una-fuente-viva)
 3. [Pasos opcionales](#pasos-opcionales)
 4. [Releer después de cambiar](#releer-después-de-cambiar)
-5. [Reintentos](#reintentos)
-6. [Errores sin datos sensibles](#errores-sin-datos-sensibles)
-7. [Registro de lo creado](#registro-de-lo-creado)
-8. [`--dry-run` y `--status`](#--dry-run-y---status)
-9. [Datos generados por default](#datos-generados-por-default)
+5. [Reintentos](#reintentos) · [POST no idempotente: releer antes de reintentar](#post-no-idempotente-releer-antes-de-reintentar)
+6. [Esperas de propagación](#esperas-de-propagación)
+7. [Errores sin datos sensibles](#errores-sin-datos-sensibles)
+8. [Registro de lo creado](#registro-de-lo-creado)
+9. [`--dry-run` y `--status`](#--dry-run-y---status)
+10. [Datos generados por default](#datos-generados-por-default)
 
 ## Antes del primer efecto
 
@@ -75,7 +76,7 @@ Una API puede responder 5xx y aplicar el cambio igual, o responder 200 y dejar e
 
 - Falló pero quedó aplicado: seguir con un aviso («respondió HTTP 500 pero quedó aplicado»).
 - Respondió bien pero quedó en otro estado: detenerse con un error que diga qué se pidió y en qué quedó.
-- Falló y no se aplicó: propagar el error original.
+- Falló y no se aplicó: propagar el error original, o reintentar lo que falta si el error era pasajero y el paso es un alta ([POST no idempotente: releer antes de reintentar](#post-no-idempotente-releer-antes-de-reintentar)).
 
 ```python
 def transition_with_verification(client, resource, target):
@@ -99,7 +100,7 @@ Si para llegar a un estado hay varios caminos, preferir el que **no pasa por est
 Se reintenta solo lo pasajero: sin respuesta (red, timeout), 429 o 5xx, con esperas crecientes y tope (1, 2 y 4 s, en una constante). No se reintenta:
 
 - un 4xx salvo 429, un request que no se pudo armar ni una respuesta 2xx con forma inesperada: otro intento no cambia nada;
-- un request que no es idempotente. Se reintenta un GET, o un PUT que deja el mismo estado. Un POST, solo si el error prueba que no llegó a la API (el 503 del gateway mientras la API levanta);
+- un request que no es idempotente, a ciegas. Se reintenta un GET, o un PUT que deja el mismo estado. Un POST, solo si el error prueba que no llegó a la API (el 503 del gateway mientras la API levanta), o releyendo antes el estado real ([POST no idempotente: releer antes de reintentar](#post-no-idempotente-releer-antes-de-reintentar));
 - un error que ya agotó su espera: no vuelve a entrar en otro ciclo.
 
 Las esperas se inyectan (`sleep`) para que los tests verifiquen la secuencia sin esperar. El error guarda cuántas veces se mandó (`attempts`) y lo conserva al envolverse en otro (`cause`), así el mensaje lo dice: «la API no levantó en 120 s (8 intentos). Probá de nuevo en un rato».
@@ -140,6 +141,82 @@ def request_with_retries(client, delays_seconds, *request_arguments, sleep=time.
 ```
 
 `UpstreamAsleepError` es el que ya agotó la espera de una API que levanta: no se reintenta de nuevo.
+
+### POST no idempotente: releer antes de reintentar
+
+Un POST puede responder 5xx **después** de aplicarse: el CLI informa un fallo y pide hacer a mano algo que ya está hecho, y reintentarlo a ciegas lo duplica. Si el recurso se puede leer, ante un error pasajero (sin respuesta, 424, 429 o 5xx):
+
+1. **Releer el estado real** antes de cualquier reintento.
+2. **Si ya quedó aplicado**, el paso está hecho. Se registra aparte, para que se sepa que no lo confirmó la respuesta: `confirmed_by_readback: true` en el JSON y en el registro, y en el paso `✓ hecho (confirmado al releer, HTTP 503)`.
+3. **Si no**, reintentar con esperas crecientes de una constante, mandando **solo lo que falta** según la relectura (las restricciones que no encontró, no la lista entera), y releer antes de cada intento.
+4. **Si la relectura falla, no repetir el POST** y propagar el error original del POST: sin saber qué quedó, otro intento puede duplicar. Un 404 de la relectura no es una falla: significa «todavía no existe», o sea, no aplicado.
+5. **El error final dice cuántos intentos hizo** (`HTTP 503 tras 4 intentos`), con el `attempts` del error original.
+
+```python
+NOT_FOUND_STATUS_CODE = 404
+FAILED_DEPENDENCY_STATUS_CODE = 424
+CREATE_RETRY_DELAYS_SECONDS = (2, 4, 8)
+
+def is_transient_for_create(error) -> bool:
+    return is_transient(error) or error.status_code == FAILED_DEPENDENCY_STATUS_CODE
+
+def read_applied(read_current):
+    """Lo que ya quedó aplicado, o un conjunto vacío si el recurso todavía no existe (404)."""
+    try:
+        return read_current()
+    except ApiError as read_error:
+        if read_error.status_code == NOT_FOUND_STATUS_CODE:
+            return set()
+        raise
+
+def create_with_readback(send, read_current, wanted, delays_seconds=CREATE_RETRY_DELAYS_SECONDS,
+                         sleep=time.sleep, on_retry=None):
+    """`send(faltantes)` hace el POST; `read_current()` devuelve lo aplicado (un set). Devuelve
+    `confirmed_by_readback`: True si el POST falló pero la relectura lo encontró aplicado."""
+    maximum_attempts = len(delays_seconds) + 1
+    missing = set(wanted)
+    attempt = 0
+    while True:
+        attempt += 1
+        try:
+            send(missing)
+            return False
+        except ApiError as post_error:
+            post_error.attempts = attempt
+            if not is_transient_for_create(post_error):
+                raise
+            try:
+                applied = read_applied(read_current)
+            except ApiError:
+                raise post_error from None  # sin saber qué quedó, otro POST podría duplicar
+            missing = set(wanted) - applied
+            if not missing:
+                return True
+            if attempt > len(delays_seconds):
+                raise post_error
+        if on_retry:
+            on_retry(attempt + 1, maximum_attempts)
+        sleep(delays_seconds[attempt - 1])
+```
+
+La relectura que falla propaga el error del POST, no el suyo, porque es el que explica qué no se pudo hacer; el de la relectura va al log de `--debug`. El 424 entra como pasajero solo en este flujo: es el «todavía no veo la dependencia» de una API que tarda en enterarse de un alta anterior ([Esperas de propagación](#esperas-de-propagación)).
+
+## Esperas de propagación
+
+Después de crear algo, otra API puede tardar en verlo y responder un error (un 424, por ejemplo) hasta que se entera. Esa espera tiene un tope, y el tope se elige con datos:
+
+- **Sale de lo observado, no de un número redondo.** Medir cuánto tardó la propagación en el entorno más lento (release suele ser más lento que test), sumarle margen y documentarlo junto a la constante: `# release tardó hasta 70 s (nov 2026); 3, 5, 10 y 15 s no alcanzaron`. Un tope de 33 s puesto a ojo deja el recurso creado sin el paso siguiente justo en el entorno que más importa.
+- **Entra en el presupuesto del modo agente.** La suma de las esperas de todos los pasos de una corrida, incluida esta, tiene que caber en el default de `--timeout` ([agent-mode.md](agent-mode.md), «Esperas con tope conocido»). Si no entra, subir el default o partir la corrida, nunca dejar que el agente la corte a mitad.
+- **Si se agota, el error dice cómo seguir con lo ya creado**, con su identificador y el flag que retoma desde ahí (`--create-flotillator 1234`), igual que «Cancelar o fallar después de actuar» del `SKILL.md`: el alta queda incompleta en el registro con el comando para seguir, nunca se pide empezar de cero.
+
+Por ejemplo:
+
+```python
+# release tardó hasta 70 s en ver un usuario nuevo (medido en nov 2026); 33 s no alcanzaron.
+PROPAGATION_DELAYS_SECONDS = (3, 5, 10, 15, 20, 30)
+```
+
+La espera muestra intento y máximo como cualquier reintento (`SKILL.md`, «Lo que se ve mientras espera»), con el tope que sale de `sum(PROPAGATION_DELAYS_SECONDS)`.
 
 ## Errores sin datos sensibles
 
