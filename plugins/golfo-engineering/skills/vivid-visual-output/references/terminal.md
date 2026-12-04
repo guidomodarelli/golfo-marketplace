@@ -608,9 +608,11 @@ async function withLauncherShimmer(output, launcher, work) {
   const frames = shimmerCycle(output, launcher.wordmark);
   const linesAbove = launcher.lines.length; // el cursor está en el renglón siguiente a la última línea
   const linesBelowWordmark = linesAbove - launcher.wordmark.length + 1;
+  const widestLine = Math.max(...launcher.lines.map((line) => visibleWidth(line)));
   // Con menos filas, el wordmark ya salió por arriba: ESC[nA se frena en el borde y redibujaría un renglón más
-  // abajo, pisando la línea de meta. Se mide en cada cuadro, porque la terminal puede achicarse en medio.
-  const fitsOnScreen = () => (output.stream.rows ?? 0) > linesAbove;
+  // abajo, pisando la línea de meta. Una línea más ancha que la terminal (una URL larga en la descripción) ocupa
+  // dos renglones y corre el redibujo igual. Se mide en cada cuadro, porque la terminal puede achicarse en medio.
+  const fitsOnScreen = () => (output.stream.rows ?? 0) > linesAbove && (output.stream.columns ?? 0) >= widestLine;
   const draw = (paintedRows) => {
     const rows = paintedRows.map((row) => `${ESCAPE}2K${row}`).join('\n');
     output.stream.write(`${ESCAPE}${linesAbove}A\r${rows}\r${ESCAPE}${linesBelowWordmark}B`);
@@ -1119,9 +1121,11 @@ function Wait-WithLauncherShimmer {
     $body = ($PaintedRows | ForEach-Object { "$($script:Escape)[2K$_" }) -join "`r`n"
     Write-Ui "$($script:Escape)[${linesAbove}A`r$body`r$($script:Escape)[${linesBelowWordmark}B" -NoNewline
   }
+  $widestLine = ($Launcher.Lines | ForEach-Object { Get-VisibleWidth -Text $_ } | Measure-Object -Maximum).Maximum
   # Con menos filas, el wordmark ya salio por arriba: ESC[nA se frena en el borde y redibujaria un renglon mas
-  # abajo, pisando la linea de meta. Se mide en cada cuadro, porque la consola puede achicarse en medio.
-  $fitsOnScreen = { try { [Console]::WindowHeight -gt $linesAbove } catch { $false } }
+  # abajo, pisando la linea de meta. Una linea mas ancha que la consola (una URL larga en la descripcion) ocupa
+  # dos renglones y corre el redibujo igual. Se mide en cada cuadro, porque la consola puede achicarse en medio.
+  $fitsOnScreen = { try { [Console]::WindowHeight -gt $linesAbove -and [Console]::WindowWidth -ge $widestLine } catch { $false } }
   if (-not (& $fitsOnScreen)) {
     while (-not (& $IsFinished)) { Start-Sleep -Milliseconds $shimmer.FrameMs }
     return
@@ -1569,7 +1573,7 @@ wrap_words() { # ancho, texto
 }
 
 # Lanzador: el nombre como wordmark de 2 filas y, debajo, la versión y qué hace. Escribe en stderr y deja en
-# LAUNCHER_LINE_COUNT cuántas líneas escribió y en LAUNCHER_NAME el nombre si dibujó el wordmark (vacío si bajó
+# LAUNCHER_LINE_COUNT cuántas líneas escribió, en LAUNCHER_WIDEST el ancho de la más ancha y en LAUNCHER_NAME el nombre si dibujó el wordmark (vacío si bajó
 # a una línea o no hay color), que run_with_launcher_shimmer necesita. Llamarla directo, no dentro de $(...).
 render_launcher() { # profundidad, ancho (de layout_width), nombre, versión, descripción
   launcher_depth=$1
@@ -1597,21 +1601,20 @@ render_launcher() { # profundidad, ancho (de layout_width), nombre, versión, de
   fi
   printf '%s\n' "$launcher_text" >&2
   LAUNCHER_LINE_COUNT=$(printf '%s\n' "$launcher_text" | wc -l | tr -d ' ')
-}
-
-# Filas de la terminal, o 0 si no se pueden leer.
-terminal_rows() {
-  terminal_size=$(stty size </dev/tty 2>/dev/null)
-  case "${terminal_size%% *}" in
-    '' | *[!0-9]*) echo 0 ;;
-    *) echo "${terminal_size%% *}" ;;
-  esac
+  LAUNCHER_WIDEST=$(printf '%s\n' "$launcher_text" | sed "s/${ESC}\[[0-9;]*m//g" | awk "$AWK_TEXT_HELPERS"'
+    { if (text_length($0) > widest) widest = text_length($0) } END { print widest + 0 }')
 }
 
 # Con menos filas que el lanzador, el wordmark ya salió por arriba: ESC[nA se frena en el borde y redibujaría
-# un renglón más abajo, pisando la línea de meta.
+# un renglón más abajo, pisando la línea de meta. Una línea más ancha que la terminal (una URL larga en la
+# descripción) ocupa dos renglones y corre el redibujo igual. Si el tamaño no se puede leer, no entra.
 launcher_fits_on_screen() {
-  [ "$(terminal_rows)" -gt "$LAUNCHER_LINE_COUNT" ]
+  terminal_size=$(stty size </dev/tty 2>/dev/null)
+  case "$terminal_size" in
+    [0-9]*' '[0-9]*) ;;
+    *) return 1 ;;
+  esac
+  [ "${terminal_size%% *}" -gt "$LAUNCHER_LINE_COUNT" ] && [ "${terminal_size##* }" -ge "$LAUNCHER_WIDEST" ]
 }
 
 # Corre el comando con el brillo sobre el lanzador recién escrito, que tiene que ser lo último en la terminal:
@@ -2032,6 +2035,7 @@ def launcher_shimmer(stream, launcher, animate):
         return
     stop_event = threading.Event()
     lines_below_wordmark = len(lines) - len(rows) + 1     # el cursor está en el renglón siguiente a la última línea
+    widest_line = max(display_width(line) for line in lines)
     drawn = []
 
     def draw(painted_rows):
@@ -2041,9 +2045,11 @@ def launcher_shimmer(stream, launcher, animate):
 
     def fits_on_screen():
         # Con menos filas que el lanzador, el wordmark ya salió por arriba: ESC[nA se frena en el borde y
-        # redibujaría un renglón más abajo, pisando la línea de meta. Se mide en cada cuadro.
+        # redibujaría un renglón más abajo, pisando la línea de meta. Una línea más ancha que la terminal (una URL
+        # larga en la descripción) ocupa dos renglones y corre el redibujo igual. Se mide en cada cuadro.
         try:
-            return os.get_terminal_size(stream.fileno()).lines > len(lines)
+            size = os.get_terminal_size(stream.fileno())
+            return size.lines > len(lines) and size.columns >= widest_line
         except (AttributeError, OSError, ValueError, io.UnsupportedOperation):
             return False
 
@@ -2340,6 +2346,7 @@ Cada perfil (truecolor, 256, 16, `NO_COLOR=1`, agente) es un entorno explícito 
 | `NO_COLOR=1` con opciones con emoji | Solo la palabra |
 | Lanzador a 80, a 40 y sin color, y con un nombre con `ñ` | A 80, wordmark de 2 filas y la línea de meta; a 40 o con `ñ`, el nombre en una línea; sin color, `nombre vX.Y.Z` y la descripción sin escapes |
 | Brillo en una terminal de 3 filas (menos que el lanzador) | Ningún cuadro: el wordmark queda como se escribió y la línea de meta sigue ahí |
+| Brillo a 40 columnas con una URL de 60 caracteres en la descripción | Ningún cuadro: la línea de meta ocupa dos renglones en pantalla y el redibujo no la pisa |
 | Brillo con una espera de 1 s, con TTY y 24 bits forzados y stderr a un archivo | Unos 20 cuadros, cada uno sube tantos renglones como líneas tiene el lanzador y baja hasta el renglón siguiente; cursor oculto al empezar y visible al final; algún color cerca de la franja clara |
 | Producción elegida, a 80, a 24 y sin color | Cartel rojo con letras grandes; a 24, sin letras grandes; sin color, con bordes `│`. Ninguna fila más ancha que la terminal |
 
