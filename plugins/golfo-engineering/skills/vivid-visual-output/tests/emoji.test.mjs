@@ -31,6 +31,23 @@ test('pseudo-region codes do not turn into flags', () => {
   assert.equal(flagForCountryCode('EU'), '🇪🇺');
 });
 
+test('alias and retired region codes give the flag of the current code, and names never land on them', () => {
+  assert.equal(flagForCountry('France'), '🇫🇷');
+  assert.equal(flagForCountry('United Kingdom'), '🇬🇧');
+  assert.equal(flagForCountry('Rusia'), '🇷🇺');
+  assert.equal(flagForCountryCode('UK'), '🇬🇧');
+  assert.equal(flagForCountryCode('FX'), '🇫🇷');
+});
+
+test('every code that gives a flag is one of the 258 RGI flags: no eurozone, Outlying Oceania or Sark', () => {
+  assert.equal(flagForCountryCode('EZ'), null);
+  assert.equal(flagForCountryCode('QO'), null);
+  assert.equal(flagForCountryCode('CQ'), null);
+  const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+  const flags = new Set(letters.flatMap((first) => letters.map((second) => flagForCountryCode(first + second))).filter(Boolean));
+  assert.equal(flags.size, 258);
+});
+
 test('environments: test and release take the test tube, prod takes the alarm', () => {
   assert.equal(emojiFor('test'), '🧪');
   assert.equal(emojiFor('release', { category: 'environment' }), '🧪');
@@ -62,6 +79,7 @@ test('what decorateGroup produces passes the verifier', () => {
 test('splitLabel separates the leading emoji from the text', () => {
   assert.deepEqual(splitLabel('🇦🇷 Argentina'), { emoji: '🇦🇷', text: 'Argentina' });
   assert.deepEqual(splitLabel('Argentina'), { emoji: null, text: 'Argentina' });
+  assert.deepEqual(splitLabel('🧪 🚨 test'), { emoji: '🧪 🚨', text: 'test' });
 });
 
 test('the verifier flags each rule', () => {
@@ -71,6 +89,10 @@ test('the verifier flags each rule', () => {
   assert.deepEqual(rules(['⚠\u{FE0F} aviso']), ['variation-selector', 'wide-presentation']);
   assert.deepEqual(rules(['🖼 imagen']), ['wide-presentation']);
   assert.deepEqual(rules(['🧪']), ['emoji-alone']);
+  assert.deepEqual(rules(['🧪🚨 test']), ['single-grapheme']);
+  assert.deepEqual(rules(['🧪 🚨 test']), ['single-grapheme']);
+  assert.deepEqual(rules(['🧪 🚨']), ['single-grapheme', 'emoji-alone']);
+  assert.deepEqual(rules(['🧪 —']), ['emoji-alone']);
   const inconsistent = verifyGroups([{ name: 'a', labels: ['🧪 test'] }, { name: 'b', labels: ['🚨 test'] }]);
   assert.deepEqual(inconsistent.map((finding) => [finding.rule, finding.group]), [['inconsistent-emoji', 'b']]);
 });

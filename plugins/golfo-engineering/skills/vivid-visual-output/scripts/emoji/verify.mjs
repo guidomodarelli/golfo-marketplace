@@ -7,7 +7,7 @@
  * - `variation-selector`: sin U+FE0F; las terminales no se ponen de acuerdo en su ancho y desalinea las columnas.
  * - `single-grapheme`: el emoji es un solo grapheme.
  * - `wide-presentation`: el emoji se dibuja como emoji (ancho 2) sin U+FE0F: Emoji_Presentation o una bandera.
- * - `emoji-alone`: el emoji va junto a una palabra («🧪 test»), nunca solo.
+ * - `emoji-alone`: el emoji va junto a una palabra («🧪 test»), con letras o dígitos, nunca solo.
  * - `inconsistent-emoji`: el mismo valor lleva el mismo emoji en todos los grupos.
  *
  * Uso como CLI: `node verify.mjs grupos.json` o por stdin. El JSON es `{ "groups": [{ "name": "entornos",
@@ -29,19 +29,30 @@ const REGIONAL_INDICATOR_PAIR = /^\p{Regional_Indicator}{2}$/u;
 const EXTENDED_PICTOGRAPHIC = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
 const EMOJI_PRESENTATION_START = /^\p{Emoji_Presentation}/u;
 
-/** Separa una etiqueta en `{ emoji, text }`: el primer grapheme si es pictográfico, y el resto sin espacios de más. */
+const WHITESPACE = /^\s+$/u;
+const WORD_CHARACTER = /[\p{L}\p{N}]/u;
+
+/**
+ * Separa una etiqueta en `{ emoji, text }`. `emoji` es todo el prefijo pictográfico, con los espacios entre emojis
+ * («🧪🚨» o «🧪 🚨»), para que `single-grapheme` vea el segundo emoji en vez de tomarlo como parte del texto.
+ */
 export function splitLabel(label) {
   const value = String(label);
-  const first = segmenter.segment(value)[Symbol.iterator]().next().value?.segment ?? '';
-  if (!EXTENDED_PICTOGRAPHIC.test(first)) return { emoji: null, text: value.trim() };
-  return { emoji: first, text: value.slice(first.length).trim() };
+  let prefixLength = 0;
+  for (const { segment } of segmenter.segment(value)) {
+    if (!EXTENDED_PICTOGRAPHIC.test(segment) && !WHITESPACE.test(segment)) break;
+    prefixLength += segment.length;
+  }
+  const emoji = value.slice(0, prefixLength).trim();
+  if (!emoji) return { emoji: null, text: value.trim() };
+  return { emoji, text: value.slice(prefixLength).trim() };
 }
 
 /** Hallazgos del emoji suelto (sin contexto de grupo): FE0F, un solo grapheme y presentación ancha. */
 export function emojiIssues(emoji) {
   const issues = [];
   if (emoji.includes(VARIATION_SELECTOR_16)) issues.push({ rule: 'variation-selector', detail: 'lleva U+FE0F' });
-  const graphemes = [...segmenter.segment(emoji)];
+  const graphemes = [...segmenter.segment(emoji)].filter(({ segment }) => !WHITESPACE.test(segment));
   if (graphemes.length !== 1) issues.push({ rule: 'single-grapheme', detail: `${graphemes.length} graphemes` });
   const bare = emoji.replaceAll(VARIATION_SELECTOR_16, '');
   if (!REGIONAL_INDICATOR_PAIR.test(bare) && !EMOJI_PRESENTATION_START.test(bare)) {
@@ -67,7 +78,8 @@ export function verifyGroups(groups) {
     }
     for (const part of withEmoji) {
       for (const issue of emojiIssues(part.emoji)) findings.push({ ...issue, group: name, label: part.label });
-      if (!part.text) findings.push({ rule: 'emoji-alone', group: name, label: part.label, detail: 'el emoji va sin palabra' });
+      // Sin letras ni dígitos tampoco hay palabra: «🧪 ✓» o un emoji seguido de puntuación.
+      if (!WORD_CHARACTER.test(part.text)) findings.push({ rule: 'emoji-alone', group: name, label: part.label, detail: 'el emoji va sin palabra' });
       const key = part.text.toLowerCase();
       if (!key) continue;
       const seen = emojiByText.get(key);

@@ -47,16 +47,28 @@ for (const [category, emojis] of Object.entries(EMOJI_CATEGORIES)) {
 
 const REGIONAL_INDICATOR_A = 0x1f1e6;
 
-/** Bandera de un código ISO 3166-1 alfa-2 (`AR` → 🇦🇷), o null si el código no es un país que el sistema conozca. */
+/** Bandera de un código ISO 3166-1 alfa-2 (`AR` → 🇦🇷; un alias como `UK` da la del vigente), o null si no es un país con bandera. */
 export function flagForCountryCode(code) {
-  const upper = String(code).trim().toUpperCase();
-  if (!/^[A-Z]{2}$/.test(upper) || !COUNTRY_CODES.has(upper)) return null;
+  const trimmed = String(code).trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(trimmed)) return null;
+  const upper = canonicalRegion(trimmed); // `UK` → `GB`: la bandera de un alias no existe
+  if (!COUNTRY_CODES.has(upper)) return null;
   return String.fromCodePoint(...[...upper].map((letter) => REGIONAL_INDICATOR_A + letter.charCodeAt(0) - 65));
 }
 
 // Nombres de países en español e inglés, sacados de Intl.DisplayNames para no mantener una lista a mano.
-// Códigos que Intl nombra pero no son regiones: pseudolocales de prueba y «región desconocida».
-const PSEUDO_REGION_CODES = new Set(['XA', 'XB', 'ZZ']);
+// Códigos que Intl nombra pero no tienen bandera: pseudolocales de prueba, «región desconocida», la eurozona,
+// «Oceanía lejana» y Sark. No están entre las 258 banderas RGI de Unicode, así que se dibujan como dos letras sueltas.
+const PSEUDO_REGION_CODES = new Set(['XA', 'XB', 'ZZ', 'EZ', 'QO', 'CQ']);
+
+/** El código canónico de una región: los alias y los códigos retirados (`UK`, `FX`, `SU`) pasan al vigente. */
+function canonicalRegion(code) {
+  try {
+    return new Intl.Locale(`und-${code}`).region ?? code;
+  } catch {
+    return code;
+  }
+}
 const COUNTRY_CODES = new Set();
 const COUNTRY_NAME_TO_CODE = new Map();
 (function buildCountryIndex() {
@@ -67,6 +79,9 @@ const COUNTRY_NAME_TO_CODE = new Map();
       const localized = names.map((displayNames) => displayNames.of(code)).filter(Boolean);
       // Sin nombre, o con el código como nombre, no es una región real (o es un código reservado como XA).
       if (PSEUDO_REGION_CODES.has(code) || localized.length === 0 || localized.every((name) => name === code)) continue;
+      // Un alias (`UK`, `FX`) se llama igual que su código vigente y pisaría su nombre con una bandera que no
+      // existe (🇺🇰 en vez de 🇬🇧): el vigente ya aparece por su cuenta.
+      if (canonicalRegion(code) !== code) continue;
       COUNTRY_CODES.add(code);
       for (const name of localized) COUNTRY_NAME_TO_CODE.set(normalizeValue(name), code);
     }

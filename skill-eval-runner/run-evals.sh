@@ -637,11 +637,24 @@ has_astral_character() {
     return 1
 }
 
-# grep for grading a response, under ASSERTION_LOCALE when there is one. A pattern with a character outside the
-# BMP runs under the C locale instead: Git Bash's grep on Windows (16-bit wchar_t) never matches such a character
-# in a UTF-8 locale, while under C the emoji's bytes match the response's bytes on every platform.
+# True when grep under ASSERTION_LOCALE cannot match a character outside the BMP. Git Bash's grep on Windows
+# (16-bit wchar_t) never matches one in a UTF-8 locale; Linux and macOS do, and keep Unicode semantics.
+astral_needs_c_locale() {
+    local emoji=$'\xf0\x9f\x9a\xa8'
+    [ -n "$ASSERTION_LOCALE" ] || return 1
+    ! printf '%s\n' "$emoji" | LC_ALL="$ASSERTION_LOCALE" grep -q "$emoji" 2>/dev/null
+}
+ASTRAL_NEEDS_C_LOCALE=0
+if astral_needs_c_locale; then
+    ASTRAL_NEEDS_C_LOCALE=1
+fi
+
+# grep for grading a response, under ASSERTION_LOCALE when there is one. Only where that grep cannot match an
+# emoji (ASTRAL_NEEDS_C_LOCALE), a pattern with a character outside the BMP runs under the C locale: the emoji's
+# bytes match the response's bytes, at the cost of byte semantics for the rest of that pattern (`[oó]` and case
+# folding of accented letters stop working in it). Everywhere else the pattern keeps the UTF-8 locale.
 assertion_grep() {
-    if has_astral_character "$@"; then
+    if [ "$ASTRAL_NEEDS_C_LOCALE" = 1 ] && has_astral_character "$@"; then
         LC_ALL=C grep "$@"
     elif [ -n "$ASSERTION_LOCALE" ]; then
         LC_ALL="$ASSERTION_LOCALE" grep "$@"

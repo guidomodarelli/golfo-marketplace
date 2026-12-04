@@ -155,6 +155,34 @@ JSON
     [ "$status" -eq 1 ]
 }
 
+@test "keeps Unicode semantics in a pattern that mixes an emoji and accented text where grep matches emojis" {
+    # Git Bash on Windows cannot match an emoji in a UTF-8 locale: there the runner falls back to bytes on purpose.
+    printf '%s\n' '🚨' | LC_ALL=C.UTF-8 grep -q '🚨' 2>/dev/null || skip "grep does not match emojis in a UTF-8 locale here"
+    cat > "${SKILL_DIR}/evals/eval-config.json" <<JSON
+{
+  "skill": "${SKILL_NAME}",
+  "test_cases": [
+    {
+      "id": "emoji-and-accents",
+      "input": "Decorate the environment menu",
+      "assertions": [
+        { "type": "regex", "pattern": "🚨 producci[oó]n", "description": "An emoji next to an accented bracket" },
+        { "type": "not_contains_any", "values": ["🧪 PRODUCCIÓN"], "description": "Case folding of accented letters next to an emoji" }
+      ]
+    }
+  ]
+}
+JSON
+    printf '%s\n' '🚨 producción' > "${TEST_ROOT}/response.txt"
+    CLAUDE_RESPONSE_FILE="${TEST_ROOT}/response.txt"
+    run_eval_runner
+    [ "$status" -eq 0 ]
+
+    printf '%s\n' '🚨 producción · 🧪 producción' > "${TEST_ROOT}/response.txt"
+    run_eval_runner
+    [ "$status" -eq 1 ]
+}
+
 @test "matches contains, contains_any and regex values that start with dashes" {
     run_dash_prefixed_assertions 'gh pr merge 42 --squash --delete-branch --match-head-commit abc1234'
 
