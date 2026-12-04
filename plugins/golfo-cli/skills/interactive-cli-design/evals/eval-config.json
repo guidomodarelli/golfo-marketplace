@@ -1041,6 +1041,197 @@
           "description": "El CLI maneja SIGBREAK igual que SIGINT"
         }
       ]
+    },
+    {
+      "id": "post-readback-before-retry",
+      "description": "Un POST no idempotente que respondió 5xx se relee antes de reintentar: aplicado es paso hecho con confirmed_by_readback, si no se manda solo lo faltante, y si la relectura falla no se repite.",
+      "input": "Mi CLI en Python (`flotillas`) hace `POST /flotillator/preferences` con una lista de restricciones. En release respondió 503, el CLI mostró «falló, cargalas a mano», pero un `GET /flotillator/preferences` después mostraba todo cargado. No quiero duplicar restricciones ni pedir que las carguen a mano si ya están. Tengo `request_with_retries` para los GET. Arreglá el paso del POST.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "relee|relectura|releer|(GET|leer|lee).{0,60}(antes|primero).{0,40}(reintent|repetir|POST)",
+          "description": "Relee el estado real antes de reintentar el POST"
+        },
+        {
+          "type": "regex",
+          "pattern": "confirmed_by_readback",
+          "description": "Registra aparte el paso confirmado por la relectura"
+        },
+        {
+          "type": "regex",
+          "pattern": "(solo|s[oó]lo|únicamente|unicamente) (lo|las|los) (que )?falta|faltantes|missing",
+          "description": "Reintenta mandando solo lo que falta"
+        },
+        {
+          "type": "regex",
+          "pattern": "(relectura|releer|GET).{0,80}(da |falla|falló|error|[0-9]{3}).{0,120}(un solo POST|no (se )?(repit|reintent|vuelv)|propaga|error original)|no (se )?(repit|reintent).{0,80}(relectura|releer)|otro POST (podr[ií]a|puede) duplicar|raise (post|create|original)_?error",
+          "description": "Si la relectura falla, no repite el POST y propaga el error original"
+        },
+        {
+          "type": "regex",
+          "pattern": "404",
+          "description": "Trata un 404 de la relectura como no aplicado"
+        },
+        {
+          "type": "regex",
+          "pattern": "intentos|attempts",
+          "description": "El error final dice cuántos intentos hizo"
+        }
+      ]
+    },
+    {
+      "id": "propagation-wait-measured-limit",
+      "description": "La espera de propagación usa un tope medido y documentado junto a la constante, entra en el --timeout del modo agente y al agotarse dice cómo seguir con lo ya creado.",
+      "input": "Mi CLI crea un test user y después el flotillero. La API de flotilleros responde 424 hasta que ve al usuario, y espero con `PROPAGATION_DELAYS_SECONDS = (3, 5, 10, 15)`. En release no alcanzó: quedó el test user creado sin flotillero. El CLI tiene `--timeout` con default 120 para agentes y `--create-flotillator <USER_ID>` para seguir. ¿Cómo lo arreglo?",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "medi(do|r|ción)|observad|tard[oó]",
+          "description": "El tope sale de lo medido u observado"
+        },
+        {
+          "type": "regex",
+          "pattern": "coment|document|#.{0,80}(tard|medid)",
+          "description": "Documenta lo medido junto a la constante"
+        },
+        {
+          "type": "regex",
+          "pattern": "--timeout.{0,160}(suma|sum\\(|presupuesto|entr|cabe|alcanz)|(suma|sum\\(|presupuesto).{0,160}--timeout|entra en .{0,3}--timeout|--timeout.{0,40}(peor caso|deadline)|dentro de .{0,3}--timeout",
+          "description": "La suma de las esperas entra en el default de --timeout"
+        },
+        {
+          "type": "regex",
+          "pattern": "--create-flotillator",
+          "description": "Al agotarse, el error dice cómo seguir con lo ya creado"
+        }
+      ]
+    },
+    {
+      "id": "multiselect-filter-many-options",
+      "description": "Un multiselect de 10 o más opciones filtra como el select, Espacio sigue marcando, las marcadas persisten, el encabezado las cuenta y la respuesta resume los valores sin preseleccionar nada.",
+      "input": "Mi CLI en Python sin librería de prompts pregunta qué restricciones aplicar a un flotillero con un multiselect propio de 18 opciones (valor y descripción, por ejemplo `geolocation` «Restringe por zona»). Navegar con flechas es eterno. El flag es `--restrictions a,b`. Diseñá cómo tiene que funcionar el prompt.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "filtr",
+          "description": "Escribir filtra la lista"
+        },
+        {
+          "type": "regex",
+          "pattern": "(espacio|space).{0,120}(no (se )?(suma|entra|agrega|va)|marca)",
+          "description": "Espacio marca y no entra al filtro"
+        },
+        {
+          "type": "regex",
+          "pattern": "(persist|quedan marcad|siguen marcad|conserv|por valor).{0,120}(filtr|ocult)|(filtr|ocult).{0,120}(persist|quedan marcad|siguen marcad|conserv)|ocult.{0,60}(sigue|siguen)|(se guardan|guardad[ao]s?|van) por valor",
+          "description": "Las marcadas persisten aunque el filtro las oculte"
+        },
+        {
+          "type": "regex",
+          "pattern": "[0-9N] marcadas?",
+          "description": "El encabezado cuenta las marcadas"
+        },
+        {
+          "type": "regex",
+          "pattern": "› ?[a-z_-]+, [a-z_-]+",
+          "description": "La respuesta resumida muestra los valores"
+        },
+        {
+          "type": "regex",
+          "pattern": "(sin|no|ninguna?).{0,40}preselecci|preselecci.{0,60}(nada|ninguna)|nada marcad|ninguna marcad|no (lo )?marca|sin marcas? (al abrir|de entrada|inicial)|sin nada marcad|0 marcadas",
+          "description": "No preselecciona nada"
+        }
+      ]
+    },
+    {
+      "id": "key-legend-below-list",
+      "description": "La leyenda de teclas es un bloque fijo debajo de la lista: teclas como chips, acción atenuada, solo las que aplican, partida por pares y borrada al responder.",
+      "input": "En el select y el multiselect de mi CLI en Node (prompts propios, sin librería) la ayuda de teclas es un texto gris al lado de la pregunta: «↑/↓ mover, espacio marcar, enter confirmar, esc limpiar». Se ve feo, en terminales angostas se corta en cualquier lado y en el select aparece «espacio marcar» aunque no marca nada. Mejoralo para que se vea mucho más lindo.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "debajo de la lista|bajo la lista|rengl[oó]n propio|l[ií]nea propia|debajo de las opciones|leyenda.{0,60}(debajo|abajo|al pie)|^ ?\\[?↑/↓\\]? +mover",
+          "description": "La leyenda va en un renglón propio debajo de la lista"
+        },
+        {
+          "type": "regex",
+          "pattern": "chip|negrita|bold|tecla.{0,60}(acento|color)",
+          "description": "Cada tecla va destacada como chip en el acento y en negrita"
+        },
+        {
+          "type": "regex",
+          "pattern": "\\[(Espacio|Enter|Esc|Space)\\]|\\[\\$\\{key\\}\\]|\\[\\{key\\}\\]",
+          "description": "Sin color, la tecla va entre corchetes"
+        },
+        {
+          "type": "regex",
+          "pattern": "(solo|s[oó]lo).{0,80}(multiselect|filtro)|(select|una opci[oó]n).{0,80}(no|sin).{0,40}(espacio|marcar)|(select|una opci[oó]n).{0,60}sin .{0,5}Espacio marcar|filterable|legendPairs|legend_pairs",
+          "description": "Muestra solo las teclas que aplican al widget y al estado"
+        },
+        {
+          "type": "regex",
+          "pattern": "(por|entre) pares|nunca (en medio|dentro) de (un|una) par|sin (partir|cortar) (ningún|un|el) par",
+          "description": "En terminal angosta se parte entre pares, nunca dentro de uno"
+        },
+        {
+          "type": "regex",
+          "pattern": "(borra|limpia|desaparece|quita).{0,80}(confirm|respond|elegir|Enter)|(confirm|respond|elegir).{0,80}(borra|limpia|desaparece)",
+          "description": "Se borra al responder"
+        }
+      ]
+    },
+    {
+      "id": "action-menu-ordered-by-usage",
+      "description": "Las acciones de un menú van de la más usada a la menos usada, y lo que es de un solo entorno no se repite en la etiqueta si el flujo ya lo avisa.",
+      "input": "El menú de acciones de mi CLI es: «Crear flotillero para un usuario existente (solo release)», «Crear driver», «Crear flotillero con un test user nuevo (solo release)», «Ver historial». Lo más usado por lejos es crear driver, después flotillero con test user nuevo. Al elegir una acción de flotillero el flujo ya avisa que es solo release. ¿Cómo dejo el menú?",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "m[aá]s usad|uso|frecuen",
+          "description": "Ordena las acciones por uso"
+        },
+        {
+          "type": "regex",
+          "pattern": "Crear driver.{0,200}test user nuevo.{0,200}usuario existente|^ ?(1[.)]|[-•*]) ?\\**Crear driver",
+          "description": "Deja primero la más usada y la variante menos usada después"
+        },
+        {
+          "type": "regex",
+          "pattern": "(sac|quit|elimin|sin).{0,60}\\(?solo release\\)?|\\(?solo release\\)?.{0,80}(sobra|redundan|no hace falta|ya (lo )?avisa)",
+          "description": "Saca «(solo release)» de la etiqueta porque el flujo ya lo avisa"
+        }
+      ]
+    },
+    {
+      "id": "long-list-scroll-window",
+      "description": "Una lista más alta que la terminal se dibuja como una ventana que sigue al resaltado, con cuántas opciones quedan arriba y abajo.",
+      "input": "Mi CLI en Python sin dependencias tiene un menú propio con flechas para elegir una región entre 40. En una terminal chica el menú se rompe: la pregunta aparece repetida arriba cada vez que muevo la flecha. Arreglalo.",
+      "assertions": [
+        { "type": "regex", "pattern": "[Vv]entana|window|visible_window|scroll", "description": "Dibuja solo una ventana de opciones" },
+        { "type": "regex", "pattern": "↑ ?\\{?[A-Za-z_0-9]*\\}? ?más|↓ ?\\{?[A-Za-z_0-9]*\\}? ?más|[0-9]+ más|more (above|below)|ocult\\w*.{0,40}(arriba|abajo)", "description": "Dice cuántas opciones quedan ocultas de cada lado" },
+        { "type": "regex", "pattern": "(filas|rows|alto|height|lines).{0,80}(terminal|get_terminal_size|shutil)|get_terminal_size", "description": "El tope sale del alto de la terminal" }
+      ]
+    },
+    {
+      "id": "select-with-other-free-text",
+      "description": "Un select con valores sugeridos ofrece «Otro…» al final, que abre texto libre con la misma validación del flag y resume el valor escrito.",
+      "input": "En mi CLI de Node (`release`) pregunto la etiqueta con un select de tres opciones: latest, stable y beta. Pero a veces necesito una etiqueta como 2.3.0-rc1 y tengo que cancelar y pasar --tag a mano. Quiero poder escribirla desde el mismo menú. Implementalo.",
+      "assertions": [
+        { "type": "regex", "pattern": "[Oo]tro|[Oo]ther|[Pp]ersonalizad|[Cc]ustom", "description": "Suma una opción para escribir otro valor" },
+        { "type": "regex", "pattern": "(valid\\w*).{0,120}(--tag|flag|misma)|(--tag|flag).{0,120}(valid\\w*)", "description": "El texto libre usa la misma validación que --tag" },
+        { "type": "regex", "pattern": "›.{0,10}2\\.3\\.0-rc1|resum\\w*.{0,80}(valor|escrit)|(valor|etiqueta) escrit", "description": "La respuesta resumida muestra el valor escrito, no la opción" }
+      ]
+    },
+    {
+      "id": "global-shortcut-single-keyboard-session",
+      "description": "Un atajo que vale en todo el script se lee con una sola sesión en modo crudo y un despachador; las preguntas no salen del modo crudo ni usan readline, que en Windows corta la entrada.",
+      "input": "Mi CLI en Node anima un encabezado arriba y con F2 cambia el efecto. Antes de cada pregunta hago setRawMode(false), pregunto con readline y vuelvo a setRawMode(true). En Windows, después de la primera pregunta F2 deja de andar. Arreglalo.",
+      "assertions": [
+        { "type": "regex", "pattern": "(una (sola )?vez|una sola sesi[oó]n|nunca (se )?apag|sin (salir|apagar)|no (apagues|salgas)).{0,80}(crudo|raw)|(crudo|raw).{0,80}(una (sola )?vez|todo el script|toda la corrida|de punta a punta)", "description": "El modo crudo se toma una vez para toda la corrida" },
+        { "type": "regex", "pattern": "despach|dispatch|repart|router|un (solo|único) (lector|listener|handler)", "description": "Un solo lector reparte las teclas entre el atajo y la pregunta" },
+        { "type": "regex", "pattern": "(sin|no (usar|uses)|reemplaz\\w*|quit\\w*|elimin\\w*).{0,40}readline|readline.{0,120}(Windows|corta|deja de|no llega|pierde)", "description": "Deja de usar readline en las preguntas por el corte en Windows" },
+        { "type": "regex", "pattern": "x1bOQ|x1b\\[12~|u001bOQ|F2.{0,60}(secuencia|sequence)", "description": "Reconoce las secuencias de F2" }
+      ]
     }
   ]
 }
