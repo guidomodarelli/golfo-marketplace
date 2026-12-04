@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { decorateGroup, emojiFor, flagForCountry, flagForCountryCode } from '../scripts/emoji/catalog.mjs';
+import { EXIT_FINDINGS, EXIT_OK, EXIT_USAGE, parseGroupsInput, splitLabel, verifyCatalog, verifyGroups } from '../scripts/emoji/verify.mjs';
+
+const VERIFY_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'emoji', 'verify.mjs');
+
+function runVerify(input) {
+  return spawnSync(process.execPath, [VERIFY_SCRIPT], { input, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
+}
+
+test('the catalog passes its own verifier: no U+FE0F, one grapheme, wide presentation', () => {
+  assert.deepEqual(verifyCatalog(), []);
+});
+
+test('countries get their flag by Spanish or English name, with or without accents, or by ISO code', () => {
+  assert.equal(flagForCountry('Argentina'), '🇦🇷');
+  assert.equal(flagForCountry('Brasil'), '🇧🇷');
+  assert.equal(flagForCountry('Brazil'), '🇧🇷');
+  assert.equal(flagForCountry('méxico'), '🇲🇽');
+  assert.equal(flagForCountry('MX'), '🇲🇽');
+  assert.equal(flagForCountry('Narnia'), null);
+});
+
+test('pseudo-region codes do not turn into flags', () => {
+  assert.equal(flagForCountryCode('XA'), null);
+  assert.equal(flagForCountryCode('ZZ'), null);
+  assert.equal(flagForCountryCode('EU'), '🇪🇺');
+});
+
+test('environments: test and release take the test tube, prod takes the alarm', () => {
+  assert.equal(emojiFor('test'), '🧪');
+  assert.equal(emojiFor('release', { category: 'environment' }), '🧪');
+  assert.equal(emojiFor('Producción'), '🚨');
+  assert.equal(emojiFor('prod'), '🚨');
+});
+
+test('a bare two-letter code without a category is not read as a country', () => {
+  assert.equal(emojiFor('ar'), null);
+  assert.equal(emojiFor('ar', { category: 'country' }), '🇦🇷');
+});
+
+test('an unknown category fails and lists the valid ones', () => {
+  assert.throws(() => emojiFor('x', { category: 'planet' }), /country, environment, os, fileType/);
+});
+
+test('decorateGroup decorates all or none, and nothing without color', () => {
+  assert.deepEqual(decorateGroup(['test', 'prod']), { decorated: true, labels: ['🧪 test', '🚨 prod'] });
+  assert.deepEqual(decorateGroup(['test', 'canary', 'prod']), { decorated: false, labels: ['test', 'canary', 'prod'] });
+  assert.deepEqual(decorateGroup(['test', 'prod'], { color: false }).labels, ['test', 'prod']);
+});
+
+test('what decorateGroup produces passes the verifier', () => {
+  const countries = decorateGroup(['Argentina', 'Brasil', 'Chile'], { category: 'country' });
+  const environments = decorateGroup(['dev', 'staging', 'prod'], { category: 'environment' });
+  assert.deepEqual(verifyGroups([{ name: 'países', labels: countries.labels }, { name: 'entornos', labels: environments.labels }]), []);
+});
+
+test('splitLabel separates the leading emoji from the text', () => {
+  assert.deepEqual(splitLabel('🇦🇷 Argentina'), { emoji: '🇦🇷', text: 'Argentina' });
+  assert.deepEqual(splitLabel('Argentina'), { emoji: null, text: 'Argentina' });
+});
+
+test('the verifier flags each rule', () => {
+  const rules = (labels, name) => verifyGroups([{ name, labels }]).map((finding) => finding.rule);
+  assert.deepEqual(rules(['🧪 test', 'canary']), ['all-or-none']);
+  assert.deepEqual(rules(['✅\u{FE0F} listo']), ['variation-selector']);
+  assert.deepEqual(rules(['⚠\u{FE0F} aviso']), ['variation-selector', 'wide-presentation']);
+  assert.deepEqual(rules(['🖼 imagen']), ['wide-presentation']);
+  assert.deepEqual(rules(['🧪']), ['emoji-alone']);
+  const inconsistent = verifyGroups([{ name: 'a', labels: ['🧪 test'] }, { name: 'b', labels: ['🚨 test'] }]);
+  assert.deepEqual(inconsistent.map((finding) => [finding.rule, finding.group]), [['inconsistent-emoji', 'b']]);
+});
+
+test('parseGroupsInput accepts the object or the bare array and rejects other shapes', () => {
+  assert.equal(parseGroupsInput('{"groups":[{"labels":["a"]}]}').length, 1);
+  assert.equal(parseGroupsInput('[{"labels":["a"]}]').length, 1);
+  assert.throws(() => parseGroupsInput('{"groups":[{"labels":[1]}]}'), /se espera/);
+  assert.throws(() => parseGroupsInput('nope'), /no es JSON válido/);
+});
+
+test('CLI: exit 0 without findings, 1 with findings, 2 on invalid input, plain text without color', () => {
+  const clean = runVerify('[{"labels":["🧪 test","🚨 prod"]}]');
+  assert.equal(clean.status, EXIT_OK);
+  assert.match(clean.stdout, /sin hallazgos/);
+  assert.doesNotMatch(clean.stdout, new RegExp(String.fromCharCode(27)));
+
+  const findings = runVerify('[{"name":"tabla","labels":["🧪 test","canary"]}]');
+  assert.equal(findings.status, EXIT_FINDINGS);
+  assert.match(findings.stdout, /all-or-none · tabla/);
+
+  const invalid = runVerify('nope');
+  assert.equal(invalid.status, EXIT_USAGE);
+  assert.match(invalid.stderr, /no es JSON válido/);
+});
