@@ -385,7 +385,9 @@ rueda reales sobre páginas servidas con `page.route`, incluidas navegaciones co
 `playwright-core` y su Chromium como las dos anteriores, y se omite o falla con las mismas reglas.
 `pnpm run test:vivid-emoji` corre con `node --test` la suite del catálogo y el verificador de emojis de
 `vivid-visual-output` (`scripts/emoji/`): banderas por nombre de país, emojis de entorno, el todo o nada
-por grupo, las reglas de ancho y los exit codes del CLI. Sin dependencias.
+por grupo, las reglas de ancho y los exit codes del CLI. Sin dependencias. También falla si
+`scripts/emoji/catalog.json` no está al día con `Intl` de Node: se regenera con
+`node plugins/golfo-engineering/skills/vivid-visual-output/scripts/emoji/build-catalog.mjs`.
 `skill-eval-runner/install.sh` instala `run-evals` como symlink al script del repo o, donde no hay
 symlinks reales (Git Bash en Windows), como un lanzador que lo ejecuta: nunca una copia que quede vieja.
 
