@@ -24,9 +24,9 @@ const SPINNER_INTERVAL_MS = 90;
 const COMMAND_INDENT = '  ';
 const TAG_PATTERN = /^[a-z0-9][a-z0-9._-]*$/i;
 const ENVIRONMENTS = [
-  { value: 'desarrollo', label: 'desarrollo', description: 'local, sin datos reales' },
-  { value: 'staging', label: 'staging', description: 'copia de producción' },
-  { value: 'produccion', label: 'producción', description: 'clientes reales' },
+  { value: 'desarrollo', label: 'desarrollo', description: 'local, sin datos reales', icon: '💻' },
+  { value: 'staging', label: 'staging', description: 'copia de producción', icon: '🧪' },
+  { value: 'produccion', label: 'producción', description: 'clientes reales', icon: '🚨' },
 ];
 const SERVICES = [
   ['api', 'API pública'], ['web', 'sitio y panel'], ['worker', 'colas y jobs'], ['billing', 'facturación'],

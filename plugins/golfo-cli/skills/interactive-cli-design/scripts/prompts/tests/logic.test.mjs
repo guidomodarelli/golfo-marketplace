@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   agentOverrideVariable,
+  choicesShowIcons,
   createKeyDecoder,
   createPainter,
   createPromptSession,
   describeKey,
   detectColorDepth,
+  displayLabel,
   isAgentSession,
   layoutLegend,
   legendPairs,
@@ -48,6 +50,31 @@ describe('rankChoices', () => {
   it('mantiene el orden original dentro de cada grupo y devuelve todo sin filtro', () => {
     assert.deepEqual(rankChoices(choices, 'bil'), [3, 4]);
     assert.deepEqual(rankChoices(choices, ''), [0, 1, 2, 3, 4]);
+  });
+});
+
+describe('emojis de las opciones', () => {
+  const environments = [
+    { value: 'staging', icon: '🧪' },
+    { value: 'produccion', label: 'producción', icon: '🚨' },
+  ];
+
+  it('van todos o ninguno, y solo con color', () => {
+    assert.equal(choicesShowIcons(environments, true), true);
+    assert.equal(choicesShowIcons(environments, false), false);
+    assert.equal(choicesShowIcons([...environments, { value: 'local' }], true), false);
+    assert.equal(choicesShowIcons([], true), false);
+  });
+
+  it('el emoji va junto a la palabra, sin U+FE0F, y sin emojis queda la palabra sola', () => {
+    assert.equal(displayLabel(environments[1], true), '🚨 producción');
+    assert.equal(displayLabel(environments[1], false), 'producción');
+    assert.equal(displayLabel({ value: 'alerta', icon: '⚠️' }, true), '⚠ alerta');
+  });
+
+  it('el filtro no mira el emoji y el ancho cuenta 2 celdas por emoji o bandera', () => {
+    assert.deepEqual(rankChoices(environments, 'prod'), [1]);
+    assert.equal(visibleWidth(displayLabel({ value: 'mx', label: 'México', icon: '🇲🇽' }, true)), 9);
   });
 });
 

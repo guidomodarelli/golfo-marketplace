@@ -3,7 +3,8 @@ proyecto y usar `PromptSession`; el resto se exporta para tests y para armar wid
 
 from .keys import KEY_SEQUENCES, Key, describe_key, split_keys, windows_key
 from .legend import LEGEND_PAIRS, LEGEND_SEPARATOR, layout_legend, legend_pairs
-from .matching import MAXIMUM_VISIBLE_OPTIONS, MINIMUM_VISIBLE_OPTIONS, Choice, rank_choices, visible_window, window_size
+from .matching import (MAXIMUM_VISIBLE_OPTIONS, MINIMUM_VISIBLE_OPTIONS, Choice, choices_show_icons, display_label,
+                       rank_choices, visible_window, window_size)
 from .prompts import (
     DEFAULT_MESSAGES,
     EXIT_INTERRUPTED,
@@ -20,7 +21,7 @@ from .text import normalize_for_match, strip_ansi, truncate_to_width, visible_wi
 __all__ = [
     "KEY_SEQUENCES", "Key", "describe_key", "split_keys", "windows_key",
     "LEGEND_PAIRS", "LEGEND_SEPARATOR", "layout_legend", "legend_pairs",
-    "MAXIMUM_VISIBLE_OPTIONS", "MINIMUM_VISIBLE_OPTIONS", "Choice", "rank_choices", "visible_window", "window_size",
+    "MAXIMUM_VISIBLE_OPTIONS", "MINIMUM_VISIBLE_OPTIONS", "Choice", "choices_show_icons", "display_label", "rank_choices", "visible_window", "window_size",
     "DEFAULT_MESSAGES", "EXIT_INTERRUPTED", "EXIT_TERMINATED", "Other", "PromptSession", "PromptTerminated",
     "PromptUnavailableError", "Shortcut",
     "DEFAULT_THEME", "Painter", "agent_override_variable", "detect_color_depth", "is_agent_session",

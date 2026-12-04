@@ -18,7 +18,37 @@ const DESCRIPTION_RANK = 2;
  * @property {string} value Lo que devuelve el prompt y va al comando equivalente.
  * @property {string} [label] Lo que se ve; por defecto, `value`.
  * @property {string} [description] Texto atenuado al lado. También se filtra, al final.
+ * @property {string} [icon] Emoji que va delante de la etiqueta cuando el valor tiene uno obvio (una bandera
+ *   para un país, `🧪` para test, `🚨` para producción). Se muestra solo si todas las opciones del grupo traen
+ *   uno y hay color; si no, queda la palabra sola. No entra al filtro.
  */
+
+/** Selector de variación U+FE0F: algunas terminales le dan un ancho distinto al emoji y desalinean la fila. */
+const VARIATION_SELECTOR = /️/gu;
+
+/**
+ * Si el grupo muestra emojis: todas las opciones traen `icon` (todo o nada, así las etiquetas quedan alineadas)
+ * y la salida tiene color (sin color, o con `NO_COLOR`, queda la palabra sola).
+ * @param {Choice[]} choices
+ * @param {boolean} colorful
+ * @returns {boolean}
+ */
+export function choicesShowIcons(choices, colorful) {
+  return colorful && choices.length > 0 && choices.every((choice) => Boolean(choice.icon && choice.icon.trim()));
+}
+
+/**
+ * La etiqueta que se dibuja: `🚨 producción` si el grupo muestra emojis, si no `producción`. El emoji va junto a
+ * la palabra, nunca en su lugar, y sin U+FE0F.
+ * @param {Choice} choice
+ * @param {boolean} showIcons Lo que devolvió {@link choicesShowIcons} para el grupo.
+ * @returns {string}
+ */
+export function displayLabel(choice, showIcons) {
+  const label = choice.label ?? choice.value;
+  if (!showIcons || !choice.icon) return label;
+  return `${choice.icon.replace(VARIATION_SELECTOR, '').trim()} ${label}`;
+}
 
 /**
  * Posiciones de las opciones que coinciden con lo escrito, sin mayúsculas ni acentos: primero las que empiezan

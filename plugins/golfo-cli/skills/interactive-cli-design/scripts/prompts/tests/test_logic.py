@@ -13,8 +13,10 @@ from cli_prompts import (  # noqa: E402
     PromptSession,
     PromptUnavailableError,
     agent_override_variable,
+    choices_show_icons,
     describe_key,
     detect_color_depth,
+    display_label,
     is_agent_session,
     layout_legend,
     legend_pairs,
@@ -67,6 +69,25 @@ class RankChoicesTest(unittest.TestCase):
     def test_keeps_original_order_and_returns_all_without_query(self):
         self.assertEqual(rank_choices(self.choices, "bil"), [3, 4])
         self.assertEqual(rank_choices(self.choices, ""), [0, 1, 2, 3, 4])
+
+
+class IconTest(unittest.TestCase):
+    environments = [Choice("staging", icon="🧪"), Choice("produccion", "producción", icon="🚨")]
+
+    def test_all_or_nothing_and_only_with_color(self):
+        self.assertTrue(choices_show_icons(self.environments, True))
+        self.assertFalse(choices_show_icons(self.environments, False))
+        self.assertFalse(choices_show_icons(self.environments + [Choice("local")], True))
+        self.assertFalse(choices_show_icons([], True))
+
+    def test_icon_goes_next_to_the_word_without_variation_selector(self):
+        self.assertEqual(display_label(self.environments[1], True), "🚨 producción")
+        self.assertEqual(display_label(self.environments[1], False), "producción")
+        self.assertEqual(display_label(Choice("alerta", icon="⚠️"), True), "⚠ alerta")
+
+    def test_filter_ignores_the_icon_and_width_counts_two_cells(self):
+        self.assertEqual(rank_choices(self.environments, "prod"), [1])
+        self.assertEqual(visible_width(display_label(Choice("mx", "México", icon="🇲🇽"), True)), 9)
 
 
 class WindowTest(unittest.TestCase):

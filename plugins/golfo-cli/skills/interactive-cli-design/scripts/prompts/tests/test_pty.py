@@ -96,7 +96,7 @@ class PtyScenarios:
 
         screen = process.screen()
         for summary in (
-            "✓ ¿A qué entorno publico? › producción",
+            "✓ ¿A qué entorno publico? › 🚨 producción",
             "✓ ¿Qué servicios publico? › billing, geolocation",
             "✓ ¿Con qué etiqueta? › rc1",
             "✓ Mensaje del release › hola",
@@ -142,7 +142,7 @@ class PtyScenarios:
     def test_short_terminal_uses_the_numbered_menu_instead_of_arrows(self):
         # En 8 filas no entran ni 3 opciones con la pregunta, las flechas y la leyenda: va el menú numerado.
         process = self.start(rows=8)
-        process.expect("1) desarrollo")
+        process.expect("1) 💻 desarrollo")  # con color, el emoji va junto a la palabra
         process.expect("Número [1-3]:")
         self.assertNotIn("escribí  filtrar", process.screen())
         process.type_text("1")
@@ -180,6 +180,7 @@ class PtyScenarios:
         self.assertEqual(process.wait(20), 0, process.visible[-2000:])
         screen = process.screen()
         self.assertIn("+ ¿A qué entorno publico?: staging", screen)
+        self.assertNotIn("🧪", screen)  # sin color se omite el emoji y queda la palabra
         self.assertIn("+ ¿Qué servicios publico?: billing, geolocation", screen)
         self.assertIn("+ ¿Con qué etiqueta?: rc1", screen)
         self.assertIn("environment=staging services=billing,geolocation tag=rc1 accent=turquesa", screen)
