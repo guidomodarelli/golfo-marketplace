@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Regenera la parte generada de catalog.json: los nombres de cada país con bandera (`countries`) y los códigos de
- * región viejos o alias que apuntan a uno vigente (`regionAliases`). Los saca de `Intl` de Node, así los demás
- * lenguajes (PowerShell, bash, zsh, Python) leen los mismos datos sin depender de un `Intl` propio.
+ * región viejos o alias que apuntan a uno vigente (`regionAliases`). Los saca de `Intl` de Node una sola vez: así
+ * catalog.mjs no depende de `Intl` al cargar, y un script de otro lenguaje copia sus constantes de un JSON legible.
  *
  * Lo que se edita a mano vive en el mismo JSON y este script lo conserva tal cual: `categories`,
  * `extraCountryNames` y `nonFlagRegionCodes`.
