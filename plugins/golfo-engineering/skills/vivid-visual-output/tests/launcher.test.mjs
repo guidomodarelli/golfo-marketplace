@@ -241,6 +241,23 @@ describe('encabezado fijo', () => {
     }
   });
 
+  test('al agrandar la ventana, el encabezado no crece y no pisa lo de abajo', () => {
+    const stream = fakeTerminal(79, 40);
+    const header = makeHeader(stream, { name: 'deploy' });
+    try {
+      assert.equal(header.pin(), true);
+      const rows = header.rows;
+      stream.columns = 120;
+      stream.emit('resize');
+      assert.equal(header.pinned, true);
+      assert.equal(header.rows, rows);
+      header.shortcuts.find((shortcut) => shortcut.keys === F2_KEYS).action();
+      assert.equal(header.rows, rows);
+    } finally {
+      header.unpin();
+    }
+  });
+
   test('al achicar la ventana sin lugar, se suelta solo', () => {
     const stream = fakeTerminal(100, 40);
     const header = makeHeader(stream);

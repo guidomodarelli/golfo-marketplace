@@ -9,7 +9,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LAUNCHER_EFFECTS, RESET, createAnimation, fittingCanvas, foreground } from './effects.mjs';
+import { DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LARGEST_SIZE, LAUNCHER_EFFECTS, RESET, createAnimation, fittingCanvas, foreground } from './effects.mjs';
 import { F2_KEYS, SHIFT_F2_KEYS } from './keyboard.mjs';
 
 /** Filas que tienen que quedar libres para los pasos; si no, no se fija el encabezado. */
@@ -122,7 +122,7 @@ export function createPinnedHeader({
   const accent = (text) => paint(theme.accent, text, { bold: true });
   const chip = (key) => `${ESCAPE}48;2;${CHIP_BACKGROUND.join(';')}m${ESCAPE}1m${foreground(theme.highlight)} ${key} ${RESET}`;
 
-  const state = { effectName: effect, pinned: false, animation: null, settled: null, rows: 0, startedAt: 0, timer: null, notice: null };
+  const state = { effectName: effect, pinned: false, animation: null, settled: null, rows: 0, size: null, loadedSize: null, startedAt: 0, timer: null, notice: null };
 
   /**
    * La línea de meta, en una sola fila física: con el aviso o el chip de F2 si entran, sin la descripción si hace
@@ -149,10 +149,16 @@ export function createPinnedHeader({
     stream.write(`${SEQUENCES.saveCursor}${body}${SEQUENCES.restoreCursor}`);
   }
 
-  /** Carga el efecto. false si el nombre no entra ni en tamaño 1. */
+  /**
+   * Carga el efecto. false si el nombre no entra ni en tamaño 1. Una vez fijado, el tamaño nunca crece (al agrandar
+   * la ventana): un encabezado más alto pisaría la pregunta o el paso que ya están dibujados debajo.
+   */
   function load(effectName) {
-    const canvas = fittingCanvas(name, effectName, { terminalColumns: stream.columns, uniformRows: true });
+    const requestedSize = state.size ?? LARGEST_SIZE;
+    const canvas = fittingCanvas(name, effectName, { terminalColumns: stream.columns, uniformRows: true, requestedSize });
     if (!canvas) return false;
+    state.loadedSize = canvas.size;
+    if (state.pinned) state.size = canvas.size;
     state.effectName = effectName;
     state.animation = createAnimation(effectName, canvas, theme);
     state.settled = createAnimation('quieto', canvas, theme);
@@ -205,6 +211,7 @@ export function createPinnedHeader({
     stream.write(`${SEQUENCES.clearScreen}${SEQUENCES.hideCursor}`);
     stream.write(`${SEQUENCES.scrollRegion(state.rows + 1, stream.rows)}${SEQUENCES.moveTo(state.rows + 1)}`);
     state.pinned = true;
+    state.size = state.loadedSize;
     draw(state.animation.frame(0));
     state.timer = setInterval(() => draw(state.animation.frame(now() - state.startedAt)), FRAME_MS);
     stream.on?.('resize', onResize);
