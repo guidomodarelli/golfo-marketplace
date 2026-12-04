@@ -190,7 +190,8 @@ aprobación humana. El merge final se rige por estas reglas:
 
 - **Persistencia**: el loop marca `finalMergePending: true` en el JSON. Desde ahí, cada
   vuelta reintenta el merge (paso 6, «Merge final pendiente») y ya no pide reviews.
-- **GATE DE CI**: es el único requisito, el mismo del paso 5-bis. Con checks pendientes
+- **GATE DE CI**: es el único requisito, el mismo del paso 5-bis (el workflow de review de un
+  revisor `dropped` no cuenta, salvo que sea un check requerido por la rama base). Con checks pendientes
   o un merge fallido (conflicto, branch protection), el loop sigue vivo y reintenta. Con
   checks en rojo, aplica el manejo de CI fallida (fix con diff mínimo), sin postear
   `@codex review`, y vuelve a pasar el gate.
@@ -255,7 +256,10 @@ evidencia de review terminada o fallida, y todos los campos (`lastReviewedSha`,
   mandá una PushNotification de una línea («PR #N: Claude no publicó la review en X min; sigo
   solo con Codex», con X = `{{REVIEW_ROUND_TIMEOUT_MIN}}` × (`{{REVIEW_ROUND_TIMEOUT_RETRIES}}` + 1))
   y el loop sigue con ellos: un revisor `dropped` ya no bloquea el merge ni el fin de la última
-  ronda, y la PushNotification del merge lo menciona. Si con él quedan **todos** `dropped`, la
+  ronda, y la PushNotification del merge lo menciona. Tampoco bloquea el GATE DE CI: su workflow
+  de review (por ejemplo `{{CLAUDE_REVIEW_WORKFLOW}}`) deja de ser esperado y su check en rojo o
+  pendiente no cuenta, salvo que la rama base lo exija como check requerido (branch protection o
+  ruleset): ahí el merge fallaría y aplica «Esperando al usuario». Si con él quedan **todos** `dropped`, la
   PushNotification es «PR #N: Codex no publicó la review en X min» (con los nombres de los que
   vencieron) y **auto-cancelá el loop** sin mergear. Si quedan ids en `inFlight`, esperá a que
   vuelvan sus subagentes y cancelá en la primera vuelta sin `inFlight`. Se auto-cancela, en vez
