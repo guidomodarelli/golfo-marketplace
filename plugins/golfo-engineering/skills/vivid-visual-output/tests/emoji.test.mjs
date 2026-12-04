@@ -40,6 +40,9 @@ test('alias and retired region codes give the flag of the current code, and name
   assert.equal(flagForCountry('Rusia'), '🇷🇺');
   assert.equal(flagForCountryCode('UK'), '🇬🇧');
   assert.equal(flagForCountryCode('FX'), '🇫🇷');
+  // Retirados sin nombre propio en Intl: el alias se arma igual.
+  assert.equal(flagForCountryCode('QU'), '🇪🇺');
+  assert.equal(flagForCountryCode('CT'), '🇰🇮');
 });
 
 test('every code that gives a flag is one of the 258 RGI flags: no eurozone, Outlying Oceania or Sark', () => {

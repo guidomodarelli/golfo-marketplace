@@ -39,7 +39,7 @@ function canonicalRegion(code) {
 /**
  * Arma `countries` y `regionAliases` a partir de Intl. Un código entra a `countries` si Intl le da un nombre real, es
  * su propia forma canónica y no está en `nonFlagRegionCodes`; un alias entra a `regionAliases` si su vigente tiene
- * bandera.
+ * bandera, tenga o no nombre propio.
  * @param {string[]} nonFlagRegionCodes Códigos que Intl nombra pero no tienen bandera RGI.
  */
 export function buildGeneratedSections(nonFlagRegionCodes) {
@@ -48,14 +48,15 @@ export function buildGeneratedSections(nonFlagRegionCodes) {
   const countries = {};
   const aliases = {};
   for (const code of LETTERS.flatMap((first) => LETTERS.map((second) => first + second))) {
-    const localized = displayNames.map((names) => names.of(code)).filter((name) => name && name !== code);
-    if (excluded.has(code) || localized.length === 0) continue;
+    if (excluded.has(code)) continue;
+    // El alias va antes que el nombre: códigos retirados como `QU` (→ EU) o `FQ` no tienen nombre en Intl.
     const canonical = canonicalRegion(code);
     if (canonical !== code) {
       aliases[code] = canonical;
       continue;
     }
-    countries[code] = [...new Set(localized.map(normalizeValue))];
+    const localized = displayNames.map((names) => names.of(code)).filter((name) => name && name !== code);
+    if (localized.length > 0) countries[code] = [...new Set(localized.map(normalizeValue))];
   }
   const regionAliases = Object.fromEntries(Object.entries(aliases).filter(([, canonical]) => canonical in countries));
   return { countries, regionAliases };
