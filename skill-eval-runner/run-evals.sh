@@ -624,9 +624,26 @@ assertion_locale() {
 }
 ASSERTION_LOCALE="$(assertion_locale)"
 
-# grep for grading a response, under ASSERTION_LOCALE when there is one.
+# True when an argument has a character outside the Basic Multilingual Plane (an emoji such as U+1F6A8):
+# its UTF-8 encoding starts with a byte from F0 to F4.
+has_astral_character() {
+    # Byte by byte: in a UTF-8 locale bash would read the emoji as one character and miss its lead byte.
+    local LC_ALL=C argument
+    for argument in "$@"; do
+        case "$argument" in
+            *$'\xf0'* | *$'\xf1'* | *$'\xf2'* | *$'\xf3'* | *$'\xf4'*) return 0 ;;
+        esac
+    done
+    return 1
+}
+
+# grep for grading a response, under ASSERTION_LOCALE when there is one. A pattern with a character outside the
+# BMP runs under the C locale instead: Git Bash's grep on Windows (16-bit wchar_t) never matches such a character
+# in a UTF-8 locale, while under C the emoji's bytes match the response's bytes on every platform.
 assertion_grep() {
-    if [ -n "$ASSERTION_LOCALE" ]; then
+    if has_astral_character "$@"; then
+        LC_ALL=C grep "$@"
+    elif [ -n "$ASSERTION_LOCALE" ]; then
         LC_ALL="$ASSERTION_LOCALE" grep "$@"
     else
         grep "$@"
