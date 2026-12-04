@@ -1,0 +1,211 @@
+"""Escenarios en una pseudoconsola real contra los dos ejemplos (Node y Python), con las mismas teclas.
+
+Cubre F2 antes, durante y después de cada pregunta, filtro, ventana, mínimo del multiselect, «Otro…» con
+validación, secreto, confirmación escribiendo el nombre, Ctrl+C (130), SIGTERM (143, POSIX), modo plano con menú
+numerado y modo agente. Correr con `python -m unittest discover -s tests -p "test_*.py"` desde `scripts/prompts`.
+"""
+
+import os
+import shutil
+import sys
+import time
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pty_harness import PTY_UNAVAILABLE_REASON, PtyProcess  # noqa: E402
+
+PROMPTS_DIRECTORY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+STEP_MS = "700"
+CLEARED_VARIABLES = ("CI", "NO_COLOR", "FORCE_COLOR", "AI_AGENT", "CLAUDECODE", "CODEX_SESSION_ID", "CODEX_THREAD_ID",
+                     "HERMES_AGENT", "PROMPTS_DEMO_AGENT", "CODEX_CI")
+VIOLET = "38;2;178;132;255"
+ORANGE = "38;2;255;160;90"
+SECRET = "abcd1234"
+
+IMPLEMENTATIONS = {
+    "node": ["node", os.path.join("node", "example.mjs")],
+    "python": [sys.executable, os.path.join("python", "example.py")],
+}
+
+
+def environment(**overrides):
+    env = {name: value for name, value in os.environ.items() if name not in CLEARED_VARIABLES}
+    env.update(PROMPTS_DEMO_STEP_MS=STEP_MS, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+    if sys.platform != "win32":
+        env.update(TERM="xterm-256color", COLORTERM="truecolor", LANG="C.UTF-8", LC_ALL="C.UTF-8")
+    env.update(overrides)
+    return env
+
+
+@unittest.skipIf(PTY_UNAVAILABLE_REASON, PTY_UNAVAILABLE_REASON or "")
+class PtyScenarios:
+    """Mixin: cada subclase fija `command`."""
+
+    command = None
+
+    def start(self, columns=100, rows=40, **env_overrides) -> PtyProcess:
+        process = PtyProcess(self.command, env=environment(**env_overrides), cwd=PROMPTS_DIRECTORY, rows=rows,
+                             columns=columns)
+        self.addCleanup(process.close)
+        return process
+
+    def test_full_flow_with_f2_before_during_and_after_each_question(self):
+        process = self.start()
+        time.sleep(0.25)
+        process.send("f2")  # durante el primer paso, antes de toda pregunta
+        process.expect("¿A qué entorno publico?")
+        process.expect("escribí  filtrar")
+        process.send("f2")  # dentro del select
+        process.type_text("prod")
+        process.expect("Esc  limpiar")
+        process.send("enter", "f2")  # justo después de responder
+        process.expect("¿Qué servicios publico?")
+        process.expect("↓ 4 más")  # 12 opciones en una ventana de 8
+        process.send("enter")
+        process.expect("Marcá al menos 1.")
+        process.type_text("bil")
+        process.send("space", "escape")
+        process.type_text("loc")
+        process.send("space", "f2", "enter")  # la marca de billing sobrevive al filtro
+        process.expect("¿Con qué etiqueta?")
+        process.send("down", "down", "down", "enter")
+        process.expect("volver a la lista")
+        process.type_text("x y")
+        process.send("enter")
+        process.expect("La etiqueta lleva letras")
+        process.send("backspace", "backspace", "backspace")
+        process.type_text("rc1")
+        process.send("f2", "enter")
+        process.expect("Mensaje del release")
+        process.type_text("hola")
+        process.send("f2", "enter")
+        process.expect("Token de despliegue")
+        process.type_text(SECRET)
+        process.send("f2", "enter")
+        process.expect("para publicar en producción")
+        process.type_text("bil")
+        process.send("enter")
+        process.expect("No coincide")
+        process.type_text("ling")
+        process.send("enter")
+        process.expect("¿Publico 2 servicios en producción")
+        process.send("s")
+        process.expect("[2/3] Subir imágenes")
+        process.send("f2")  # durante un paso, después de todas las preguntas
+        self.assertEqual(process.wait(20), 0, process.visible[-2000:])
+
+        screen = process.screen()
+        for summary in (
+            "✓ ¿A qué entorno publico? › producción",
+            "✓ ¿Qué servicios publico? › billing, geolocation",
+            "✓ ¿Con qué etiqueta? › rc1",
+            "✓ Mensaje del release › hola",
+            "✓ Token de despliegue › ••••••",
+            "✓ Escribí «billing» para publicar en producción › billing",
+            "✓ ¿Publico 2 servicios en producción con la etiqueta rc1? › sí",
+        ):
+            self.assertIn(summary, screen)
+        # 8 F2 en total: 8 % 3 = 2, el tercer acento.
+        self.assertIn("environment=produccion services=billing,geolocation tag=rc1 accent=naranja", screen)
+        self.assertNotIn("mover", screen, "la leyenda se borra al responder")
+        self.assertNotIn("↓ 4 más", screen, "la lista se borra al responder")
+        self.assertNotIn(SECRET, process.raw, "el secreto nunca se dibuja")
+        self.assertIn(VIOLET, process.raw)
+        self.assertIn(ORANGE, process.raw)
+
+    def test_ctrl_c_inside_a_question_erases_it_and_exits_130(self):
+        process = self.start()
+        process.expect("¿A qué entorno publico?")
+        process.type_text("st")
+        process.send("ctrl_c")
+        self.assertEqual(process.wait(), 130)
+        screen = process.screen()
+        self.assertIn("Cancelado: no se cambió nada.", screen)
+        self.assertNotIn("¿A qué entorno publico?", screen)
+        self.assertGreater(process.raw.rfind("\x1b[?25h"), process.raw.rfind("\x1b[?25l"), "el cursor queda visible")
+
+    def test_ctrl_c_during_a_step_exits_130(self):
+        process = self.start()
+        process.expect("Leer manifiestos")
+        process.send("ctrl_c")
+        self.assertEqual(process.wait(), 130)
+        self.assertIn("Cancelado: no se cambió nada.", process.screen())
+
+    @unittest.skipIf(sys.platform == "win32", "SIGTERM no existe para un proceso de una ConPTY")
+    def test_sigterm_inside_a_question_exits_143(self):
+        process = self.start()
+        process.expect("¿A qué entorno publico?")
+        process.terminate()
+        self.assertEqual(process.wait(), 143)
+        self.assertIn("Terminado: no se cambió nada.", process.screen())
+
+    def test_short_terminal_uses_the_numbered_menu_instead_of_arrows(self):
+        # En 8 filas no entran ni 3 opciones con la pregunta, las flechas y la leyenda: va el menú numerado.
+        process = self.start(rows=8)
+        process.expect("1) desarrollo")
+        process.expect("Número [1-3]:")
+        self.assertNotIn("escribí  filtrar", process.screen())
+        process.type_text("1")
+        process.send("enter")
+        process.expect("Números separados por coma")
+        process.send("ctrl_c")
+        self.assertEqual(process.wait(), 130)
+
+    def test_without_color_falls_back_to_the_numbered_menu(self):
+        process = self.start(NO_COLOR="1")
+        process.expect("1) desarrollo")
+        process.expect("Número [1-3]:")
+        process.type_text("9")
+        process.send("enter")
+        process.expect("Elegí un número entre 1 y 3.")
+        process.type_text("2")
+        process.send("enter")
+        process.expect("Números separados por coma")
+        process.type_text("4,5")
+        process.send("enter")
+        process.expect("4) ✎ Otro…")
+        process.type_text("4")
+        process.send("enter")
+        process.expect("Valor (por ejemplo, 2.3.0-rc1):")
+        process.type_text("rc1")
+        process.send("enter")
+        process.expect("Mensaje del release")
+        process.type_text("hola")
+        process.send("enter")
+        process.expect("Token de despliegue")
+        process.type_text(SECRET)
+        process.send("enter")
+        process.expect("[S/n]:")
+        process.send("enter")
+        self.assertEqual(process.wait(20), 0, process.visible[-2000:])
+        screen = process.screen()
+        self.assertIn("+ ¿A qué entorno publico?: staging", screen)
+        self.assertIn("+ ¿Qué servicios publico?: billing, geolocation", screen)
+        self.assertIn("+ ¿Con qué etiqueta?: rc1", screen)
+        self.assertIn("environment=staging services=billing,geolocation tag=rc1 accent=turquesa", screen)
+        self.assertNotIn("\x1b[38;", process.raw, "sin color no hay secuencias de color")
+        self.assertNotIn(SECRET, process.raw)
+
+    def test_under_an_agent_never_asks_even_with_a_pseudoconsole(self):
+        process = self.start(columns=200, CLAUDECODE="1")
+        self.assertEqual(process.wait(), 2)
+        screen = process.screen()
+        self.assertIn("faltan --environment, --services, --tag, --message, --token-file", screen)
+        self.assertIn("corre bajo un agente", screen)
+
+
+class NodePtyScenarios(PtyScenarios, unittest.TestCase):
+    command = IMPLEMENTATIONS["node"]
+
+    @classmethod
+    def setUpClass(cls):
+        if not shutil.which("node"):
+            raise unittest.SkipTest("falta node en el PATH")
+
+
+class PythonPtyScenarios(PtyScenarios, unittest.TestCase):
+    command = IMPLEMENTATIONS["python"]
+
+
+if __name__ == "__main__":
+    unittest.main()

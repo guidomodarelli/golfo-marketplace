@@ -1,0 +1,13 @@
+/**
+ * Prompts interactivos para CLIs en Node 18+, sin dependencias. Copiar la carpeta `node/` al proyecto (o
+ * importarla) y usar `createPromptSession`; el resto se exporta para tests y para armar widgets propios.
+ *
+ * @module cli-prompts
+ */
+export { createPromptSession, PromptUnavailableError, DEFAULT_MESSAGES, EXIT_INTERRUPTED, EXIT_TERMINATED } from './prompts.mjs';
+export { KEY_SEQUENCES, describeKey, splitKeys, createKeyDecoder } from './keys.mjs';
+export { rankChoices, visibleWindow, windowSize, MAXIMUM_VISIBLE_OPTIONS, MINIMUM_VISIBLE_OPTIONS } from './matching.mjs';
+export { LEGEND_PAIRS, LEGEND_SEPARATOR, legendPairs, layoutLegend } from './legend.mjs';
+export { DEFAULT_THEME, createPainter, detectColorDepth, isAgentSession, agentOverrideVariable, promptAvailability } from './style.mjs';
+export { stripAnsi, normalizeForMatch, visibleWidth, truncateToWidth } from './text.mjs';
+export { createKeyboard } from './keyboard.mjs';
