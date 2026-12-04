@@ -177,5 +177,5 @@ En Windows no hay una forma de citar que sirva igual en `cmd.exe` y en PowerShel
 - **`urllib` y el token.** Un token con un `\n` pegado hace que `http.client` lance un `ValueError` con el valor de la cabecera en el mensaje. Envolverlo sin el mensaje (`from None`): [remote-actions.md](remote-actions.md#errores-sin-datos-sensibles). Reintentos y su secuencia testeable: [remote-actions.md](remote-actions.md#reintentos).
 - **Tests de un CLI interactivo** (`start_new_session`, `openpty`, `pty.fork`, reloj inyectado): [verification.md](verification.md#python-sin-node-pty).
 - **`input()`** escribe su texto en stdout. Sin questionary, imprimir la pregunta en stderr y llamar a `input()` sin argumentos.
-- **Sin questionary y con listas largas**, un menú propio con filtro: [native-prompts.md](native-prompts.md).
+- **Sin questionary**, los módulos de `scripts/prompts/python/` (`PromptSession`, sin dependencias, Python 3.8+): select y multiselect con filtro, ventana, secreto, Ctrl+C y Windows con `msvcrt` ([native-prompts.md](native-prompts.md#uso-en-python)).
 - **Comando de arranque.** En Windows, `.venv\Scripts\python.exe` no anda con barras normales desde `cmd`. Documentarlo con barras invertidas o con `uv run`.

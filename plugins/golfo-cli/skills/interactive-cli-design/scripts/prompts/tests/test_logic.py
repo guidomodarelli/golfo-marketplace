@@ -1,0 +1,212 @@
+"""Lógica pura de `cli_prompts`: filtro, ventana, teclas, leyenda, ancho y capacidades (mismos casos que Node)."""
+
+import math
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "python"))
+
+from cli_prompts import (  # noqa: E402
+    Choice,
+    Painter,
+    PromptSession,
+    PromptUnavailableError,
+    agent_override_variable,
+    describe_key,
+    detect_color_depth,
+    is_agent_session,
+    layout_legend,
+    legend_pairs,
+    prompt_availability,
+    rank_choices,
+    split_keys,
+    strip_ansi,
+    truncate_to_width,
+    visible_width,
+    visible_window,
+    window_size,
+    windows_key,
+)
+
+
+class FakeStream:
+    def __init__(self, tty: bool):
+        self.tty = tty
+
+    def isatty(self) -> bool:
+        return self.tty
+
+    def write(self, text: str) -> None:
+        pass
+
+    def flush(self) -> None:
+        pass
+
+
+TERMINAL, PIPE = FakeStream(True), FakeStream(False)
+
+
+class RankChoicesTest(unittest.TestCase):
+    choices = [
+        Choice("up", None, "levanta todo hasta el final"),
+        Choice("status", None, "muestra el estado"),
+        Choice("mexico", "🚨 México"),
+        Choice("billing-test", None, "cobros en sandbox"),
+        Choice("billing", None, "cobros y facturas"),
+    ]
+
+    def test_prefix_first_then_name_then_description(self):
+        self.assertEqual(rank_choices(self.choices, "s"), [1, 3, 0, 4])
+
+    def test_ignores_case_accents_and_color_escapes(self):
+        painted = [Choice("prod", "\x1b[31m🚨 prod\x1b[0m"), Choice("mx", "México")]
+        self.assertEqual(rank_choices(painted, "MEXICO"), [1])
+        self.assertEqual(rank_choices(painted, "3"), [])
+
+    def test_keeps_original_order_and_returns_all_without_query(self):
+        self.assertEqual(rank_choices(self.choices, "bil"), [3, 4])
+        self.assertEqual(rank_choices(self.choices, ""), [0, 1, 2, 3, 4])
+
+
+class WindowTest(unittest.TestCase):
+    def test_follows_the_cursor_and_sticks_to_the_edges(self):
+        self.assertEqual(tuple(visible_window(0, 15, 8)), (0, 8, 0, 7))
+        self.assertEqual(tuple(visible_window(6, 15, 8)), (2, 10, 2, 5))
+        self.assertEqual(tuple(visible_window(14, 15, 8)), (7, 15, 7, 0))
+        self.assertEqual(tuple(visible_window(2, 3, 8)), (0, 3, 0, 0))
+
+    def test_size_comes_from_the_terminal_height(self):
+        self.assertEqual(window_size(40, 6), 8)
+        self.assertEqual(window_size(12, 6), 6)
+        self.assertEqual(window_size(9, 6), 3)
+        self.assertEqual(window_size(math.inf, 6), 8)
+
+    def test_zero_means_numbered_menu_when_not_even_three_fit(self):
+        self.assertEqual(window_size(8, 6), 0)
+        self.assertEqual(window_size(5, 6), 0)
+        self.assertEqual(window_size(8, 6, total=2), 2)
+        self.assertEqual(window_size(7, 6, total=2), 0)
+
+
+class KeysTest(unittest.TestCase):
+    def test_splits_several_keys_and_names_them(self):
+        keys, rest = split_keys("\x1b[Bab\r")
+        self.assertEqual([key.name for key in keys], ["down", "character", "character", "enter"])
+        self.assertEqual(rest, "")
+
+    def test_f2_variants(self):
+        for sequence in ("\x1bOQ", "\x1b[12~", "\x1b[[B"):
+            self.assertEqual(split_keys(sequence)[0][0].name, "f2")
+        self.assertEqual(describe_key("\x1b[1;2Q").name, "shift+f2")
+
+    def test_incomplete_sequence_waits_for_the_next_read(self):
+        keys, rest = split_keys("a\x1b[")
+        self.assertEqual([key.text for key in keys], ["a"])
+        self.assertEqual(rest, "\x1b[")
+        self.assertEqual(split_keys(rest + "A")[0][0].name, "up")
+
+    def test_lone_escape_is_delivered_on_flush(self):
+        self.assertEqual(split_keys("\x1b")[0], [])
+        self.assertEqual(split_keys("\x1b", flush=True)[0][0].name, "escape")
+
+    def test_controls_and_printable_text(self):
+        self.assertEqual(describe_key("\x03").name, "interrupt")
+        self.assertEqual(describe_key("\x7f").name, "backspace")
+        self.assertEqual(describe_key("\b").name, "backspace")
+        self.assertEqual(describe_key(" ").text, " ")
+        self.assertEqual(describe_key("ñ").text, "ñ")
+        self.assertEqual(describe_key("\x1b[3~").text, "")
+        self.assertEqual(describe_key("\x01").name, "unknown")
+
+    def test_windows_extended_keys(self):
+        self.assertEqual(windows_key("\xe0", "H").name, "up")
+        self.assertEqual(windows_key("\xe0", "P").name, "down")
+        self.assertEqual(windows_key("\x00", "<").name, "f2")
+        self.assertEqual(windows_key("\x00", "U").name, "shift+f2")
+        self.assertEqual(windows_key("\x00", "D").name, "unknown")
+
+
+class LegendTest(unittest.TestCase):
+    def test_only_the_keys_of_the_widget_and_state(self):
+        self.assertEqual(legend_pairs("select"), [("↑/↓", "mover"), ("Enter", "elegir"), ("escribí", "filtrar")])
+        self.assertEqual(legend_pairs("multiselect", query="bi", shortcuts=[("F2", "acento")]), [
+            ("↑/↓", "mover"), ("Espacio", "marcar"), ("Enter", "confirmar"), ("Backspace", "borrar"),
+            ("Esc", "limpiar"), ("F2", "acento"),
+        ])
+        self.assertEqual(legend_pairs("text"), [("Enter", "confirmar")])
+        self.assertEqual(legend_pairs("other"), [("Enter", "confirmar"), ("Esc", "volver a la lista")])
+        self.assertEqual(legend_pairs("confirm", default_yes=True), [("s", "sí"), ("n", "no"), ("Enter", "sí")])
+
+    def test_plain_form(self):
+        self.assertEqual(layout_legend([("Espacio", "marcar"), ("Enter", "confirmar")], 80),
+                         ["[Espacio] marcar · [Enter] confirmar"])
+
+    def test_narrow_terminal_breaks_between_pairs(self):
+        lines = layout_legend(legend_pairs("multiselect", query="x"), 36)
+        self.assertEqual(lines, ["[↑/↓] mover · [Espacio] marcar", "[Enter] confirmar",
+                                 "[Backspace] borrar · [Esc] limpiar"])
+
+    def test_measures_chips_without_escapes(self):
+        painter = Painter(24)
+        line = layout_legend([("Enter", "confirmar")], 80, painter.key, painter.muted)[0]
+        self.assertEqual(strip_ansi(line), " Enter  confirmar")
+
+
+class WidthTest(unittest.TestCase):
+    def test_emoji_counts_two_cells_and_escapes_zero(self):
+        self.assertEqual(visible_width("\x1b[31m🚨 prod\x1b[0m"), 7)
+        self.assertEqual(visible_width("❯ ◉ México"), 10)
+
+    def test_truncates_without_splitting_and_closes_color(self):
+        cut = truncate_to_width("\x1b[32mabcdef\x1b[0m", 4)
+        self.assertEqual(strip_ansi(cut), "abc…")
+        self.assertIn("\x1b[0m", cut)
+        self.assertEqual(truncate_to_width("corto", 10), "corto")
+        self.assertEqual(strip_ansi(truncate_to_width("🚨🚨🚨", 4)), "🚨…")
+
+
+class CapabilitiesTest(unittest.TestCase):
+    def test_agent_detection_and_override(self):
+        self.assertEqual(agent_override_variable("release-status"), "RELEASE_STATUS_AGENT")
+        self.assertTrue(is_agent_session("demo", {"CLAUDECODE": "1"}))
+        self.assertTrue(is_agent_session("demo", {"CODEX_THREAD_ID": "abc"}))
+        self.assertFalse(is_agent_session("demo", {"CLAUDECODE": "1", "DEMO_AGENT": "0"}))
+        self.assertTrue(is_agent_session("demo", {"DEMO_AGENT": "true"}))
+        self.assertFalse(is_agent_session("demo", {}))
+
+    def test_prompt_availability(self):
+        def ask(no_input=False, input_stream=TERMINAL, output_stream=TERMINAL, environment=None):
+            return prompt_availability("demo", no_input, input_stream, output_stream, environment or {})
+        self.assertEqual(tuple(ask()), (True, None))
+        self.assertEqual(ask(no_input=True).reason, "no-input")
+        self.assertEqual(ask(input_stream=PIPE).reason, "not-a-terminal")
+        self.assertEqual(ask(output_stream=PIPE).reason, "not-a-terminal")
+        self.assertEqual(ask(environment={"CI": "true"}).reason, "ci")
+        self.assertTrue(ask(environment={"CI": "false"}).allowed)
+        self.assertEqual(ask(environment={"TERM": "dumb"}).reason, "dumb-terminal")
+        self.assertEqual(ask(environment={"AI_AGENT": "claude-code"}).reason, "agent")
+
+    def test_color_depth_order(self):
+        truecolor = {"COLORTERM": "truecolor"}
+        self.assertEqual(detect_color_depth(TERMINAL, "demo", truecolor), 24)
+        self.assertEqual(detect_color_depth(TERMINAL, "demo", {"NO_COLOR": "1", "FORCE_COLOR": "3"}), 1)
+        self.assertEqual(detect_color_depth(TERMINAL, "demo", {"NO_COLOR": "", **truecolor}), 24)
+        self.assertEqual(detect_color_depth(TERMINAL, "demo", {"FORCE_COLOR": "0"}), 1)
+        self.assertEqual(detect_color_depth(PIPE, "demo", {"FORCE_COLOR": "2"}), 8)
+        self.assertEqual(detect_color_depth(TERMINAL, "demo", {"CI": "1"}), 1)
+        self.assertEqual(detect_color_depth(TERMINAL, "demo", {"CLAUDECODE": "1", "FORCE_COLOR": "3"}), 1)
+
+    def test_without_terminal_every_prompt_raises_with_the_flag(self):
+        session = PromptSession("demo", no_input=True, input_stream=TERMINAL, output_stream=TERMINAL, environment={})
+        self.assertEqual(session.mode, "none")
+        self.assertEqual(session.blocker_description, "se pasó --no-input")
+        with self.assertRaises(PromptUnavailableError) as raised:
+            session.select("¿Entorno?", [Choice("a")], flag="--environment")
+        self.assertEqual(raised.exception.flag, "--environment")
+        self.assertIn("pasá --environment", str(raised.exception))
+        session.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

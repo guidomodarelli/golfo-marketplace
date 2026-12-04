@@ -1229,8 +1229,28 @@
       "assertions": [
         { "type": "regex", "pattern": "(una (sola )?vez|una sola sesi[oó]n|nunca (se )?apag|sin (salir|apagar)|no (apagues|salgas)).{0,80}(crudo|raw)|(crudo|raw).{0,80}(una (sola )?vez|todo el script|toda la corrida|de punta a punta)", "description": "El modo crudo se toma una vez para toda la corrida" },
         { "type": "regex", "pattern": "despach|dispatch|repart|router|un (solo|único) (lector|listener|handler)", "description": "Un solo lector reparte las teclas entre el atajo y la pregunta" },
-        { "type": "regex", "pattern": "(sin|no (usar|uses)|reemplaz\\w*|quit\\w*|elimin\\w*).{0,40}readline|readline.{0,120}(Windows|corta|deja de|no llega|pierde)", "description": "Deja de usar readline en las preguntas por el corte en Windows" },
-        { "type": "regex", "pattern": "x1bOQ|x1b\\[12~|u001bOQ|F2.{0,60}(secuencia|sequence)", "description": "Reconoce las secuencias de F2" }
+        { "type": "regex", "pattern": "(sin|no (usar|uses)|dej\\w* de usar|reemplaz\\w*|quit\\w*|elimin\\w*|borr\\w*|sac\\w*).{0,40}readline|readline.{0,120}(Windows|corta|deja de|no llega|pierde)", "description": "Deja de usar readline en las preguntas por el corte en Windows" },
+        { "type": "regex", "pattern": "x1bOQ|x1b\\[12~|u001bOQ|F2.{0,60}(secuencia|sequence)|createPromptSession|PromptSession\\(|createKeyboard", "description": "Reconoce las secuencias de F2, a mano o con los módulos de scripts/prompts que ya las decodifican" }
+      ]
+    },
+    {
+      "id": "node-prompts-reuse-modules",
+      "description": "En Node sin librería de prompts, usa (copia o importa) los módulos de scripts/prompts de la skill en lugar de escribir el menú a mano.",
+      "input": "Tengo un script deploy.mjs en Node sin dependencias. Quiero que si falta --env pregunte con un menú con flechas y filtro, y que si falta --services deje elegir varios. No quiero instalar inquirer. Armalo y mostrame el código de las preguntas.",
+      "assertions": [
+        { "type": "regex", "pattern": "scripts/prompts|createPromptSession", "description": "Usa los módulos listos de la skill" },
+        { "type": "regex", "pattern": "multiselect", "description": "Usa el multiselect para los servicios" },
+        { "type": "regex", "pattern": "PromptUnavailableError|flag: '--", "description": "Sin terminal falla nombrando el flag en vez de preguntar" }
+      ]
+    },
+    {
+      "id": "python-prompts-reuse-modules",
+      "description": "En Python sin questionary, usa PromptSession de cli_prompts en lugar de input() o un menú propio.",
+      "input": "Script en Python 3.10, sin dependencias externas permitidas. Si falta --region tiene que preguntar con un select con flechas y una opción para escribir otra región, y pedir el token oculto. Escribime la parte de las preguntas.",
+      "assertions": [
+        { "type": "regex", "pattern": "cli_prompts|PromptSession", "description": "Usa el módulo cli_prompts de la skill" },
+        { "type": "regex", "pattern": "Other\\(|other=", "description": "Usa la opción «Otro…» del select" },
+        { "type": "regex", "pattern": "\\.secret\\(", "description": "Pide el token con el prompt de secreto" }
       ]
     }
   ]
