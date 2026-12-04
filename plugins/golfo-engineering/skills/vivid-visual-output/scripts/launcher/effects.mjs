@@ -6,6 +6,8 @@
  * Reglas de tamaño y de ancho: references/launcher.md («Tamaño y ancho»).
  */
 
+import { stripVTControlCharacters } from 'node:util';
+
 export const ESCAPE = '\x1b[';
 export const RESET = `${ESCAPE}0m`;
 /** Un cuadro cada 40 ms: fluido sin cargar la terminal. */
@@ -336,4 +338,18 @@ export function createAnimation(effectName, canvas, theme = DEFAULT_THEME) {
   const effect = EFFECTS[effectName];
   if (!effect) throw new Error(`launcher/effects:createAnimation: efecto desconocido «${effectName}». Efectos: ${LAUNCHER_EFFECTS.join(', ')}.`);
   return effect.create(canvas, theme);
+}
+
+/** Columnas que ocupa un texto en la terminal, sin contar los escapes de color ni de cursor. */
+export function visibleWidth(text) {
+  return [...stripVTControlCharacters(text)].length;
+}
+
+/**
+ * Filas físicas que ocupan unas líneas en una terminal de `columns` columnas: una línea más ancha se parte en varias.
+ * Quien redibuja una pregunta en su lugar sube esta cantidad de filas, no la cantidad de líneas.
+ */
+export function physicalRows(lines, columns) {
+  const width = Math.max(1, columns || 80);
+  return lines.reduce((total, line) => total + Math.max(1, Math.ceil(visibleWidth(line) / width)), 0);
 }

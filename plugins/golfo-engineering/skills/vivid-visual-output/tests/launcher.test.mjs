@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { EFFECTS, LAUNCHER_EFFECTS, MAXIMUM_HEADER_COLUMNS, canDrawWordmark, createAnimation, fittingCanvas } from '../scripts/launcher/effects.mjs';
+import { EFFECTS, LAUNCHER_EFFECTS, MAXIMUM_HEADER_COLUMNS, canDrawWordmark, createAnimation, fittingCanvas, physicalRows } from '../scripts/launcher/effects.mjs';
 import { F2_KEYS, SHIFT_F2_KEYS, createKeyboard, splitKeys } from '../scripts/launcher/keyboard.mjs';
 import { MINIMUM_SCROLL_ROWS, canPinHeader, createPinnedHeader, launcherConfigFile, readSavedEffect, resolveEffect, saveEffect } from '../scripts/launcher/pinned-header.mjs';
 
@@ -51,6 +51,12 @@ describe('tamaño y ancho del wordmark', () => {
       assert.equal(canvas.cellRows, 2, effectName);
       assert.equal(createAnimation(effectName, canvas).frame(400).length, 2, effectName);
     }
+  });
+
+  test('physicalRows cuenta las filas que ocupa una línea partida, sin contar los escapes', () => {
+    const legend = `${ESC}[1m F2 ${ESC}[0m ${'x'.repeat(50)}`;
+    assert.equal(physicalRows(['corta', legend], 40), 3);
+    assert.equal(physicalRows(['', 'a'.repeat(40)], 40), 2);
   });
 
   test('devuelve null si ni el tamaño 1 entra, para caer a la línea de texto', () => {
@@ -256,6 +262,20 @@ describe('encabezado fijo', () => {
     } finally {
       header.unpin();
     }
+  });
+
+  test('si al achicar ni el tamaño 1 entra, se suelta sin redibujar el lienzo ancho', () => {
+    const stream = fakeTerminal(120, 40);
+    const header = makeHeader(stream);
+    assert.equal(header.pin(), true);
+    const before = stream.output.length;
+    stream.columns = 30;
+    stream.emit('resize');
+    assert.equal(header.pinned, false);
+    const rowJump = new RegExp(`${ESC}\\[\\d+;1H`, 'g');
+    const anyEscape = new RegExp(`${ESC}(\\[[0-9;?]*[A-Za-z]|[78])`, 'g');
+    const rows = stream.output.slice(before).replace(rowJump, '\n').replace(anyEscape, '').split('\n');
+    for (const row of rows) assert.ok([...row].length <= 30, `mide ${[...row].length}`);
   });
 
   test('al achicar la ventana sin lugar, se suelta solo', () => {

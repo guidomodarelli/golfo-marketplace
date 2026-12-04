@@ -10,7 +10,7 @@
  */
 
 import { parseArgs } from 'node:util';
-import { ESCAPE, LAUNCHER_EFFECTS, RESET, canDrawWordmark, createTheme, foreground } from './effects.mjs';
+import { ESCAPE, LAUNCHER_EFFECTS, RESET, canDrawWordmark, createTheme, foreground, physicalRows } from './effects.mjs';
 import { ENTER_KEYS, createKeyboard } from './keyboard.mjs';
 import { createPinnedHeader, launcherConfigFile, resolveEffect } from './pinned-header.mjs';
 
@@ -82,11 +82,12 @@ const answered = (question, answer) => `${paint(COLORS.success, '✓')} ${questi
 /** `render()` da las líneas de la pregunta y `onKey(key, finish)` la actualiza; `finish` deja una línea resumida. */
 function ask({ render, onKey }) {
   return new Promise((resolve) => {
-    let drawnLines = 0;
+    // Filas físicas, no líneas: en una ventana angosta la leyenda se parte y hay que subir todas sus filas.
+    let drawnRows = 0;
     const draw = (lines) => {
-      const moveBack = drawnLines > 1 ? `\r${ESCAPE}${drawnLines - 1}A` : '\r';
+      const moveBack = drawnRows > 1 ? `\r${ESCAPE}${drawnRows - 1}A` : '\r';
       stream.write(`${moveBack}${ESCAPE}0J${lines.join('\n')}`);
-      drawnLines = lines.length;
+      drawnRows = physicalRows(lines, stream.columns);
     };
     const finish = (value, summary) => {
       keyboard.setActivePrompt(null);
@@ -177,6 +178,13 @@ process.on('uncaughtException', (caughtError) => {
   restoreTerminal();
   process.stderr.write(`✖ demo.mjs falló: ${caughtError.stack ?? caughtError}\n`);
   process.exit(1);
+});
+
+// Un SIGTERM (del proceso padre o de `kill`) no pasa por el teclado ni por las excepciones: sin esto, la shell
+// quedaría con la región de scroll fija y el cursor oculto.
+process.on('SIGTERM', () => {
+  restoreTerminal();
+  process.exit(143);
 });
 
 process.exit(await main());

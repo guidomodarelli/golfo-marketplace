@@ -305,6 +305,7 @@ process.on('uncaughtException', (caughtError) => {
   process.exit(1);
 });
 process.on('SIGINT', () => quit(130));
+process.on('SIGTERM', () => quit(143)); // sin esto, la shell quedaría en la pantalla alternativa y sin cursor
 stream.on('resize', () => { if (state.view === 'player') startEffect(); else drawMenu(); });
 
 stream.write(`${ALTERNATE_SCREEN_ON}${HIDE_CURSOR}`);

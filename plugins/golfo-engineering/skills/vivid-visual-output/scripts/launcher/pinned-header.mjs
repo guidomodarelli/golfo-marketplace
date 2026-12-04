@@ -191,8 +191,11 @@ export function createPinnedHeader({
 
   function onResize() {
     if (!state.pinned) return;
-    if (!load(state.effectName) || (stream.rows ?? 0) - state.rows < MINIMUM_SCROLL_ROWS) {
-      unpin();
+    // Si ni el tamaño 1 entra, el lienzo cargado es el del ancho anterior: dibujarlo partiría sus filas sobre lo de
+    // abajo, así que se suelta sin redibujar el encabezado.
+    const fits = load(state.effectName);
+    if (!fits || (stream.rows ?? 0) - state.rows < MINIMUM_SCROLL_ROWS) {
+      unpin({ redraw: fits });
       return;
     }
     setScrollRegion();
@@ -219,13 +222,13 @@ export function createPinnedHeader({
   }
 
   /** Deja el degradé quieto, devuelve el scroll normal y el cursor. Se puede llamar varias veces. */
-  function unpin() {
+  function unpin({ redraw = true } = {}) {
     if (!state.pinned) return;
     state.pinned = false;
     clearInterval(state.timer);
     stream.off?.('resize', onResize);
     state.notice = null;
-    draw(state.settled.frame(0));
+    if (redraw) draw(state.settled.frame(0));
     stream.write(`${SEQUENCES.saveCursor}${SEQUENCES.resetScrollRegion}${SEQUENCES.restoreCursor}${SEQUENCES.showCursor}`);
   }
 
