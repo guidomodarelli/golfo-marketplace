@@ -403,10 +403,18 @@ merge-base de su base:
 | Grupo | Corre cuando |
 |---|---|
 | `Shell suites` (`test:shell`, `compat:validate` y las suites de las demás skills) | Siempre |
-| Agent Ready en Linux, Windows y macOS, los shards de `bootstrap.bats` y `Browser registration` | El PR cambia `plugins/golfo-agent-ready/skills/agent-ready-setup/**`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.nvmrc`, `.gitattributes`, `.github/workflows/tests.yml`, el lanzador de bats (`scripts/run-bats.sh`) o el script de detección y su test. También cuando cambia un manifest de golfo-agent-ready (`plugin.json`, `.claude-plugin/`, `.codex-plugin/`) en algo distinto de `version`, o se agrega o borra un archivo en esas carpetas |
+| Agent Ready en Linux, Windows y macOS, los shards de `bootstrap.bats` y `Browser registration` | El PR cambia `plugins/golfo-agent-ready/skills/agent-ready-setup/**`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.nvmrc`, `.gitattributes`, el lanzador de bats (`scripts/run-bats.sh`) o el script de detección y su test. También cuando cambia lo que esas suites usan de `package.json` o de `.github/workflows/tests.yml` (ver abajo), o un manifest de golfo-agent-ready (`plugin.json`, `.claude-plugin/`, `.codex-plugin/`) en algo distinto de `version`, o se agrega o borra un archivo en esas carpetas |
 
 - Un bump de versión solo no dispara Agent Ready: las suites nunca leen la versión real, y
   `check-version-bump.js` ya la valida en cada PR.
+- De `package.json` cuenta cualquier campo que no sea `scripts` (dependencias, `packageManager`, `engines`),
+  los scripts que corre `pnpm install` (`postinstall`, `prepare` y similares) y los que corren los jobs de
+  Agent Ready, con todos los scripts que esos llaman. Sumar el script de otra suite, o agregarlo a `test`,
+  no dispara Agent Ready.
+- De `tests.yml` cuenta todo lo que está fuera de `jobs:` y cualquier job que mencione `agent_ready`: los
+  que dependen del área, el de detección y el check final `Tests`. Sumar un step al job `shell` no dispara
+  Agent Ready.
+- Si `package.json` o `tests.yml` no se pueden leer o separar en jobs, cualquier cambio en ellos dispara Agent Ready.
 - Un `push` a `main` y `workflow_dispatch` corren todo, sin filtro. Son la red de seguridad del filtro, así
   que en `main` una corrida nueva no cancela la anterior.
 - Si la detección no puede comparar, corre todo. El check `Tests` acepta un job salteado solo si la

@@ -11,6 +11,16 @@
  * `version` field (adding or removing a manifest file also counts). A pure version bump does not:
  * the suites never read the real version, and check-version-bump.js already validates it.
  *
+ * `package.json` and the tests workflow are shared by every suite, so only the parts the agent-ready
+ * jobs use count:
+ * - `package.json`: any field other than `scripts` (dependencies, `packageManager`, `engines`), the
+ *   install lifecycle scripts, and the scripts the agent-ready jobs run, with every script they call.
+ *   Adding the script of another suite, or a step to the `test` aggregate, does not count.
+ * - `.github/workflows/tests.yml`: anything outside `jobs:`, and any job that mentions `agent_ready`
+ *   (the jobs gated on the area, the detection job and the final `Tests` check). A step added to the
+ *   `shell` job does not count.
+ * If either file cannot be parsed, any change to it counts.
+ *
  * Any event other than `pull_request` (a push to main, workflow_dispatch) runs every area. If the
  * detection itself fails, every area runs too: skipping a suite by mistake is worse than running it.
  *
@@ -31,12 +41,10 @@ const AGENT_READY_AREA = 'agent_ready';
 /** Paths whose change needs the agent-ready-setup suites. A trailing slash matches a directory. */
 const AGENT_READY_TRIGGER_PATHS = [
   'plugins/golfo-agent-ready/skills/agent-ready-setup/',
-  'package.json',
   'pnpm-lock.yaml',
   'pnpm-workspace.yaml',
   '.nvmrc',
   '.gitattributes',
-  '.github/workflows/tests.yml',
   'scripts/detect-test-areas.js',
   'tests/detect-test-areas.bats',
   'scripts/run-bats.sh',
@@ -51,6 +59,23 @@ const MANIFEST_PATHS = [
 const IGNORED_MANIFEST_FIELD = 'version';
 const MODIFIED_STATUS = 'M';
 const JSON_EXTENSION = '.json';
+
+/** Files shared by every suite: only the parts the agent-ready jobs use count (see the header). */
+const PACKAGE_MANIFEST_PATH = 'package.json';
+const TESTS_WORKFLOW_PATH = '.github/workflows/tests.yml';
+const SCRIPTS_FIELD = 'scripts';
+/** Scripts that `pnpm install` itself runs in every agent-ready job. */
+const INSTALL_LIFECYCLE_SCRIPTS = ['pnpm:devPreinstall', 'preinstall', 'install', 'postinstall', 'preprepare', 'prepare', 'postprepare'];
+/** Hooks a package manager may run around a script (pnpm only with enable-pre-post-scripts). */
+const SCRIPT_HOOK_PREFIXES = ['pre', 'post'];
+/** The text every job tied to the area carries: its `if:`, the detection outputs or the final check. */
+const AGENT_READY_JOB_MARKER = 'agent_ready';
+/** `pnpm run <script>`, `pnpm <script>` or `npm run <script>` inside a workflow step or another script. */
+const SCRIPT_CALL_PATTERN = /(?<![\w-])(?:pnpm|npm)\s+(?:run\s+)?([\w:.@/-]+)/g;
+const WORKFLOW_JOBS_LINE = /^jobs:\s*(#.*)?$/;
+const WORKFLOW_JOB_KEY_LINE = /^ {2}([\w-]+):\s*(#.*)?$/;
+const WORKFLOW_BLANK_OR_COMMENT_LINE = /^\s*(#.*)?$/;
+const WORKFLOW_TOP_LEVEL_LINE = /^[^\s#]/;
 
 /**
  * Executes a Git command from the current directory and returns stdout.
@@ -118,6 +143,210 @@ function isManifestChangeRelevant(mergeBase, change) {
 }
 
 /**
+ * Reads a file at a commit, or returns null when the file does not exist there.
+ *
+ * @param {string} commit Commit to read from.
+ * @param {string} filePath Path relative to the repository root.
+ * @returns {string|null} The contents, or null.
+ */
+function fileAtCommit(commit, filePath) {
+  try {
+    return git(['show', `${commit}:${filePath}`]);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Splits a workflow into what lies outside `jobs:` and the text of each job, without a YAML parser:
+ * the detection job runs before `pnpm install`. Blank and comment lines right before a job key go with
+ * that job.
+ *
+ * @param {string} contents Raw workflow YAML.
+ * @returns {{outside: string, jobs: Map<string, string>}} The text outside `jobs:` and each job by id.
+ * @throws {Error} When there is no top-level `jobs:` key or a line does not belong to any job.
+ */
+function splitWorkflowJobs(contents) {
+  const lines = contents.split(/\r?\n/);
+  const jobsIndex = lines.findIndex((line) => WORKFLOW_JOBS_LINE.test(line));
+  if (jobsIndex === -1) {
+    throw new Error('the workflow has no top-level jobs: key');
+  }
+  const afterJobs = lines.findIndex((line, index) => index > jobsIndex && WORKFLOW_TOP_LEVEL_LINE.test(line));
+  const jobsEnd = afterJobs === -1 ? lines.length : afterJobs;
+  const jobs = new Map();
+  let currentJob = null;
+  let pendingLines = [];
+  for (const line of lines.slice(jobsIndex + 1, jobsEnd)) {
+    const jobKey = WORKFLOW_JOB_KEY_LINE.exec(line);
+    if (jobKey) {
+      if (jobs.has(jobKey[1])) {
+        throw new Error(`the workflow declares the job ${jobKey[1]} twice`);
+      }
+      currentJob = jobKey[1];
+      jobs.set(currentJob, [...pendingLines, line]);
+      pendingLines = [];
+    } else if (WORKFLOW_BLANK_OR_COMMENT_LINE.test(line)) {
+      pendingLines.push(line);
+    } else if (currentJob === null) {
+      throw new Error(`the line «${line.trim().slice(0, 60)}» under jobs: does not belong to any job`);
+    } else {
+      jobs.get(currentJob).push(...pendingLines, line);
+      pendingLines = [];
+    }
+  }
+  if (currentJob !== null) {
+    jobs.get(currentJob).push(...pendingLines);
+  }
+  const outside = [...lines.slice(0, jobsIndex + 1), ...lines.slice(jobsEnd)].join('\n');
+  return { outside, jobs: new Map([...jobs].map(([jobId, jobLines]) => [jobId, jobLines.join('\n')])) };
+}
+
+/**
+ * Lists the jobs of a workflow tied to the agent_ready area.
+ *
+ * @param {{jobs: Map<string, string>}} workflow A workflow split by splitWorkflowJobs.
+ * @returns {string[]} The text of each job that mentions the area.
+ */
+function agentReadyJobTexts(workflow) {
+  return [...workflow.jobs.values()].filter((jobText) => jobText.includes(AGENT_READY_JOB_MARKER));
+}
+
+/**
+ * Tells why a change to the tests workflow needs the agent-ready-setup suites.
+ *
+ * @param {string} before Workflow at the merge base.
+ * @param {string} after Workflow at HEAD.
+ * @returns {string|null} The part that changed, or null when only jobs outside the area changed.
+ * @throws {Error} When either version cannot be split into jobs.
+ */
+function workflowChangeReason(before, after) {
+  const baseWorkflow = splitWorkflowJobs(before);
+  const headWorkflow = splitWorkflowJobs(after);
+  if (baseWorkflow.outside !== headWorkflow.outside) {
+    return 'outside its jobs';
+  }
+  for (const jobId of new Set([...baseWorkflow.jobs.keys(), ...headWorkflow.jobs.keys()])) {
+    const baseJob = baseWorkflow.jobs.get(jobId) ?? '';
+    const headJob = headWorkflow.jobs.get(jobId) ?? '';
+    if (baseJob !== headJob && (baseJob.includes(AGENT_READY_JOB_MARKER) || headJob.includes(AGENT_READY_JOB_MARKER))) {
+      return `job ${jobId}`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Lists the scripts named by `pnpm run`, `pnpm` or `npm run` calls in a text.
+ *
+ * @param {string} text A workflow step or a script body.
+ * @returns {string[]} The script names, in order.
+ */
+function calledScripts(text) {
+  return [...text.matchAll(SCRIPT_CALL_PATTERN)].map((match) => match[1]);
+}
+
+/**
+ * Collects the scripts the agent-ready jobs can run: the install lifecycle, the ones their steps call,
+ * every script those call in either version, and the hooks around each.
+ *
+ * @param {string[]} jobTexts Agent-ready jobs of both versions of the workflow.
+ * @param {Record<string, string>[]} scriptTables The `scripts` field of both versions of package.json.
+ * @returns {Set<string>} The script names to compare.
+ */
+function agentReadyScriptNames(jobTexts, scriptTables) {
+  const names = new Set();
+  const called = (name) => ({ name, isHook: false });
+  const pending = [...INSTALL_LIFECYCLE_SCRIPTS, ...jobTexts.flatMap(calledScripts)].map(called);
+  while (pending.length > 0) {
+    const { name, isHook } = pending.pop();
+    if (names.has(name)) {
+      continue;
+    }
+    names.add(name);
+    // A hook has no hooks of its own: `prepretest` never runs, and expanding it would never end.
+    if (!isHook) {
+      pending.push(...SCRIPT_HOOK_PREFIXES.map((prefix) => ({ name: `${prefix}${name}`, isHook: true })));
+    }
+    for (const scripts of scriptTables) {
+      if (typeof scripts[name] === 'string') {
+        pending.push(...calledScripts(scripts[name]).map(called));
+      }
+    }
+  }
+  return names;
+}
+
+/**
+ * Tells why a change to package.json needs the agent-ready-setup suites.
+ *
+ * @param {string} before package.json at the merge base.
+ * @param {string} after package.json at HEAD.
+ * @param {string[]|null} jobTexts Agent-ready jobs of both versions of the workflow, or null when the
+ *   workflow could not be read: then any change to `scripts` counts.
+ * @returns {string|null} The field or script that changed, or null when only scripts of other suites changed.
+ */
+function packageChangeReason(before, after, jobTexts) {
+  const basePackage = JSON.parse(before);
+  const headPackage = JSON.parse(after);
+  for (const field of new Set([...Object.keys(basePackage), ...Object.keys(headPackage)])) {
+    if (field !== SCRIPTS_FIELD && JSON.stringify(basePackage[field]) !== JSON.stringify(headPackage[field])) {
+      return `field ${field}`;
+    }
+  }
+  const baseScripts = basePackage[SCRIPTS_FIELD] ?? {};
+  const headScripts = headPackage[SCRIPTS_FIELD] ?? {};
+  if (jobTexts === null) {
+    return JSON.stringify(baseScripts) === JSON.stringify(headScripts) ? null : `field ${SCRIPTS_FIELD}`;
+  }
+  for (const name of agentReadyScriptNames(jobTexts, [baseScripts, headScripts])) {
+    if (baseScripts[name] !== headScripts[name]) {
+      return `script ${name}`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Reads the agent-ready jobs of the tests workflow at the merge base and at HEAD.
+ *
+ * @param {string} mergeBase Commit to compare against.
+ * @returns {string[]|null} The job texts, or null when either version exists and cannot be split.
+ */
+function agentReadyJobsOfBothVersions(mergeBase) {
+  try {
+    return [mergeBase, 'HEAD']
+      .map((commit) => fileAtCommit(commit, TESTS_WORKFLOW_PATH))
+      .filter((contents) => contents !== null)
+      .flatMap((contents) => agentReadyJobTexts(splitWorkflowJobs(contents)));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Tells why a change to package.json or the tests workflow needs the agent-ready-setup suites.
+ *
+ * @param {string} mergeBase Commit to compare against.
+ * @param {{status: string, filePath: string}} change The changed file.
+ * @returns {string|null} The part that changed, or null when it only touches other suites.
+ */
+function sharedFileChangeReason(mergeBase, change) {
+  if (change.status !== MODIFIED_STATUS) {
+    return 'added or removed';
+  }
+  const before = git(['show', `${mergeBase}:${change.filePath}`]);
+  const after = git(['show', `HEAD:${change.filePath}`]);
+  try {
+    return change.filePath === PACKAGE_MANIFEST_PATH
+      ? packageChangeReason(before, after, agentReadyJobsOfBothVersions(mergeBase))
+      : workflowChangeReason(before, after);
+  } catch (parseError) {
+    return `could not be parsed (${parseError.message})`;
+  }
+}
+
+/**
  * Decides whether the change needs the agent-ready-setup suites.
  *
  * @param {string} eventName The GitHub event that started the workflow, or an empty string.
@@ -138,6 +367,18 @@ function decideAgentReady(eventName, baseReference) {
     return { needed: true, reason: `could not compare against ${baseReference} (${detail}); every area runs` };
   }
   for (const change of changes) {
+    if (change.filePath === PACKAGE_MANIFEST_PATH || change.filePath === TESTS_WORKFLOW_PATH) {
+      let reason;
+      try {
+        reason = sharedFileChangeReason(mergeBase, change);
+      } catch (sharedFileError) {
+        return { needed: true, reason: `could not compare ${change.filePath} (${sharedFileError.message}); every area runs` };
+      }
+      if (reason !== null) {
+        return { needed: true, reason: `${change.filePath} changed: ${reason}` };
+      }
+      continue;
+    }
     if (matchesAny(change.filePath, AGENT_READY_TRIGGER_PATHS)) {
       return { needed: true, reason: `${change.filePath} changed` };
     }
@@ -171,4 +412,14 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { AGENT_READY_TRIGGER_PATHS, MANIFEST_PATHS, decideAgentReady, matchesAny, withoutVersion };
+module.exports = {
+  AGENT_READY_TRIGGER_PATHS,
+  MANIFEST_PATHS,
+  agentReadyScriptNames,
+  decideAgentReady,
+  matchesAny,
+  packageChangeReason,
+  splitWorkflowJobs,
+  withoutVersion,
+  workflowChangeReason,
+};

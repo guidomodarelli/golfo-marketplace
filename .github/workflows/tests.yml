@@ -17,9 +17,10 @@ concurrency:
 
 jobs:
   # Decides which heavy areas this run needs (scripts/detect-test-areas.js). Pull requests run the
-  # agent-ready-setup suites only when they touch that skill, its tooling or a golfo-agent-ready manifest
-  # beyond its version; a push to main and workflow_dispatch always run everything. If the detection
-  # cannot compare, it asks for every area instead of skipping one.
+  # agent-ready-setup suites only when they touch that skill, its tooling, what those suites use of
+  # package.json and this workflow, or a golfo-agent-ready manifest beyond its version; a push to main
+  # and workflow_dispatch always run everything. If the detection cannot compare, it asks for every area
+  # instead of skipping one.
   changes:
     name: Detect changed areas
     runs-on: ubuntu-latest
