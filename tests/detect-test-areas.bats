@@ -12,7 +12,9 @@ setup() {
   done
   printf '%s\n' 'echo bootstrap' > "$repo_dir/plugins/golfo-agent-ready/skills/agent-ready-setup/scripts/bootstrap.sh"
   printf '%s\n' 'skill' > "$repo_dir/plugins/golfo-kit/skills/vivid-visual-output/SKILL.md"
-  printf '%s\n' '{}' > "$repo_dir/package.json"
+  write_package '"test:agent-ready": "pnpm run setup:agent-ready && bats suite.bats"' \
+    '"setup:agent-ready": "bash prepare.sh"' '"test:other": "node --test other.test.mjs"'
+  write_workflow 'pnpm run test:other' 'pnpm run test:agent-ready'
 
   git -C "$repo_dir" -c init.defaultBranch=main init -q
   git -C "$repo_dir" config user.name "Detect Areas Test"
@@ -34,6 +36,46 @@ teardown() {
 write_manifest() {
   printf '{\n  "name": "golfo-agent-ready",\n  "version": "%s",\n  "repository": "%s"\n}\n' "$2" "$3" \
     > "$repo_dir/plugins/golfo-agent-ready/$1"
+}
+
+# write_package <script entry>... : package.json with one devDependency and these scripts.
+write_package() {
+  local scripts
+  scripts=$(IFS=,; printf '%s' "$*")
+  printf '{\n  "name": "fixture",\n  "devDependencies": { "bats": "1.11.0" },\n  "scripts": { %s }\n}\n' "$scripts" \
+    > "$repo_dir/package.json"
+}
+
+# write_workflow <shell step> <agent-ready step> [extra agent-ready line]: a tests workflow shaped like the real one.
+write_workflow() {
+  mkdir -p "$repo_dir/.github/workflows"
+  cat > "$repo_dir/.github/workflows/tests.yml" <<EOF
+name: Tests
+on:
+  pull_request:
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      agent_ready: \${{ steps.detect.outputs.agent_ready }}
+    steps:
+      - id: detect
+        run: node scripts/detect-test-areas.js
+
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - run: $1
+
+  # The Linux run of the agent-ready-setup suites.
+  agent-ready-linux:
+    needs: changes
+    if: needs.changes.outputs.agent_ready == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: $2${3:+
+      - run: $3}
+EOF
 }
 
 commit_all() {
@@ -64,18 +106,74 @@ run_detect() {
   [[ "$output" == *"agent-ready-setup/scripts/bootstrap.sh changed"* ]]
 }
 
-@test "a change to package.json or the tests workflow runs the agent_ready area" {
-  printf '%s\n' '{"name": "x"}' > package.json
-  commit_all "Change package.json"
+@test "a script of another suite and its step in the shell job skip the agent_ready area" {
+  write_package '"test:agent-ready": "pnpm run setup:agent-ready && bats suite.bats"' \
+    '"setup:agent-ready": "bash prepare.sh"' '"test:other": "node --test other.test.mjs"' \
+    '"test:new": "node --test new.test.mjs"' '"test": "pnpm run test:other && pnpm run test:new"'
+  write_workflow 'pnpm run test:other && pnpm run test:new' 'pnpm run test:agent-ready'
+  commit_all "Add the suite of another skill"
+
+  run_detect
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"agent_ready=false"* ]]
+}
+
+@test "a script the agent-ready jobs run, directly or through another script, runs the agent_ready area" {
+  write_package '"test:agent-ready": "pnpm run setup:agent-ready && bats --timing suite.bats"' \
+    '"setup:agent-ready": "bash prepare.sh"' '"test:other": "node --test other.test.mjs"'
+  commit_all "Change the agent-ready script"
   run_detect
   [[ "$output" == *"agent_ready=true"* ]]
+  [[ "$output" == *"package.json changed: script test:agent-ready"* ]]
 
   git reset -q --hard main
-  mkdir -p .github/workflows
-  printf '%s\n' 'name: Tests' > .github/workflows/tests.yml
-  commit_all "Change tests workflow"
+  write_package '"test:agent-ready": "pnpm run setup:agent-ready && bats suite.bats"' \
+    '"setup:agent-ready": "bash prepare.sh --offline"' '"test:other": "node --test other.test.mjs"'
+  commit_all "Change a script the agent-ready script calls"
   run_detect
   [[ "$output" == *"agent_ready=true"* ]]
+  [[ "$output" == *"package.json changed: script setup:agent-ready"* ]]
+}
+
+@test "an install lifecycle script or a field other than scripts in package.json runs the agent_ready area" {
+  write_package '"test:agent-ready": "pnpm run setup:agent-ready && bats suite.bats"' \
+    '"setup:agent-ready": "bash prepare.sh"' '"test:other": "node --test other.test.mjs"' '"postinstall": "node setup.js"'
+  commit_all "Add a postinstall script"
+  run_detect
+  [[ "$output" == *"agent_ready=true"* ]]
+  [[ "$output" == *"package.json changed: script postinstall"* ]]
+
+  git reset -q --hard main
+  sed -i.bak 's/"bats": "1.11.0"/"bats": "1.12.0"/' package.json && rm -f package.json.bak
+  commit_all "Upgrade a devDependency"
+  run_detect
+  [[ "$output" == *"agent_ready=true"* ]]
+  [[ "$output" == *"package.json changed: field devDependencies"* ]]
+}
+
+@test "a change to an agent-ready job or outside the jobs of the workflow runs the agent_ready area" {
+  write_workflow 'pnpm run test:other' 'pnpm run test:agent-ready' 'pnpm run setup:browser'
+  commit_all "Add a step to the agent-ready job"
+  run_detect
+  [[ "$output" == *"agent_ready=true"* ]]
+  [[ "$output" == *"tests.yml changed: job agent-ready-linux"* ]]
+
+  git reset -q --hard main
+  sed -i.bak 's/^  pull_request:$/  pull_request:\n  workflow_dispatch:/' .github/workflows/tests.yml && rm -f .github/workflows/tests.yml.bak
+  commit_all "Add a trigger to the workflow"
+  run_detect
+  [[ "$output" == *"agent_ready=true"* ]]
+  [[ "$output" == *"tests.yml changed: outside its jobs"* ]]
+}
+
+@test "a workflow it cannot split into jobs runs the agent_ready area" {
+  printf '%s\n' 'name: Tests' 'jobs: {}' > .github/workflows/tests.yml
+  commit_all "Rewrite the workflow in flow style"
+
+  run_detect
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"agent_ready=true"* ]]
+  [[ "$output" == *"tests.yml changed"* ]]
 }
 
 @test "a change to the bats launcher runs the agent_ready area" {
