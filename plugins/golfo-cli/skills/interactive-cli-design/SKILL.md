@@ -141,7 +141,7 @@ run(valores)            → actúa
 
 ## Contrato de salida
 
-- **Tarjeta de encabezado.** Toda corrida abre con un recuadro con el nombre, la versión arriba a la derecha, un divisor dentro de la celda y una descripción breve; el `--help` también, en lugar de su línea de «qué hace». No va con `--version`, `--json` ni `--quiet`. Si el subcomando se eligió en el menú de la fila 3, la tarjeta va antes del menú y el subcomando no la repite. Cómo dibujarla: `vivid-visual-output` (`references/terminal.md`, «Anatomía de una corrida»).
+- **Lanzador.** Toda corrida abre con el nombre como wordmark de bloques de 2 filas y, debajo, la versión y una descripción breve; el `--help` también, en lugar de su línea de «qué hace». No va con `--version`, `--json` ni `--quiet`. Si el subcomando se eligió en el menú de la fila 3, el lanzador va antes del menú y el subcomando no lo repite. Cómo dibujarlo y cuándo brilla: `vivid-visual-output` (`references/terminal.md`, «Anatomía de una corrida»).
 - **stdout lleva datos. stderr, todo lo demás:** prompts, progreso, avisos y errores. Varias librerías dibujan en stdout por default, y ahí `tool | jq` se rompe. Cada referencia dice si hay que cambiarlo y cómo.
 - **Códigos de salida**, documentados en la ayuda: `0` bien, `1` falló, `2` uso incorrecto (también datos faltantes sin terminal), `130` cancelado. Una falla propia del dominio puede tener su código si un script necesita distinguirla.
 - **Cancelar.** Ctrl+C sale con 130, deja el cursor visible y dice que no se cambió nada. Cada librería avisa distinto, y un aviso sin chequear sigue el wizard con basura: revisar cada prompt. Desde el segundo Ctrl+C, ignorarlo: si no, corta el aviso o muestra un traceback mientras se cierra. Un wrapper de shell que delega en otro programa no se corta con el primero: lo deja manejar al hijo y solo espera su exit code. `SIGTERM`, que es como corta un agente, hace la misma limpieza y sale con 143. En Windows, Ctrl+Break llega como `SIGBREAK` y se trata como Ctrl+C.
@@ -155,7 +155,7 @@ run(valores)            → actúa
 - **Resultado vacío.** Una consulta sin resultados no es un error: exit 0, stdout vacío (con `--json`, el documento con la lista vacía) y en stderr qué se buscó y cómo ampliarlo («Ningún recurso en BR con estado inactive. Probá sin --status»).
 - **Errores.** Una línea con qué falló y qué hacer: el flag, los valores válidos y `Corré tool --help`. El stack trace, solo detrás de `--debug`. Sin datos sensibles: ni el cuerpo de una respuesta que trae credenciales generadas ni el mensaje de una excepción HTTP, que puede traer el token ([remote-actions.md](references/remote-actions.md#errores-sin-datos-sensibles)). Tampoco el valor de un flag que suele llevar un token aunque no se declare secreto, como un header: el error nombra el flag y su posición (`--header número 2`), no el valor.
 
-Cómo se ve todo esto (paleta, spinner, tablas, tarjeta, emojis, ancho, `NO_COLOR`) es de la skill `vivid-visual-output`, que el paso 5 del [Flujo](#flujo) carga siempre. Su procedimiento no se repite acá: se sigue el de ella.
+Cómo se ve todo esto (paleta, spinner, tablas, lanzador, emojis, ancho, `NO_COLOR`) es de la skill `vivid-visual-output`, que el paso 5 del [Flujo](#flujo) carga siempre. Su procedimiento no se repite acá: se sigue el de ella.
 
 ## Modo agente
 
@@ -164,7 +164,7 @@ Un agente usa el CLI sin poder contestar y paga cada línea en tokens. En modo a
 - **Nunca se bloquea:** sin prompts, pager, editor, navegador ni login interactivo. Sin secreto, exit 2 con cómo pasarlo.
 - **Da errores que se corrigen en un intento:** exit 2 con todos los flags que faltan, sus valores válidos (o el comando que los lista) y un comando listo para completar.
 - **Es determinista:** no usa respuestas recordadas ni defaults implícitos.
-- **Sale corto y plano**, aunque haya pseudoconsola: sin tarjeta, spinner, color ni emojis; una línea por paso.
+- **Sale corto y plano**, aunque haya pseudoconsola: sin lanzador, spinner, color ni emojis; una línea por paso.
 - **Confirma solo por flag:** una acción peligrosa sin su flag es exit 2, con el flag exacto y la sugerencia de `--dry-run`.
 - **Respeta un tope de espera** y sale con lo hecho al pasarlo.
 

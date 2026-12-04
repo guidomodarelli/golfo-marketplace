@@ -25,7 +25,7 @@ Decidir por stream, stdout y stderr por separado, y en este orden. Con `tool | j
 |---|---|---|
 | 1 | Salida para máquinas (`--json` y similares) | Nunca lleva decoración |
 | 2 | Flag explícito de la herramienta (`--color=never`, `--color=always`) | Manda el flag |
-| 3 | Modo agente ([abajo](#modo-agente)) | Texto plano, sin animación, sin tarjeta de encabezado ni emojis decorativos, aunque haya TTY y aunque esté `FORCE_COLOR` |
+| 3 | Modo agente ([abajo](#modo-agente)) | Texto plano, sin animación, sin lanzador ni emojis decorativos, aunque haya TTY y aunque esté `FORCE_COLOR` |
 | 4 | `NO_COLOR` no vacía, o `TERM=dumb` | Texto plano, aunque esté `FORCE_COLOR` |
 | 5 | `FORCE_COLOR=0` o `false` | Texto plano |
 | 6 | Otro `FORCE_COLOR` no vacío | Color aun en CI o sin TTY, pero sin animación si no hay TTY |
@@ -48,7 +48,7 @@ Un agente lee la salida como texto y paga cada línea en tokens: lo decorativo n
 | Codex | `CODEX_SESSION_ID` o `CODEX_THREAD_ID` no vacías | Vistas en `codex exec` el 2026-11-13, junto a `CODEX_CI=1` |
 | Hermes | `HERMES_AGENT=true` | **Sin verificar**: tomada del mapa de capacidades entre agentes |
 
-El modo agente es de `interactive-cli-design` (`references/agent-mode.md`): ahí está qué cambia en el CLI (no preguntar, errores autosuficientes, `--json`). Acá solo decide la capacidad: el kit devuelve profundidad 1 y expone `isAgent` para que quien llama saltee la tarjeta, los emojis y los íconos.
+El modo agente es de `interactive-cli-design` (`references/agent-mode.md`): ahí está qué cambia en el CLI (no preguntar, errores autosuficientes, `--json`). Acá solo decide la capacidad: el kit devuelve profundidad 1 y expone `isAgent` para que quien llama saltee el lanzador, los emojis y los íconos.
 
 Trampas de cada plataforma:
 
@@ -65,11 +65,10 @@ Trampas de cada plataforma:
 ## 2. Anatomía de una corrida
 
 ```text
-╭──────────────────────────────────────╮
-│ release-status                v2.3.0 │   tarjeta de encabezado: nombre y versión
-│ ──────────────────────────────────── │   divisor dentro de la celda, sin tocar los bordes
-│ Publica los servicios del monorepo.  │   descripción breve, una o dos líneas
-╰──────────────────────────────────────╯
+█▀█ █▀▀ █   █▀▀ ▄▀█ █▀ █▀▀ ▄▄ █▀ ▀█▀ ▄▀█ ▀█▀ █ █ █▀   lanzador: el nombre en bloques de 2 filas,
+█▀▄ ██▄ █▄▄ ██▄ █▀█ ▄█ ██▄    ▄█  █  █▀█  █  █▄█ ▄█   con el degradé del proyecto y su brillo
+v2.3.0 · Publica los servicios del monorepo.          línea de meta: versión y qué hace
+
 [1/4] Leer manifiestos
   ✓ hecho · 00:02
 [2/4] Compilar
@@ -84,13 +83,22 @@ api-gateway     3.14.2   ✓ hecho
 ╰────────────────────────────╯
 ```
 
-- **Toda corrida de un CLI o script abre con la tarjeta de encabezado:** un recuadro con el nombre de la herramienta a la izquierda, la versión arriba a la derecha, una línea divisoria y una descripción breve de qué hace. El divisor va dentro de la celda, con un espacio a cada lado, sin tocar los bordes: es una sola tarjeta, no una tabla de dos filas. Los kits la dibujan con `renderBox`, `Write-Box` o `render_box` pasándoles la versión. Si el nombre y la versión no entran en una fila, la versión baja a la siguiente, alineada a la derecha. Sin logos gigantes ni arte ASCII. No se muestra con `--version`, con una salida para máquinas (`--json`) ni con `--quiet`; con `--help`, la tarjeta reemplaza la línea de «qué hace».
-- El producto de la herramienta (tabla, lista, JSON) va a stdout. Tarjeta, pasos, spinner, resumen y errores van a stderr.
+- **Toda corrida de un CLI o script abre con el lanzador:** el nombre de la herramienta como wordmark, en letras de bloque de 2 filas (`▀▄█`) pintadas con el degradé del proyecto en diagonal, y debajo una línea de meta: la versión en el acento y en negrita, un `·` atenuado y una descripción breve de qué hace, atenuada y partida al ancho. Sin recuadro ni divisor: el nombre ya es el título, y un marco alrededor solo le quita presencia. Los kits lo dibujan con `renderLauncher` (Node), `Write-Launcher` (PowerShell) y `render_launcher` (bash y Python). No se muestra con `--version`, con una salida para máquinas (`--json`) ni con `--quiet`; con `--help`, el lanzador reemplaza la línea de «qué hace».
+  - **Cuándo baja a una línea.** Si el wordmark no entra en el ancho de layout, o el nombre trae un carácter que la fuente no tiene (la fuente cubre `a-z`, `0-9`, `-`, `_`, `.` y el espacio, sin distinguir mayúsculas), el nombre va en una sola línea, en negrita y en el acento (o con el degradé, donde el kit lo tiene), y la versión atenuada al lado.
+  - **Sin color, texto plano:** `release-status v2.3.0` y la descripción debajo, sin letras de bloque. Sin color se está escribiendo para un log, un pipe o un lector de pantalla, y ahí los bloques son ruido que se lee como basura. Bajo un agente, no hay lanzador.
+  - **Dos filas, no más.** El wordmark es la única letra grande del arranque: nada de logos de 5 o más filas, que empujan los pasos fuera de la pantalla. La excepción es el cartel de entorno peligroso, más abajo.
+- **El brillo del lanzador** (como el `colorshift` con que Omarchy anima su logo). Con TTY, color de 24 bits y animación posible, una franja clara recorre el wordmark en diagonal y vuelve a empezar mientras dura **la espera de arranque**: leer la configuración, autenticar, la primera consulta. Cuando la espera termina, el wordmark queda fijo en el degradé.
+  - Acompaña una espera real, nunca la crea: no hay `sleep` para mostrarlo, y si la espera termina antes del primer cuadro, no hay animación. Medirlo con trabajo de 0 ms.
+  - Mientras corre, el brillo **es** el indicador de esa espera: no se suma un spinner, y nada más escribe en la terminal, porque redibuja subiendo el cursor sobre el wordmark y cualquier línea nueva lo descoloca. Por eso cubre solo la espera de arranque, que es corta; una espera que puede pasar de unos segundos va en un paso con spinner y tiempo transcurrido.
+  - Con menos de 24 bits, sin TTY, en CI o bajo un agente, no hay brillo: el wordmark (o la línea) se dibuja una vez y el trabajo corre igual.
+  - Cuadros cada 40 ms; la franja mide 7 columnas, avanza 2 por cuadro y, entre barrido y barrido, el wordmark descansa 12 cuadros en el degradé. Los cuadros del ciclo se calculan una sola vez (el kit de PowerShell, el más lento, calcula cada uno la primera vez que lo usa, así un trabajo corto no los paga todos). Un Ctrl+C en medio deja el cursor visible y el wordmark donde estaba.
+  - Los kits lo corren con `withLauncherShimmer` (Node, sobre una promesa), `Wait-WithLauncherShimmer` (PowerShell, hasta que `-IsFinished` dé verdadero), `run_with_launcher_shimmer` (bash, sobre un comando) y `launcher_shimmer` (Python, un `with`).
+- El producto de la herramienta (tabla, lista, JSON) va a stdout. Lanzador, pasos, spinner, resumen y errores van a stderr.
 - El resumen dice qué pasó y qué hacer ahora. El código de salida dice lo mismo que el resumen.
 - **El resumen muestra lo que quedó en el sistema, no lo que se mandó.** Los IDs y datos se leen de vuelta de la fuente después de crear. Si la lectura falla, mostrar lo enviado marcado («según lo enviado») y avisar. Si la fuente devuelve datos enmascarados en algún entorno (PII en producción), mostrarlos con la marca «(enmascarado)», no como si fueran el dato real. Si falta un campo, «sin dato en <fuente>», atenuado. Agrupar el resumen por entidad (usuario, recurso).
 - **El entorno y la región van en el encabezado** del resumen y de cada reporte (chequeo de permisos, `--dry-run`), como etiquetas con color: `🧪 RELEASE · pruebas` en verde, `🚨 PROD · producción` en rojo. Sin color: `[RELEASE · pruebas]`.
 - **Entorno peligroso.** Al elegir producción, por flag, por archivo de configuración o en el menú, mostrar un cartel con fondo rojo y letras blancas, de hasta 80 columnas o el ancho de la terminal si es menor, con el nombre del entorno en letras grandes (5 filas de bloques `█`, todas del mismo ancho). Si la terminal es más angosta que el arte, sale sin las letras grandes. Sin color, el mismo cartel con bordes `│` y sin fondo. `render_danger_banner` del kit de Python lo dibuja. Después del cartel va la confirmación que pide escribir el nombre (`interactive-cli-design`, fila «Acción peligrosa»).
-  - Es una **excepción** a «sin logos gigantes ni arte ASCII» de la tarjeta de encabezado: esa regla es para la tarjeta. El cartel es una advertencia y tiene que verse.
+  - Es una **excepción** a «dos filas, no más» del lanzador: esa regla es para el arranque. El cartel es una advertencia y tiene que verse.
 - Los errores son una línea clara con color y símbolo, no un stack crudo. El detalle técnico va a un log o detrás de un flag.
 
 ## 3. Estados, tablas y listas
@@ -113,7 +121,7 @@ Diferenciar marca, texto y estados en vez de teñir todo del color de marca. Ele
 
 | Papel | Dónde aparece | Color |
 |---|---|---|
-| Marca y foco | Nombre en la tarjeta de encabezado, contador de pasos `[2/4]`, opción enfocada del selector | El acento del carácter del proyecto (o su degradado en la tarjeta) |
+| Marca y foco | Wordmark del lanzador y su versión, contador de pasos `[2/4]`, opción enfocada del selector | El acento del carácter del proyecto (o su degradado en el wordmark) |
 | Títulos de sección | `Uso:`, `Opciones:`, `Variables de entorno:` | Acento, en negrita |
 | Programa, subcomandos y comandos citados | Línea de uso, ejemplos, tabla de subcomandos, `` `tool --stop` `` dentro de una descripción | Primer plano, en negrita |
 | Flags y variables de entorno | Línea de uso, tabla de opciones, su tabla y el texto | Acento, sin negrita |
@@ -136,8 +144,8 @@ Patrones medidos en una CLI real y verificados en una pseudoconsola. Cada uno ti
 
 | Bloque | Con color | Sin color / agente |
 |---|---|---|
-| **Aire** | Un renglón en blanco antes de la tarjeta, de cada sección, del plan, del resumen, del error y del bloque de comando; nunca dos seguidos | Sin renglones extra |
-| **Tarjeta** | Borde con degradé por carácter (con menos de 24 bits, el acento), título del programa en negrita, versión atenuada a la derecha, divisor y descripción atenuada; hasta 80 columnas | Recuadro ASCII `+---+` (o nada bajo un agente) |
+| **Aire** | Un renglón en blanco antes del lanzador, de cada sección, del plan, del resumen, del error y del bloque de comando; nunca dos seguidos | Sin renglones extra |
+| **Lanzador** | Wordmark de bloques de 2 filas con degradé en diagonal (con menos de 24 bits, el acento en negrita) y su brillo durante la espera de arranque; debajo, `v2.3.0` en el acento, `·` y la descripción atenuados; hasta 80 columnas | `nombre v2.3.0` y la descripción en texto plano (nada bajo un agente) |
 | **Sección** | `── Título ──────` con regla atenuada de 44 columnas como máximo y el título en el acento | Solo el título |
 | **Datos de un plan** | Etiqueta atenuada con `:` y valor en el primer plano; el comando, con el color de comando | `Etiqueta: valor` |
 | **Paso** | Un renglón por paso: spinner, `[1/3]` atenuado, título, barra de progreso `━━━───` (16 celdas, solo con total conocido) y `7s / 120s`; al terminar, ese renglón se reemplaza por `✔ [1/3] título 1.2s`, o por `✖ [1/3] título` si falló. Un resultado esperado (código «no encontrado») cuenta como hecho | Título, `  + hecho · 2s` y latido cada 20 s; el agente solo ve el título |
@@ -191,7 +199,7 @@ Para roles fijos de la interfaz, no para valores: el comando para repetir la cor
 
 ## 4. Ancho
 
-- **Tablas y recuadros miden como máximo 80 columnas**, o el ancho de la terminal si es menor. También la tarjeta de encabezado, el resumen y la tabla del `--help`. Sin TTY, el tope es 80. Los kits lo aplican con `layoutWidth`, `Get-LayoutWidth` o `layout_width` (`MAXIMUM_LAYOUT_COLUMNS`).
+- **Tablas y recuadros miden como máximo 80 columnas**, o el ancho de la terminal si es menor. También el lanzador, el resumen y la tabla del `--help`. Sin TTY, el tope es 80. Los kits lo aplican con `layoutWidth`, `Get-LayoutWidth` o `layout_width` (`MAXIMUM_LAYOUT_COLUMNS`).
 - Con TTY, leer el ancho real en cada dibujo, porque puede cambiar durante la corrida. Fuera de tablas y recuadros, sin TTY no hay ancho: no truncar ni partir las demás líneas.
 - **Si la tabla no entra, primero achicar columnas.** Empezar por la más ancha, de a una, sin bajar del mínimo de cada columna (su parte indivisible más larga: una palabra, un ID), y partir esas celdas en varias líneas. Recién si ni así entra, pasar a formato apilado: una línea por campo debajo del nombre. Después de partir, cada columna mide lo que ocupa su línea más ancha. Nunca truncar un dato. `renderTable` de Node lo hace con `fitColumnWidths`, y el kit de Python trae `fit_column_widths`; los kits de PowerShell y bash apilan directo: si el proyecto los usa con una columna larga, portar esa función.
 - **Un dato que se copia nunca se parte.** Una URL, un mail o un ID más ancho que la línea va solo en su renglón, entero y sin sangría, aunque se pase del ancho (dentro de un recuadro, sin borde): partirlo rompe el clic y el copiado. Los tres kits y el de Python lo hacen al partir.
@@ -250,6 +258,8 @@ const THEME = {
     error: { rgb: [244, 118, 118], ansi256: 210, ansi16: 31 },
   },
   gradient: { from: [94, 196, 182], to: [122, 176, 255] },
+  // Brillo del lanzador: color de la franja, su ancho y su paso en columnas, y el ritmo del ciclo.
+  shimmer: { highlight: [236, 246, 255], bandColumns: 7, stepColumns: 2, frameMs: 40, restFrames: 12 },
   statuses: {
     done: { glyph: '✓', word: 'hecho' },
     skipped: { glyph: '↷', word: 'saltado' },
@@ -299,7 +309,7 @@ function createOutput(stream) {
   return {
     stream,
     depth,
-    isAgent: isAgentSession(), // sin tarjeta de encabezado, emojis ni íconos
+    isAgent: isAgentSession(), // sin lanzador, emojis ni íconos
     canAnimate: depth > 1 && Boolean(stream.isTTY),
     get width() {
       return stream.isTTY ? stream.columns : Infinity;
@@ -492,37 +502,128 @@ function renderStackedRows(output, columns, rows) {
     .trimEnd();
 }
 
-/** Recuadro. Con `version` es la tarjeta de encabezado: la versión arriba a la derecha y un divisor bajo el título. */
-function renderBox(output, title, lines, { version } = {}) {
-  const versionLabel = version ? `v${version}` : '';
-  const titleRowWidth = visibleWidth(title) + (versionLabel ? COLUMN_GAP + visibleWidth(versionLabel) : 0);
+/** Recuadro con título, para el resumen y los avisos largos. */
+function renderBox(output, title, lines) {
   const maximumInnerWidth = Math.max(output.layoutWidth - 4, 1);
-  const innerWidth = Math.min(Math.max(titleRowWidth, ...lines.map(visibleWidth)), maximumInnerWidth);
+  const innerWidth = Math.min(Math.max(visibleWidth(title), ...lines.map(visibleWidth)), maximumInnerWidth);
   const border = (text) => paint(output, 'accent', text);
   const toRow = (content) => `${border('│')} ${content} ${border('│')}`;
-  const paintTitle = (text) => paintGradient(output, text);
-  const versionText = (width) => paint(output, 'muted', padVisible(versionLabel, width, { alignRight: true }));
-  const titleRows =
-    versionLabel && titleRowWidth <= innerWidth
-      ? [toRow(`${paintTitle(title)}${versionText(innerWidth - visibleWidth(title))}`)]
-      : [
-          // El título no es un dato que se copia: una palabra más ancha que el recuadro se recorta.
-          ...wrapText(title, innerWidth).map((line) =>
-            toRow(paintTitle(padVisible(truncateVisible(line, innerWidth), innerWidth))),
-          ),
-          ...(versionLabel ? [toRow(versionText(innerWidth))] : []),
-        ];
   return [
     border(`╭${'─'.repeat(innerWidth + 2)}╮`),
-    ...titleRows,
-    // El divisor queda dentro de la celda, sin tocar los bordes: es una sola tarjeta, no una tabla de dos filas.
-    ...(versionLabel ? [toRow(paint(output, 'muted', '─'.repeat(innerWidth)))] : []),
+    // El título no es un dato que se copia: una palabra más ancha que el recuadro se recorta.
+    ...wrapText(title, innerWidth).map((line) =>
+      toRow(paintGradient(output, padVisible(truncateVisible(line, innerWidth), innerWidth))),
+    ),
     // Un dato más ancho que el recuadro (una URL) va entero y sin borde: con borde se partiría o se cortaría.
     ...lines
       .flatMap((line) => wrapText(line, innerWidth))
       .map((line) => (visibleWidth(line) > innerWidth ? line : toRow(padVisible(line, innerWidth)))),
     border(`╰${'─'.repeat(innerWidth + 2)}╯`),
   ].join('\n');
+}
+
+// Letras de bloque del lanzador: 2 filas del mismo ancho por carácter, sin distinguir mayúsculas.
+const WORDMARK_FONT = {
+  a: ['▄▀█', '█▀█'], b: ['█▄▄', '█▄█'], c: ['█▀▀', '█▄▄'], d: ['█▀▄', '█▄▀'], e: ['█▀▀', '██▄'],
+  f: ['█▀▀', '█▀ '], g: ['█▀▀', '█▄█'], h: ['█ █', '█▀█'], i: ['█', '█'], j: ['  █', '█▄█'],
+  k: ['█▄▀', '█ █'], l: ['█  ', '█▄▄'], m: ['█▀▄▀█', '█ ▀ █'], n: ['█▄ █', '█ ▀█'], o: ['█▀█', '█▄█'],
+  p: ['█▀█', '█▀▀'], q: ['█▀█', '▀▀█'], r: ['█▀█', '█▀▄'], s: ['█▀', '▄█'], t: ['▀█▀', ' █ '],
+  u: ['█ █', '█▄█'], v: ['█ █', '▀▄▀'], w: ['█ █ █', '▀▄▀▄▀'], x: ['▀▄▀', '█ █'], y: ['█▄█', ' █ '],
+  z: ['▀█', '█▄'], 0: ['█▀█', '█▄█'], 1: ['▄█', ' █'], 2: ['▀█', '█▄'], 3: ['▀▀█', '▄██'],
+  4: ['█ █', '▀▀█'], 5: ['█▀', '▄█'], 6: ['█▄▄', '█▄█'], 7: ['▀▀█', '  █'], 8: ['███', '█▄█'],
+  9: ['█▀█', '▀▀█'], '-': ['▄▄', '  '], _: ['  ', '▄▄'], '.': [' ', '▄'], ' ': ['  ', '  '],
+};
+
+/** Las 2 filas del wordmark, o null si algún carácter no está en la fuente. */
+function wordmarkRows(name) {
+  const glyphs = [...name.toLowerCase()].map((character) => WORDMARK_FONT[character]);
+  if (glyphs.length === 0 || glyphs.some((glyph) => !glyph)) return null;
+  return [0, 1].map((rowIndex) => glyphs.map((glyph) => glyph[rowIndex]).join(' '));
+}
+
+const mixRgb = (from, to, ratio) => from.map((channel, index) => Math.round(channel + (to[index] - channel) * ratio));
+
+/** Degradé en diagonal; con `bandCenter`, la franja del brillo aclara las celdas cercanas a esa diagonal. */
+function paintWordmark(output, rows, bandCenter = null) {
+  if (output.depth < 24) return rows.map((row) => paint(output, 'accent', row, { bold: true }));
+  const { highlight, bandColumns } = THEME.shimmer;
+  const lastDiagonal = Math.max(rows[0].length - 1 + 2 * (rows.length - 1), 1);
+  return rows.map((row, rowIndex) => {
+    const cells = [...row].map((cell, column) => {
+      if (cell === ' ') return cell;
+      const diagonal = column + 2 * rowIndex; // la fila de abajo va corrida: el degradé y el brillo caen en diagonal
+      const base = mixRgb(THEME.gradient.from, THEME.gradient.to, diagonal / lastDiagonal);
+      const closeness = bandCenter === null ? 0 : Math.max(0, 1 - Math.abs(diagonal - bandCenter) / bandColumns);
+      return `${ESCAPE}38;2;${mixRgb(base, highlight, closeness ** 2).join(';')}m${cell}`;
+    });
+    return `${cells.join('')}${RESET}`;
+  });
+}
+
+/**
+ * Lanzador: el nombre como wordmark de 2 filas y, debajo, la versión y qué hace. Devuelve las líneas y las filas
+ * del wordmark, que el brillo necesita para redibujarlo (null si bajó a una línea o no hay color).
+ */
+function renderLauncher(output, { name, version, description }) {
+  const versionLabel = `v${version}`;
+  if (output.depth === 1) {
+    return { wordmark: null, lines: [`${name} ${versionLabel}`, ...wrapText(description, output.layoutWidth)] };
+  }
+  const rows = wordmarkRows(name);
+  if (!rows || visibleWidth(rows[0]) > output.layoutWidth) {
+    const titleLine = `${paintGradient(output, name)} ${paint(output, 'muted', versionLabel)}`;
+    const descriptionLines = wrapText(description, output.layoutWidth).map((line) => paint(output, 'muted', line));
+    return { wordmark: null, lines: [titleLine, ...descriptionLines] };
+  }
+  // La descripción sigue a la versión; si se parte, sus renglones quedan alineados debajo de su primera palabra.
+  const metaPrefixWidth = visibleWidth(versionLabel) + 3;
+  const metaLines = wrapText(description, Math.max(output.layoutWidth - metaPrefixWidth, 1)).map((line, index) => {
+    const prefix = index === 0
+      ? `${paint(output, 'accent', versionLabel, { bold: true })} ${paint(output, 'muted', '·')} `
+      : ' '.repeat(metaPrefixWidth);
+    return `${prefix}${paint(output, 'muted', line)}`;
+  });
+  return { wordmark: rows, lines: [...paintWordmark(output, rows), ...metaLines] };
+}
+
+/** Los cuadros de un ciclo del brillo: un barrido en diagonal y un descanso en el degradé. */
+function shimmerCycle(output, rows) {
+  const { bandColumns, stepColumns, restFrames } = THEME.shimmer;
+  const lastDiagonal = rows[0].length - 1 + 2 * (rows.length - 1);
+  const frames = [];
+  for (let bandCenter = -bandColumns; bandCenter <= lastDiagonal + bandColumns; bandCenter += stepColumns) {
+    frames.push(paintWordmark(output, rows, bandCenter));
+  }
+  return [...frames, ...Array(restFrames).fill(paintWordmark(output, rows))];
+}
+
+/**
+ * Espera `work` (una promesa ya en marcha) con el brillo sobre el lanzador recién escrito, que tiene que ser lo
+ * último en la terminal. Mientras dura, nada más escribe: el brillo sube el cursor para redibujar el wordmark.
+ * Sin 24 bits o sin animación, solo espera.
+ */
+async function withLauncherShimmer(output, launcher, work) {
+  if (!launcher.wordmark || !output.canAnimate || output.depth < 24) return work;
+  const frames = shimmerCycle(output, launcher.wordmark);
+  const linesAbove = launcher.lines.length; // el cursor está en el renglón siguiente a la última línea
+  const linesBelowWordmark = linesAbove - launcher.wordmark.length + 1;
+  const draw = (paintedRows) => {
+    const rows = paintedRows.map((row) => `${ESCAPE}2K${row}`).join('\n');
+    output.stream.write(`${ESCAPE}${linesAbove}A\r${rows}\r${ESCAPE}${linesBelowWordmark}B`);
+  };
+  let frameIndex = 0;
+  output.stream.write(HIDE_CURSOR);
+  const timer = setInterval(() => {
+    draw(frames[frameIndex % frames.length]);
+    frameIndex += 1;
+  }, THEME.shimmer.frameMs);
+  try {
+    return await work;
+  } finally {
+    clearInterval(timer);
+    if (frameIndex > 0) draw(paintWordmark(output, launcher.wordmark)); // se asienta en el degradé
+    output.stream.write(SHOW_CURSOR);
+  }
 }
 
 function formatElapsed(elapsedMs) {
@@ -620,6 +721,9 @@ $script:Theme = @{
   SpinnerFrames     = @(0x280B, 0x2819, 0x2839, 0x2838, 0x283C, 0x2834, 0x2826, 0x2827, 0x2807, 0x280F) | ForEach-Object { [string][char]$_ }
   SpinnerIntervalMs = 90
   HeartbeatSeconds  = 20
+  Gradient          = @{ From = @(94, 196, 182); To = @(122, 176, 255) }
+  # Brillo del lanzador: color de la franja, su ancho y su paso en columnas, y el ritmo del ciclo.
+  Shimmer           = @{ Highlight = @(236, 246, 255); BandColumns = 7; StepColumns = 2; FrameMs = 40; RestFrames = 12 }
 }
 
 # Modo agente (seccion 1): renombrar TOOL_AGENT por herramienta. Valor esperado, o $null si alcanza con no vacia.
@@ -859,42 +963,24 @@ function Get-RenderedTable {
   return , $lines.ToArray()
 }
 
-# Con -Version es la tarjeta de encabezado: la versión arriba a la derecha y un divisor bajo el título.
+# Recuadro con titulo, para el resumen y los avisos largos.
 function Write-Box {
   param(
     [Parameter(Mandatory)][hashtable]$Output,
     [Parameter(Mandatory)][string]$Title,
-    [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Lines,
-    [string]$Version
+    [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Lines
   )
 
-  $versionLabel = ''
-  if ($Version) { $versionLabel = "v$Version" }
-  $titleRowWidth = Get-VisibleWidth $Title
-  if ($versionLabel) { $titleRowWidth += $script:ColumnGap.Length + (Get-VisibleWidth $versionLabel) }
-  $widest = $titleRowWidth
+  $widest = Get-VisibleWidth $Title
   foreach ($line in $Lines) { $widest = [Math]::Max($widest, (Get-VisibleWidth $line)) }
   $innerWidth = [Math]::Min($widest, [Math]::Max((Get-LayoutWidth -Output $Output) - 4, 1))
   $horizontal = ([string][char]0x2500) * ($innerWidth + 2)
   $side = Format-Paint -Output $Output -ColorName accent -Text ([string][char]0x2502)
   Write-Ui (Format-Paint -Output $Output -ColorName accent -Text "$([char]0x256D)$horizontal$([char]0x256E)")
-  if ($versionLabel -and $titleRowWidth -le $innerWidth) {
-    $titleText = Format-Paint -Output $Output -ColorName accent -Bold -Text $Title
-    $versionText = Format-Paint -Output $Output -ColorName muted -Text (Format-Pad -Text $versionLabel -Width ($innerWidth - (Get-VisibleWidth $Title)) -AlignRight)
-    Write-Ui "$side $titleText$versionText $side"
-  } else {
-    foreach ($line in (Split-TextToWidth -Text $Title -Width $innerWidth)) {
-      # El titulo no es un dato que se copia: una palabra mas ancha que el recuadro se recorta.
-      if ((Get-VisibleWidth $line) -gt $innerWidth) { $line = "$(Get-FittingPrefix -Text $line -Width ([Math]::Max($innerWidth - 1, 1)))$([char]0x2026)" }
-      Write-Ui "$side $(Format-Paint -Output $Output -ColorName accent -Bold -Text (Format-Pad -Text $line -Width $innerWidth)) $side"
-    }
-    if ($versionLabel) {
-      Write-Ui "$side $(Format-Paint -Output $Output -ColorName muted -Text (Format-Pad -Text $versionLabel -Width $innerWidth -AlignRight)) $side"
-    }
-  }
-  if ($versionLabel) {
-    # El divisor queda dentro de la celda, sin tocar los bordes: es una sola tarjeta, no dos filas.
-    Write-Ui "$side $(Format-Paint -Output $Output -ColorName muted -Text (([string][char]0x2500) * $innerWidth)) $side"
+  foreach ($line in (Split-TextToWidth -Text $Title -Width $innerWidth)) {
+    # El titulo no es un dato que se copia: una palabra mas ancha que el recuadro se recorta.
+    if ((Get-VisibleWidth $line) -gt $innerWidth) { $line = "$(Get-FittingPrefix -Text $line -Width ([Math]::Max($innerWidth - 1, 1)))$([char]0x2026)" }
+    Write-Ui "$side $(Format-Paint -Output $Output -ColorName accent -Bold -Text (Format-Pad -Text $line -Width $innerWidth)) $side"
   }
   foreach ($sourceLine in $Lines) {
     foreach ($line in (Split-TextToWidth -Text $sourceLine -Width $innerWidth)) {
@@ -904,6 +990,146 @@ function Write-Box {
     }
   }
   Write-Ui (Format-Paint -Output $Output -ColorName accent -Text "$([char]0x2570)$horizontal$([char]0x256F)")
+}
+
+# Letras de bloque del lanzador: 2 filas del mismo ancho por caracter, sin distinguir mayusculas. En codigo
+# ASCII para que el kit lo siga siendo: T es la mitad de arriba, B la de abajo y F el bloque lleno.
+$script:WordmarkFont = @{
+  a = 'BTF', 'FTF'; b = 'FBB', 'FBF'; c = 'FTT', 'FBB'; d = 'FTB', 'FBT'; e = 'FTT', 'FFB'; f = 'FTT', 'FT '
+  g = 'FTT', 'FBF'; h = 'F F', 'FTF'; i = 'F', 'F'; j = '  F', 'FBF'; k = 'FBT', 'F F'; l = 'F  ', 'FBB'
+  m = 'FTBTF', 'F T F'; n = 'FB F', 'F TF'; o = 'FTF', 'FBF'; p = 'FTF', 'FTT'; q = 'FTF', 'TTF'; r = 'FTF', 'FTB'
+  s = 'FT', 'BF'; t = 'TFT', ' F '; u = 'F F', 'FBF'; v = 'F F', 'TBT'; w = 'F F F', 'TBTBT'; x = 'TBT', 'F F'
+  y = 'FBF', ' F '; z = 'TF', 'FB'; '0' = 'FTF', 'FBF'; '1' = 'BF', ' F'; '2' = 'TF', 'FB'; '3' = 'TTF', 'BFF'
+  '4' = 'F F', 'TTF'; '5' = 'FT', 'BF'; '6' = 'FBB', 'FBF'; '7' = 'TTF', '  F'; '8' = 'FFF', 'FBF'; '9' = 'FTF', 'TTF'
+  '-' = 'BB', '  '; '_' = '  ', 'BB'; '.' = ' ', 'B'; ' ' = '  ', '  '
+}
+
+# Las 2 filas del wordmark, o $null si algun caracter no esta en la fuente.
+function Get-WordmarkRows {
+  param([Parameter(Mandatory)][string]$Name)
+
+  $codes = @('', '')
+  foreach ($character in $Name.ToCharArray()) {
+    $glyph = $script:WordmarkFont[[string]$character]
+    if (-not $glyph) { return $null }
+    for ($row = 0; $row -lt 2; $row++) {
+      if ($codes[$row].Length -gt 0) { $codes[$row] += ' ' }
+      $codes[$row] += $glyph[$row]
+    }
+  }
+  if (-not $codes[0]) { return $null }
+  $blocks = $codes | ForEach-Object { $_.Replace('T', [string][char]0x2580).Replace('B', [string][char]0x2584).Replace('F', [string][char]0x2588) }
+  return , @($blocks)
+}
+
+# Degradado en diagonal; con -BandCenter, la franja del brillo aclara las celdas cercanas a esa diagonal.
+function Format-Wordmark {
+  param([Parameter(Mandatory)][hashtable]$Output, [Parameter(Mandatory)][string[]]$Rows, [int]$BandCenter = [int]::MinValue)
+
+  if ($Output.Depth -lt 24) { return , @($Rows | ForEach-Object { Format-Paint -Output $Output -ColorName accent -Bold -Text $_ }) }
+  $from = $script:Theme.Gradient.From
+  $to = $script:Theme.Gradient.To
+  $shimmer = $script:Theme.Shimmer
+  $lastDiagonal = [Math]::Max($Rows[0].Length - 1 + 2 * ($Rows.Count - 1), 1)
+  $painted = New-Object System.Collections.Generic.List[string]
+  for ($rowIndex = 0; $rowIndex -lt $Rows.Count; $rowIndex++) {
+    $builder = New-Object System.Text.StringBuilder
+    $row = $Rows[$rowIndex]
+    for ($column = 0; $column -lt $row.Length; $column++) {
+      $cell = $row[$column]
+      if ($cell -eq ' ') { [void]$builder.Append(' '); continue }
+      $diagonal = $column + 2 * $rowIndex # la fila de abajo va corrida: el degradado y el brillo caen en diagonal
+      $closeness = 0.0
+      if ($BandCenter -ne [int]::MinValue) { $closeness = [Math]::Max(0.0, 1.0 - [Math]::Abs($diagonal - $BandCenter) / $shimmer.BandColumns) }
+      $channels = for ($channel = 0; $channel -lt 3; $channel++) {
+        $base = $from[$channel] + ($to[$channel] - $from[$channel]) * $diagonal / $lastDiagonal
+        [int][Math]::Round($base + ($shimmer.Highlight[$channel] - $base) * $closeness * $closeness)
+      }
+      [void]$builder.Append("$($script:Escape)[38;2;$($channels -join ';')m$cell")
+    }
+    $painted.Add("$($builder.ToString())$($script:Reset)")
+  }
+  return , $painted.ToArray()
+}
+
+# Lanzador: el nombre como wordmark de 2 filas y, debajo, la version y que hace. Lo escribe y devuelve
+# @{ Wordmark; Lines } para el brillo (Wordmark es $null si bajo a una linea o no hay color).
+function Write-Launcher {
+  param(
+    [Parameter(Mandatory)][hashtable]$Output,
+    [Parameter(Mandatory)][string]$Name,
+    [Parameter(Mandatory)][string]$Version,
+    [Parameter(Mandatory)][string]$Description
+  )
+
+  $versionLabel = "v$Version"
+  $layoutWidth = Get-LayoutWidth -Output $Output
+  $lines = New-Object System.Collections.Generic.List[string]
+  $rows = $null
+  if ($Output.Depth -gt 1) { $rows = Get-WordmarkRows -Name $Name }
+  if ($Output.Depth -le 1) {
+    $lines.Add("$Name $versionLabel")
+    foreach ($line in (Split-TextToWidth -Text $Description -Width $layoutWidth)) { $lines.Add($line) }
+  } elseif (-not $rows -or $rows[0].Length -gt $layoutWidth) {
+    $rows = $null
+    $lines.Add("$(Format-Paint -Output $Output -ColorName accent -Bold -Text $Name) $(Format-Paint -Output $Output -ColorName muted -Text $versionLabel)")
+    foreach ($line in (Split-TextToWidth -Text $Description -Width $layoutWidth)) { $lines.Add((Format-Paint -Output $Output -ColorName muted -Text $line)) }
+  } else {
+    foreach ($line in (Format-Wordmark -Output $Output -Rows $rows)) { $lines.Add($line) }
+    # La descripcion sigue a la version; si se parte, sus renglones quedan alineados debajo de su primera palabra.
+    $prefixWidth = $versionLabel.Length + 3
+    $prefix = "$(Format-Paint -Output $Output -ColorName accent -Bold -Text $versionLabel) $(Format-Paint -Output $Output -ColorName muted -Text ([string][char]0x00B7)) "
+    foreach ($line in (Split-TextToWidth -Text $Description -Width ([Math]::Max($layoutWidth - $prefixWidth, 1)))) {
+      $lines.Add("$prefix$(Format-Paint -Output $Output -ColorName muted -Text $line)")
+      $prefix = ' ' * $prefixWidth
+    }
+  }
+  foreach ($line in $lines) { Write-Ui $line }
+  return @{ Wordmark = $rows; Lines = $lines.ToArray() }
+}
+
+# Espera hasta que $IsFinished devuelva verdadero, con el brillo sobre el lanzador recien escrito, que tiene que
+# ser lo ultimo en la consola: el brillo sube el cursor para redibujar. Sin 24 bits o sin animacion, solo espera.
+# Cada cuadro se calcula la primera vez que hace falta, asi un trabajo corto no paga los del ciclo entero.
+function Wait-WithLauncherShimmer {
+  param([Parameter(Mandatory)][hashtable]$Output, [Parameter(Mandatory)][hashtable]$Launcher, [Parameter(Mandatory)][scriptblock]$IsFinished)
+
+  $shimmer = $script:Theme.Shimmer
+  if (-not $Launcher.Wordmark -or -not $Output.CanAnimate -or $Output.Depth -lt 24) {
+    while (-not (& $IsFinished)) { Start-Sleep -Milliseconds $shimmer.FrameMs }
+    return
+  }
+  if (& $IsFinished) { return }
+  $rows = $Launcher.Wordmark
+  $lastDiagonal = $rows[0].Length - 1 + 2 * ($rows.Count - 1)
+  $bandCenters = New-Object System.Collections.Generic.List[int]
+  for ($center = -$shimmer.BandColumns; $center -le $lastDiagonal + $shimmer.BandColumns; $center += $shimmer.StepColumns) { $bandCenters.Add($center) }
+  $frameCount = $bandCenters.Count + $shimmer.RestFrames
+  $frames = @{}
+  $linesAbove = $Launcher.Lines.Count # el cursor esta en el renglon siguiente a la ultima linea
+  $linesBelowWordmark = $linesAbove - $rows.Count + 1
+  $drawFrame = {
+    param([string[]]$PaintedRows)
+    $body = ($PaintedRows | ForEach-Object { "$($script:Escape)[2K$_" }) -join "`r`n"
+    Write-Ui "$($script:Escape)[${linesAbove}A`r$body`r$($script:Escape)[${linesBelowWordmark}B" -NoNewline
+  }
+  $frameIndex = 0
+  Write-Ui "$($script:Escape)[?25l" -NoNewline
+  try {
+    while (-not (& $IsFinished)) {
+      $slot = $frameIndex % $frameCount
+      if (-not $frames.ContainsKey($slot)) {
+        if ($slot -lt $bandCenters.Count) { $frames[$slot] = Format-Wordmark -Output $Output -Rows $rows -BandCenter $bandCenters[$slot] }
+        else { $frames[$slot] = Format-Wordmark -Output $Output -Rows $rows }
+      }
+      & $drawFrame $frames[$slot]
+      $frameIndex++
+      Start-Sleep -Milliseconds $shimmer.FrameMs
+    }
+  } finally {
+    if ($frameIndex -gt 0) { & $drawFrame (Format-Wordmark -Output $Output -Rows $rows) } # se asienta en el degradado
+    Write-Ui "$($script:Escape)[?25h" -NoNewline
+  }
 }
 
 function Restore-Console {
@@ -1186,10 +1412,9 @@ render_table() { # profundidad, ancho (de layout_width), número de la columna d
     }'
 }
 
-# Lee las líneas del recuadro desde stdin; la primera es el título. Con versión es la tarjeta de
-# encabezado: la versión arriba a la derecha y un divisor bajo el título.
-render_box() { # profundidad, ancho (de layout_width), versión (opcional)
-  awk -v depth="$1" -v width="$2" -v version="${3:-}" -v esc="$ESC" -v accent_code="$(color_code accent "$1")" "$AWK_TEXT_HELPERS"'
+# Lee las líneas del recuadro desde stdin; la primera es el título. Para el resumen y los avisos largos.
+render_box() { # profundidad, ancho (de layout_width)
+  awk -v depth="$1" -v width="$2" -v esc="$ESC" -v accent_code="$(color_code accent "$1")" "$AWK_TEXT_HELPERS"'
     function accent(text) { return depth <= 1 ? text : esc "[" accent_code "m" text esc "[0m" }
     function repeat_text(text, count, result) {
       result = ""
@@ -1226,36 +1451,172 @@ render_box() { # profundidad, ancho (de layout_width), versión (opcional)
     }
     {
       source[NR] = $0
-      row_width = text_length($0)
-      if (NR == 1 && version != "") row_width += 2 + text_length("v" version)
-      if (row_width > widest) widest = row_width
+      if (text_length($0) > widest) widest = text_length($0)
     }
     END {
       inner = widest
       if (width > 0 && inner > width - 4) inner = width - 4
       print accent("╭" repeat_text("─", inner + 2) "╮")
-      first_body_row = 1
-      if (version != "") {
-        label = "v" version
-        if (text_length(source[1]) + 2 + text_length(label) <= inner) {
-          print_row(source[1] sprintf("%" (inner - text_length(source[1])) "s", label))
-        } else {
-          append_wrapped(source[1])
-          print_title_wrapped()
-          print_row(sprintf("%" inner "s", label))
-        }
-        # El divisor queda dentro de la celda, sin tocar los bordes: es una sola tarjeta, no dos filas.
-        print_row(repeat_text("─", inner))
-        first_body_row = 2
-      } else if (NR >= 1) {
+      if (NR >= 1) {
         append_wrapped(source[1])
         print_title_wrapped()
-        first_body_row = 2
       }
-      for (row = first_body_row; row <= NR; row++) append_wrapped(source[row])
+      for (row = 2; row <= NR; row++) append_wrapped(source[row])
       print_wrapped()
       print accent("╰" repeat_text("─", inner + 2) "╯")
     }'
+}
+
+# Letras de bloque del lanzador: 2 filas del mismo ancho por carácter, sin distinguir mayúsculas. En código de un
+# byte para que awk mida y pinte sin contar bytes de UTF-8: T es la mitad de arriba, B la de abajo, F el bloque
+# lleno y x una celda vacía.
+WORDMARK_FONT='a BTF FTF;b FBB FBF;c FTT FBB;d FTB FBT;e FTT FFB;f FTT FTx;g FTT FBF;h FxF FTF;i F F;j xxF FBF
+k FBT FxF;l Fxx FBB;m FTBTF FxTxF;n FBxF FxTF;o FTF FBF;p FTF FTT;q FTF TTF;r FTF FTB;s FT BF;t TFT xFx;u FxF FBF
+v FxF TBT;w FxFxF TBTBT;x TBT FxF;y FBF xFx;z TF FB;0 FTF FBF;1 BF xF;2 TF FB;3 TTF BFF;4 FxF TTF;5 FT BF
+6 FBB FBF;7 TTF xxF;8 FFF FBF;9 FTF TTF;- BB xx;_ xx BB;. x B;space xx xx'
+GRADIENT_FROM='94;196;182'
+GRADIENT_TO='122;176;255'
+SHIMMER_HIGHLIGHT='236;246;255'
+SHIMMER_BAND_COLUMNS=7
+SHIMMER_STEP_COLUMNS=2
+SHIMMER_REST_FRAMES=12
+SHIMMER_FRAME_SECONDS=0.04
+
+# Cuadros del wordmark, uno por renglón y con sus 2 filas unidas por un \n literal (para printf %b): con
+# "frames", el ciclo del brillo (barrido y descanso); con "settled", solo el degradé. Sale con 1 si algún
+# carácter no está en la fuente, y con "width", imprime el ancho del wordmark.
+wordmark_frames() { # profundidad, nombre, modo (width, settled o frames)
+  awk -v depth="$1" -v name="$2" -v mode="$3" -v esc="$ESC" -v font="$WORDMARK_FONT" \
+    -v from="$GRADIENT_FROM" -v to="$GRADIENT_TO" -v highlight="$SHIMMER_HIGHLIGHT" \
+    -v band="$SHIMMER_BAND_COLUMNS" -v step="$SHIMMER_STEP_COLUMNS" -v rest="$SHIMMER_REST_FRAMES" \
+    -v accent_code="$(color_code accent "$1")" '
+    function glyph(code) { return code == "T" ? "▀" : code == "B" ? "▄" : "█" }
+    function paint_row(code, row_index, center, out, column, cell, diagonal, closeness, channel, base, rgb) {
+      if (depth < 24) {
+        gsub(/x/, " ", code); gsub(/T/, "▀", code); gsub(/B/, "▄", code); gsub(/F/, "█", code)
+        return esc "[1;" accent_code "m" code esc "[0m"
+      }
+      out = ""
+      for (column = 1; column <= length(code); column++) {
+        cell = substr(code, column, 1)
+        if (cell == "x") { out = out " "; continue }
+        diagonal = column - 1 + 2 * row_index # la fila de abajo va corrida: el degradé cae en diagonal
+        closeness = center == "" ? 0 : 1 - (diagonal > center ? diagonal - center : center - diagonal) / band
+        if (closeness < 0) closeness = 0
+        rgb = ""
+        for (channel = 1; channel <= 3; channel++) {
+          base = from_rgb[channel] + (to_rgb[channel] - from_rgb[channel]) * diagonal / last_diagonal
+          rgb = rgb (channel > 1 ? ";" : "") int(base + (highlight_rgb[channel] - base) * closeness * closeness + 0.5)
+        }
+        out = out esc "[38;2;" rgb "m" glyph(cell)
+      }
+      return out esc "[0m"
+    }
+    function frame(center) { return esc "[2K" paint_row(top, 0, center) "\\n" esc "[2K" paint_row(bottom, 1, center) }
+    BEGIN {
+      split(from, from_rgb, ";"); split(to, to_rgb, ";"); split(highlight, highlight_rgb, ";")
+      glyph_count = split(font, entries, /[;\n]/)
+      for (entry = 1; entry <= glyph_count; entry++) {
+        split(entries[entry], parts, " ")
+        top_of[parts[1]] = parts[2]; bottom_of[parts[1]] = parts[3]
+      }
+      lowered = tolower(name)
+      for (position = 1; position <= length(lowered); position++) {
+        key = substr(lowered, position, 1)
+        if (key == " ") key = "space"
+        if (!(key in top_of)) exit 1 # también un carácter no ASCII: sus bytes no están en la fuente
+        top = top (position > 1 ? "x" : "") top_of[key]
+        bottom = bottom (position > 1 ? "x" : "") bottom_of[key]
+      }
+      if (top == "") exit 1
+      last_diagonal = length(top) - 1 + 2
+      if (mode == "width") { print length(top); exit 0 }
+      if (mode == "settled") { print frame(""); exit 0 }
+      for (center = -band; center <= last_diagonal + band; center += step) print frame(center)
+      settled = frame("")
+      for (frame_index = 0; frame_index < rest; frame_index++) print settled
+    }'
+}
+
+# Ajusta el texto a un ancho, en palabras; una palabra más ancha que la línea va sola y entera.
+wrap_words() { # ancho, texto
+  printf '%s\n' "$2" | awk -v width="$1" "$AWK_TEXT_HELPERS"'
+    {
+      word_count = split($0, words, " ")
+      line = ""
+      for (position = 1; position <= word_count; position++) {
+        if (line == "") line = words[position]
+        else if (text_length(line) + 1 + text_length(words[position]) <= width) line = line " " words[position]
+        else { print line; line = words[position] }
+      }
+      print line
+    }'
+}
+
+# Lanzador: el nombre como wordmark de 2 filas y, debajo, la versión y qué hace. Escribe en stderr y deja en
+# LAUNCHER_LINE_COUNT cuántas líneas escribió y en LAUNCHER_NAME el nombre si dibujó el wordmark (vacío si bajó
+# a una línea o no hay color), que run_with_launcher_shimmer necesita. Llamarla directo, no dentro de $(...).
+render_launcher() { # profundidad, ancho (de layout_width), nombre, versión, descripción
+  launcher_depth=$1
+  launcher_width=$2
+  launcher_text=''
+  LAUNCHER_NAME=''
+  wordmark_width=$(wordmark_frames "$launcher_depth" "$3" width) || wordmark_width=''
+  if [ "$launcher_depth" -le 1 ]; then
+    launcher_text=$(printf '%s v%s\n%s' "$3" "$4" "$(wrap_words "$launcher_width" "$5")")
+  elif [ -z "$wordmark_width" ] || [ "$wordmark_width" -gt "$launcher_width" ]; then
+    launcher_text=$(printf '%s %s\n%s' "$(printf '%s[1;%sm%s%s[0m' "$ESC" "$(color_code accent "$launcher_depth")" "$3" "$ESC")" \
+      "$(paint "$launcher_depth" skipped "v$4")" "$(wrap_words "$launcher_width" "$5" | while IFS= read -r line; do paint "$launcher_depth" skipped "$line"; echo; done)")
+  else
+    LAUNCHER_NAME=$3
+    # La descripción sigue a la versión; si se parte, sus renglones quedan alineados debajo de su primera palabra.
+    meta_prefix_width=$((${#4} + 4))
+    meta_prefix="$(printf '%s[1;%sm%s%s[0m' "$ESC" "$(color_code accent "$launcher_depth")" "v$4" "$ESC") $(paint "$launcher_depth" skipped '·') "
+    launcher_text=$(
+      printf '%b\n' "$(wordmark_frames "$launcher_depth" "$3" settled)" | sed "s/^${ESC}\[2K//"
+      wrap_words $((launcher_width - meta_prefix_width)) "$5" | while IFS= read -r line; do
+        printf '%s%s\n' "$meta_prefix" "$(paint "$launcher_depth" skipped "$line")"
+        meta_prefix=$(printf '%*s' "$meta_prefix_width" '')
+      done
+    )
+  fi
+  printf '%s\n' "$launcher_text" >&2
+  LAUNCHER_LINE_COUNT=$(printf '%s\n' "$launcher_text" | wc -l | tr -d ' ')
+}
+
+# Corre el comando con el brillo sobre el lanzador recién escrito, que tiene que ser lo último en la terminal:
+# el brillo sube el cursor para redibujar el wordmark. Sin 24 bits o sin animación, solo espera el comando.
+run_with_launcher_shimmer() { # comando...
+  (
+    set -e
+    "$@"
+  ) &
+  WORK_PID=$!
+  if [ -n "$LAUNCHER_NAME" ] && [ "$UI_ANIMATES" = 1 ] && [ "$UI_DEPTH" = 24 ]; then
+    shimmer_frames=$(wordmark_frames "$UI_DEPTH" "$LAUNCHER_NAME" frames)
+    lines_below_wordmark=$((LAUNCHER_LINE_COUNT - 1))
+    shimmer_drawn=0
+    printf '%s[?25l' "$ESC" >&2
+    while kill -0 "$WORK_PID" 2>/dev/null; do
+      while IFS= read -r shimmer_frame; do
+        kill -0 "$WORK_PID" 2>/dev/null || break
+        printf '%s[%sA\r%b\r%s[%sB' "$ESC" "$LAUNCHER_LINE_COUNT" "$shimmer_frame" "$ESC" "$lines_below_wordmark" >&2
+        shimmer_drawn=1
+        sleep "$SHIMMER_FRAME_SECONDS"
+      done <<SHIMMER_FRAMES
+$shimmer_frames
+SHIMMER_FRAMES
+    done
+    if [ "$shimmer_drawn" = 1 ]; then # se asienta en el degradé
+      printf '%s[%sA\r%b\r%s[%sB' "$ESC" "$LAUNCHER_LINE_COUNT" "$(wordmark_frames "$UI_DEPTH" "$LAUNCHER_NAME" settled)" \
+        "$ESC" "$lines_below_wordmark" >&2
+    fi
+    printf '%s[?25h' "$ESC" >&2
+  fi
+  wait "$WORK_PID"
+  work_status=$?
+  WORK_PID=''
+  return "$work_status"
 }
 
 # Se miran acá y no dentro de $(...), donde el descriptor 1 es un pipe.
@@ -1267,7 +1628,7 @@ DATA_DEPTH=$(color_depth "$DATA_IS_TTY")
 UI_DEPTH=$(color_depth "$UI_IS_TTY")
 UI_ANIMATES=0
 if [ "$UI_DEPTH" -gt 1 ] && [ "$UI_IS_TTY" = 1 ]; then UI_ANIMATES=1; fi
-UI_IS_AGENT=0 # 1: sin tarjeta de encabezado, emojis ni íconos
+UI_IS_AGENT=0 # 1: sin lanzador, emojis ni íconos
 if is_agent_session; then UI_IS_AGENT=1; fi
 WORK_PID=''
 
@@ -1361,6 +1722,11 @@ COLORS = {"accent": "38;2;94;196;182", "muted": "38;2;138;147;166", "done": "38;
 SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 SPINNER_INTERVAL_SECONDS = 0.09
 DONE_GLYPH, ERROR_GLYPH = "✔", "✖"
+GRADIENT_FROM, GRADIENT_TO = (94, 196, 182), (122, 176, 255)
+# Brillo del lanzador: color de la franja, su ancho y su paso en columnas, y el ritmo del ciclo.
+SHIMMER_HIGHLIGHT = (236, 246, 255)
+SHIMMER_BAND_COLUMNS, SHIMMER_STEP_COLUMNS, SHIMMER_REST_FRAMES = 7, 2, 12
+SHIMMER_FRAME_SECONDS = 0.04
 
 
 # Modo agente (§1): renombrar TOOL_AGENT por herramienta. (variable, valor esperado o None si alcanza con no vacía)
@@ -1558,6 +1924,111 @@ def render_danger_banner(environment_name: str, subtitle: str, columns: int, col
     return [f"│ {row} │" for row in centered]
 
 
+# Letras de bloque del lanzador: 2 filas del mismo ancho por carácter, sin distinguir mayúsculas.
+WORDMARK_FONT = {
+    "a": ("▄▀█", "█▀█"), "b": ("█▄▄", "█▄█"), "c": ("█▀▀", "█▄▄"), "d": ("█▀▄", "█▄▀"), "e": ("█▀▀", "██▄"),
+    "f": ("█▀▀", "█▀ "), "g": ("█▀▀", "█▄█"), "h": ("█ █", "█▀█"), "i": ("█", "█"), "j": ("  █", "█▄█"),
+    "k": ("█▄▀", "█ █"), "l": ("█  ", "█▄▄"), "m": ("█▀▄▀█", "█ ▀ █"), "n": ("█▄ █", "█ ▀█"), "o": ("█▀█", "█▄█"),
+    "p": ("█▀█", "█▀▀"), "q": ("█▀█", "▀▀█"), "r": ("█▀█", "█▀▄"), "s": ("█▀", "▄█"), "t": ("▀█▀", " █ "),
+    "u": ("█ █", "█▄█"), "v": ("█ █", "▀▄▀"), "w": ("█ █ █", "▀▄▀▄▀"), "x": ("▀▄▀", "█ █"), "y": ("█▄█", " █ "),
+    "z": ("▀█", "█▄"), "0": ("█▀█", "█▄█"), "1": ("▄█", " █"), "2": ("▀█", "█▄"), "3": ("▀▀█", "▄██"),
+    "4": ("█ █", "▀▀█"), "5": ("█▀", "▄█"), "6": ("█▄▄", "█▄█"), "7": ("▀▀█", "  █"), "8": ("███", "█▄█"),
+    "9": ("█▀█", "▀▀█"), "-": ("▄▄", "  "), "_": ("  ", "▄▄"), ".": (" ", "▄"), " ": ("  ", "  "),
+}
+
+
+def wordmark_rows(name: str):
+    """Las 2 filas del wordmark, o None si algún carácter no está en la fuente."""
+    glyphs = [WORDMARK_FONT.get(character) for character in name.lower()]
+    if not glyphs or None in glyphs:
+        return None
+    return [" ".join(glyph[row] for glyph in glyphs) for row in range(2)]
+
+
+def _mix(start, end, ratio):
+    return tuple(round(channel + (end[index] - channel) * ratio) for index, channel in enumerate(start))
+
+
+def paint_wordmark(rows, band_center=None) -> list:
+    """Degradé en diagonal (24 bits); con band_center, la franja del brillo aclara las celdas cercanas."""
+    last_diagonal = max(len(rows[0]) - 1 + 2 * (len(rows) - 1), 1)
+    painted = []
+    for row_index, row in enumerate(rows):
+        cells = []
+        for column, cell in enumerate(row):
+            if cell == " ":
+                cells.append(cell)
+                continue
+            diagonal = column + 2 * row_index    # la fila de abajo va corrida: el degradé y el brillo caen en diagonal
+            base = _mix(GRADIENT_FROM, GRADIENT_TO, diagonal / last_diagonal)
+            closeness = 0 if band_center is None else max(0.0, 1 - abs(diagonal - band_center) / SHIMMER_BAND_COLUMNS)
+            red, green, blue = _mix(base, SHIMMER_HIGHLIGHT, closeness ** 2)
+            cells.append(f"{ESCAPE}38;2;{red};{green};{blue}m{cell}")
+        painted.append("".join(cells) + RESET)
+    return painted
+
+
+def render_launcher(name: str, version: str, description: str, width: int, color_enabled: bool):
+    """Lanzador: el nombre como wordmark de 2 filas y, debajo, la versión y qué hace. Devuelve (líneas, filas del
+    wordmark); las filas son None si bajó a una línea o no hay color, y el brillo las necesita para redibujar."""
+    version_label = f"v{version}"
+    width = min(width, MAXIMUM_LAYOUT_COLUMNS)
+    if not color_enabled:
+        return [f"{name} {version_label}", *wrap_text(description, width)], None
+    rows = wordmark_rows(name)
+    if not rows or display_width(rows[0]) > width:
+        title = f"{ESCAPE}1;{COLORS['accent']}m{name}{RESET} {paint(True, 'muted', version_label)}"
+        return [title, *(paint(True, "muted", line) for line in wrap_text(description, width))], None
+    # La descripción sigue a la versión; si se parte, sus renglones quedan alineados debajo de su primera palabra.
+    prefix_width = len(version_label) + 3
+    meta_lines = []
+    for index, line in enumerate(wrap_text(description, max(width - prefix_width, 1))):
+        prefix = f"{ESCAPE}1;{COLORS['accent']}m{version_label}{RESET} {paint(True, 'muted', '·')} " if index == 0 else " " * prefix_width
+        meta_lines.append(prefix + paint(True, "muted", line))
+    return [*paint_wordmark(rows), *meta_lines], rows
+
+
+@contextmanager
+def launcher_shimmer(stream, launcher, animate):
+    """Brillo sobre el lanzador recién escrito mientras corre el bloque, que no escribe nada en la terminal: el
+    brillo sube el cursor para redibujar el wordmark. Sin animación o sin wordmark, solo corre el bloque."""
+    lines, rows = launcher
+    if not (animate and rows):
+        yield
+        return
+    stop_event = threading.Event()
+    lines_below_wordmark = len(lines) - len(rows) + 1     # el cursor está en el renglón siguiente a la última línea
+    drawn = []
+
+    def draw(painted_rows):
+        body = "\n".join(f"{ESCAPE}2K{row}" for row in painted_rows)
+        stream.write(f"{ESCAPE}{len(lines)}A\r{body}\r{ESCAPE}{lines_below_wordmark}B")
+        stream.flush()
+
+    def run():
+        last_diagonal = len(rows[0]) - 1 + 2 * (len(rows) - 1)
+        centers = range(-SHIMMER_BAND_COLUMNS, last_diagonal + SHIMMER_BAND_COLUMNS + 1, SHIMMER_STEP_COLUMNS)
+        frames = [paint_wordmark(rows, center) for center in centers] + [paint_wordmark(rows)] * SHIMMER_REST_FRAMES
+        frame_index = 0
+        while not stop_event.wait(SHIMMER_FRAME_SECONDS):   # corta enseguida, sin esperar el intervalo
+            draw(frames[frame_index % len(frames)])
+            drawn.append(True)
+            frame_index += 1
+
+    stream.write(HIDE_CURSOR)
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop_event.set()
+        thread.join()
+        if drawn:
+            draw(paint_wordmark(rows))                     # se asienta en el degradé
+        stream.write(SHOW_CURSOR)
+        stream.flush()
+
+
 class Spinner:
     """Spinner en un hilo. stop() es idempotente: lo llama quien necesita la terminal y lo llama el final."""
 
@@ -1728,7 +2199,15 @@ async function main() {
     process.stdout.write(`${JSON.stringify(rows)}\n`);
     return;
   }
-  if (!uiOutput.isAgent) uiOutput.stream.write(`${renderBox(uiOutput, TOOL_NAME, [TOOL_DESCRIPTION], { version: TOOL_VERSION })}\n`);
+  const loadingConfiguration = doWork(); // la espera de arranque: leer la configuración
+  if (uiOutput.isAgent) {
+    await loadingConfiguration;
+  } else {
+    const launcher = renderLauncher(uiOutput, { name: TOOL_NAME, version: TOOL_VERSION, description: TOOL_DESCRIPTION });
+    uiOutput.stream.write(`\n${launcher.lines.join('\n')}\n`);
+    await withLauncherShimmer(uiOutput, launcher, loadingConfiguration);
+    uiOutput.stream.write('\n');
+  }
   for (const [stepIndex, step] of steps.entries()) await runStep(step, stepIndex);
   uiOutput.stream.write('\n');
   dataOutput.stream.write(`${renderTable(dataOutput, columns, rows)}\n`);
@@ -1745,7 +2224,7 @@ main().catch((error) => {
 });
 ```
 
-Qué cambió: abre con la tarjeta de encabezado (bajo un agente, no: una línea por paso, la palabra del estado sin glifo y el resumen sin recuadro). stdout solo lleva la tabla o el JSON; la tarjeta, los pasos y el resumen van a stderr. El tiempo total es el del trabajo real, a 40 columnas la tabla se apila sin perder datos, y cada estado dice su nombre.
+Qué cambió: abre con el lanzador, que brilla mientras se lee la configuración (bajo un agente, no: una línea por paso, la palabra del estado sin glifo y el resumen sin recuadro). stdout solo lleva la tabla o el JSON; el lanzador, los pasos y el resumen van a stderr. El tiempo total es el del trabajo real, a 40 columnas la tabla se apila sin perder datos, y cada estado dice su nombre.
 
 ## 12. Verificar
 
@@ -1759,7 +2238,7 @@ NO_COLOR=1 tool 2>&1 | LC_ALL=C grep -c "$(printf '\033')"   # tiene que dar 0
 tool --json | node -e "JSON.parse(require('fs').readFileSync(0, 'utf8'))"   # JSON válido
 ```
 
-**En una terminal real, a 120, 80 y 40 columnas, en color y con `NO_COLOR=1`.** Ninguna fila partida, todos los datos a la vista y el tema correcto. A 120 columnas, tablas, recuadros y la tarjeta de encabezado no pasan de 80.
+**En una terminal real, a 120, 80 y 40 columnas, en color y con `NO_COLOR=1`.** Ninguna fila partida, todos los datos a la vista y el tema correcto. A 120 columnas, tablas, recuadros y el lanzador no pasan de 80.
 
 **Ctrl+C durante el spinner.** Cursor visible, línea limpia y estado de salida distinto de 0.
 
@@ -1803,7 +2282,7 @@ Cada perfil (truecolor, 256, 16, `NO_COLOR=1`, agente) es un entorno explícito 
 
 **Un error forzado durante el spinner.** Lo mismo, más una línea de error clara.
 
-**Trabajo de 0 ms.** El script no tarda más que su arranque.
+**Trabajo de 0 ms.** El script no tarda más que su arranque, y el lanzador no dibuja ningún cuadro del brillo.
 
 **Casos que los kits tienen que pasar:**
 
@@ -1815,6 +2294,8 @@ Cada perfil (truecolor, 256, 16, `NO_COLOR=1`, agente) es un entorno explícito 
 | Recuadro con una URL más ancha que la terminal | La URL va entera y sola en su renglón |
 | `tool > archivo` con stderr en una terminal de 40 columnas | La interfaz se dibuja a 40 |
 | `NO_COLOR=1` con opciones con emoji | Solo la palabra |
+| Lanzador a 80, a 40 y sin color, y con un nombre con `ñ` | A 80, wordmark de 2 filas y la línea de meta; a 40 o con `ñ`, el nombre en una línea; sin color, `nombre vX.Y.Z` y la descripción sin escapes |
+| Brillo con una espera de 1 s, con TTY y 24 bits forzados y stderr a un archivo | Unos 20 cuadros, cada uno sube tantos renglones como líneas tiene el lanzador y baja hasta el renglón siguiente; cursor oculto al empezar y visible al final; algún color cerca de la franja clara |
 | Producción elegida, a 80, a 24 y sin color | Cartel rojo con letras grandes; a 24, sin letras grandes; sin color, con bordes `│`. Ninguna fila más ancha que la terminal |
 
 **Sin pseudoconsola, en Python.** Lo que no depende de la terminal real se prueba en un test común:
