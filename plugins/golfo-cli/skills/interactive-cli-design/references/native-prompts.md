@@ -214,7 +214,7 @@ Una lista que no entra en el alto de la terminal rompe el redibujo igual que una
 
 - **El resaltado queda en el medio** mientras se puede, y la ventana se pega al principio o al final en los bordes: así al bajar se ve lo que viene, sin saltos de una página entera.
 - **`↑ N más` y `↓ N más` van en su propia fila**, con el estilo de texto secundario del proyecto (`vivid-visual-output`), y solo si hay opciones de ese lado. Cuentan en las filas que el redibujo sube, y el alto total del menú cambia con ellos.
-- **El tope sale del alto de la terminal**: `min(MAXIMUM_VISIBLE_OPTIONS, filas - filas fijas)`, con las filas fijas de la pregunta, las dos flechas, la leyenda y lo que el script tenga reservado arriba (un encabezado fijo). Nunca menos de 3.
+- **El tope sale del alto de la terminal**: `min(MAXIMUM_VISIBLE_OPTIONS, filas - filas fijas)`, con las filas fijas de la pregunta, las dos flechas, la leyenda y lo que el script tenga reservado arriba (un encabezado fijo). Si no entran ni 3 opciones (o la lista entera, si es más corta), no se dibuja el menú con flechas: `window_size` da `0` y va el menú numerado de [Menú con flechas y filtro](#menú-con-flechas-y-filtro), que se imprime una vez y no se redibuja, así el scroll de la terminal no lo rompe.
 - **Cada cambio de filtro recalcula la ventana** desde la primera coincidencia, como el resaltado. Las flechas en círculo saltan del último al primero y la ventana va con él.
 - **En el menú numerado no hay ventana**: se listan todas, porque el número sirve justamente para no recorrerlas.
 
@@ -230,8 +230,12 @@ def visible_window(cursor: int, total: int, size: int) -> range:
     start = min(max(0, cursor - size // 2), total - size)
     return range(start, start + size)
 
-def window_size(terminal_rows: int, fixed_rows: int) -> int:
-    return max(MINIMUM_VISIBLE_OPTIONS, min(MAXIMUM_VISIBLE_OPTIONS, terminal_rows - fixed_rows))
+def window_size(terminal_rows: int, fixed_rows: int, total: int) -> int:
+    """Filas de opciones que entran; 0 si ni el mínimo entra, y ahí va el menú numerado."""
+    available = terminal_rows - fixed_rows
+    if available < min(MINIMUM_VISIBLE_OPTIONS, total):
+        return 0
+    return min(MAXIMUM_VISIBLE_OPTIONS, available, total)
 ```
 
 Con 15 opciones y ventana de 8: el resaltado en 0 dibuja 0 a 7 (`↓ 7 más`), en 6 dibuja 2 a 9 (`↑ 2 más`, `↓ 5 más`) y en 14 dibuja 7 a 14 (`↑ 7 más`).
@@ -388,8 +392,28 @@ function dispatchKey(key) {
 
 process.stdin.setRawMode(true); // una vez; se apaga solo al salir
 process.stdin.setEncoding('utf8');
+// Una tecla completa: F2 de la consola Linux (`\x1b[[B`), CSI (`\x1b[12~`, `\x1b[1;2Q`), SS3 (`\x1bOQ`, `\x1bO2Q`), Alt+tecla o un carácter.
+const COMPLETE_KEY = /^(?:\x1b\[\[[A-E]|\x1b\[[0-9;]*[A-Za-z~]|\x1bO[0-9;]*[A-Za-z]|\x1b[^[O]|[^\x1b])/u;
+const ESCAPE_TIMEOUT_MS = 50;
+let pendingInput = '';
+let escapeTimer = null;
+
+function flushPendingInput() {
+  const rest = pendingInput;
+  pendingInput = '';
+  if (rest) dispatchKey(rest); // Esc solo, o una secuencia que nunca se completó
+}
+
 process.stdin.on('data', (chunk) => {
-  for (const key of chunk.match(KEY_TOKENIZER) ?? []) dispatchKey(key);
+  clearTimeout(escapeTimer);
+  pendingInput += chunk;
+  let key;
+  while ((key = pendingInput.match(COMPLETE_KEY)?.[0])) {
+    pendingInput = pendingInput.slice(key.length);
+    dispatchKey(key);
+  }
+  // Lo que queda es el principio de una secuencia (`\x1b`, `\x1bO`, `\x1b[1;`) partida entre dos lecturas.
+  if (pendingInput) escapeTimer = setTimeout(flushPendingInput, ESCAPE_TIMEOUT_MS);
 });
 ```
 
