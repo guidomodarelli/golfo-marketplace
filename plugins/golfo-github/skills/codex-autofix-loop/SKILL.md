@@ -425,7 +425,12 @@ No lo lances, y decí en una línea por qué, cuando:
 2. **Si ya hay un loop vivo para el PR** (cron, `Monitor` o watcher con su número), no armes otro:
    unite a él. Sumá a `reviewers` del JSON los perfiles de `{{REVIEWERS}}` que falten, inicializá su
    `reviewerState` (`{"lastReviewedSha":null,"reviewRequestedAt":null,"reviewTimeoutRetries":0,"reviewTimedOut":false,"dropped":false}`),
-   persistí el JSON y avisá en una línea («Claude se sumó al loop vivo del PR #N»). No toques el
+   persistí el JSON y avisá en una línea («Claude se sumó al loop vivo del PR #N»). Si sumaste
+   algún perfil, poné además `finalMergePending: false` y `testOnlyRounds: 0` en la misma unidad:
+   esos atajos persistidos del paso 6 mergean sin pedir reviews, así que, si quedaran en pie,
+   mergearían sin esperar la review inicial del perfil nuevo. Desde ahí el merge vuelve a exigir
+   su review terminada (review limpia, «Fin de la última ronda» o vencimiento que lo deja
+   `dropped`). No toques el
    resto del estado (tampoco `mergeAllowed`, salvo que este pedido autorice el merge y el JSON traiga
    `false`: ahí ponelo en `true`). No hace falta reescribir el prompt del loop vivo, que conserva el
    `{{MERGE_ALLOWED}}` del lanzamiento: cada vuelta decide el merge con `mergeAllowed` del JSON
@@ -477,6 +482,9 @@ No lo lances, y decí en una línea por qué, cuando:
      `reviewerState.claude`, sumá `claude` a `reviewers` y conservá el `reviewRounds` y el
      `testOnlyRounds` mayores. Después borrá el archivo viejo para que nadie lo vuelva a leer.
    - Perfiles de `{{REVIEWERS}}` que falten: sumalos a `reviewers` con un `reviewerState` vacío.
+   - Si cualquiera de estos caminos sumó un perfil a `reviewers`, poné `finalMergePending: false`
+     y `testOnlyRounds: 0`, como al unirse a un loop vivo: el perfil nuevo tiene que terminar su
+     review inicial antes de que vuelva a valer un atajo de merge persistido.
    Después, por cada revisor con `reviewTimedOut` o `dropped` en `true`, ponelos en `false` y su
    `reviewTimeoutRetries` en `0`: el loop lo había dejado afuera (o se había auto-cancelado) por
    el «Timeout de ronda» y relanzarlo es pedir un reintento más. Si trae `awaitingUser`, ponelo en
