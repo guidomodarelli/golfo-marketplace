@@ -3,10 +3,13 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { decorateGroup, emojiFor, flagForCountry, flagForCountryCode } from '../scripts/emoji/catalog.mjs';
+import { EXIT_OK as BUILD_EXIT_OK, EXIT_USAGE as BUILD_EXIT_USAGE, formatCatalog, rebuildCatalog } from '../scripts/emoji/build-catalog.mjs';
+import { CATALOG, decorateGroup, emojiFor, flagForCountry, flagForCountryCode } from '../scripts/emoji/catalog.mjs';
 import { EXIT_FINDINGS, EXIT_OK, EXIT_USAGE, parseGroupsInput, splitLabel, verifyCatalog, verifyGroups } from '../scripts/emoji/verify.mjs';
 
-const VERIFY_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'emoji', 'verify.mjs');
+const EMOJI_SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'emoji');
+const VERIFY_SCRIPT = join(EMOJI_SCRIPTS, 'verify.mjs');
+const BUILD_SCRIPT = join(EMOJI_SCRIPTS, 'build-catalog.mjs');
 
 function runVerify(input) {
   return spawnSync(process.execPath, [VERIFY_SCRIPT], { input, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
@@ -117,4 +120,34 @@ test('CLI: exit 0 without findings, 1 with findings, 2 on invalid input, plain t
   const invalid = runVerify('nope');
   assert.equal(invalid.status, EXIT_USAGE);
   assert.match(invalid.stderr, /no es JSON válido/);
+});
+
+test('catalog.json is up to date with Intl: build-catalog --check exits 0 and rejects unknown arguments', () => {
+  const check = spawnSync(process.execPath, [BUILD_SCRIPT, '--check'], { encoding: 'utf8' });
+  assert.equal(check.status, BUILD_EXIT_OK, check.stderr);
+  const unknown = spawnSync(process.execPath, [BUILD_SCRIPT, '--write'], { encoding: 'utf8' });
+  assert.equal(unknown.status, BUILD_EXIT_USAGE);
+  assert.match(unknown.stderr, /argumento desconocido «--write»/);
+});
+
+test('rebuilding keeps the hand-edited sections and regenerates countries and aliases', () => {
+  const edited = { ...CATALOG, extraCountryNames: { patria: 'AR' }, countries: {}, regionAliases: {} };
+  const rebuilt = rebuildCatalog(edited);
+  assert.deepEqual(rebuilt.extraCountryNames, { patria: 'AR' });
+  assert.deepEqual(rebuilt.categories, CATALOG.categories);
+  assert.deepEqual(rebuilt.countries, CATALOG.countries);
+  assert.deepEqual(rebuilt.regionAliases, CATALOG.regionAliases);
+  assert.match(formatCatalog(rebuilt), /\n {4}"AR": \["argentina"\],\n/);
+});
+
+test('catalog.json keeps the contract the other languages read: normalized names, one code per name, aliases to flags', () => {
+  const normalize = (value) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLowerCase();
+  const names = Object.values(CATALOG.countries).flat();
+  assert.equal(Object.keys(CATALOG.countries).length, 258);
+  assert.equal(new Set(names).size, names.length, 'a name points to two countries');
+  for (const name of [...names, ...Object.keys(CATALOG.extraCountryNames)]) assert.equal(normalize(name), name);
+  for (const code of [...Object.values(CATALOG.regionAliases), ...Object.values(CATALOG.extraCountryNames)]) assert.ok(code in CATALOG.countries, code);
+  for (const aliases of Object.values(CATALOG.categories).flatMap((emojis) => Object.values(emojis))) {
+    for (const alias of aliases) assert.equal(normalize(alias), alias);
+  }
 });
