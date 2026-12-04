@@ -31,6 +31,12 @@ For local development, skills symlink into each provider's own skills folder (`~
    - its plugin carries the reference through `shared/shared-files.json`.
 
    Skills that only run when the user asks for exactly their task need no gate. No skill commits, pushes, opens a PR, launches a review loop or merges on its own initiative: it does so when the user asked or the agent's global rules say so, and never on its own initiative when `~/.work` exists (section «Cierres que publican» of the same reference). Review every new or changed skill against this rule.
+7. **Prefer scripts, verifiers and reusable components over prose.** When creating a skill or adding or changing instructions in one, put every step that can be deterministic into code the skill ships, instead of describing it for the agent to redo each time:
+   - **A script** for any procedure with a fixed result (detect, compute, transform, render, install), under the skill's `scripts/` or the plugin's `tools/`. The `SKILL.md` says when to run it and what to do with its output; it does not restate the steps.
+   - **A verifier** for any rule whose compliance can be checked: a formal one (a validator, a lint rule, a schema, a test) or an empirical one (a run in a real terminal or browser, a measurement). It exits non-zero on a violation, so the agent and CI can rely on it.
+   - **A reusable component** (a module, a template, an example meant to be copied unchanged) for anything several skills or projects would otherwise rewrite on their own.
+
+   Code gives the same result on every run and with every model, smaller ones included, while prose is reinterpreted each time. Keep in prose only the judgment calls a script cannot make (when to apply something, trade-offs, what to ask the user). Every script, verifier or component ships with its tests, wired into CI like the other suites (see **Local Testing**). Example: the skills that record coverage share the `skill-coverage` CLI (`shared/tools/skill-coverage`) instead of describing the coverage file format in each `SKILL.md`.
 
 ## Conventions
 
