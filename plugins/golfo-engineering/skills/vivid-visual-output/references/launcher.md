@@ -53,7 +53,7 @@ Sin terminal interactiva la galería sale con código 2 y un error claro. No sim
 Para scripts largos, de varios pasos o con preguntas en el medio, donde el brillo de la espera de arranque se corta enseguida. El encabezado queda arriba, animado toda la corrida, y el resto de la salida hace scroll debajo (`ESC[top;bottomr`).
 
 - **Solo con TTY, color de 24 bits y animación posible.** Sin eso, el lanzador de siempre, en texto o en bloques quietos.
-- **Solo si hay lugar**: con menos de `MINIMUM_SCROLL_ROWS` (8) filas libres debajo, `pin()` devuelve `false` sin tocar la terminal, y el script sigue con el lanzador normal. Si la ventana se achica en medio y deja de entrar, se suelta solo.
+- **Solo si hay lugar**: con menos de `MINIMUM_SCROLL_ROWS` (8) filas libres debajo, `pin()` devuelve `false` sin tocar la terminal, y el script sigue con el lanzador normal. El teclado arranca igual: es el único lector de las preguntas, y sin encabezado fijo F2 no hace nada. Si la ventana se achica en medio y deja de entrar, se suelta solo.
 - **F2 pasa al efecto siguiente y Shift+F2 al anterior**, en el orden de la galería. La línea de meta avisa cuál quedó (`✦ brasas · … · guardado`) y el resto del tiempo muestra el chip `F2 cambia el encabezado`. Cada pregunta suma `F2 encabezado` al final de su leyenda.
 - **La elección se guarda** en la configuración del usuario (`%APPDATA%`, `~/Library/Application Support` o `$XDG_CONFIG_HOME`, en `<herramienta>/launcher.json`, con escritura atómica) y la próxima corrida arranca con ella. Orden para elegir el efecto de una corrida (`resolveEffect`): el flag `--launcher-effect`, después lo guardado y después el del proyecto. Un archivo roto avisa en una línea y sigue con el del proyecto.
 - **F2 anda en todo momento, también mientras se responde una pregunta**, porque el script usa una sola sesión de teclado: modo crudo una vez, un solo lector, y las preguntas dibujadas con ese mismo lector (`keyboard.mjs`). Nunca apagar el modo crudo para preguntar con `readline`: en Node sobre Windows, stdin deja de entregar teclas después (interactive-cli-design, plugin golfo-cli, `references/native-prompts.md` → «Teclas globales: una sola sesión de teclado»).
@@ -80,8 +80,8 @@ function restoreTerminal() {
   header.unpin();
 }
 
-if (header.pin()) keyboard.start();
-else renderLauncher(); // el lanzador de siempre, del kit de terminal.md
+if (!header.pin()) renderLauncher(); // el lanzador de siempre, del kit de terminal.md
+keyboard.start(); // siempre: es el único lector de las preguntas, haya o no encabezado fijo
 // ... cada pregunta se registra con keyboard.setActivePrompt({ onKey }) y se dibuja con el mismo lector
 ```
 
