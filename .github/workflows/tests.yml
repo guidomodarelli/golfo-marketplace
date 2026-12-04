@@ -70,6 +70,8 @@ jobs:
         run: pnpm run test:skill-coverage
       - name: golfo-github PR reply template hook
         run: pnpm run test:pr-reply-hook
+      - name: vivid-visual-output launcher (effects, keyboard, pinned header, gallery)
+        run: pnpm run test:vivid-launcher
       - name: agent-ready npm launcher (@golfo/agent-ready)
         run: pnpm run test:agent-ready-launcher
       - name: interactive-cli-design prompt modules (logic and real pseudoconsole)

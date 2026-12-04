@@ -1,0 +1,319 @@
+// Tests del lanzador de vivid-visual-output: tamaños, efectos, sesión de teclado, encabezado fijo y galería.
+// Corren con `pnpm run test:vivid-launcher` (node --test), sin dependencias.
+
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { EFFECTS, LAUNCHER_EFFECTS, MAXIMUM_HEADER_COLUMNS, canDrawWordmark, createAnimation, fittingCanvas, physicalRows } from '../scripts/launcher/effects.mjs';
+import { F2_KEYS, SHIFT_F2_KEYS, createKeyboard, splitKeys } from '../scripts/launcher/keyboard.mjs';
+import { MINIMUM_SCROLL_ROWS, canPinHeader, createPinnedHeader, launcherConfigFile, readSavedEffect, resolveEffect, saveEffect } from '../scripts/launcher/pinned-header.mjs';
+
+const ESC = String.fromCharCode(27);
+const GALLERY = fileURLToPath(new URL('../scripts/launcher/gallery.mjs', import.meta.url));
+const temporaryDirectories = [];
+const temporaryDirectory = () => {
+  const directory = mkdtempSync(join(tmpdir(), 'vivid-launcher-'));
+  temporaryDirectories.push(directory);
+  return directory;
+};
+after(() => {
+  for (const directory of temporaryDirectories) rmSync(directory, { recursive: true, force: true });
+});
+const visibleWidth = (line) => [...line.replace(new RegExp(`${ESC}\\[[0-9;]*m`, 'g'), '')].length;
+
+describe('tamaño y ancho del wordmark', () => {
+  test('usa el tamaño más grande que entra, con tope de 120 columnas', () => {
+    const wide = fittingCanvas('release-status', 'brillo', { terminalColumns: 200 });
+    assert.ok(wide.size >= 2);
+    assert.ok(wide.cellColumns <= MAXIMUM_HEADER_COLUMNS);
+  });
+
+  test('debajo de 80 columnas queda en 2 filas (tamaño 1)', () => {
+    const narrow = fittingCanvas('release-status', 'brillo', { terminalColumns: 79 });
+    assert.equal(narrow.size, 1);
+    assert.equal(narrow.cellRows, 2);
+  });
+
+  test('si el margen de partículas no entra, lo saca antes de rendirse', () => {
+    const canvas = fittingCanvas('release-status', 'estrellas', { terminalColumns: 58 });
+    assert.equal(canvas.size, 1);
+    assert.ok(canvas.cellColumns <= 58);
+  });
+
+  test('compact deja el lanzador de arranque en 2 filas con cualquier efecto', () => {
+    for (const effectName of LAUNCHER_EFFECTS) {
+      const canvas = fittingCanvas('release-status', effectName, { terminalColumns: 80, requestedSize: 1, compact: true });
+      assert.equal(canvas.cellRows, 2, effectName);
+      assert.equal(createAnimation(effectName, canvas).frame(400).length, 2, effectName);
+    }
+  });
+
+  test('physicalRows cuenta las filas que ocupa una línea partida, sin contar los escapes', () => {
+    const legend = `${ESC}[1m F2 ${ESC}[0m ${'x'.repeat(50)}`;
+    assert.equal(physicalRows(['corta', legend], 40), 3);
+    assert.equal(physicalRows(['', 'a'.repeat(40)], 40), 2);
+  });
+
+  test('devuelve null si ni el tamaño 1 entra, para caer a la línea de texto', () => {
+    assert.equal(fittingCanvas('release-status', 'brillo', { terminalColumns: 30 }), null);
+  });
+
+  test('solo dibuja nombres con caracteres de la fuente', () => {
+    assert.equal(canDrawWordmark('release-status v2.0'), true);
+    assert.equal(canDrawWordmark('deploy/prod'), false);
+    assert.equal(canDrawWordmark(''), false);
+  });
+});
+
+describe('efectos', () => {
+  test('ofrece los siete favoritos, en orden, y todos existen', () => {
+    assert.deepEqual([...LAUNCHER_EFFECTS], ['chispas', 'brasas', 'estrellas', 'aparicion', 'escaner', 'ola', 'brillo']);
+    for (const effectName of LAUNCHER_EFFECTS) assert.ok(EFFECTS[effectName].description);
+  });
+
+  test('con alto uniforme, todos los efectos ocupan las mismas filas y nunca más ancho que la terminal', () => {
+    const heights = new Set();
+    for (const effectName of LAUNCHER_EFFECTS) {
+      const canvas = fittingCanvas('release-status', effectName, { terminalColumns: 100, uniformRows: true });
+      const animation = createAnimation(effectName, canvas);
+      for (const time of [0, 400, 1600, 5000]) {
+        const frame = animation.frame(time);
+        heights.add(frame.length);
+        for (const line of frame) assert.ok(visibleWidth(line) <= 100, `${effectName} a los ${time} ms mide ${visibleWidth(line)}`);
+      }
+    }
+    assert.equal(heights.size, 1);
+  });
+
+  test('un efecto desconocido falla con un mensaje que lista los válidos', () => {
+    const canvas = fittingCanvas('x', 'brillo', { terminalColumns: 80 });
+    assert.throws(() => createAnimation('arcoiris', canvas), /desconocido «arcoiris».*chispas/);
+  });
+});
+
+describe('sesión de teclado', () => {
+  test('separa varias teclas de una misma lectura', () => {
+    assert.deepEqual(splitKeys(`${ESC}[B\r`).keys, [`${ESC}[B`, '\r']);
+    assert.deepEqual(splitKeys('ab😀').keys, ['a', 'b', '😀']);
+  });
+
+  test('guarda el principio de una secuencia partida y la completa con la lectura siguiente', () => {
+    const received = [];
+    const keyboard = createKeyboard({ input: { isTTY: false } });
+    keyboard.addShortcuts(F2_KEYS, (key) => received.push(['F2', key]));
+    keyboard.setActivePrompt({ onKey: (key) => received.push(['prompt', key]) });
+    for (const variant of F2_KEYS) {
+      keyboard.feed(variant.slice(0, 2));
+      keyboard.feed(variant.slice(2));
+    }
+    keyboard.feed(`${ESC}[1;2Q`);
+    assert.deepEqual(received, [...F2_KEYS.map((key) => ['F2', key]), ['prompt', `${ESC}[1;2Q`]]);
+  });
+
+  test('un Esc solo llega a la pregunta después del timeout', async () => {
+    const received = [];
+    const keyboard = createKeyboard({ input: { isTTY: false }, escapeTimeoutMs: 5 });
+    keyboard.setActivePrompt({ onKey: (key) => received.push(key) });
+    keyboard.feed(ESC);
+    assert.deepEqual(received, []);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.deepEqual(received, [ESC]);
+  });
+
+  test('Ctrl+C va al corte aunque haya una pregunta abierta', () => {
+    let interrupted = false;
+    const keyboard = createKeyboard({ input: { isTTY: false }, onInterrupt: () => { interrupted = true; } });
+    keyboard.setActivePrompt({ onKey: () => assert.fail('Ctrl+C no tiene que llegar a la pregunta') });
+    keyboard.feed('\x03');
+    assert.equal(interrupted, true);
+  });
+
+  test('sin TTY no entra en modo crudo', () => {
+    assert.equal(createKeyboard({ input: { isTTY: false } }).start(), false);
+  });
+});
+
+describe('efecto guardado', () => {
+  test('la carpeta de configuración sigue la convención de cada sistema', () => {
+    assert.match(launcherConfigFile('tool', { platform: 'win32', env: { APPDATA: 'C:\\Roaming' } }), /Roaming[\\/]tool[\\/]launcher\.json$/);
+    assert.match(launcherConfigFile('tool', { platform: 'linux', env: { XDG_CONFIG_HOME: '/xdg' } }), /xdg[\\/]tool[\\/]launcher\.json$/);
+    assert.match(launcherConfigFile('tool', { platform: 'darwin', env: {} }), /Application Support[\\/]tool[\\/]launcher\.json$/);
+    assert.equal(launcherConfigFile('tool', { overrideDirectory: '/override' }), join('/override', 'launcher.json'));
+  });
+
+  test('guarda y vuelve a leer el efecto', () => {
+    const configFile = join(temporaryDirectory(), 'nested', 'launcher.json');
+    saveEffect(configFile, 'ola');
+    assert.equal(readSavedEffect(configFile), 'ola');
+  });
+
+  test('un archivo roto o con un efecto que no existe avisa y cae al del proyecto', () => {
+    const configFile = join(temporaryDirectory(), 'launcher.json');
+    const warnings = [];
+    writeFileSync(configFile, '{roto');
+    assert.equal(resolveEffect({ configFile, projectEffect: 'brasas', onWarning: (message) => warnings.push(message) }), 'brasas');
+    writeFileSync(configFile, JSON.stringify({ effect: 'arcoiris' }));
+    assert.equal(resolveEffect({ configFile, projectEffect: 'brasas', onWarning: (message) => warnings.push(message) }), 'brasas');
+    assert.equal(warnings.length, 2);
+    assert.match(warnings[1], /arcoiris/);
+  });
+
+  test('el flag gana sobre lo guardado y valida el nombre', () => {
+    const configFile = join(temporaryDirectory(), 'launcher.json');
+    saveEffect(configFile, 'ola');
+    assert.equal(resolveEffect({ requested: 'escaner', configFile, projectEffect: 'brasas' }), 'escaner');
+    assert.equal(resolveEffect({ configFile, projectEffect: 'brasas' }), 'ola');
+    assert.throws(() => resolveEffect({ requested: 'latido', configFile, projectEffect: 'brasas' }), /--launcher-effect/);
+  });
+});
+
+describe('encabezado fijo', () => {
+  /** Terminal falsa: guarda lo escrito y emite `resize`. */
+  function fakeTerminal(columns, rows) {
+    const terminal = new EventEmitter();
+    Object.assign(terminal, { columns, rows, isTTY: true, getColorDepth: () => 24, output: '', write: (text) => { terminal.output += text; } });
+    return terminal;
+  }
+  // env vacío: fuera de CI y con color, aunque los tests corran en la CI.
+  const makeHeader = (stream, options = {}) => createPinnedHeader({ name: 'release-status', version: '1.0.0', description: 'Prueba.', effect: 'brillo', stream, env: {}, ...options });
+
+  test('fija la región de scroll debajo del encabezado y la devuelve al soltarlo', () => {
+    const stream = fakeTerminal(100, 40);
+    const header = makeHeader(stream);
+    assert.equal(header.pin(), true);
+    assert.ok(stream.output.includes(`${ESC}[${header.rows + 1};40r`));
+    header.unpin();
+    assert.ok(stream.output.endsWith(`${ESC}[r${ESC}8${ESC}[?25h`));
+    assert.equal(header.pinned, false);
+  });
+
+  test('no se fija si no quedan filas para los pasos', () => {
+    const stream = fakeTerminal(100, 10);
+    const header = makeHeader(stream);
+    assert.equal(header.pin(), false);
+    assert.equal(stream.output, '');
+    assert.ok(MINIMUM_SCROLL_ROWS > 0);
+  });
+
+  test('F2 y Shift+F2 recorren los efectos en círculo, guardan y no cambian el alto', () => {
+    const stream = fakeTerminal(110, 40);
+    const configFile = join(temporaryDirectory(), 'launcher.json');
+    const header = makeHeader(stream, { configFile });
+    header.pin();
+    const rows = header.rows;
+    const nextAction = header.shortcuts.find((shortcut) => shortcut.keys === F2_KEYS).action;
+    const previousAction = header.shortcuts.find((shortcut) => shortcut.keys === SHIFT_F2_KEYS).action;
+    nextAction();
+    assert.equal(header.effectName, 'chispas'); // brillo es el último: vuelve al primero
+    previousAction();
+    previousAction();
+    assert.equal(header.effectName, 'ola');
+    assert.equal(header.rows, rows);
+    assert.equal(JSON.parse(readFileSync(configFile, 'utf8')).effect, 'ola');
+    header.unpin();
+  });
+
+  test('no se fija sin TTY, con NO_COLOR, TERM=dumb, en CI o sin color de 24 bits', () => {
+    for (const env of [{ NO_COLOR: '1' }, { TERM: 'dumb' }, { CI: 'true' }]) {
+      const stream = fakeTerminal(100, 40);
+      assert.equal(makeHeader(stream, { env }).pin(), false, JSON.stringify(env));
+      assert.equal(stream.output, '');
+    }
+    const paletteOnly = Object.assign(fakeTerminal(100, 40), { getColorDepth: () => 8 });
+    assert.equal(makeHeader(paletteOnly).pin(), false);
+    assert.equal(canPinHeader(Object.assign(fakeTerminal(100, 40), { isTTY: false }), {}), false);
+    assert.equal(canPinHeader(fakeTerminal(100, 40), {}), true);
+  });
+
+  test('en una ventana angosta, la línea de meta y el aviso de F2 ocupan una sola fila', () => {
+    const stream = fakeTerminal(60, 40);
+    const header = makeHeader(stream, { description: 'Publica los servicios del monorepo en el entorno elegido.' });
+    try {
+      assert.equal(header.pin(), true);
+      header.shortcuts.find((shortcut) => shortcut.keys === F2_KEYS).action();
+      // Cada fila del encabezado empieza con un salto de cursor; sin los escapes, ninguna puede pasar de 60.
+      const rowJump = new RegExp(`${ESC}\\[\\d+;1H`, 'g');
+      const anyEscape = new RegExp(`${ESC}(\\[[0-9;?]*[A-Za-z]|[78])`, 'g');
+      const rows = stream.output.replace(rowJump, '\n').replace(anyEscape, '').split('\n');
+      assert.ok(rows.some((row) => row.includes('guardado') || row.includes('v1.0.0')), 'dibujó la línea de meta');
+      for (const row of rows) assert.ok([...row].length <= 60, `mide ${[...row].length}: ${JSON.stringify(row)}`);
+    } finally {
+      header.unpin();
+    }
+  });
+
+  test('al agrandar la ventana, el encabezado no crece y no pisa lo de abajo', () => {
+    const stream = fakeTerminal(79, 40);
+    const header = makeHeader(stream, { name: 'deploy' });
+    try {
+      assert.equal(header.pin(), true);
+      const rows = header.rows;
+      stream.columns = 120;
+      stream.emit('resize');
+      assert.equal(header.pinned, true);
+      assert.equal(header.rows, rows);
+      header.shortcuts.find((shortcut) => shortcut.keys === F2_KEYS).action();
+      assert.equal(header.rows, rows);
+    } finally {
+      header.unpin();
+    }
+  });
+
+  test('si al achicar ni el tamaño 1 entra, se suelta sin redibujar el lienzo ancho', () => {
+    const stream = fakeTerminal(120, 40);
+    const header = makeHeader(stream);
+    assert.equal(header.pin(), true);
+    const before = stream.output.length;
+    stream.columns = 30;
+    stream.emit('resize');
+    assert.equal(header.pinned, false);
+    const rowJump = new RegExp(`${ESC}\\[\\d+;1H`, 'g');
+    const anyEscape = new RegExp(`${ESC}(\\[[0-9;?]*[A-Za-z]|[78])`, 'g');
+    const rows = stream.output.slice(before).replace(rowJump, '\n').replace(anyEscape, '').split('\n');
+    for (const row of rows) assert.ok([...row].length <= 30, `mide ${[...row].length}`);
+  });
+
+  test('al achicar la ventana sin lugar, se suelta solo', () => {
+    const stream = fakeTerminal(100, 40);
+    const header = makeHeader(stream);
+    header.pin();
+    stream.rows = 9;
+    stream.emit('resize');
+    assert.equal(header.pinned, false);
+  });
+});
+
+describe('galería', () => {
+  const runGallery = (...args) => spawnSync(process.execPath, [GALLERY, ...args], { encoding: 'utf8' });
+
+  test('--help sale con 0', () => {
+    const result = runGallery('--help');
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, /--name/);
+  });
+
+  test('sin --name sale con 2 y explica qué falta', () => {
+    const result = runGallery();
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /Falta --name/);
+  });
+
+  test('un tema con un color inválido sale con 2', () => {
+    const themeFile = join(temporaryDirectory(), 'theme.json');
+    writeFileSync(themeFile, JSON.stringify({ accent: [300, 0, 0] }));
+    const result = runGallery('--name', 'deploy', '--theme', themeFile);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /accent/);
+  });
+
+  test('sin terminal interactiva sale con 2', () => {
+    const result = runGallery('--name', 'deploy');
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /terminal interactiva/);
+  });
+});
