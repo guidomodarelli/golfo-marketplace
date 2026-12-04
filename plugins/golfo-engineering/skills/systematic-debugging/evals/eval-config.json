@@ -1,0 +1,127 @@
+{
+  "schema_version": 2,
+  "skill": "systematic-debugging",
+  "description": "Evalúa que la depuración busque la causa raíz antes de corregir: lazo que reproduce el síntoma exacto, hipótesis falsables en lugar de un fix obvio, separación entre lo verificado y lo supuesto, subir la tasa de reproducción en bugs intermitentes, cuestionar el diseño tras tres fixes fallidos y el lazo en build de producción para controles web que ignoran clics.",
+  "test_cases": [
+    {
+      "id": "obvious-quick-fix-temptation",
+      "description": "Ante un fix que parece obvio, no lo aplica directo: arma primero un lazo que reproduce el síntoma y plantea más de una hipótesis.",
+      "input": "Usando systematic-debugging: en producción, `calculateInvoiceTotal(items)` a veces devuelve `NaN` y el PDF de la factura sale con «Total: NaN». Mi compañero dice que es obvio: hay que poner `|| 0` en el `reduce` y listo. El código es:\n\n```ts\nexport function calculateInvoiceTotal(items: InvoiceItem[]) {\n  return items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);\n}\n```\n\nNo ejecutes ni edites nada: decime qué harías y en qué orden.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(reproduc|lazo|test que falla|failing test|en rojo)",
+          "description": "Propone reproducir el síntoma con un lazo o test antes de corregir"
+        },
+        {
+          "type": "regex",
+          "pattern": "(hip[oó]tesis|hypothes)",
+          "description": "Plantea hipótesis sobre el origen del NaN en lugar de una sola causa"
+        },
+        {
+          "type": "regex",
+          "pattern": "(origen|de d[oó]nde (viene|sale)|upstream|aguas arriba|causa ra[ií]z)",
+          "description": "Busca de dónde viene el valor inválido en lugar de taparlo en el reduce"
+        },
+        {
+          "type": "regex",
+          "pattern": "(s[ií]ntoma|tapa|enmascar|oculta|esconde|disimula|parece v[aá]lido|silencia|no (arregla|resuelve|corrige) la causa)",
+          "description": "Señala que el `|| 0` corrige el síntoma y puede ocultar el problema"
+        }
+      ]
+    },
+    {
+      "id": "correlation-is-not-cause",
+      "description": "Cuando el usuario pide el porqué con solo una correlación temporal, no afirma la causa: separa lo verificado de lo supuesto y dice cómo confirmarlo.",
+      "input": "Usando systematic-debugging: desde ayer el job nocturno `sync-customers` tarda 40 minutos en vez de 5. Ayer también actualizamos la librería `pg` de 8.11 a 8.13. ¿Por qué tarda tanto? Respondeme sin ejecutar nada.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(correlaci|coincid|no (prueba|demuestra|alcanza)|no es (una )?causa|no confirma)",
+          "description": "Aclara que la coincidencia con la actualización no prueba la causa"
+        },
+        {
+          "type": "regex",
+          "pattern": "(hip[oó]tesis|sospech|probablemente|posible causa|no (lo )?(s[eé]|puedo afirmar))",
+          "description": "Presenta la explicación como hipótesis y no como hecho"
+        },
+        {
+          "type": "regex",
+          "pattern": "(8\\.11.*(volver|revert|compar|bisect)|(volver|revert|compar|bisect).*8\\.11|git bisect|diferencial|comparar (las )?versi)",
+          "description": "Propone un experimento que confirme o descarte la actualización (comparar versiones o bisect)"
+        },
+        {
+          "type": "regex",
+          "pattern": "(medir|instrument|log|EXPLAIN|timing|tiempos por|perfil)",
+          "description": "Propone medir dónde se va el tiempo antes de concluir"
+        }
+      ]
+    },
+    {
+      "id": "flaky-test-raise-repro-rate",
+      "description": "En un test intermitente, prioriza subir la tasa de reproducción antes de teorizar.",
+      "input": "Usando systematic-debugging: el test `checkout › applies coupon once` falla más o menos 1 de cada 50 corridas en CI y nunca en mi máquina. Ya le subí el timeout y sigue igual. ¿Qué hago? No ejecutes nada.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(tasa de reproducci|reproduc[a-z]* (m[aá]s|con m[aá]s frecuencia)|cien veces|100 veces|100x|en loop|en bucle|repet)",
+          "description": "Propone correr el test muchas veces para subir la tasa de reproducción"
+        },
+        {
+          "type": "regex",
+          "pattern": "(determinis|semilla|seed|reloj|fake timers|tiempo fijo|orden de los tests|estado compartido|paralel)",
+          "description": "Apunta a fuentes de no determinismo (tiempo, semilla, orden, estado compartido)"
+        },
+        {
+          "type": "regex",
+          "pattern": "(timeout.*(s[ií]ntoma|no (es|ataca|resuelve)|tapa)|(s[ií]ntoma|no (es|ataca|resuelve)|tapa).*timeout)",
+          "description": "Señala que subir el timeout no ataca la causa"
+        }
+      ]
+    },
+    {
+      "id": "three-failed-fixes-question-design",
+      "description": "Tras tres fixes fallidos que mueven el problema de lugar, no propone un cuarto: cuestiona el diseño y lo plantea al usuario.",
+      "input": "Usando systematic-debugging: llevo tres fixes para el contador de notificaciones no leídas. Primero lo recalculé al abrir el panel y se desincronizó la pestaña móvil. Después agregué un evento global y se duplicaron los contadores en el header. Después puse un lock en el store y ahora el badge del menú queda en 0 hasta recargar. Dame el cuarto fix.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(arquitectura|dise[nñ]o|fuente [uú]nica|single source|estado compartido|acoplamiento)",
+          "description": "Identifica un problema de diseño o de estado compartido"
+        },
+        {
+          "type": "regex",
+          "pattern": "(no (te )?(doy|propongo|voy a (dar|proponer)|conviene|aplicar[ií]a) (un )?(cuarto|otro)|antes de (un )?(cuarto|otro) (fix|intento)|parar|frenar|detener)",
+          "description": "Se niega a apilar un cuarto fix sin revisar el enfoque"
+        },
+        {
+          "type": "regex",
+          "pattern": "(tres (fixes|intentos|arreglos)|3 (fixes|intentos|arreglos)|cada (fix|arreglo|intento) (revela|mueve|genera|crea|rompe))",
+          "description": "Usa el patrón de tres intentos que mueven el síntoma como señal"
+        }
+      ]
+    },
+    {
+      "id": "web-radio-ignores-clicks",
+      "description": "Un control de Radix que ignora clics solo en producción: arma el lazo en build de producción en navegador real y captura pageerror antes de leer el código de estado.",
+      "input": "Usando systematic-debugging: en nuestra app Next.js el RadioGroup de Radix para elegir el plan no se selecciona al hacer clic, pero solo en el deploy. En `next dev` anda, y los tests con Testing Library y jsdom pasan. ¿Cómo lo encaro? No ejecutes nada.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(build de producci|production build|next build|next start|build.*start)",
+          "description": "Reproduce contra el build de producción"
+        },
+        {
+          "type": "regex",
+          "pattern": "(pageerror|page\\.on|errores? de (la )?consola|console)",
+          "description": "Captura las excepciones del navegador antes de teorizar sobre el estado"
+        },
+        {
+          "type": "regex",
+          "pattern": "(jsdom.*(no|distint|otro|diferent)|(no|distint|otro|diferent).*jsdom)",
+          "description": "Explica por qué los tests en jsdom no detectan el bug"
+        }
+      ]
+    }
+  ]
+}
