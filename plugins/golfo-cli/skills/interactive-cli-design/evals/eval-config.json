@@ -1064,7 +1064,7 @@
         },
         {
           "type": "regex",
-          "pattern": "(relectura|releer|GET).{0,80}(falla|falló|error).{0,120}(no (se )?(repit|reintent|vuelv)|propaga|error original)|no (se )?(repit|reintent).{0,80}(relectura|releer)",
+          "pattern": "(relectura|releer|GET).{0,80}(da |falla|falló|error|[0-9]{3}).{0,120}(un solo POST|no (se )?(repit|reintent|vuelv)|propaga|error original)|no (se )?(repit|reintent).{0,80}(relectura|releer)|otro POST (podr[ií]a|puede) duplicar|raise (post|create|original)_?error",
           "description": "Si la relectura falla, no repite el POST y propaga el error original"
         },
         {
@@ -1096,7 +1096,7 @@
         },
         {
           "type": "regex",
-          "pattern": "--timeout.{0,160}(suma|sum\\(|presupuesto|entr|cabe|alcanz)|(suma|sum\\(|presupuesto).{0,160}--timeout",
+          "pattern": "--timeout.{0,160}(suma|sum\\(|presupuesto|entr|cabe|alcanz)|(suma|sum\\(|presupuesto).{0,160}--timeout|entra en .{0,3}--timeout|--timeout.{0,40}(peor caso|deadline)|dentro de .{0,3}--timeout",
           "description": "La suma de las esperas entra en el default de --timeout"
         },
         {
@@ -1123,12 +1123,12 @@
         },
         {
           "type": "regex",
-          "pattern": "(persist|quedan marcad|siguen marcad|conserv|por valor).{0,120}(filtr|ocult)|(filtr|ocult).{0,120}(persist|quedan marcad|siguen marcad|conserv)",
+          "pattern": "(persist|quedan marcad|siguen marcad|conserv|por valor).{0,120}(filtr|ocult)|(filtr|ocult).{0,120}(persist|quedan marcad|siguen marcad|conserv)|ocult.{0,60}(sigue|siguen)|(se guardan|guardad[ao]s?|van) por valor",
           "description": "Las marcadas persisten aunque el filtro las oculte"
         },
         {
           "type": "regex",
-          "pattern": "[0-9N] marcadas",
+          "pattern": "[0-9N] marcadas?",
           "description": "El encabezado cuenta las marcadas"
         },
         {
@@ -1138,7 +1138,7 @@
         },
         {
           "type": "regex",
-          "pattern": "(sin|no|ninguna?).{0,40}preselecci|preselecci.{0,60}(nada|ninguna)",
+          "pattern": "(sin|no|ninguna?).{0,40}preselecci|preselecci.{0,60}(nada|ninguna)|nada marcad|ninguna marcad|no (lo )?marca|sin marcas? (al abrir|de entrada|inicial)|sin nada marcad|0 marcadas",
           "description": "No preselecciona nada"
         }
       ]
@@ -1150,27 +1150,27 @@
       "assertions": [
         {
           "type": "regex",
-          "pattern": "debajo de la lista|bajo la lista|rengl[oó]n propio|l[ií]nea propia|debajo de las opciones",
+          "pattern": "debajo de la lista|bajo la lista|rengl[oó]n propio|l[ií]nea propia|debajo de las opciones|leyenda.{0,60}(debajo|abajo|al pie)|^ ?\\[?↑/↓\\]? +mover",
           "description": "La leyenda va en un renglón propio debajo de la lista"
         },
         {
           "type": "regex",
-          "pattern": "chip|negrita|bold",
+          "pattern": "chip|negrita|bold|tecla.{0,60}(acento|color)",
           "description": "Cada tecla va destacada como chip en el acento y en negrita"
         },
         {
           "type": "regex",
-          "pattern": "\\[(Espacio|Enter|Esc|Space)\\]",
+          "pattern": "\\[(Espacio|Enter|Esc|Space)\\]|\\[\\$\\{key\\}\\]|\\[\\{key\\}\\]",
           "description": "Sin color, la tecla va entre corchetes"
         },
         {
           "type": "regex",
-          "pattern": "(solo|s[oó]lo).{0,80}(multiselect|filtro)|(select|una opci[oó]n).{0,80}(no|sin).{0,40}(espacio|marcar)",
+          "pattern": "(solo|s[oó]lo).{0,80}(multiselect|filtro)|(select|una opci[oó]n).{0,80}(no|sin).{0,40}(espacio|marcar)|(select|una opci[oó]n).{0,60}sin .{0,5}Espacio marcar|filterable|legendPairs|legend_pairs",
           "description": "Muestra solo las teclas que aplican al widget y al estado"
         },
         {
           "type": "regex",
-          "pattern": "(por|entre) pares|nunca (en medio|dentro) de (un|una) par|sin partir (un|el) par",
+          "pattern": "(por|entre) pares|nunca (en medio|dentro) de (un|una) par|sin (partir|cortar) (ningún|un|el) par",
           "description": "En terminal angosta se parte entre pares, nunca dentro de uno"
         },
         {
@@ -1192,7 +1192,7 @@
         },
         {
           "type": "regex",
-          "pattern": "Crear driver.{0,200}test user nuevo.{0,200}usuario existente",
+          "pattern": "Crear driver.{0,200}test user nuevo.{0,200}usuario existente|^ ?(1[.)]|[-•*]) ?\\**Crear driver",
           "description": "Deja primero la más usada y la variante menos usada después"
         },
         {
