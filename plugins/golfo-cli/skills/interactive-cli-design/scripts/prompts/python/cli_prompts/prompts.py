@@ -25,7 +25,8 @@ from typing import Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 from .keyboard import Keyboard
 from .keys import Key
 from .legend import layout_legend, legend_pairs
-from .matching import MINIMUM_VISIBLE_OPTIONS, Choice, rank_choices, visible_window, window_size
+from .matching import (MINIMUM_VISIBLE_OPTIONS, Choice, choices_show_icons, display_label, rank_choices,
+                       visible_window, window_size)
 from .style import DEFAULT_THEME, Painter, detect_color_depth, enable_windows_virtual_terminal, prompt_availability
 from .text import truncate_to_width
 
@@ -518,14 +519,20 @@ class PromptSession:
         return Choice(self.messages["other_label"], f"{self.painter.glyphs['other']} {self.messages['other_label']}",
                       self.messages["other_description"])
 
+    def _labeler(self, choices):
+        """Etiqueta de una opción del grupo, con su emoji si todas traen uno y hay color (no a «Otro…»)."""
+        show_icons = choices_show_icons(choices, not self.painter.plain)
+        return lambda choice: display_label(choice, show_icons)
+
     def _plain_list(self, message, choices, default, other, multiple, minimum):
         listed = choices + ([self._other_choice()] if other else [])
+        label_of = self._labeler(choices)
         is_other = lambda index: bool(other) and index == len(listed) - 1  # noqa: E731
         lines = [message]
         for index, choice in enumerate(listed):
             mark = f" {self.messages['default_mark']}" if not multiple and default is not None and choice.value == default else ""
             description = f"  {choice.description}" if choice.description else ""
-            lines.append(f"  {index + 1}) {choice.shown_label}{description}{mark}")
+            lines.append(f"  {index + 1}) {label_of(choice)}{description}{mark}")
         self.write("\n".join(lines) + "\n")
         in_range = lambda part: part.isascii() and part.isdigit() and 1 <= int(part) <= len(listed)  # noqa: E731
         if multiple:
@@ -556,13 +563,14 @@ class PromptSession:
                 value = self._read_valid_line(prompt, other.validate)
                 self.write(self._answered(message, value) + "\n")
                 return value
-            self.write(self._answered(message, listed[index].shown_label) + "\n")
+            self.write(self._answered(message, label_of(listed[index])) + "\n")
             return listed[index].value
 
     def _rich_list(self, message, choices, default, other, multiple, minimum):
         session = self
         other_choice = self._other_choice() if other else None
         listed = choices + ([other_choice] if other_choice else [])
+        label_of = self._labeler(choices)
         messages = self.messages
 
         class ListPrompt:
@@ -603,7 +611,7 @@ class PromptSession:
                         if multiple:
                             box = (painter.paint("done", painter.glyphs["checked"]) if choice.value in self.marked
                                    else painter.muted(painter.glyphs["unchecked"])) + " "
-                        label = painter.accent(choice.shown_label, bold=True) if focused else choice.shown_label
+                        label = painter.accent(label_of(choice), bold=True) if focused else label_of(choice)
                         description = "  " + painter.muted(choice.description) if choice.description else ""
                         rows.append(f"{pointer} {box}{label}{description}")
                     if visible.hidden_below:
@@ -652,7 +660,7 @@ class PromptSession:
                     if choice is other_choice:
                         self.other_text = ""
                         return None
-                    return Outcome(choice.value, session._answered(message, choice.shown_label))
+                    return Outcome(choice.value, session._answered(message, label_of(choice)))
                 elif key.name in ("backspace", "escape", "clearLine") or key.text:
                     self.query = "" if key.name == "escape" else _edit(self.query, key)
                     self.cursor = 0  # el resaltado vuelve a la primera coincidencia

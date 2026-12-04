@@ -14,7 +14,7 @@
  */
 import { createKeyboard } from './keyboard.mjs';
 import { layoutLegend, legendPairs } from './legend.mjs';
-import { MINIMUM_VISIBLE_OPTIONS, rankChoices, visibleWindow, windowSize } from './matching.mjs';
+import { choicesShowIcons, displayLabel, MINIMUM_VISIBLE_OPTIONS, rankChoices, visibleWindow, windowSize } from './matching.mjs';
 import { createPainter, DEFAULT_THEME, detectColorDepth, promptAvailability } from './style.mjs';
 import { truncateToWidth } from './text.mjs';
 
@@ -399,11 +399,16 @@ export function createPromptSession({
   }
 
   // ── Select y multiselect ────────────────────────────────────────────────────────────────────────────────────
-  const labelOf = (choice) => choice.label ?? choice.value;
+  /** Etiqueta de una opción del grupo, con su emoji si todas traen uno y hay color. */
+  const labelerFor = (choices) => {
+    const showIcons = choicesShowIcons(choices, !painter.plain);
+    return (choice) => displayLabel(choice, showIcons && choice.value !== OTHER_VALUE);
+  };
 
   async function plainList({ message, choices, defaultValue, other, multiple, minimum }) {
     const otherChoice = other ? [{ value: OTHER_VALUE, label: `${painter.glyphs.other} ${messages.otherLabel}`, description: messages.otherDescription }] : [];
     const listed = [...choices, ...otherChoice];
+    const labelOf = labelerFor(choices);
     write(`${message}\n`);
     listed.forEach((choice, index) => {
       const isDefault = !multiple && defaultValue !== undefined && choice.value === defaultValue;
@@ -445,6 +450,7 @@ export function createPromptSession({
   function richList({ message, choices, defaultValue, other, multiple, minimum }) {
     const otherChoice = other ? { value: OTHER_VALUE, label: `${painter.glyphs.other} ${messages.otherLabel}`, description: messages.otherDescription } : null;
     const listed = otherChoice ? [...choices, otherChoice] : choices;
+    const labelOf = labelerFor(choices);
     const searchable = listed.map((choice) => (choice === otherChoice ? { ...choice, value: messages.otherLabel } : choice));
     const view = {
       query: '',

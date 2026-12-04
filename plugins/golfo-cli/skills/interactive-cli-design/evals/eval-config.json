@@ -1252,6 +1252,17 @@
         { "type": "regex", "pattern": "Other\\(|other=", "description": "Usa la opción «Otro…» del select" },
         { "type": "regex", "pattern": "\\.secret\\(", "description": "Pide el token con el prompt de secreto" }
       ]
+    },
+    {
+      "id": "prompt-choices-with-flag-icons",
+      "description": "Las opciones con un emoji obvio (banderas de país) usan el campo icon del componente, en todas las opciones, en vez de meter el emoji en la etiqueta o pintarlo a mano.",
+      "input": "Mi CLI en Node sin dependencias pregunta el país de la tienda (Argentina, México y España) si falta --country. Quiero que cada opción se vea con su bandera. Escribime la pregunta.",
+      "assertions": [
+        { "type": "regex", "pattern": "createPromptSession|scripts/prompts", "description": "Usa el módulo de prompts de la skill" },
+        { "type": "regex", "pattern": "Argentina.{0,40}icon:|icon:.{0,40}Argentina", "description": "La bandera de Argentina va en el campo icon de su opción (sin emojis en el patrón: grep de Git Bash no los matchea en UTF-8)" },
+        { "type": "regex", "pattern": "M[eé]xico.{0,40}icon:|icon:.{0,40}M[eé]xico", "description": "México también lleva icon (todas las opciones del grupo o ninguna)" },
+        { "type": "regex", "pattern": "Espa[nñ]a.{0,40}icon:|icon:.{0,40}Espa[nñ]a", "description": "España también lleva icon (todas las opciones del grupo o ninguna)" }
+      ]
     }
   ]
 }

@@ -27,9 +27,9 @@ SPINNER_INTERVAL_SECONDS = 0.09
 COMMAND_INDENT = "  "
 TAG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]*$", re.IGNORECASE)
 ENVIRONMENTS = [
-    Choice("desarrollo", "desarrollo", "local, sin datos reales"),
-    Choice("staging", "staging", "copia de producción"),
-    Choice("produccion", "producción", "clientes reales"),
+    Choice("desarrollo", "desarrollo", "local, sin datos reales", icon="💻"),
+    Choice("staging", "staging", "copia de producción", icon="🧪"),
+    Choice("produccion", "producción", "clientes reales", icon="🚨"),
 ]
 SERVICES = [Choice(value, None, description) for value, description in [
     ("api", "API pública"), ("web", "sitio y panel"), ("worker", "colas y jobs"), ("billing", "facturación"),

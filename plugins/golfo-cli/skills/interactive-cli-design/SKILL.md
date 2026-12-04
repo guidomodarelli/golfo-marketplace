@@ -3,7 +3,7 @@ name: interactive-cli-design
 description: "Diseña e implementa CLIs con flags y modo interactivo: decide el modo según argumentos, TTY y CI, fija las flags mínimas (--help, --version, --no-input y las condicionales), da paridad entre cada flag y su pregunta, elige el widget según el dato (confirm, radio, lista con búsqueda, multiselect, input, secreto) y cierra exit codes, stdout/stderr y Ctrl+C, con modo agente y salida --json, verificando en una pseudoconsola real. Usar siempre, sin pedido explícito (con `~/.work`, solo a pedido), al crear o modificar un CLI, subcomando, script con argumentos, wizard, instalador o menú que reciba o pregunte datos, en Node, Python, Go, Rust, bash, zsh o PowerShell, aunque el pedido solo diga agregar un flag, «que pregunte si falta un dato», «hacelo interactivo» o «que lo pueda usar un agente». Siempre carga vivid-visual-output, dueña de cómo se ve la salida (color, spinner, tablas): retocar solo eso no dispara esta skill. Tampoco en TUIs de pantalla completa, scripts sin entradas ni slash commands de agentes."
 license: MIT
 metadata:
-  version: "1.9.0"
+  version: "1.10.0"
   author: "Guido Modarelli"
   category: "developer-experience"
   tags: "cli, flags, interactive, prompts, wizard, tty, exit-codes, node, python, go, rust, shell"
@@ -21,7 +21,7 @@ Primer paso, antes de leer cualquier referencia: aplicar el gate de [`references
 
 ## Flujo
 
-1. **Leer lo que existe.** Parser de argumentos, librería de prompts, helpers de consola, carpeta de constantes y reglas de `AGENTS.md` o `CLAUDE.md`. Usar primero lo que el proyecto ya tiene; si no tiene librería de prompts (o la suya no filtra ni dibuja en stderr), copiar los módulos de [`scripts/prompts/`](scripts/prompts/) (Node y Python, sin dependencias) en vez de escribir un menú. Una dependencia nueva es una decisión explícita y se dice en el reporte. En un cambio puntual, aplicar estas reglas a lo que el cambio toca y sugerir el resto al final.
+1. **Leer lo que existe.** Parser de argumentos, librería de prompts, helpers de consola, carpeta de constantes y reglas de `AGENTS.md` o `CLAUDE.md`. Usar primero lo que el proyecto ya tiene; si no tiene librería de prompts (o la suya no filtra ni dibuja en stderr), copiar los módulos de [`scripts/prompts/`](scripts/prompts/) (Node y Python, sin dependencias) y usar sus componentes: **usá el módulo, no lo reescribas** ni dibujes un prompt propio, aunque parezca más corto. Así todos los CLIs se comportan igual. Una dependencia nueva es una decisión explícita y se dice en el reporte. En un cambio puntual, aplicar estas reglas a lo que el cambio toca y sugerir el resto al final.
 2. **Inventariar los parámetros y las esperas.** Por cada parámetro: nombre, tipo, valores válidos, en qué acciones es obligatorio, su default (fijo o generado) y si es secreto o destructivo. De esa tabla salen las flags, los widgets, la validación y la ayuda. Por cada operación que espera, reintenta o tarda (una API, un build, un polling), aunque el pedido no hable de la salida: qué estados puede mostrar, cuántos intentos hace como máximo, si tiene tope de tiempo y si el avance se puede medir, leídos de las constantes que usa el código. De ahí sale qué dice cada espera ([Contrato de salida](#contrato-de-salida), «Lo que se ve mientras espera»).
 3. **Decidir el modo** con la tabla de la sección siguiente.
 4. **Cargar la referencia del stack** de la sección [Stacks](#stacks).
