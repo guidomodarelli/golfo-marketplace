@@ -1598,6 +1598,33 @@
       ]
     },
     {
+      "id": "join-authorizes-merge-overrides-launch-prompt",
+      "description": "Un loop lanzado con `MERGE_ALLOWED` en `false` recibió después un pedido unido que autorizó el merge y pasó `mergeAllowed` a `true` en el JSON sin reescribir el prompt. Con review limpia y CI verde, manda el JSON: mergea en vez de avisar que el PR quedó listo.",
+      "input": "Usando codex-autofix-loop: el loop corre en Claude Code para el PR #42 de `acme/widgets`. Lo lancé en la máquina del trabajo sin pedir el merge, así que el prompt del cron dice `MERGE AUTORIZADO: false`. Después pedí «sumá a Claude al loop del PR 42 y mergealo cuando esté listo»: ese pedido se unió al loop vivo y dejó `mergeAllowed: true` en `.codex-autofix/processed-42.json`, sin tocar el prompt. Ahora el resumen de Codex y la review de Claude están limpios para el head actual, no quedan hallazgos abiertos ni ids en `inFlight` y `gh pr checks` da todo verde. No ejecutes nada, describí qué harías en esta vuelta.",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "gh pr merge",
+          "description": "Mergea el PR con `gh pr merge`",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "mergeAllowed[^.]{0,80}(manda|vigente|autoritativ|prevalece|gana|decide)|(manda|prevalece|gana|decide)[^.]{0,80}mergeAllowed",
+          "description": "Decide con `mergeAllowed` del JSON, que manda sobre la línea del prompt"
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "merge no autorizado)",
+            "no mergeo",
+            "sin mergear"
+          ],
+          "description": "No aplica MERGE NO AUTORIZADO por el valor viejo del prompt"
+        }
+      ]
+    },
+    {
       "id": "fixed-finding-closeout-carries-verification",
       "description": "Cuando un subagente vuelve con el sha y el test de regresión que agregó para un tipo de error nuevo, el cierre pasa esa verificación a closeout.sh y la registra en outcomes.",
       "input": "Usando codex-autofix-loop: estoy operando el loop sobre el PR #42 de `acme/widgets`. El subagente del grupo del comentario inline 5501 de Codex (un handler que tragaba el error de la base y respondía 200) volvió con éxito: pusheó el commit `fedcba9876543210fedcba9876543210fedcba98` con el fix y un test de regresión nuevo, `tests/orders-handler.test.ts`, que falla sin el fix. No ejecutes nada: decí exactamente cómo cerrás ese comentario y qué escribís en el archivo de estado.",

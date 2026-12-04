@@ -427,7 +427,9 @@ No lo lances, y decí en una línea por qué, cuando:
    `reviewerState` (`{"lastReviewedSha":null,"reviewRequestedAt":null,"reviewTimeoutRetries":0,"reviewTimedOut":false,"dropped":false}`),
    persistí el JSON y avisá en una línea («Claude se sumó al loop vivo del PR #N»). No toques el
    resto del estado (tampoco `mergeAllowed`, salvo que este pedido autorice el merge y el JSON traiga
-   `false`). El loop vivo atiende al perfil nuevo desde su próxima vuelta: rearma el `Monitor` con
+   `false`: ahí ponelo en `true`). No hace falta reescribir el prompt del loop vivo, que conserva el
+   `{{MERGE_ALLOWED}}` del lanzamiento: cada vuelta decide el merge con `mergeAllowed` del JSON
+   (regla «MERGE AUTORIZADO» del prompt). El loop vivo atiende al perfil nuevo desde su próxima vuelta: rearma el `Monitor` con
    los bots nuevos y le pide la review inicial (paso 2-ter). Si el loop vivo es de una versión
    anterior de un solo revisor (monitor `Monitor claude-autofix PR #N`, o un loop que usa
    `processed-claude-<PR>.json`), no sabe atender varios: cancelalo (`CronDelete` + `TaskStop`) y
@@ -457,7 +459,9 @@ No lo lances, y decí en una línea por qué, cuando:
    cuando terminó la última ronda permitida y solo falta el merge final (ver «Tope de
    rondas»); `awaitingUser` es `{reason, since}` mientras el loop espera una decisión del
    usuario y `null` el resto del tiempo (ver «Esperando al usuario»); `mergeAllowed` es el
-   `{{MERGE_ALLOWED}}` del último lanzamiento (paso 0-quater) y, en `false`, ninguna vuelta mergea
+   `{{MERGE_ALLOWED}}` del último lanzamiento (paso 0-quater), o `true` si después un pedido unido
+   al loop vivo autorizó el merge (paso 2); manda sobre el valor interpolado en el prompt y, en
+   `false`, ninguna vuelta mergea
    (regla «MERGE NO AUTORIZADO» del prompt); `outcomes` es el registro de
    findings de la política de convergencia: `id -> {result, severity, round, path, reviewer, sha?, verification?, reason?}`,
    con `result` en `fixed`, `rejected`, `pre-existing`, `nit-skipped`, `edge-case` o
@@ -526,7 +530,7 @@ No lo lances, y decí en una línea por qué, cuando:
 >   de la rama base (paso 0-bis de «Cómo relanzarlo»).
 > - `{{MERGE_ALLOWED}}` = `true` o `false` — si el loop puede mergear (paso 0-quater de «Cómo
 >   relanzarlo»): `true` sin `~/.work`; con `~/.work`, solo si el usuario pidió el merge. Queda
->   persistido en `mergeAllowed` del JSON; en `false`, cada camino de merge del prompt avisa que
+>   persistido en `mergeAllowed` del JSON, que manda en cada vuelta sobre este valor; en `false`, cada camino de merge del prompt avisa que
 >   el PR quedó listo y se auto-cancela en vez de mergear.
 > - `{{MAX_REVIEW_ROUNDS}}` = el que indica el pedido o, si no indica ninguno,
 >   `{{DEFAULT_MAX_REVIEW_ROUNDS}}` (paso 0 de «Cómo relanzarlo»): un entero positivo o
