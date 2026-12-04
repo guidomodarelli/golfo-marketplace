@@ -1,438 +1,198 @@
-# Prompts propios: menú con filtro, memoria, secretos y Ctrl+C
+# Prompts propios: módulos listos, memoria, secretos y Ctrl+C
 
-Para cuando el proyecto no tiene librería de prompts y no conviene sumar una, o la que tiene no filtra ni dibuja en stderr. Lo que sigue salió de CLIs reales en Python 3.8+ sin dependencias (entre ellos `emu` de system-config y `keepwarm`), probados en pseudoconsolas de macOS y Linux y en una ConPTY de Windows. Windows no tiene `termios`: ahí las teclas se leen con `msvcrt` ([Windows](#windows-msvcrt)).
+Para cuando el proyecto no tiene librería de prompts y no conviene sumar una, o la que tiene no filtra ni dibuja en stderr. **No se escriben de cero: se copian los módulos de [`scripts/prompts/`](../scripts/prompts/)**, en Node (ESM, sin dependencias, Node 18+) y en Python (3.8+, sin dependencias), que ya cumplen el contrato de este archivo y están probados en pseudoconsolas reales de Linux y en una ConPTY de Windows. Lo que sigue a los módulos es el contrato que garantizan: sirve para revisar un cambio, para adaptarlos sin romperlos y para escribir el equivalente en otro lenguaje.
 
 ## Índice
 
-1. [Menú con flechas y filtro](#menú-con-flechas-y-filtro) · [Windows (msvcrt)](#windows-msvcrt) · [Ventana de opciones](#ventana-de-opciones) · [Leyenda de teclas](#leyenda-de-teclas) · [Multiselect con filtro](#multiselect-con-filtro) · [Opción «Otro…»](#opción-otro)
-2. [Teclas globales: una sola sesión de teclado](#teclas-globales-una-sola-sesión-de-teclado)
-3. [Trampas del menú](#trampas-del-menú)
-4. [Recordar respuestas](#recordar-respuestas)
-5. [Secretos](#secretos) · [Del wrapper al programa](#del-wrapper-al-programa)
-6. [Ctrl+C una sola vez](#ctrlc-una-sola-vez)
+1. [Módulos listos](#módulos-listos) · [Uso en Node](#uso-en-node) · [Uso en Python](#uso-en-python) · [Qué garantizan](#qué-garantizan) · [Adaptarlos al proyecto](#adaptarlos-al-proyecto)
+2. [Contrato del menú con flechas y filtro](#contrato-del-menú-con-flechas-y-filtro) · [Ventana de opciones](#ventana-de-opciones) · [Leyenda de teclas](#leyenda-de-teclas) · [Multiselect con filtro](#multiselect-con-filtro) · [Opción «Otro…»](#opción-otro) · [Confirm, input y secreto](#confirm-input-y-secreto) · [Menú numerado de respaldo](#menú-numerado-de-respaldo)
+3. [Teclas globales: una sola sesión de teclado](#teclas-globales-una-sola-sesión-de-teclado)
+4. [Trampas del menú](#trampas-del-menú)
+5. [Recordar respuestas](#recordar-respuestas)
+6. [Secretos](#secretos) · [Del wrapper al programa](#del-wrapper-al-programa)
+7. [Ctrl+C una sola vez](#ctrlc-una-sola-vez)
 
-## Menú con flechas y filtro
+## Módulos listos
 
-Usar flechas solo si stdin es una terminal, hay color (sin `NO_COLOR`, `TERM` distinto de `dumb`) y existe `termios` (o `msvcrt`, en Windows). Si no, menú numerado: las opciones con su número, `(por defecto)` en la preseleccionada, Enter vacío la elige y un número fuera de rango repite la pregunta con el rango válido.
+| Carpeta | Qué hay |
+|---|---|
+| `scripts/prompts/node/` | `index.mjs` (lo que se importa), `prompts.mjs` (la sesión y los prompts), `keyboard.mjs` (modo crudo único), `keys.mjs` (teclas), `matching.mjs` (filtro y ventana), `legend.mjs`, `style.mjs` (capacidades y tema), `text.mjs` (ancho visible) y `example.mjs` |
+| `scripts/prompts/python/` | El paquete `cli_prompts/` con los mismos módulos y `example.py` |
+| `scripts/prompts/tests/` | Lógica pura (`logic.test.mjs`, `test_logic.py`) y escenarios en PTY real contra los dos ejemplos (`test_pty.py`, con `pty_harness.py`) |
 
-Las teclas:
+Copiar la carpeta del stack al proyecto (por ejemplo a `src/prompts/` o `tool/cli_prompts/`) sin cambiarle la estructura, y leer el ejemplo del mismo stack: es un CLI completo con flags, paridad, error de exit 2 con todos los flags que faltan, pasos con spinner, atajo F2 y comando equivalente. Para verlo andar: `node scripts/prompts/node/example.mjs` o `python scripts/prompts/python/example.py`.
+
+### Uso en Node
+
+```js
+import { createPromptSession, PromptUnavailableError } from './prompts/index.mjs';
+
+const session = createPromptSession({
+  toolName: 'release',                 // decide RELEASE_AGENT
+  noInput: values['no-input'],
+  shortcuts: [{ keys: ['f2'], legend: ['F2', 'encabezado'], action: (current) => switchHeader(current) }],
+  onInterrupt: () => (createdIds.length ? `Cancelado. Quedó creado: ${createdIds.join(', ')}` : undefined),
+});
+if (!session.canPrompt && missingFlags.length) {
+  session.close();
+  fail(`faltan ${missingFlags.join(', ')} y no puedo preguntar (${session.blockerDescription}).`); // exit 2
+}
+try {
+  const environment = values.environment ?? await session.select({ message: '¿A qué entorno?', choices, flag: '--environment' });
+  const services = values.services ?? await session.multiselect({ message: '¿Qué servicios?', choices: services, minimum: 1, flag: '--services' });
+  const tag = values.tag ?? await session.select({ message: '¿Etiqueta?', choices: tags, other: { validate: validateTag, placeholder: '2.3.0-rc1' }, flag: '--tag' });
+  const token = await session.secret({ message: 'Token', validate: validateToken, flag: '--token-file' });
+  if (environment === 'produccion') await session.typedConfirmation({ message: `Escribí «${services[0]}» para seguir`, expected: services[0], flag: '--confirm' });
+  const accepted = await session.confirm({ message: '¿Publico?', defaultValue: false, flag: '--yes' });
+  // …efectos…
+} finally {
+  session.close(); // restaura modo y cursor; obligatorio, también si falla
+}
+```
+
+`select` devuelve el `value` elegido (o el texto escrito en «Otro…»), `multiselect` la lista de valores en el orden de `choices`, `text` y `secret` el texto, `confirm` un booleano. `session.painter` pinta el resto de la salida con el mismo tema y `session.setTheme(tema)` lo cambia y redibuja la pregunta abierta. El JSDoc de `prompts.mjs` tiene cada opción.
+
+### Uso en Python
+
+```python
+from cli_prompts import Choice, Other, PromptSession, PromptUnavailableError, Shortcut
+
+session = PromptSession(tool_name="release", no_input=args.no_input,
+                        shortcuts=[Shortcut(("f2",), switch_header, ("F2", "encabezado"))])
+if not session.can_prompt and missing_flags:
+    fail(f"faltan {', '.join(missing_flags)} y no puedo preguntar ({session.blocker_description}).")  # exit 2
+with session:  # Ctrl+C → 130, SIGTERM → 143, y la terminal restaurada en toda salida
+    environment = args.environment or session.select("¿A qué entorno?", choices, flag="--environment")
+    services = args.services or session.multiselect("¿Qué servicios?", service_choices, minimum=1, flag="--services")
+    tag = args.tag or session.select("¿Etiqueta?", tags, other=Other(validate_tag, "2.3.0-rc1"), flag="--tag")
+    token = session.secret("Token", validate=validate_token, flag="--token-file")
+    accepted = session.confirm("¿Publico?", default=False, flag="--yes")
+```
+
+Mismos prompts y nombres en `snake_case` (`typed_confirmation`, `set_theme`, `blocker_description`). Un atajo corre en el hilo lector: si dibuja, usa `session.write`, que comparte el lock con el redibujo. Las docstrings de `prompts.py` tienen cada parámetro.
+
+### Qué garantizan
+
+- **Dibujan en stderr**, así `tool > plan.json` sigue siendo interactivo y stdout queda para los datos.
+- **Nunca preguntan sin poder:** sin terminal en stdin o stderr, con `--no-input`, en CI, con `TERM=dumb` o bajo un agente (aunque haya pseudoconsola), cada prompt lanza `PromptUnavailableError` con el flag; el CLI junta los faltantes y sale con 2 ([Decisión de modo](../SKILL.md#decisión-de-modo)).
+- **Una sola sesión de teclado** en modo crudo para toda la corrida, con atajos globales que andan durante los pasos y dentro de cada pregunta ([Teclas globales](#teclas-globales-una-sola-sesión-de-teclado)).
+- **Cada respuesta queda en una línea** `✓ pregunta › respuesta` (sin color, `+ pregunta: respuesta`); la lista, la leyenda y los errores se borran al responder; el secreto se resume como `••••••`.
+- **Ctrl+C** borra la pregunta abierta, restaura cursor y modo, dice «Cancelado: no se cambió nada.» (o lo que devuelva `onInterrupt` / `on_interrupt`) y sale con 130; el segundo Ctrl+C se ignora; SIGTERM sale con 143; en Windows, Ctrl+Break cuenta como Ctrl+C.
+- **Windows:** Node toma el modo crudo una sola vez y nunca usa `readline`; Python lee con `msvcrt` y apaga `ENABLE_PROCESSED_INPUT` mientras dura la sesión, así Ctrl+C llega como tecla aunque el proceso padre ignore la señal.
+- **Color y forma** según `vivid-visual-output` (`references/terminal.md`): mismo orden de capacidades (`NO_COLOR`, `FORCE_COLOR`, CI, agente) y mismo formato de tema que su kit.
+
+### Adaptarlos al proyecto
+
+- **Tema:** pasar el `THEME` del carácter del proyecto (`theme` en la sesión), con la forma del kit de `vivid-visual-output`; los glifos se cambian en `theme.glyphs`. No redefinir colores en los módulos.
+- **Textos:** `messages` en la sesión reemplaza cualquier texto fijo (`DEFAULT_MESSAGES`), por ejemplo para otro idioma.
+- **Encabezado fijo arriba:** `reservedRows` / `reserved_rows` con sus filas, para que la ventana de opciones no lo pise.
+- **Lo que no se toca:** la sesión única de teclado, el dibujo en stderr y el chequeo de `canPrompt`. Si un cambio los necesita, es una señal de que el CLI quiere otra cosa (una TUI de pantalla completa), no de que haya que romperlos.
+- **Tests:** copiar también `tests/` y apuntar `test_pty.py` al CLI del proyecto. Los escenarios en PTY son los casos `iii`, `lll`, `ooo`, `ppp`, `qqq` y `rrr` de [verification.md](verification.md#matriz).
+
+## Contrato del menú con flechas y filtro
+
+Flechas solo si se puede preguntar y hay color (sin `NO_COLOR`, `TERM` distinto de `dumb`); si no, [menú numerado](#menú-numerado-de-respaldo).
 
 | Tecla | Efecto |
 |---|---|
 | ↑ / ↓ | Mueve el resaltado dentro de lo visible, en círculo |
-| Enter | Elige la resaltada. Si el filtro no dejó nada, no hace nada |
-| Letras o texto pegado | Se suman al filtro. Sin mayúsculas ni acentos: `mexico` encuentra `México` |
+| Enter | Elige la resaltada. Si el filtro no dejó nada, no hace nada (o abre «Otro…» con lo escrito) |
+| Letras o texto pegado | Se suman al filtro. Sin mayúsculas ni acentos: `mexico` encuentra `México`. Los dígitos también son texto: no saltan a una opción |
 | Backspace | Borra la última letra del filtro |
 | Esc | Limpia el filtro |
-| Un dígito, con el filtro vacío | Salta a esa opción |
-| Ctrl+C | `KeyboardInterrupt`, que el programa convierte en exit 130 |
+| Ctrl+C | Cancela: exit 130 |
 
-Leer del descriptor en modo cbreak, no de `sys.stdin`: el buffer de `sys.stdin` parte una secuencia de flecha en dos lecturas. Un `os.read` puede traer varias teclas juntas (flecha y Enter, o un texto pegado), así que `KeyReader` guarda lo leído y devuelve una tecla por llamada: una secuencia de escape completa o un carácter UTF-8. Lo que sobra queda para la llamada siguiente.
-
-El menú entero corre dentro de `session()`, en cbreak desde antes del primer dibujo hasta después del último. Si se vuelve al modo normal entre tecla y tecla, la terminal hace eco de lo que se tipea mientras se redibuja: las letras aparecen sueltas en la pantalla y el menú queda una fila corrido (visto en una pty de Linux al tipear rápido).
-
-```python
-import contextlib, os, re, select, sys, termios, tty, unicodedata
-
-KEY_READ_MAX_BYTES = 64                # lo que haya llegado: varias teclas o un texto pegado
-ESCAPE_SEQUENCE_TIMEOUT_SECONDS = 0.05
-ESCAPE = b"\x1b"
-ESCAPE_SEQUENCE_INTRODUCERS = (b"[", b"O")
-ARROWS = {b"\x1b[A": "up", b"\x1b[B": "down", b"\x1bOA": "up", b"\x1bOB": "down"}
-ENTER_KEYS = {"\r": "enter", "\n": "enter"}
-
-def escape_sequence_length(data: bytes) -> int:
-    """Largo de la secuencia que empieza en data, o 0 si todavía está incompleta."""
-    if len(data) < 2:
-        return 0
-    if data[1:2] not in ESCAPE_SEQUENCE_INTRODUCERS:
-        return 1                       # Esc seguido de otra tecla: el Esc va solo
-    for index in range(2, len(data)):
-        if 0x40 <= data[index] <= 0x7E:  # byte final de la secuencia
-            return index + 1
-    return 0
-
-def utf8_length(first_byte: int) -> int:
-    if first_byte >> 5 == 0b110:
-        return 2
-    if first_byte >> 4 == 0b1110:
-        return 3
-    if first_byte >> 3 == 0b11110:
-        return 4
-    return 1
-
-def split_first_key(data: bytes) -> tuple:
-    """Separa la primera tecla de lo leído. Devuelve ("", data) si todavía está incompleta."""
-    if not data:
-        return "", data
-    if data.startswith(ESCAPE):
-        length = escape_sequence_length(data)
-        if not length:
-            return "", data
-        sequence = data[:length]
-        return ARROWS.get(sequence, sequence.decode(errors="replace")), data[length:]
-    length = utf8_length(data[0])
-    if len(data) < length:
-        return "", data
-    text = data[:length].decode(errors="replace")
-    return ENTER_KEYS.get(text, text), data[length:]
-
-class KeyReader:
-    """Devuelve una tecla por llamada. Lo que sobra de cada lectura queda para la siguiente."""
-
-    def __init__(self, file_descriptor: int):
-        self.file_descriptor = file_descriptor
-        self.pending = b""
-
-    @contextlib.contextmanager
-    def session(self):
-        """Cbreak durante todo el menú: `with reader.session(): …dibujar y leer…`."""
-        previous = termios.tcgetattr(self.file_descriptor)
-        try:
-            # TCSANOW: el default (TCSAFLUSH) descarta lo que ya se tecleó.
-            tty.setcbreak(self.file_descriptor, termios.TCSANOW)
-            yield self
-        finally:
-            termios.tcsetattr(self.file_descriptor, termios.TCSADRAIN, previous)
-
-    def _read_more(self, timeout=None) -> bool:
-        if timeout is not None and not select.select([self.file_descriptor], [], [], timeout)[0]:
-            return False
-        chunk = os.read(self.file_descriptor, KEY_READ_MAX_BYTES)
-        if not chunk:
-            raise EOFError
-        self.pending += chunk
-        return True
-
-    def read_key(self) -> str:
-        key, rest = split_first_key(self.pending)
-        while not key:
-            # Un Esc solo no trae más bytes: esperar un instante y seguir, en vez de bloquear.
-            timeout = ESCAPE_SEQUENCE_TIMEOUT_SECONDS if self.pending.startswith(ESCAPE) else None
-            if not self._read_more(timeout):
-                key, rest = "\x1b", self.pending[1:]
-                break
-            key, rest = split_first_key(self.pending)
-        self.pending = rest
-        if key == "\x03":  # en cbreak, Ctrl+C suele llegar como SIGINT; si llega como carácter, igual cancela
-            raise KeyboardInterrupt
-        return key
-
-ANSI_ESCAPE_PATTERN = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
-
-def strip_ansi(text: str) -> str:
-    return ANSI_ESCAPE_PATTERN.sub("", text)
-
-def normalized(text: str) -> str:
-    # Sin quitar los escapes, «m» o un dígito coinciden con el código de color de la etiqueta.
-    decomposed = unicodedata.normalize("NFD", strip_ansi(text).casefold())
-    return "".join(character for character in decomposed if not unicodedata.combining(character))
-
-NAME_PREFIX_RANK, NAME_RANK, DESCRIPTION_RANK = 0, 1, 2
-
-def matching(options: list, query: str) -> list:
-    """`options`: pares (nombre, descripción). Primero los nombres que empiezan con lo escrito, después
-    los que lo contienen y al final las descripciones; dentro de cada grupo, el orden original."""
-    needle = normalized(query)
-    ranked = []
-    for index, (name, description) in enumerate(options):
-        if normalized(name).startswith(needle):
-            ranked.append((NAME_PREFIX_RANK, index))
-        elif needle in normalized(name):
-            ranked.append((NAME_RANK, index))
-        elif needle in normalized(description):
-            ranked.append((DESCRIPTION_RANK, index))
-    return [index for _rank, index in sorted(ranked)]
-
-def typed_text(key: str) -> str:
-    """Lo que una tecla suma al filtro: nada si es una secuencia de escape, y solo caracteres imprimibles."""
-    if key.startswith("\x1b"):
-        return ""
-    return "".join(character for character in key if character.isprintable())
-```
-
-Con etiquetas de color, `matching([("\x1b[32m🧪 release\x1b[0m", ""), ("\x1b[31m🚨 prod\x1b[0m", ""), ("México", "")], "m")` da `[2]`, y con `"3"` da `[]`. Sin el orden por grupos, en un menú de subcomandos escribir `s` deja resaltado `up` porque su descripción dice «hasta», y no `status`.
-
-### Windows (msvcrt)
-
-`msvcrt.getwch()` lee una tecla de la consola, sin eco y sin búfer de línea, así que no hace falta una sesión. Las flechas y las teclas de función llegan en dos partes: un prefijo `\xe0` (o `\x00`) y un código (`H` arriba, `P` abajo). Backspace llega como `\x08` (en POSIX, `\x7f`) y Esc como `\x1b` suelto, sin secuencia detrás, así que no hace falta esperar con timeout.
-
-```python
-WINDOWS_EXTENDED_KEY_PREFIXES = ("\x00", "\xe0")
-WINDOWS_ARROWS = {"H": "up", "P": "down"}
-BACKSPACE_KEYS = ("\x7f", "\x08")
-
-class WindowsKeyReader:
-    """Una tecla por llamada. `read_character` es para tests: un guion de caracteres en vez de la consola."""
-
-    def __init__(self, read_character=None):
-        if read_character is None:
-            import msvcrt
-            read_character = msvcrt.getwch
-        self.read_character = read_character
-
-    def read_key(self) -> str:
-        character = self.read_character()
-        if character in WINDOWS_EXTENDED_KEY_PREFIXES:
-            return WINDOWS_ARROWS.get(self.read_character(), "")  # Supr, F1, Inicio: se ignoran
-        if character == "\x03":
-            raise KeyboardInterrupt
-        return ENTER_KEYS.get(character, character)
-```
-
-El menú elige el lector al arrancar: `WindowsKeyReader` en Windows, `KeyReader(sys.stdin.fileno())` si existe `termios`, y si no hay ninguno, menú numerado. Probado en una ConPTY real: [verification.md](verification.md#windows-conpty-con-pywinpty).
-
-El dibujo: ocultar el cursor, escribir la pregunta y una fila por opción. En cada tecla, subir `\033[<n>A` las filas dibujadas y reescribirlas con `\r\033[2K` delante. Si el filtro dejó menos filas, limpiar las que sobran y volver a subir. Al elegir, o en un `finally` si se cancela, borrar todo el menú, mostrar el cursor y escribir la línea `✔ pregunta › respuesta`. Todo va a stderr.
-
-- **Que se sepa que se puede filtrar.** La [leyenda de teclas](#leyenda-de-teclas), debajo de la lista, lleva `escribí filtrar`: los menús de flechas no suelen filtrar, y sin la pista nadie prueba a escribir. Lo tipeado va en el renglón de la pregunta, después de `›`, en el color de acento y en negrita.
-- **Filtro sin resultados.** No dejar la lista vacía: una fila atenuada `nada coincide: Backspace borra, Esc limpia`. Enter y las flechas no hacen nada hasta que haya resultados. Las teclas de navegación se atienden antes que el filtro y nunca caen en él: el lector las devuelve con nombre (`"enter"`, `"up"`), y si el código sigue de largo hasta «sumar al filtro», la palabra `enter` entra como texto.
-- **La marca va antes de la descripción** (`status  (último usado) los keepwarm que…`): al cortar la fila a `columnas - 1` se pierde el final de la descripción y no la marca, que es lo que explica por qué esa opción está primera.
-- **El resaltado vuelve a la primera coincidencia** cada vez que cambia el filtro (al escribir, con Backspace o con Esc). Si conserva la posición anterior, con menos filas queda fuera de rango o sobre una opción que no se ve.
-- **Cuando el color es parte del dato** (producción en rojo, test en verde), la fila resaltada conserva su color y se marca solo con `›` y negrita, en vez de pintarse entera del acento. La línea `✔ pregunta › respuesta` también lo conserva. En los demás menús, la resaltada va entera en el acento, sin los colores propios.
-- **Medir sin escapes.** El corte de cada fila a `columnas - 1` mide sobre `strip_ansi(label)`, con la misma función que el filtro.
-
-Las pistas son constantes, como el resto del copy:
-
-```python
-FILTER_NO_MATCHES = "nada coincide: Backspace borra, Esc limpia"
-```
+- **Orden del filtro:** primero las opciones cuyo nombre (etiqueta o valor) empieza con lo escrito, después las que lo contienen y al final las que solo lo tienen en la descripción; dentro de cada grupo, el orden original. Sin ese orden, en un menú de subcomandos escribir `s` deja resaltado `up` porque su descripción dice «hasta», y no `status`.
+- **Se filtra y se mide sin escapes:** si no, `m` o un dígito coinciden con el código de color de la etiqueta.
+- **Lo tipeado va en el renglón de la pregunta**, después de `›`, en el acento y en negrita.
+- **Filtro sin resultados:** una fila atenuada `nada coincide: Backspace borra, Esc limpia`, nunca una lista vacía.
+- **El resaltado vuelve a la primera coincidencia** cada vez que cambia el filtro.
+- **Las teclas de navegación se atienden antes que el filtro** y nunca caen en él: el lector las devuelve con nombre (`enter`, `up`).
+- **La marca va antes de la descripción** (`status  (último usado) …`): al cortar la fila a `columnas - 1` se pierde el final de la descripción y no la marca.
+- **Cuando el color es parte del dato** (producción en rojo), la fila resaltada conserva su color y se marca con `❯` y negrita.
 
 ### Ventana de opciones
 
-Una lista que no entra en el alto de la terminal rompe el redibujo igual que una fila más ancha que ella: las filas de arriba salen de la pantalla, el menú sube menos de lo que ocupa y queda repetido. Por eso el menú muestra una ventana de a lo sumo `MAXIMUM_VISIBLE_OPTIONS` filas que sigue al resaltado, y dice cuántas quedan afuera de cada lado:
+Una lista más alta que la terminal rompe el redibujo: las filas de arriba salen de la pantalla y el menú queda repetido. Por eso se muestra una ventana de a lo sumo 8 opciones que sigue al resaltado:
 
 ```text
-? ¿Qué servicios publico? · 1 marcadas
+? ¿Qué servicios publico? · 1 marcada
   ↑ 3 más
-  ○ geolocation    ubicación de choferes
+  ◯ geolocation    ubicación de choferes
 ❯ ◉ notifications  push, mail y SMS
-  ○ search         índices de búsqueda
+  ◯ search         índices de búsqueda
   ↓ 5 más
 
- ↑/↓  mover · Espacio  marcar · Enter  confirmar · escribí  filtrar
+ ↑/↓  mover ·  Espacio  marcar ·  Enter  confirmar ·  escribí  filtrar
 ```
 
-- **El resaltado queda en el medio** mientras se puede, y la ventana se pega al principio o al final en los bordes: así al bajar se ve lo que viene, sin saltos de una página entera.
-- **`↑ N más` y `↓ N más` van en su propia fila**, con el estilo de texto secundario del proyecto (`vivid-visual-output`), y solo si hay opciones de ese lado. Cuentan en las filas que el redibujo sube, y el alto total del menú cambia con ellos.
-- **El tope sale del alto de la terminal**: `min(MAXIMUM_VISIBLE_OPTIONS, filas - filas fijas)`, con las filas fijas de la pregunta, las dos flechas, la leyenda y lo que el script tenga reservado arriba (un encabezado fijo). Si no entran ni 3 opciones (o la lista entera, si es más corta), no se dibuja el menú con flechas: `window_size` da `0` y va el menú numerado de [Menú con flechas y filtro](#menú-con-flechas-y-filtro), que se imprime una vez y no se redibuja, así el scroll de la terminal no lo rompe.
-- **Cada cambio de filtro recalcula la ventana** desde la primera coincidencia, como el resaltado. Las flechas en círculo saltan del último al primero y la ventana va con él.
-- **En el menú numerado no hay ventana**: se listan todas, porque el número sirve justamente para no recorrerlas.
-
-```python
-MAXIMUM_VISIBLE_OPTIONS = 8
-MINIMUM_VISIBLE_OPTIONS = 3
-HIDDEN_ABOVE = "↑ {count} más"
-HIDDEN_BELOW = "↓ {count} más"
-
-def visible_window(cursor: int, total: int, size: int) -> range:
-    """Las posiciones que se dibujan: `size` filas con el resaltado en el medio, pegadas a los bordes."""
-    size = max(1, min(size, total))
-    start = min(max(0, cursor - size // 2), total - size)
-    return range(start, start + size)
-
-def window_size(terminal_rows: int, fixed_rows: int, total: int) -> int:
-    """Filas de opciones que entran; 0 si ni el mínimo entra, y ahí va el menú numerado."""
-    available = terminal_rows - fixed_rows
-    if available < min(MINIMUM_VISIBLE_OPTIONS, total):
-        return 0
-    return min(MAXIMUM_VISIBLE_OPTIONS, available, total)
-```
-
-Con 15 opciones y ventana de 8: el resaltado en 0 dibuja 0 a 7 (`↓ 7 más`), en 6 dibuja 2 a 9 (`↑ 2 más`, `↓ 5 más`) y en 14 dibuja 7 a 14 (`↑ 7 más`).
+- **El resaltado queda en el medio** mientras se puede, y la ventana se pega al principio o al final en los bordes.
+- **`↑ N más` y `↓ N más` van en su propia fila**, atenuados, solo si hay opciones de ese lado, y cuentan en las filas que el redibujo sube.
+- **El tope sale del alto de la terminal:** `min(8, filas - filas fijas)`, con las filas de la pregunta, las flechas, la leyenda y lo reservado arriba. Si no entran ni 3 opciones (o la lista entera, si es más corta), `windowSize` da `0` y la pregunta va como menú numerado, que se imprime una vez y no se redibuja: así el scroll de la terminal no lo rompe. Con 15 opciones y ventana de 8: en 0 se dibujan 0 a 7, en 6 se dibujan 2 a 9 y en 14 se dibujan 7 a 14.
+- **En el menú numerado no hay ventana:** se listan todas.
 
 ### Leyenda de teclas
 
-La ayuda de atajos de un select o un multiselect es un bloque con forma fija, no una pista suelta al lado de la pregunta:
-
-```text
-? ¿Qué restricciones? · 2 marcadas › bil
-❯ ◉ billing        Cobros y facturas
-  ◯ billing-test   Cobros en sandbox
-
- ↑/↓  mover · Espacio  marcar · Enter  confirmar · Esc  limpiar
-```
-
-- **Cómo se ve** (chip de la tecla, acción atenuada, separador, forma sin color, renglón propio debajo de la lista con uno en blanco antes) lo define `vivid-visual-output` (`references/terminal.md`, «Bloques que se reutilizan», fila «Leyenda de teclas»). Acá solo va qué teclas lleva y cómo se redibuja.
-- **Cuenta en las filas que el redibujo sube**, junto con el renglón en blanco que la separa de la lista.
-- **Solo lo que vale ahora.** Las teclas del widget y del estado actual: `Espacio marcar` solo en un multiselect, `Esc limpiar` y `Backspace borrar` solo con filtro escrito, `escribí filtrar` solo si la lista filtra. Se recalcula en cada tecla, como el resto del menú.
-- **El contador va en el encabezado** (`· 2 marcadas`), no en la leyenda: la leyenda dice qué se puede hacer, el encabezado en qué estado está.
-- **En una terminal angosta se parte por pares**, nunca en medio de uno: si el próximo par no entra en `columnas - 1`, pasa al renglón siguiente sin el separador al principio. Cada renglón de más también cuenta en el redibujo.
-- **Se borra al responder**, junto con la lista: queda sola la línea `✓ pregunta › respuesta`.
-- **Bajo un agente no hay leyenda**, porque no hay prompt.
-
-Los pares son constantes, y la leyenda se arma con los que aplican:
-
-```python
-KEY_LEGEND_MOVE = ("↑/↓", "mover")
-KEY_LEGEND_MARK = ("Espacio", "marcar")
-KEY_LEGEND_CONFIRM = ("Enter", "confirmar")
-KEY_LEGEND_TYPE = ("escribí", "filtrar")
-KEY_LEGEND_ERASE = ("Backspace", "borrar")
-KEY_LEGEND_CLEAR = ("Esc", "limpiar")
-KEY_LEGEND_SEPARATOR = " · "
-
-def legend_pairs(multiple: bool, filterable: bool, query: str) -> list:
-    pairs = [KEY_LEGEND_MOVE]
-    if multiple:
-        pairs.append(KEY_LEGEND_MARK)
-    pairs.append(KEY_LEGEND_CONFIRM)
-    if filterable:
-        pairs.extend([KEY_LEGEND_ERASE, KEY_LEGEND_CLEAR] if query else [KEY_LEGEND_TYPE])
-    return pairs
-
-def legend_lines(pairs: list, columns: int, paint_key, paint_muted) -> list:
-    """Parte la leyenda por pares en renglones de `columns - 1` celdas; un par nunca se corta."""
-    lines, current, current_width = [], "", 0
-    separator = paint_muted(KEY_LEGEND_SEPARATOR)
-    for key, action in pairs:
-        chip = paint_key(key)  # estilo y forma sin color: vivid-visual-output, «Leyenda de teclas»
-        piece = f"{chip} {paint_muted(action)}"
-        piece_width = visible_width(piece)
-        extra = visible_width(KEY_LEGEND_SEPARATOR) if current else 0
-        if current and current_width + extra + piece_width > columns - 1:
-            lines.append(current)
-            current, current_width, extra = "", 0, 0
-        current += (separator if extra else "") + piece
-        current_width += extra + piece_width
-    if current:
-        lines.append(current)
-    return lines
-```
-
-`visible_width` mide sin escapes y con el ancho de cada grapheme, como el corte de las filas.
+- **Cómo se ve** (chip de la tecla, acción atenuada, `·` entre pares, forma sin color `[Espacio] marcar`) lo define `vivid-visual-output` (`references/terminal.md`, «Bloques que se reutilizan», fila «Leyenda de teclas»).
+- **Va debajo de la lista**, en su renglón y con uno en blanco antes, y cuenta en las filas que el redibujo sube.
+- **Solo lo que vale ahora:** `Espacio marcar` solo en un multiselect; `escribí filtrar` sin filtro y `Backspace borrar · Esc limpiar` con filtro; en un input, `Backspace borrar · Esc vaciar` solo con algo escrito; en «Otro…» vacío, `Esc volver a la lista`. Los atajos globales van al final (`F2 encabezado`).
+- **El contador va en el encabezado** (`· 2 marcadas`), no en la leyenda.
+- **En una terminal angosta se parte por pares**, nunca dentro de uno, y un renglón nuevo no empieza con el separador.
+- **Se borra al responder.** Bajo un agente no hay leyenda, porque no hay prompt.
 
 ### Multiselect con filtro
 
-Con 10 opciones o más, un multiselect necesita lo mismo que el select: marcar 2 de 20 sin filtro son 20 flechazos.
-
-| Tecla | Efecto |
-|---|---|
-| Letras o texto pegado | Se suman al filtro, con el mismo `matching` del select (sin mayúsculas ni acentos; primero lo que empieza con lo escrito, al final lo que solo está en la descripción) |
-| Espacio | Marca o desmarca la resaltada. **No entra al filtro**, aunque el filtro tenga texto |
-| Backspace | Borra la última letra del filtro |
-| Esc | Limpia el filtro |
-| Enter | Confirma lo marcado |
-
-- **Las marcadas persisten aunque el filtro las oculte.** La marca se guarda por valor, no por posición en la lista visible: filtrar `bil`, marcar `billing`, pulsar Esc y filtrar `loc` deja `billing` marcada aunque ya no se vea.
-- **El encabezado dice cuántas hay** (`? ¿Qué restricciones? · 2 marcadas`), justamente porque algunas pueden estar ocultas.
-- **La respuesta resumida lleva los valores**, no las etiquetas con descripción, en el orden de la lista original: `✓ ¿Qué restricciones? › geolocation, billing`. Son los mismos valores que van al comando equivalente (`--restrictions geolocation,billing`).
-- **Sin nada marcado no se preselecciona nada.** Lo que se marca lo elige el usuario explícitamente. Si el flag tiene un default por compatibilidad (`--restrictions` sin pasarlo equivale a `billing`), decirlo en la ayuda del flag, no marcarlo en el prompt. Si el vacío no vale, Enter sin marcas no confirma y la leyenda o una fila atenuada lo dice.
-- **Las teclas de la leyenda** son las de un multiselect: `↑/↓ mover · Espacio marcar · Enter confirmar` y, según el filtro, `escribí filtrar` o `Backspace borrar · Esc limpiar` ([Leyenda de teclas](#leyenda-de-teclas)).
-
-```python
-def toggle(marked: set, value: str) -> set:
-    """La marca va por valor: sobrevive a cualquier filtro."""
-    return marked - {value} if value in marked else marked | {value}
-
-def marked_summary(question: str, options: list, marked: set) -> str:
-    values = [value for value, _description in options if value in marked]
-    return f"✓ {question} › {', '.join(values) if values else 'ninguna'}"
-```
-
-**Menú numerado sin default.** Si ninguna opción es la preseleccionada, Enter vacío no elige nada ni se muestra «(por defecto)»: repite la pregunta. El menú con flechas siempre tiene una opción resaltada, así que ahí Enter elige la que se ve.
-
-**Confirm.** Acepta las respuestas del idioma y las inglesas (`s`, `si`, `sí`, `y`, `yes` / `n`, `no`), marca el default con mayúscula (`[S/n]` o `[s/N]`) y toma Enter vacío como el default. Otra respuesta repite la pregunta («Respondé s o n.»): tomarla como «no» confunde a quien escribió `x` por error.
-
-```python
-YES_ANSWERS = {"s", "si", "sí", "y", "yes"}
-NO_ANSWERS = {"n", "no"}
-
-def confirm(question: str, default: bool, read_line=input) -> bool:
-    marks = "[S/n]" if default else "[s/N]"
-    while True:
-        print(f"{question} {marks} ", end="", file=sys.stderr, flush=True)
-        answer = read_line().strip().casefold()
-        if not answer:
-            return default
-        if answer in YES_ANSWERS:
-            return True
-        if answer in NO_ANSWERS:
-            return False
-        print("Respondé s o n.", file=sys.stderr)
-```
+- **Espacio marca y no entra al filtro**, aunque el filtro tenga texto.
+- **La marca va por valor**, no por posición: filtrar `bil`, marcar `billing`, Esc y filtrar `loc` deja `billing` marcada aunque ya no se vea.
+- **El encabezado dice cuántas hay** (`· 2 marcadas`), porque algunas pueden estar ocultas.
+- **La respuesta resumida lleva los valores** en el orden de la lista original (`✓ ¿Qué restricciones? › geolocation, billing`), los mismos que van al comando equivalente.
+- **Sin nada marcado no se preselecciona nada.** Si el flag tiene un default por compatibilidad, lo dice la ayuda. Si el vacío no vale (`minimum`), Enter no confirma y aparece `Marcá al menos N.`.
 
 ### Opción «Otro…»
 
-Cuando la lista sugiere valores pero cualquier otro también vale (una etiqueta de release, una rama, un motivo), la última opción es `✎ Otro…` y abre un input de texto libre. Así se elige con flechas lo común sin perder lo que la lista no tiene.
+Cuando la lista sugiere valores pero cualquier otro también vale (una etiqueta, una rama), la última opción es `✎ Otro…` y abre texto libre.
 
-- **Va siempre última**, con su ícono y atenuada su descripción (`escribir un valor`), y el filtro también la encuentra (`otro`). Si el filtro no deja nada, la fila de «nada coincide» puede ofrecerla: Enter abre el input con lo escrito ya cargado.
-- **El input usa la misma validación que el flag** (`--tag`), y el error va junto al prompt sin cerrarlo. Esc vacía lo escrito; un segundo Esc vuelve a la lista.
-- **La respuesta resumida muestra el valor escrito**, no «Otro…»: `✓ ¿Con qué etiqueta? › 2.3.0-rc1`. Es lo mismo que va al comando equivalente.
-- **Solo si el dato lo admite.** Un entorno, un usuario existente o un valor de una fuente viva no llevan «Otro…»: escribir uno que no existe falla después. En un multiselect tampoco: ahí lo libre va en una pregunta aparte, separada por comas.
+- **Va siempre última**, el filtro la encuentra (`otro`), y si el filtro no deja nada, Enter abre el input con lo escrito ya cargado.
+- **El input usa la misma validación que el flag** y el error va junto al prompt sin cerrarlo. Esc vacía lo escrito; con el campo vacío, vuelve a la lista.
+- **La respuesta resumida muestra el valor escrito**, no «Otro…».
+- **Solo si el dato lo admite:** un entorno, un usuario existente o un valor de una fuente viva no la llevan. En un multiselect tampoco: lo libre va en una pregunta aparte.
 
-```python
-OTHER_OPTION = ("✎ Otro…", "escribir un valor")
+### Confirm, input y secreto
 
-def resolve_choice(chosen: str, ask_text, validate) -> str:
-    """`ask_text` abre el input; `validate` es la misma función que valida el flag."""
-    return ask_text(validate=validate) if chosen == OTHER_OPTION[0] else chosen
-```
+- **Confirm:** acepta `s`, `si`, `sí`, `y`, `yes` / `n`, `no`; el default va en mayúscula (`[S/n]` o `[s/N]`) y Enter lo elige. Otra respuesta dice «Respondé s o n.» y repite: tomarla como «no» confunde a quien tipeó mal.
+- **Input:** la validación es la misma función que la del flag; el error va debajo del campo sin cerrarlo.
+- **Secreto:** se lee con el mismo lector, sin eco, y se resume como `••••••`, sin mostrar su largo en la línea final ni en el comando equivalente.
+- **Confirmación escribiendo el nombre:** para una acción grave; el error dice qué escribir (`No coincide: escribí «billing».`).
+
+### Menú numerado de respaldo
+
+Sin color (o donde no se puede redibujar) no se borran líneas: las opciones van numeradas, `(por defecto)` marca la preseleccionada y Enter vacío la elige; sin default, Enter vacío repite. Un número fuera de rango repite con el rango válido (`Elegí un número entre 1 y 3.`). Solo se aceptan dígitos ASCII: `"²".isdigit()` da `True` e `int("²")` falla. El multiselect toma números separados por coma. Cada respuesta deja `+ pregunta: respuesta`. Lo lee el mismo lector de teclas (con su propio eco), así que tampoco usa `readline` ni `input()`.
 
 ## Teclas globales: una sola sesión de teclado
 
-Un atajo que vale en todo el script y no solo dentro de un menú (F2 para cambiar el encabezado, `?` para la ayuda, `p` para pausar un proceso largo) necesita que el teclado se lea siempre, también mientras corre un paso o se responde una pregunta. Eso pide una sola sesión de teclado para toda la corrida, no una por pregunta:
+Un atajo que vale en todo el script (F2 para cambiar el encabezado, `?` para la ayuda) necesita que el teclado se lea siempre, también mientras corre un paso o se responde una pregunta:
 
-- **Se entra en modo crudo una vez**, al arrancar, y se sale una vez, al terminar o en el `finally` del corte. Ninguna pregunta lo apaga y vuelve a prender.
-- **Un solo lector reparte las teclas.** Separa cada lectura en teclas (como `split_first_key`) y decide: Ctrl+C corta, los atajos globales van a su acción, y el resto va a la pregunta abierta, si hay una. Sin pregunta abierta, las teclas que no son atajos se descartan.
-- **Las preguntas se dibujan con el mismo lector**: un confirm, un input o un secreto son estados que reciben teclas, no llamadas a `input()` o a `readline`. Así el atajo también anda en medio de una pregunta y la pregunta se redibuja después.
-- **El atajo no ensucia la pregunta.** Si su acción dibuja (el encabezado), lo hace en su zona guardando y restaurando el cursor (`ESC 7` / `ESC 8`), y la pregunta no pierde lo que se iba escribiendo.
-- **La leyenda de cada pregunta lo nombra** al final (`F2 encabezado`), porque es una tecla que vale ahí también.
+- **Se entra en modo crudo una vez**, al arrancar, y se sale una vez, al terminar o en la limpieza del corte. Ninguna pregunta lo apaga y vuelve a prender.
+- **Un solo lector reparte las teclas:** Ctrl+C corta, los atajos van a su acción y el resto a la pregunta abierta; sin pregunta abierta se descartan.
+- **Las preguntas son estados que reciben teclas**, no llamadas a `input()` o a `readline`. Así el atajo anda en medio de una pregunta y la pregunta se redibuja después.
+- **El atajo no ensucia la pregunta:** si dibuja en otra zona, guarda y restaura el cursor (`ESC 7` / `ESC 8`).
+- **La leyenda de cada pregunta lo nombra** al final.
 
-**Por qué no alternar modos (Node en Windows).** El camino obvio, apagar el modo crudo, preguntar con `readline` y volver a prenderlo, en Windows deja a stdin sin entregar teclas después de la pregunta: `isRaw` y `readableFlowing` dicen que todo está bien, pero no llega ningún `data`. Reproducido en una ConPTY con Node 24 y un script mínimo: después de responder, una tecla llega si el script nunca apagó el modo crudo, o si lo apagó pero leyó la línea sin `readline`; con el ciclo completo (apagar, `readline`, prender) no llega. Por eso, en un CLI con atajos globales, ninguna pregunta usa `readline`: se dibujan con el lector único.
-
-```js
-const keyboard = { activePrompt: null };
-
-function dispatchKey(key) {
-  if (key === INTERRUPT_KEY) return interrupt();
-  const globalAction = GLOBAL_SHORTCUTS.get(key); // F2: '\x1bOQ', '\x1b[12~', '\x1b[[B' según la terminal
-  if (globalAction) return globalAction();
-  keyboard.activePrompt?.onKey(key);
-}
-
-process.stdin.setRawMode(true); // una vez; se apaga solo al salir
-process.stdin.setEncoding('utf8');
-// Una tecla completa: F2 de la consola Linux (`\x1b[[B`), CSI (`\x1b[12~`, `\x1b[1;2Q`), SS3 (`\x1bOQ`, `\x1bO2Q`), Alt+tecla o un carácter.
-const COMPLETE_KEY = /^(?:\x1b\[\[[A-E]|\x1b\[[0-9;]*[A-Za-z~]|\x1bO[0-9;]*[A-Za-z]|\x1b[^[O]|[^\x1b])/u;
-const ESCAPE_TIMEOUT_MS = 50;
-let pendingInput = '';
-let escapeTimer = null;
-
-function flushPendingInput() {
-  const rest = pendingInput;
-  pendingInput = '';
-  if (rest) dispatchKey(rest); // Esc solo, o una secuencia que nunca se completó
-}
-
-process.stdin.on('data', (chunk) => {
-  clearTimeout(escapeTimer);
-  pendingInput += chunk;
-  let key;
-  while ((key = pendingInput.match(COMPLETE_KEY)?.[0])) {
-    pendingInput = pendingInput.slice(key.length);
-    dispatchKey(key);
-  }
-  // Lo que queda es el principio de una secuencia (`\x1b`, `\x1bO`, `\x1b[1;`) partida entre dos lecturas.
-  if (pendingInput) escapeTimer = setTimeout(flushPendingInput, ESCAPE_TIMEOUT_MS);
-});
-```
-
-Cada pregunta se registra en `keyboard.activePrompt` con su `onKey`, se redibuja después de cada tecla y, al responder, se borra y deja `✓ pregunta › respuesta`. En Python con `msvcrt` no aparece este problema, pero la regla es la misma: un solo `KeyReader` en una sola `session()` para toda la corrida si hay atajos globales.
+**Por qué no alternar modos (Node en Windows).** Apagar el modo crudo, preguntar con `readline` y volver a prenderlo deja a stdin sin entregar teclas después de la pregunta: `isRaw` y `readableFlowing` dicen que todo está bien, pero no llega ningún `data`. Reproducido en una ConPTY con Node 24 y un script mínimo: la tecla llega si el script nunca apagó el modo crudo, o si lo apagó pero leyó sin `readline`; con el ciclo completo no llega. Los módulos de Node siguen esta regla (`keyboard.mjs`) y juntan una secuencia partida entre dos lecturas (F2 llega como `O` + `Q`) antes de despacharla, con una espera corta para el Esc solo (`createKeyDecoder`); en Python, `keyboard.py` usa un solo hilo lector para toda la corrida.
 
 ## Trampas del menú
 
-- **Una opción más ancha que la terminal rompe el redibujo.** Ocupa dos filas, el menú sube menos de lo que ocupa y la pregunta queda repetida arriba. Cortar cada fila a `columnas - 1`. La última columna queda libre porque en varias terminales escribir ahí ya pasa a la fila siguiente.
-- **Ancho de los emojis.** Cuentan dos columnas. Evitar el selector de variante U+FE0F, que algunas terminales dibujan con un ancho distinto al calculado y desalinea el corte.
-- **Dígitos Unicode.** `"²".isdigit()` da `True` e `int("²")` lanza `ValueError`. Para saltar a una opción, aceptar solo `text.isascii() and text.isdigit()`.
-- **Esc solo.** Sin el timeout de `select`, el menú se queda esperando el resto de una secuencia que nunca llega.
-- **Varias teclas en una lectura.** Comparar el bloque entero contra `"\x1b[B"` o `"\n"` falla cuando llegan juntas: Abajo y Enter dan `"\x1b[B\n"`, y un texto pegado con Enter mete el salto de línea en el filtro. Separar una tecla por vez, como `split_first_key`.
-- **Teclas perdidas o con eco.** `tty.setcbreak` y `tty.setraw` usan `TCSAFLUSH` por default y vacían lo que quedó en la cola de la terminal: quien teclea rápido o pega texto pierde letras o el Enter. Pasarles `termios.TCSANOW` y entrar en cbreak una sola vez por menú (`session()`). Volver al modo normal entre teclas, aun con `TCSANOW`, deja que la terminal haga eco de lo que se tipea mientras se redibuja, y el menú queda corrido una fila.
-- **Secuencias que el menú no usa** (flecha derecha, Supr `\x1b[3~`, Inicio, Fin, F1) vuelven enteras: ignorarlas. Al filtro se suman solo caracteres imprimibles (`typed_text`), así un pegado con `\n` o `\t` no ensucia la búsqueda.
-- **Etiquetas con color.** Filtrar y medir sobre el texto sin escapes; si no, `m` o un dígito coinciden con el código de color.
-- **Fin de la entrada.** `os.read` devuelve vacío y `readline()` devuelve `""`: tratarlo como cancelación, no como Enter.
-- **Atajos globales con una sesión por pregunta.** Si cada pregunta abre y cierra su modo crudo, el atajo no anda mientras se responde, y en Node sobre Windows deja de andar del todo después de la primera pregunta con `readline`: [Teclas globales](#teclas-globales-una-sola-sesión-de-teclado).
-- **Listas más altas que la terminal.** Sin [ventana](#ventana-de-opciones), las filas de arriba salen de la pantalla y el redibujo repite la pregunta.
-- **Letras como atajos.** Con filtro, `j` y `k` son texto. Si el proyecto ya usaba esos atajos, avisarlo en el cambio.
+Los módulos ya las resuelven; quedan como contrato para revisar un cambio o escribir el equivalente en otro lenguaje.
+
+- **Una opción más ancha que la terminal rompe el redibujo:** cortar cada fila a `columnas - 1`, midiendo sin escapes y con el ancho de cada grapheme (un emoji ocupa 2). Evitar el selector U+FE0F, que algunas terminales dibujan con otro ancho.
+- **Esc solo:** sin un timeout corto, el lector espera para siempre el resto de una secuencia que nunca llega.
+- **Varias teclas en una lectura:** Abajo y Enter llegan como `"\x1b[B\r"`; un texto pegado con Enter trae el salto. Separar una tecla por vez, y guardar lo que quedó cortado para la lectura siguiente.
+- **Teclas perdidas o con eco (POSIX):** `tty.setcbreak` usa `TCSAFLUSH` por default y tira lo ya tecleado: pasarle `termios.TCSANOW` y entrar una sola vez.
+- **Secuencias que el menú no usa** (Supr, Inicio, F1) se ignoran; al filtro solo se suman caracteres imprimibles.
+- **Windows (`msvcrt`):** las flechas y las F llegan en dos partes (`\xe0` o `\x00` y un código: `H` arriba, `P` abajo, `<` F2); Backspace es `\x08` y Esc un `\x1b` suelto. ConPTY traduce las secuencias VT que escribe un test a esas teclas.
+- **Ctrl+C como señal en Windows no es confiable:** un proceso padre que ignora Ctrl+C deja la señal ignorada en todos sus hijos. Leerlo como tecla (modo crudo en Node, `ENABLE_PROCESSED_INPUT` apagado en Python) lo hace independiente de eso.
+- **Fin de la entrada:** `os.read` vacío o el `end` de stdin cuentan como cancelación, no como Enter.
+- **Letras como atajos:** con filtro, `j` y `k` son texto. Si el proyecto los usaba, avisarlo en el cambio.
 
 ## Recordar respuestas
 

@@ -72,6 +72,8 @@ jobs:
         run: pnpm run test:pr-reply-hook
       - name: agent-ready npm launcher (@golfo/agent-ready)
         run: pnpm run test:agent-ready-launcher
+      - name: interactive-cli-design prompt modules (logic and real pseudoconsole)
+        run: pnpm run test:cli-prompts
       - name: jira-ticket helper (pytest)
         run: |
           python3 -m pip install --user pytest

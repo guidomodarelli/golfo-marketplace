@@ -1,0 +1,663 @@
+"""Sesión de prompts para un CLI, igual a `prompts.mjs`: confirm, select con filtro y ventana, multiselect con
+filtro y mínimo, «✎ Otro…», input, secreto, confirmación escribiendo el nombre y menú numerado de respaldo.
+
+Contrato (`interactive-cli-design`, `references/native-prompts.md`):
+
+- dibuja en stderr y deja `✓ pregunta › respuesta` al responder;
+- nunca pregunta sin terminal, en CI, con `TERM=dumb`, bajo un agente o con `--no-input`: lanza
+  `PromptUnavailableError` para que el CLI salga con 2 nombrando el flag;
+- una sola sesión de teclado para toda la corrida, con atajos globales que valen durante los pasos y dentro de
+  cada pregunta;
+- Ctrl+C borra la pregunta abierta, restaura cursor y modo, avisa y sale con 130 (SIGTERM, con 143).
+
+Uso: `with PromptSession(tool_name="mi-cli", no_input=args.no_input) as session: ...`.
+"""
+
+import _thread
+import math
+import os
+import queue
+import signal
+import sys
+import threading
+from typing import Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
+
+from .keyboard import Keyboard
+from .keys import Key
+from .legend import layout_legend, legend_pairs
+from .matching import MINIMUM_VISIBLE_OPTIONS, Choice, rank_choices, visible_window, window_size
+from .style import DEFAULT_THEME, Painter, detect_color_depth, enable_windows_virtual_terminal, prompt_availability
+from .text import truncate_to_width
+
+EXIT_INTERRUPTED = 130
+EXIT_TERMINATED = 143
+ESCAPE = "\x1b["
+HIDE_CURSOR = f"{ESCAPE}?25l"
+SHOW_CURSOR = f"{ESCAPE}?25h"
+CLEAR_TO_END = f"{ESCAPE}0J"
+DEFAULT_COLUMNS = 80
+KEY_WAIT_SECONDS = 0.05
+YES_ANSWERS = {"s", "si", "sí", "y", "yes"}
+NO_ANSWERS = {"n", "no"}
+SECRET_SUMMARY = "••••••"
+OTHER_VALUE = object()
+
+DEFAULT_MESSAGES = {
+    "interrupted": "Cancelado: no se cambió nada.",
+    "terminated": "Terminado: no se cambió nada.",
+    "yes": "sí",
+    "no": "no",
+    "none": "ninguna",
+    "marked": lambda count: f"{count} {'marcada' if count == 1 else 'marcadas'}",
+    "no_matches": "nada coincide: Backspace borra, Esc limpia",
+    "no_matches_with_other": lambda query: f"nada coincide: Enter escribe «{query}» como otro valor",
+    "other_label": "Otro…",
+    "other_description": "escribir un valor",
+    "answer_yes_or_no": "Respondé s o n.",
+    "mark_at_least": lambda minimum: f"Marcá al menos {minimum}.",
+    "number_in_range": lambda total: f"Elegí un número entre 1 y {total}.",
+    "numbers_in_range": lambda total: f"Usá números entre 1 y {total}, separados por coma.",
+    "number_prompt": lambda total: f"Número [1-{total}]: ",
+    "numbers_prompt": "Números separados por coma (vacío: ninguna): ",
+    "other_prompt": "Valor",
+    "default_mark": "(por defecto)",
+    "typed_mismatch": lambda expected: f"No coincide: escribí «{expected}».",
+    "blockers": {
+        "no-input": "se pasó --no-input",
+        "not-a-terminal": "stdin o stderr no es una terminal",
+        "ci": "corre en CI",
+        "dumb-terminal": "la terminal es TERM=dumb",
+        "agent": "corre bajo un agente",
+    },
+}
+
+Validator = Callable[[str], Optional[str]]
+
+
+class PromptUnavailableError(Exception):
+    """Se lanza al pedir un prompt cuando no se puede preguntar. El CLI sale con 2 y nombra `flag`."""
+
+    def __init__(self, question: str, reason: Optional[str], flag: Optional[str] = None,
+                 description: Optional[str] = None):
+        suffix = f"; pasá {flag}" if flag else ""
+        super().__init__(f"PromptSession: no puedo preguntar «{question}»: {description or reason}{suffix}")
+        self.reason = reason
+        self.flag = flag
+
+
+class PromptTerminated(BaseException):
+    """SIGTERM durante la sesión: `PromptSession.__exit__` limpia y sale con 143."""
+
+
+class Shortcut(NamedTuple):
+    """Atajo de toda la corrida. `action(session)` corre en el hilo lector; si dibuja, usa `session.write`."""
+
+    keys: Tuple[str, ...]
+    action: Callable[["PromptSession"], None]
+    legend: Optional[Tuple[str, str]] = None
+
+
+class Outcome(NamedTuple):
+    value: object
+    summary: str
+
+
+class Other(NamedTuple):
+    """Opción «✎ Otro…» de un select: `validate` es la misma función que valida el flag."""
+
+    validate: Validator = lambda value: None
+    placeholder: str = ""
+
+
+def _edit(current: str, key: Key) -> str:
+    if key.name == "backspace":
+        return current[:-1]
+    if key.name == "clearLine":
+        return ""
+    return current + key.text if key.text else current
+
+
+class PromptSession:
+    """Sesión de prompts. `mode`: `rich` (flechas y redibujo), `plain` (sin color: menú numerado y renglones que
+    no se borran) o `none` (no se puede preguntar; `blocker` dice por qué)."""
+
+    def __init__(self, tool_name: str, no_input: bool = False, shortcuts: Sequence[Shortcut] = (),
+                 theme: Optional[Dict] = None, reserved_rows: int = 0,
+                 on_interrupt: Optional[Callable[[], Optional[str]]] = None, messages: Optional[Dict] = None,
+                 input_stream=None, output_stream=None, environment=None):
+        if not tool_name:
+            raise TypeError("PromptSession: falta tool_name, que decide la variable <TOOL>_AGENT")
+        self.input_stream = input_stream or sys.stdin
+        self.output = output_stream or sys.stderr
+        environment = os.environ if environment is None else environment
+        self.messages = dict(DEFAULT_MESSAGES)
+        self.messages.update(messages or {})
+        self.messages["blockers"] = {**DEFAULT_MESSAGES["blockers"], **(messages or {}).get("blockers", {})}
+        availability = prompt_availability(tool_name, no_input, self.input_stream, self.output, environment)
+        self.can_prompt = availability.allowed
+        self.blocker = availability.reason
+        self._depth = detect_color_depth(self.output, tool_name, environment)
+        self.painter = Painter(self._depth, theme or DEFAULT_THEME)
+        self.mode = "none" if not self.can_prompt else ("plain" if self.painter.plain else "rich")
+        self.shortcuts = list(shortcuts)
+        self.reserved_rows = reserved_rows
+        self.on_interrupt = on_interrupt
+        self._lock = threading.RLock()
+        self._keys: "queue.Queue[Key]" = queue.Queue()
+        self._active = None
+        self._drawn_lines = 0
+        self._input_ended = False
+        self._interrupt_requested = False
+        self._closed = False
+        self._previous_handlers = {}
+        self._keyboard = None if self.mode == "none" else Keyboard(self._dispatch, self._end_of_input, self.input_stream)
+
+    @property
+    def blocker_description(self) -> Optional[str]:
+        """Por qué no se puede preguntar, en palabras (para el error de exit 2)."""
+        return self.messages["blockers"].get(self.blocker) if self.blocker else None
+
+    # ── Ciclo de vida ─────────────────────────────────────────────────────────────────────────────────────────
+    def __enter__(self) -> "PromptSession":
+        self.start()
+        return self
+
+    def __exit__(self, exception_type, exception, traceback) -> bool:
+        if exception_type is not None and issubclass(exception_type, KeyboardInterrupt):
+            self._cancel(EXIT_INTERRUPTED)
+        if exception_type is not None and issubclass(exception_type, PromptTerminated):
+            self._cancel(EXIT_TERMINATED)
+        self.close()
+        return False
+
+    def start(self) -> None:
+        """Toma el teclado hasta `close()`, así los atajos andan también durante los pasos."""
+        if not self._keyboard or self._keyboard.active or self._closed:
+            return
+        enable_windows_virtual_terminal(self.output)
+        self._keyboard.start()
+        if self.mode == "rich":
+            self._write(HIDE_CURSOR)
+        if threading.current_thread() is threading.main_thread():
+            self._install_handler(signal.SIGTERM, self._on_sigterm)
+            if hasattr(signal, "SIGBREAK"):
+                self._install_handler(signal.SIGBREAK, signal.default_int_handler)
+
+    def close(self) -> None:
+        """Restaura la terminal: modo de teclado, cursor y handlers de señales. Se puede llamar varias veces."""
+        if self._closed:
+            return
+        self._closed = True
+        if self._keyboard:
+            self._keyboard.stop()
+        if self.mode == "rich":
+            self._write(SHOW_CURSOR)
+        for signal_number, handler in self._previous_handlers.items():
+            signal.signal(signal_number, handler)
+        self._previous_handlers = {}
+
+    def _install_handler(self, signal_number, handler) -> None:
+        self._previous_handlers[signal_number] = signal.signal(signal_number, handler)
+
+    def _on_sigterm(self, _signal_number, _frame) -> None:
+        raise PromptTerminated()
+
+    def _end_of_input(self) -> None:
+        self._input_ended = True
+        _thread.interrupt_main()
+
+    def _cancel(self, code: int) -> None:
+        if threading.current_thread() is threading.main_thread():
+            signal.signal(signal.SIGINT, signal.SIG_IGN)  # desde el segundo Ctrl+C: ignorarlo mientras se cierra
+        notice = self.on_interrupt() if self.on_interrupt else None
+        with self._lock:
+            if self._active is not None and self.mode == "rich":
+                self._erase()
+            else:
+                self._write("\n")
+            self._active = None
+        self.close()
+        fallback = self.messages["terminated" if code == EXIT_TERMINATED else "interrupted"]
+        self._write(self.painter.muted(notice or fallback) + "\n")
+        raise SystemExit(code)
+
+    # ── Salida ────────────────────────────────────────────────────────────────────────────────────────────────
+    def _write(self, text: str) -> None:
+        self.output.write(text)
+        self.output.flush()
+
+    def write(self, text: str) -> None:
+        """Escribe en el stream de los prompts sin pisarse con un atajo que dibuja desde el hilo lector."""
+        with self._lock:
+            self._write(text)
+
+    @property
+    def columns(self) -> int:
+        try:
+            return os.get_terminal_size(self.output.fileno()).columns or DEFAULT_COLUMNS
+        except (OSError, ValueError, AttributeError):
+            return int(os.environ.get("COLUMNS", DEFAULT_COLUMNS))
+
+    @property
+    def rows(self) -> float:
+        try:
+            return os.get_terminal_size(self.output.fileno()).lines or math.inf
+        except (OSError, ValueError, AttributeError):
+            return math.inf
+
+    def set_theme(self, theme: Dict) -> None:
+        """Cambia el tema y redibuja la pregunta abierta."""
+        with self._lock:
+            self.painter = Painter(self._depth, theme)
+            self.redraw()
+
+    def redraw(self) -> None:
+        with self._lock:
+            if self.mode == "rich" and self._active is not None and getattr(self._active, "render", None):
+                self._draw(self._active.render())
+
+    def _back_to_start(self) -> str:
+        return f"\r{ESCAPE}{self._drawn_lines - 1}A" if self._drawn_lines > 1 else "\r"
+
+    def _draw(self, lines: List[str]) -> None:
+        width = max(1, self.columns - 1)
+        self._write(self._back_to_start() + CLEAR_TO_END + "\n".join(truncate_to_width(line, width) for line in lines))
+        self._drawn_lines = len(lines)
+
+    def _erase(self) -> None:
+        if self._drawn_lines:
+            self._write(self._back_to_start() + CLEAR_TO_END)
+        self._drawn_lines = 0
+
+    def _question(self, message: str, suffix: str = "") -> str:
+        return f"{self.painter.accent(self.painter.glyphs['question'], bold=True)} {self.painter.bold(message)}{suffix}"
+
+    def _answered(self, message: str, answer: str) -> str:
+        if self.mode == "plain":
+            return f"{self.painter.glyphs['answered']} {message}: {answer}"
+        return (f"{self.painter.paint('done', self.painter.glyphs['answered'])} {message} "
+                f"{self.painter.muted('›')} {self.painter.accent(answer)}")
+
+    def _error(self, problem: str) -> str:
+        return "  " + self.painter.paint("error", f"{self.painter.glyphs['error']} {problem}")
+
+    def _legend(self, kind: str, **state) -> List[str]:
+        shortcuts = [shortcut.legend for shortcut in self.shortcuts if shortcut.legend]
+        pairs = legend_pairs(kind, shortcuts=shortcuts, **state)
+        return layout_legend(pairs, self.columns, self.painter.key, self.painter.muted)
+
+    def _field(self, value: str, masked: bool, placeholder: str) -> str:
+        glyphs = self.painter.glyphs
+        shown = glyphs["secret"] * len(value) if masked else value
+        field = self.painter.accent(shown) if shown else self.painter.muted(placeholder or "")
+        return f"  {self.painter.accent(glyphs['pointer'])} {field}{self.painter.accent(glyphs['caret'])}"
+
+    # ── Teclado ───────────────────────────────────────────────────────────────────────────────────────────────
+    def _dispatch(self, key: Key) -> None:
+        """Corre en el hilo lector: Ctrl+C corta, los atajos actúan y el resto va a la pregunta abierta."""
+        if key.name == "interrupt":
+            self._interrupt_requested = True  # la pregunta abierta lo ve aunque SIGINT esté ignorada
+            _thread.interrupt_main()  # corta también un paso que no está leyendo teclas
+            return
+        for shortcut in self.shortcuts:
+            if key.name in shortcut.keys or key.sequence in shortcut.keys:
+                with self._lock:
+                    shortcut.action(self)
+                    self.redraw()
+                return
+        if self._active is not None:
+            self._keys.put(key)
+
+    def _next_key(self) -> Key:
+        while True:
+            try:
+                return self._keys.get(timeout=KEY_WAIT_SECONDS)
+            except queue.Empty:
+                if self._input_ended or self._interrupt_requested:
+                    raise KeyboardInterrupt from None
+
+    def _ensure_can_prompt(self, message: str, flag: Optional[str]) -> None:
+        if self.mode == "none":
+            raise PromptUnavailableError(message, self.blocker, flag, self.blocker_description)
+        if self._closed:
+            raise RuntimeError(f"PromptSession: la sesión ya se cerró; no puedo preguntar «{message}»")
+        if self._active is not None:
+            raise RuntimeError(f"PromptSession: ya hay una pregunta abierta; no puedo abrir «{message}» a la vez")
+        self.start()
+
+    def _run_rich(self, prompt) -> object:
+        """`prompt.render()` da las líneas y `prompt.handle_key(key)` devuelve un `Outcome` al terminar."""
+        with self._lock:
+            self._clear_pending_keys()
+            self._active = prompt
+            self._draw(prompt.render())
+        while True:
+            key = self._next_key()
+            with self._lock:
+                outcome = prompt.handle_key(key)
+                if outcome is None:
+                    self._draw(prompt.render())
+                    continue
+                self._active = None
+                self._draw([outcome.summary])
+                self._write("\n")
+                self._drawn_lines = 0
+                return outcome.value
+
+    def _clear_pending_keys(self) -> None:
+        while not self._keys.empty():
+            self._keys.get_nowait()
+
+    def _read_line(self, prompt: str, masked: bool = False) -> str:
+        """Renglón editable sin redibujo (modo plano), con eco de lo tipeado salvo en un secreto."""
+        with self._lock:
+            self._clear_pending_keys()
+            self._active = prompt  # cualquier valor no nulo: las teclas van a la cola
+            self._write(prompt)
+        value = ""
+        try:
+            while True:
+                key = self._next_key()
+                with self._lock:
+                    if key.name == "enter":
+                        self._write("\n")
+                        return value
+                    if key.name == "backspace" and value:
+                        value = value[:-1]
+                        if not masked:
+                            self._write("\b \b")
+                    elif key.name == "clearLine":
+                        if not masked:
+                            self._write("\b \b" * len(value))
+                        value = ""
+                    elif key.text:
+                        value += key.text
+                        if not masked:
+                            self._write(key.text)
+        finally:
+            self._active = None
+
+    def _read_valid_line(self, prompt: str, validate: Validator, masked: bool = False,
+                         default: Optional[str] = None) -> str:
+        while True:
+            typed = self._read_line(prompt, masked)
+            value = default if typed == "" and default is not None else typed
+            problem = validate(value)
+            if not problem:
+                return value
+            self.write(self._error(problem).lstrip() + "\n")
+
+    # ── Confirm ───────────────────────────────────────────────────────────────────────────────────────────────
+    def confirm(self, message: str, default: bool = False, flag: Optional[str] = None) -> bool:
+        """Sí o no. El default va en mayúscula (`[s/N]`); otra respuesta repite la pregunta."""
+        self._ensure_can_prompt(message, flag)
+        marks = "[S/n]" if default else "[s/N]"
+        answer_text = lambda value: self.messages["yes"] if value else self.messages["no"]  # noqa: E731
+
+        def parse(typed: str) -> Optional[bool]:
+            if typed in YES_ANSWERS:
+                return True
+            if typed in NO_ANSWERS:
+                return False
+            return None
+
+        if self.mode == "plain":
+            while True:
+                typed = self._read_line(f"{message} {marks}: ").strip().casefold()
+                value = default if typed == "" else parse(typed)
+                if value is not None:
+                    self.write(self._answered(message, answer_text(value)) + "\n")
+                    return value
+                self.write(self.messages["answer_yes_or_no"] + "\n")
+
+        session = self
+
+        class ConfirmPrompt:
+            error = ""
+
+            def render(self):
+                return [session._question(message, " " + session.painter.muted(marks)),
+                        *([session._error(self.error)] if self.error else []), "",
+                        *session._legend("confirm", default_yes=default)]
+
+            def handle_key(self, key):
+                value = default if key.name == "enter" else parse(key.text.casefold())
+                if value is None:
+                    self.error = session.messages["answer_yes_or_no"] if key.text else self.error
+                    return None
+                return Outcome(value, session._answered(message, answer_text(value)))
+
+        return self._run_rich(ConfirmPrompt())
+
+    # ── Texto, secreto y confirmación escribiendo ─────────────────────────────────────────────────────────────
+    def text(self, message: str, placeholder: str = "", default: Optional[str] = None,
+             validate: Validator = lambda value: None, flag: Optional[str] = None) -> str:
+        """Texto libre con validación; el error va junto al campo y no lo cierra."""
+        return self._ask_text(message, placeholder, default, validate, flag, masked=False)
+
+    def secret(self, message: str, validate: Validator = lambda value: None, flag: Optional[str] = None) -> str:
+        """Texto enmascarado: nunca se muestra, ni en la línea resumida."""
+        return self._ask_text(message, "", None, validate, flag, masked=True)
+
+    def typed_confirmation(self, message: str, expected: str, flag: Optional[str] = None) -> bool:
+        """Confirma una acción grave escribiendo `expected` (el nombre del recurso)."""
+        mismatch = self.messages["typed_mismatch"](expected)
+        self._ask_text(message, "", None, lambda value: None if value == expected else mismatch, flag, masked=False)
+        return True
+
+    def _ask_text(self, message, placeholder, default, validate, flag, masked) -> str:
+        self._ensure_can_prompt(message, flag)
+        summary_of = lambda value: SECRET_SUMMARY if masked else value  # noqa: E731
+        if self.mode == "plain":
+            hints = [f"({placeholder})" if placeholder else "", f"[{default}]" if default is not None and not masked else ""]
+            hint = " ".join(part for part in hints if part)
+            value = self._read_valid_line(f"{message}{' ' + hint if hint else ''}: ", validate, masked, default)
+            self.write(self._answered(message, summary_of(value)) + "\n")
+            return value
+
+        session = self
+
+        class TextPrompt:
+            value = ""
+            error = ""
+
+            def render(self):
+                shown_placeholder = placeholder or ("" if masked or default is None else default)
+                return [session._question(message), session._field(self.value, masked, shown_placeholder),
+                        *([session._error(self.error)] if self.error else []), "",
+                        *session._legend("text", value=self.value)]
+
+            def handle_key(self, key):
+                self.error = ""
+                if key.name == "enter":
+                    candidate = default if self.value == "" and default is not None else self.value
+                    problem = validate(candidate)
+                    if problem:
+                        self.error = problem
+                        return None
+                    return Outcome(candidate, session._answered(message, summary_of(candidate)))
+                self.value = "" if key.name == "escape" else _edit(self.value, key)
+                return None
+
+        return self._run_rich(TextPrompt())
+
+    # ── Select y multiselect ──────────────────────────────────────────────────────────────────────────────────
+    def select(self, message: str, choices: Sequence[Choice], default: Optional[str] = None,
+               other: Optional[Other] = None, flag: Optional[str] = None) -> str:
+        """Una opción, con filtro y ventana. Con `other`, la última opción «✎ Otro…» abre texto libre."""
+        self._ensure_can_prompt(message, flag)
+        self._validate_choices(message, choices)
+        if not self._arrow_menu_fits(len(choices) + (1 if other else 0), multiple=False):
+            return self._plain_list(message, list(choices), default, other, multiple=False, minimum=0)
+        return self._rich_list(message, list(choices), default, other, multiple=False, minimum=0)
+
+    def multiselect(self, message: str, choices: Sequence[Choice], minimum: int = 0,
+                    flag: Optional[str] = None) -> List[str]:
+        """Varias opciones, con filtro: Espacio marca (no entra al filtro) y las marcas sobreviven al filtro."""
+        self._ensure_can_prompt(message, flag)
+        self._validate_choices(message, choices)
+        if not self._arrow_menu_fits(len(choices), multiple=True):
+            return self._plain_list(message, list(choices), None, None, multiple=True, minimum=minimum)
+        return self._rich_list(message, list(choices), None, None, multiple=True, minimum=minimum)
+
+    def _arrow_menu_fits(self, total: int, multiple: bool) -> bool:
+        """Si el menú con flechas entra en el alto de la terminal (al menos 3 opciones o la lista entera, con la
+        pregunta, las flechas y la leyenda). Si no, va el menú numerado: se imprime una vez y el scroll no lo rompe."""
+        if self.mode != "rich":
+            return False
+        legend = self._legend("multiselect" if multiple else "select", query="")
+        fixed_rows = 1 + 2 + 1 + len(legend) + self.reserved_rows + 1
+        return window_size(self.rows, fixed_rows, total=total) > 0
+
+    @staticmethod
+    def _validate_choices(message: str, choices: Sequence[Choice]) -> None:
+        if not choices:
+            raise ValueError(f"PromptSession: «{message}» necesita al menos una opción")
+
+    def _other_choice(self) -> Choice:
+        return Choice(self.messages["other_label"], f"{self.painter.glyphs['other']} {self.messages['other_label']}",
+                      self.messages["other_description"])
+
+    def _plain_list(self, message, choices, default, other, multiple, minimum):
+        listed = choices + ([self._other_choice()] if other else [])
+        is_other = lambda index: bool(other) and index == len(listed) - 1  # noqa: E731
+        lines = [message]
+        for index, choice in enumerate(listed):
+            mark = f" {self.messages['default_mark']}" if not multiple and default is not None and choice.value == default else ""
+            description = f"  {choice.description}" if choice.description else ""
+            lines.append(f"  {index + 1}) {choice.shown_label}{description}{mark}")
+        self.write("\n".join(lines) + "\n")
+        in_range = lambda part: part.isascii() and part.isdigit() and 1 <= int(part) <= len(listed)  # noqa: E731
+        if multiple:
+            while True:
+                parts = [part.strip() for part in self._read_line(self.messages["numbers_prompt"]).split(",") if part.strip()]
+                if not all(in_range(part) for part in parts):
+                    self.write(self.messages["numbers_in_range"](len(listed)) + "\n")
+                    continue
+                picked = {listed[int(part) - 1].value for part in parts}
+                if len(picked) < minimum:
+                    self.write(self.messages["mark_at_least"](minimum) + "\n")
+                    continue
+                values = [choice.value for choice in choices if choice.value in picked]
+                self.write(self._answered(message, ", ".join(values) if values else self.messages["none"]) + "\n")
+                return values
+        while True:
+            typed = self._read_line(self.messages["number_prompt"](len(listed))).strip()
+            if typed == "" and default is not None:
+                index = next((position for position, choice in enumerate(listed) if choice.value == default), -1)
+            else:
+                index = int(typed) - 1 if in_range(typed) else -1
+            if index < 0:
+                self.write(self.messages["number_in_range"](len(listed)) + "\n")
+                continue
+            if is_other(index):
+                label = self.messages["other_prompt"]
+                prompt = f"{label} ({other.placeholder}): " if other.placeholder else f"{label}: "
+                value = self._read_valid_line(prompt, other.validate)
+                self.write(self._answered(message, value) + "\n")
+                return value
+            self.write(self._answered(message, listed[index].shown_label) + "\n")
+            return listed[index].value
+
+    def _rich_list(self, message, choices, default, other, multiple, minimum):
+        session = self
+        other_choice = self._other_choice() if other else None
+        listed = choices + ([other_choice] if other_choice else [])
+        messages = self.messages
+
+        class ListPrompt:
+            query = ""
+            cursor = max(0, next((index for index, choice in enumerate(listed) if choice.value == default), 0))
+            marked = set()
+            error = ""
+            other_text = None  # texto de «Otro…» mientras se escribe
+
+            def shown(self) -> List[int]:
+                return rank_choices(listed, self.query)
+
+            def render(self):
+                painter = session.painter
+                if self.other_text is not None:
+                    return [session._question(message), session._field(self.other_text, False, other.placeholder),
+                            *([session._error(self.error)] if self.error else []), "",
+                            *session._legend("other", value=self.other_text)]
+                shown = self.shown()
+                counter = painter.muted(f" · {messages['marked'](len(self.marked))}") if multiple else ""
+                typed = f" {painter.muted('›')} {painter.accent(self.query, bold=True)}" if self.query else ""
+                legend = session._legend("multiselect" if multiple else "select", query=self.query)
+                errors = [session._error(self.error)] if self.error else []
+                fixed_rows = 1 + 2 + len(errors) + 1 + len(legend) + session.reserved_rows + 1
+                rows = []
+                if not shown:
+                    hint = messages["no_matches_with_other"](self.query) if other_choice else messages["no_matches"]
+                    rows.append("  " + painter.muted(hint))
+                else:
+                    visible = visible_window(self.cursor, len(shown), window_size(session.rows, fixed_rows) or MINIMUM_VISIBLE_OPTIONS)
+                    if visible.hidden_above:
+                        rows.append("  " + painter.muted(f"↑ {visible.hidden_above} más"))
+                    for position in range(visible.start, visible.end):
+                        choice = listed[shown[position]]
+                        focused = position == self.cursor
+                        pointer = painter.accent(painter.glyphs["pointer"], bold=True) if focused else " "
+                        box = ""
+                        if multiple:
+                            box = (painter.paint("done", painter.glyphs["checked"]) if choice.value in self.marked
+                                   else painter.muted(painter.glyphs["unchecked"])) + " "
+                        label = painter.accent(choice.shown_label, bold=True) if focused else choice.shown_label
+                        description = "  " + painter.muted(choice.description) if choice.description else ""
+                        rows.append(f"{pointer} {box}{label}{description}")
+                    if visible.hidden_below:
+                        rows.append("  " + painter.muted(f"↓ {visible.hidden_below} más"))
+                return [session._question(message, counter + typed), *rows, *errors, "", *legend]
+
+            def handle_other_key(self, key):
+                self.error = ""
+                if key.name == "enter":
+                    problem = other.validate(self.other_text)
+                    if problem:
+                        self.error = problem
+                        return None
+                    return Outcome(self.other_text, session._answered(message, self.other_text))
+                if key.name == "escape":
+                    self.other_text = "" if self.other_text else None
+                else:
+                    self.other_text = _edit(self.other_text, key)
+                return None
+
+            def handle_key(self, key):
+                if self.other_text is not None:
+                    return self.handle_other_key(key)
+                shown = self.shown()
+                self.error = ""
+                if key.name == "up" and shown:
+                    self.cursor = (self.cursor - 1) % len(shown)
+                elif key.name == "down" and shown:
+                    self.cursor = (self.cursor + 1) % len(shown)
+                elif key.name == "space" and multiple:
+                    if shown:
+                        value = listed[shown[self.cursor]].value
+                        self.marked ^= {value}
+                elif key.name == "enter":
+                    if multiple:
+                        if len(self.marked) < minimum:
+                            self.error = messages["mark_at_least"](minimum)
+                            return None
+                        values = [choice.value for choice in choices if choice.value in self.marked]
+                        return Outcome(values, session._answered(message, ", ".join(values) if values else messages["none"]))
+                    if not shown:
+                        if other_choice:
+                            self.other_text = self.query
+                        return None
+                    choice = listed[shown[self.cursor]]
+                    if choice is other_choice:
+                        self.other_text = ""
+                        return None
+                    return Outcome(choice.value, session._answered(message, choice.shown_label))
+                elif key.name in ("backspace", "escape", "clearLine") or key.text:
+                    self.query = "" if key.name == "escape" else _edit(self.query, key)
+                    self.cursor = 0  # el resaltado vuelve a la primera coincidencia
+                return None
+
+        prompt = ListPrompt()
+        prompt.marked = set()
+        return self._run_rich(prompt)

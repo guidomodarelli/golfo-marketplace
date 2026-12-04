@@ -1,0 +1,75 @@
+"""Teclas de una terminal: separa cada lectura en teclas y les pone nombre, igual que `keys.mjs`.
+
+Una lectura puede traer varias teclas (Abajo y Enter, un texto pegado) o cortar una secuencia a la mitad: lo
+incompleto vuelve en `rest` para la lectura siguiente. En Windows, `msvcrt.getwch()` entrega las teclas
+especiales en dos partes (`\\xe0` o `\\x00` y un código): `windows_key` las traduce a los mismos nombres.
+"""
+
+import re
+from typing import List, NamedTuple, Tuple
+
+KEY_SEQUENCES = {
+    "up": ("\x1b[A", "\x1bOA"),
+    "down": ("\x1b[B", "\x1bOB"),
+    "right": ("\x1b[C", "\x1bOC"),
+    "left": ("\x1b[D", "\x1bOD"),
+    "home": ("\x1b[H", "\x1bOH", "\x1b[1~"),
+    "end": ("\x1b[F", "\x1bOF", "\x1b[4~"),
+    "delete": ("\x1b[3~",),
+    "enter": ("\r", "\n"),
+    "backspace": ("\x7f", "\b"),
+    "escape": ("\x1b",),
+    "space": (" ",),
+    "tab": ("\t",),
+    "interrupt": ("\x03",),
+    "clearLine": ("\x15",),
+    "f1": ("\x1bOP", "\x1b[11~", "\x1b[[A"),
+    "f2": ("\x1bOQ", "\x1b[12~", "\x1b[[B"),
+    "shift+f2": ("\x1b[1;2Q", "\x1b[12;2~", "\x1bO2Q"),
+}
+NAME_BY_SEQUENCE = {sequence: name for name, sequences in KEY_SEQUENCES.items() for sequence in sequences}
+
+WINDOWS_EXTENDED_KEY_PREFIXES = ("\x00", "\xe0")
+WINDOWS_EXTENDED_KEYS = {
+    "H": "up", "P": "down", "M": "right", "K": "left", "G": "home", "O": "end", "S": "delete",
+    ";": "f1", "<": "f2", "U": "shift+f2",
+}
+
+KEY_TOKENIZER = re.compile(r"\x1b\[\[[A-E]|\x1b\[[0-9;?]*[@-~]|\x1bO[0-9]?[A-Za-z]|\x1b|.", re.DOTALL)
+INCOMPLETE_SEQUENCE_AT_END = re.compile(r"\x1b(?:\[\[?|\[[0-9;?]+|O[0-9]?)?\Z")
+CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f]")
+
+
+class Key(NamedTuple):
+    """`name`: de `KEY_SEQUENCES`, `character` si es texto imprimible o `unknown`. `text`: lo que suma a un texto."""
+
+    name: str
+    sequence: str
+    text: str
+
+
+def describe_key(sequence: str) -> Key:
+    """Nombra una tecla ya separada."""
+    name = NAME_BY_SEQUENCE.get(sequence)
+    if name:
+        return Key(name, sequence, " " if name == "space" else "")
+    if not sequence.startswith("\x1b") and not CONTROL_CHARACTERS.search(sequence):
+        return Key("character", sequence, sequence)
+    return Key("unknown", sequence, "")
+
+
+def split_keys(data: str, flush: bool = False) -> Tuple[List[Key], str]:
+    """Separa un bloque en teclas; lo que al final puede ser una secuencia cortada vuelve como resto."""
+    rest = ""
+    if not flush:
+        incomplete = INCOMPLETE_SEQUENCE_AT_END.search(data)
+        if incomplete:
+            rest = incomplete.group(0)
+            data = data[: incomplete.start()]
+    return [describe_key(token) for token in KEY_TOKENIZER.findall(data)], rest
+
+
+def windows_key(prefix: str, code: str) -> Key:
+    """Tecla especial de `msvcrt` (`\\xe0` + `H` es Arriba). Las que no tienen nombre vuelven como `unknown`."""
+    name = WINDOWS_EXTENDED_KEYS.get(code, "unknown")
+    return Key(name, prefix + code, "")

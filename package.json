@@ -26,6 +26,7 @@
     "test:pr-flow-graph": "node --test \"plugins/golfo-git/skills/pr-flow-graph/tests/*.test.mjs\"",
     "test:ui-interaction-efficiency": "node --test \"plugins/golfo-frontend/skills/ui-interaction-efficiency/tests/*.test.mjs\"",
     "test:vivid-emoji": "node --test plugins/golfo-engineering/skills/vivid-visual-output/tests/emoji.test.mjs",
+    "test:cli-prompts": "node --test \"plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/*.test.mjs\" && python3 -m unittest discover -s plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests -p \"test_*.py\"",
     "test:jira-ticket": "python3 -m pytest -q plugins/golfo-jira/skills/jira-ticket/scripts/tests",
     "setup:browser-tests": "python3 -m venv node_modules/.browser-tests-venv && node_modules/.browser-tests-venv/bin/python -m pip install -r plugins/golfo-agent-ready/skills/agent-ready-setup/scripts/requirements-browser.txt",
     "test:browser": "node_modules/.browser-tests-venv/bin/python plugins/golfo-agent-ready/skills/agent-ready-setup/tests/browser-tools.spec.py",
