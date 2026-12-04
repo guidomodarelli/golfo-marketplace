@@ -71,6 +71,7 @@ case "$*" in
     ;;
   *)
     printf '%s\n' "$*" >> "$CLAUDE_ARGS_LOG"
+    printf 'CLAUDE_CODE_DISABLE_CLAUDE_MDS=%s\n' "${CLAUDE_CODE_DISABLE_CLAUDE_MDS:-}" >> "$CLAUDE_ARGS_LOG.env"
     if [[ -n "${CLAUDE_BASELINE_RESPONSE_FILE:-}" && "$*" != *"This is a contract evaluation."* ]]; then
       # The no-skill baseline gets the raw input, without the contract preamble. Its call N answers with
       # "$CLAUDE_BASELINE_RESPONSE_FILE.N" when that file exists, so each --repeat run can differ;
