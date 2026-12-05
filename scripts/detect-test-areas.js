@@ -20,10 +20,10 @@
  *   (the jobs gated on the area, the detection job and the final `Tests` check). A step added to the
  *   `shell` job does not count. Neither does adding, changing or removing a job outside the area
  *   together with its check in the `Tests` job: before comparing, the references to jobs outside the
- *   area are taken out of each agent-ready job (their id in `needs:`, an env line set only from
- *   `needs.<job>.…`, and an `if … fi` block that tests that variable and reads nothing else: no other
- *   variable, no `${{ }}` expression, no mention of the area). Any other edit to those references
- *   still counts, including a block that mixes that variable with agent-ready logic.
+ *   area are taken out of each agent-ready job (their id in `needs:`, an `env:` entry set only from
+ *   `needs.<job>.…`, and an `if [[ … ]]; then … fi` block that tests that variable and only reports
+ *   with `echo` and sets `failed=1` or `exit 1`). Any other edit to those references still counts,
+ *   including a block that reads or writes agent-ready state and a step `if:` condition.
  * If either file cannot be parsed, any change to it counts.
  *
  * Any event other than `pull_request` (a push to main, workflow_dispatch) runs every area. If the
@@ -89,8 +89,16 @@ const SHELL_IF_LINE = /^\s*if\s.*;\s*then\s*(#.*)?$/;
 const SHELL_FI_LINE = /^\s*fi\s*(#.*)?$/;
 /** A `$NAME` or `${NAME…}` read in a shell line; the name is the first group. */
 const SHELL_VARIABLE_READ = /\$\{?([A-Za-z_]\w*)/g;
-/** The start of a GitHub Actions expression (`${{ … }}`). */
-const WORKFLOW_EXPRESSION_START = '${{';
+/** Fragments that run code or expand workflow values, which a removable gate check cannot have. */
+const SHELL_UNSAFE_FRAGMENTS = ['${{', '$(', '`'];
+/** The `if` of a removable gate check: one `[[ … ]]` test and nothing else. */
+const SHELL_GATE_CHECK_IF_LINE = /^\s*if\s+\[\[[^\]]*\]\];\s*then\s*(#.*)?$/;
+/** A body line of a removable gate check that only reports: one quoted `echo` argument. */
+const SHELL_GATE_REPORT_LINE = /^\s*echo\s+("[^"]*"|'[^']*')\s*$/;
+/** A body line of a removable gate check that only marks the gate as failed. */
+const SHELL_GATE_FAILURE_LINE = /^\s*(failed=1|exit 1)\s*$/;
+/** `env:` as a key of a job or a step; the group is everything before the `env` key. */
+const WORKFLOW_ENV_KEY_LINE = /^(\s*(?:-\s+)?)env:\s*(#.*)?$/;
 
 /**
  * Executes a Git command from the current directory and returns stdout.
@@ -254,17 +262,38 @@ function readsVariable(line, variableNames) {
 }
 
 /**
- * Tells whether a shell block concerns only jobs outside the area: every variable it reads is one of
- * their result variables, and it has no workflow expression nor any mention of the area. A block that
- * mixes in anything else (an agent-ready variable in the condition or the body) is kept and compared.
+ * Counts the spaces that indent a line.
+ *
+ * @param {string} line A line of the workflow.
+ * @returns {number} The number of leading spaces.
+ */
+function leadingSpaces(line) {
+  return line.length - line.trimStart().length;
+}
+
+/**
+ * Tells whether a shell block is exactly a gate check on jobs outside the area, so it can be taken out:
+ * its `if` is a single `[[ … ]]` test and its body only reports (`echo "…"` or `echo '…'`) and marks the
+ * gate as failed (`failed=1` or `exit 1`). Every variable it reads must be one of their result
+ * variables, and it can have no workflow expression, command substitution nor mention of the area.
+ * Anything else (an agent-ready variable read or written, a nested block, another command) is kept and
+ * compared, so an unknown shape counts as a change to the area.
  *
  * @param {string[]} blockLines The lines from the `if` to its `fi`.
  * @param {Set<string>} outsideVariables The variables set only from jobs outside the area.
  * @returns {boolean} True when the block can be taken out.
  */
 function concernsOnlyOutsideJobs(blockLines, outsideVariables) {
+  const [ifLine, ...bodyLines] = blockLines;
+  const closingLine = bodyLines.pop();
+  if (!SHELL_GATE_CHECK_IF_LINE.test(ifLine) || !SHELL_FI_LINE.test(closingLine)) {
+    return false;
+  }
+  if (!bodyLines.every((line) => SHELL_GATE_REPORT_LINE.test(line) || SHELL_GATE_FAILURE_LINE.test(line))) {
+    return false;
+  }
   return blockLines.every((line) => {
-    if (line.includes(WORKFLOW_EXPRESSION_START) || line.includes(AGENT_READY_JOB_MARKER)) {
+    if (SHELL_UNSAFE_FRAGMENTS.some((fragment) => line.includes(fragment)) || line.includes(AGENT_READY_JOB_MARKER)) {
       return false;
     }
     const readNames = [...line.matchAll(SHELL_VARIABLE_READ)].map((match) => match[1]);
@@ -285,7 +314,17 @@ function concernsOnlyOutsideJobs(blockLines, outsideVariables) {
 function withoutOutsideJobReferences(jobText, outsideJobIds) {
   const resultVariables = new Set();
   const keptLines = [];
+  let envKeyColumn = null;
   for (const line of jobText.split('\n')) {
+    if (envKeyColumn !== null && !WORKFLOW_BLANK_OR_COMMENT_LINE.test(line) && leadingSpaces(line) <= envKeyColumn) {
+      envKeyColumn = null;
+    }
+    const envKeyLine = WORKFLOW_ENV_KEY_LINE.exec(line);
+    if (envKeyLine) {
+      envKeyColumn = envKeyLine[1].length;
+      keptLines.push(line);
+      continue;
+    }
     const needsLine = WORKFLOW_NEEDS_LINE.exec(line);
     if (needsLine) {
       const [, prefix, value, suffix] = needsLine;
@@ -294,7 +333,7 @@ function withoutOutsideJobReferences(jobText, outsideJobIds) {
       keptLines.push(value.startsWith('[') ? `${prefix}[${keptIds.join(', ')}]${suffix}` : `${prefix}${keptIds.join(', ')}${suffix}`);
       continue;
     }
-    const envLine = WORKFLOW_NEEDS_ENV_LINE.exec(line);
+    const envLine = envKeyColumn === null ? null : WORKFLOW_NEEDS_ENV_LINE.exec(line);
     if (envLine && outsideJobIds.has(envLine[2])) {
       resultVariables.add(envLine[1]);
       continue;

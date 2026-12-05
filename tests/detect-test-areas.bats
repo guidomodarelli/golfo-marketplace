@@ -313,6 +313,27 @@ run_detect() {
   run_detect
   [[ "$output" == *"agent_ready=true"* ]]
   [[ "$output" == *"tests.yml changed: job tests"* ]]
+
+  # A check that only writes agent-ready state, without reading it, counts too.
+  git reset -q --hard main
+  sed -i.bak 's/echo "::error::Extra ended with \$EXTRA_RESULT."/AGENT_READY_NEEDED=true/' .github/workflows/tests.yml
+  rm -f .github/workflows/tests.yml.bak
+  commit_all "Write an agent-ready variable inside the extra check"
+  run_detect
+  [[ "$output" == *"agent_ready=true"* ]]
+  [[ "$output" == *"tests.yml changed: job tests"* ]]
+}
+
+@test "a step condition on an outside job output in the final gate still runs the agent_ready area" {
+  write_gate_workflow yes
+  use_as_base "Add the final gate with an extra job"
+  sed -i.bak 's/^        run: |$/        if: ${{ needs.shell.outputs.run_tests }}\n&/' .github/workflows/tests.yml
+  rm -f .github/workflows/tests.yml.bak
+  grep -q '^        if: \${{ needs.shell.outputs.run_tests }}$' .github/workflows/tests.yml
+  commit_all "Skip the gate step on an outside job output"
+  run_detect
+  [[ "$output" == *"agent_ready=true"* ]]
+  [[ "$output" == *"tests.yml changed: job tests"* ]]
 }
 
 @test "an if block on an outside job result without its fi runs the agent_ready area" {
