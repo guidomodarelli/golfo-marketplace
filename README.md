@@ -388,7 +388,7 @@ rueda reales sobre páginas servidas con `page.route`, incluidas navegaciones co
 por grupo, las reglas de ancho y los exit codes del CLI. Sin dependencias. También falla si
 `scripts/emoji/catalog.json` o `scripts/emoji/catalog-data.sh` no están al día con Node: se regeneran con
 `node plugins/golfo-engineering/skills/vivid-visual-output/scripts/emoji/build-catalog.mjs`. La misma corrida
-compara con Node la versión de bash (`catalog.sh` y `verify.sh`, en `tests/emoji-parity.test.mjs`) y la saltea
+compara byte a byte con Node la versión de bash (`catalog.sh` y `verify.sh`, en `tests/emoji-parity.test.mjs`: casos fijos, fuzz con semilla fija que cambia `EMOJI_FUZZ_SEED`, UTF-8 inválido, cada modo de color y las tablas de `catalog-data.sh` en todos los code points) y la saltea
 si no hay `bash`, salvo con `EMOJI_PORTS_REQUIRED=bash`, como en la CI; `EMOJI_BASH` elige otro bash (en macOS,
 `EMOJI_BASH=/bin/bash` prueba el 3.2).
 `skill-eval-runner/install.sh` instala `run-evals` como symlink al script del repo o, donde no hay

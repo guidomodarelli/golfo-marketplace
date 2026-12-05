@@ -14,6 +14,9 @@
 # Como funciones: source verify.sh; emoji_add_group entornos '🧪 test' '🚨 prod'; emoji_verify_groups; los hallazgos
 # quedan en EMOJI_FINDING_RULES, EMOJI_FINDING_GROUPS, EMOJI_FINDING_LABELS y EMOJI_FINDING_DETAILS.
 # Bash 3.2 (el de macOS) o más nuevo, sin jq ni otras dependencias.
+#
+# Paridad: escribe los mismos bytes que verify.mjs. Un cambio de comportamiento acá va también en las otras versiones
+# y en tests/emoji-parity.test.mjs (references/terminal.md, «Paridad entre lenguajes»).
 
 # shellcheck source=catalog.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/catalog.sh"
@@ -458,7 +461,10 @@ emoji_parse_groups_json() {
   emoji_reset_groups
   if ! _emoji_json_value top || { _emoji_json_whitespace; (( _EMOJI_JSON_POS != ${#_EMOJI_JSON} )); }; then
     emoji_reset_groups
-    EMOJI_PARSE_ERROR="emoji/verify: la entrada no es JSON válido (error de sintaxis cerca del byte $(( _EMOJI_JSON_POS + 1 )))."
+    # Sin el detalle del parser: el mensaje es el mismo byte a byte en todas las versiones. El byte del error queda en
+    # EMOJI_PARSE_ERROR_BYTE.
+    EMOJI_PARSE_ERROR_BYTE=$(( _EMOJI_JSON_POS + 1 ))
+    EMOJI_PARSE_ERROR='emoji/verify: la entrada no es JSON válido.'
     return 2
   fi
   if [ "$_EMOJI_JSON_SHAPE_OK" != true ] || { [ "$_EMOJI_JSON_TYPE" != array ] && [ "$_EMOJI_JSON_TYPE" != object ]; }; then
@@ -471,9 +477,11 @@ emoji_parse_groups_json() {
 
 # --- CLI ---
 
+# Color con TTY o con FORCE_COLOR (distinto de 0), salvo NO_COLOR o TERM=dumb: la misma regla en cada versión.
 _emoji_paint() {
-  local stream=$1 code=$2 text=$3
-  if [ -t "$stream" ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != dumb ]; then
+  local stream=$1 code=$2 text=$3 forced=false
+  if [ -n "${FORCE_COLOR:-}" ] && [ "${FORCE_COLOR}" != 0 ]; then forced=true; fi
+  if { [ -t "$stream" ] || [ "$forced" = true ]; } && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != dumb ]; then
     REPLY=$'\033['"${code}m${text}"$'\033[0m'
   else
     REPLY=$text
@@ -487,17 +495,29 @@ emoji_verify_main() {
     printf 'Sale con 0 sin hallazgos, 1 con hallazgos y 2 si la entrada no es válida.\n'
     return "$EMOJI_VERIFY_EXIT_OK"
   fi
+  local input_file=$file temporary='' size
   if [ -n "$file" ]; then
     if [ ! -f "$file" ] || [ ! -r "$file" ]; then
       _emoji_paint 2 31 ✖
       printf '%s emoji/verify: no se puede leer «%s».\n' "$REPLY" "$file" >&2
       return "$EMOJI_VERIFY_EXIT_USAGE"
     fi
-    input=$(cat -- "$file"; printf x)
   else
-    input=$(cat; printf x)
+    # stdin pasa por un archivo temporal para poder contar sus bytes: bash descarta los NUL al leer.
+    temporary=$(mktemp "${TMPDIR:-/tmp}/emoji-verify.XXXXXX") || return "$EMOJI_VERIFY_EXIT_USAGE"
+    cat > "$temporary"
+    input_file=$temporary
   fi
+  size=$(wc -c < "$input_file")
+  { input=$(cat -- "$input_file"; printf x); } 2>/dev/null
+  [ -n "$temporary" ] && rm -f -- "$temporary"
   input=${input%x}
+  _emoji_byte_length "$input"
+  # Un NUL nunca es JSON válido: ni fuera de un string ni dentro, donde los caracteres de control van escapados.
+  if (( REPLY != size )); then input=$'\001'; fi
+  # Los bytes UTF-8 inválidos pasan a U+FFFD, como cuando Node lee el archivo con readFileSync(..., 'utf8').
+  _emoji_decode "$input"
+  printf -v input '%s' "${_EMOJI_CHARS[@]}"
   if ! emoji_parse_groups_json "$input"; then
     _emoji_paint 2 31 ✖
     printf '%s %s\n' "$REPLY" "$EMOJI_PARSE_ERROR" >&2

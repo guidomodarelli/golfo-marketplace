@@ -8,9 +8,9 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { CATALOG, decorateGroup, emojiFor, flagForCountryCode } from '../scripts/emoji/catalog.mjs';
@@ -36,6 +36,7 @@ const PORTS = [
     versionArguments: ['--version'],
     driver: (interpreter) => [interpreter, [join(PORTS_DIR, 'emoji-driver.sh')]],
     cli: (interpreter) => [interpreter, [join(EMOJI_SCRIPTS, 'verify.sh')]],
+    helpCommand: 'bash verify.sh',
     extraTests: bashLocaleTest,
   },
 ];
@@ -106,10 +107,65 @@ const GROUP_CASES = [
   [{ name: 'países', labels: ['🇦🇷 Argentina', '🇧🇷 Brasil', 'Chile'] }, { name: '', labels: [] }],
   [{ name: 'Ñ', labels: ['🧪 Ελλάδα'] }, { name: 'Ω', labels: ['🚨 ελλάδα'] }],
 ];
+
+// --- Fuzz: casos al azar con semilla fija, así una falla se reproduce igual en cada corrida y en cada máquina. ---
+
+/** PRNG mulberry32: determinista y sin dependencias. */
+function seededRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const FUZZ_SEED = Number(process.env.EMOJI_FUZZ_SEED ?? 20261204);
+// Piezas que tocan cada rama: ASCII, espacios de JavaScript, letras con y sin precomponer, marcas combinantes, otros
+// alfabetos, letras astrales, emojis con y sin Emoji_Presentation, FE0F, ZWJ, tonos de piel, indicadores regionales,
+// etiquetas, keycaps, puntuación y caracteres de control. Sin U+001E, U+001F ni saltos de línea, que usa el protocolo.
+const FUZZ_PIECES = [
+  'a', 'Z', 'test', 'prod', 'ar', 'MX', '7', ' ', '  ', '\t', '\u00a0', '\u2003', '\u3000', '\ufeff', '\u2028',
+  'é', 'É', 'e\u0301', 'ñ', 'Ç', 'İ', 'ı', 'ß', 'ﬆ', 'Ø', 'ǅ', '\u0301', '\u0308', 'ˆ', '`', '^', 'Ω', 'ά', 'Σ', 'Ж',
+  'ج', '٣', '日', '한', '𝐀', '𐐀', '🧪', '🚨', '💻', '🍎', '🪟', '⚠', '✅', '©', '↔', '🖼', '\ufe0f', '\u200d', '\u200c',
+  '🏽', '🏻', '👍', '👨', '👩', '👧', '🏳', '🌈', '🇦', '🇷', '🇧', '🇿', '🏴', '\u{e0067}', '\u{e0062}', '\u{e007f}',
+  '1\ufe0f\u20e3', '#', '*', '—', '✓', '.', ',', '"', '\\', "'", '\u0007', '\u007f', '\ufffd',
+];
+const pickPieces = (random, maximum) => {
+  const count = 1 + Math.floor(random() * maximum);
+  return Array.from({ length: count }, () => FUZZ_PIECES[Math.floor(random() * FUZZ_PIECES.length)]).join('');
+};
+const fuzzRandom = seededRandom(FUZZ_SEED);
+const FUZZ_LABELS = Array.from({ length: 400 }, () => pickPieces(fuzzRandom, 6));
+const FUZZ_VALUES = Array.from({ length: 300 }, () => ({ value: pickPieces(fuzzRandom, 4), category: ['', 'country', ...CATEGORY_NAMES][Math.floor(fuzzRandom() * 5)] }));
+const FUZZ_GROUPS = Array.from({ length: 80 }, () =>
+  Array.from({ length: 1 + Math.floor(fuzzRandom() * 3) }, (unused, index) => ({
+    ...(fuzzRandom() < 0.8 ? { name: `g${index}` } : {}),
+    labels: Array.from({ length: Math.floor(fuzzRandom() * 4) }, () => (fuzzRandom() < 0.5 ? `${pickPieces(fuzzRandom, 2)} ${['test', 'Test', 'prod', 'ok'][Math.floor(fuzzRandom() * 4)]}` : pickPieces(fuzzRandom, 5))),
+  })),
+);
+
+// Bordes de UTF-8: el último y el primer code point de cada largo de secuencia (1 a 4 bytes) y el último de Unicode.
+const UTF8_BOUNDARIES = [0x7f, 0x80, 0x7ff, 0x800, 0xd7ff, 0xe000, 0xfffd, 0xffff, 0x10000, 0x1f1e6, 0x10ffff];
+const CODE_POINT_CASES = [...UTF8_BOUNDARIES.map((codePoint) => String.fromCodePoint(codePoint)), UTF8_BOUNDARIES.map((codePoint) => String.fromCodePoint(codePoint)).join(''), ...FUZZ_LABELS.slice(0, 50)];
+
+// Secuencias UTF-8 inválidas: cada una tiene que dar los mismos U+FFFD que el decodificador WHATWG de Node.
+const INVALID_UTF8_SEQUENCES = [
+  [0xf0, 0x9f, 0x87], [0xc0, 0x80], [0xc1, 0xbf], [0xe0, 0x80, 0x80], [0xed, 0xa0, 0x80], [0xf4, 0x90, 0x80, 0x80],
+  [0xf5, 0x80], [0xff], [0x80], [0xbf, 0xbf], [0xe2, 0x82], [0xe2, 0x28, 0xa1], [0xf0, 0x28, 0x8c, 0xbc], [0xc3],
+];
+const RAW_INVALID_UTF8_INPUT = Buffer.concat([
+  Buffer.from('[{"name":"crudo","labels":['),
+  ...INVALID_UTF8_SEQUENCES.flatMap((bytes, index) => [Buffer.from(`${index ? ',' : ''}"🧪 x`), Buffer.from(bytes), Buffer.from(` ${index}"`)]),
+  Buffer.from(']}]'),
+]);
+
 const CLI_INPUTS = [
   '[{"labels":["🧪 test","🚨 prod"]}]',
   '{"groups":[{"name":"tabla","labels":["🧪 test","canary"]}]}',
   JSON.stringify(GROUP_CASES.flat()),
+  JSON.stringify(FUZZ_GROUPS.flat()),
   '{"groups":[{"name":"a","labels":["\\ud83e\\uddea test"]},{"name":5,"labels":[]},{"name":null,"labels":["x"]}]}',
   '[]',
   '{"groups":[]}',
@@ -125,8 +181,24 @@ const CLI_INPUTS = [
   '[[]]',
   '[{"name":"x"}]',
   '{"groups":[{"labels":["a"]}],"groups":[{"labels":["🧪 b","c"]}]}',
-  '[{"labels":["a\\u0000b"]}] ',
   '  \n [ { "labels" : [ "🧪 \\"q\\"" ] } ] \n',
+  '[{"labels":["\\u00e9\\u0301 \\ud83c\\udde6\\ud83c\\uddf7 x"]}]',
+  '[{"labels":["a"]},]',
+  '[{"labels":["a"]}]\u0000',
+  '[01]',
+  '[1e5, -0.5, true, false, null, {"x": [1, {"y": "z"}]}]',
+  // Bytes crudos: UTF-8 inválido (truncado, overlong, surrogate, más allá de U+10FFFF, continuación suelta) y BOM.
+  RAW_INVALID_UTF8_INPUT,
+  Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('[{"labels":["🧪 test"]}]')]),
+];
+// Cada modo de color que decide el CLI: sin TTY y sin pedido, NO_COLOR, FORCE_COLOR y TERM=dumb.
+const COLOR_ENVIRONMENTS = [
+  { NO_COLOR: '1' },
+  { FORCE_COLOR: '1' },
+  { FORCE_COLOR: '0' },
+  { FORCE_COLOR: '1', NO_COLOR: '1' },
+  { FORCE_COLOR: '1', TERM: 'dumb' },
+  {},
 ];
 
 const nodeEmojiFor = ({ value, category }) => {
@@ -150,34 +222,43 @@ const nodeSplit = (label) => {
   return emoji ? ['ok', emoji, text] : ['none', text];
 };
 const nodeVerify = (groups) => ['findings', ...verifyGroups(groups).map(({ rule, group, label, detail }) => [rule, group, label, detail].join(RECORD))];
+// Un string de JavaScript con un surrogate suelto sale por stdout como U+FFFD: así lo escribe Node y así lo leen las otras versiones.
+const nodeCodePoints = (text) => [[...text.toWellFormed()].map((character) => character.codePointAt(0).toString(16).toUpperCase()).join(' ')];
 
-/** Los casos como líneas del driver: campos separados por U+001F y un último campo «.». */
-function driverLines() {
+/**
+ * Cada caso del protocolo de los drivers (tests/ports/): la línea que recibe el driver, con los campos separados por
+ * U+001F y un último campo «.», y el resultado que da Node, que es el esperado byte a byte.
+ */
+function parityCases() {
   const line = (...fields) => [...fields, END].join(FIELD);
   return [
-    ...EMOJI_FOR_CASES.map(({ value, category }) => line('emojiFor', value, category)),
-    ...FLAG_CASES.map((code) => line('flagForCountryCode', code)),
-    ...DECORATE_CASES.map(({ values, category, color }) => line('decorateGroup', category, color ? '1' : '0', ...values)),
-    ...LABELS.map((label) => line('splitLabel', label)),
-    ...GROUP_CASES.map((groups) => line('verifyGroups', JSON.stringify(groups))),
+    ...[...EMOJI_FOR_CASES, ...FUZZ_VALUES].map((testCase) => [line('emojiFor', testCase.value, testCase.category), nodeEmojiFor(testCase)]),
+    ...FLAG_CASES.map((code) => [line('flagForCountryCode', code), nodeFlag(code)]),
+    ...DECORATE_CASES.map((testCase) => [line('decorateGroup', testCase.category, testCase.color ? '1' : '0', ...testCase.values), nodeDecorate(testCase)]),
+    ...[...LABELS, ...FUZZ_LABELS].map((label) => [line('splitLabel', label), nodeSplit(label)]),
+    ...[...GROUP_CASES, ...FUZZ_GROUPS].map((groups) => [line('verifyGroups', JSON.stringify(groups)), nodeVerify(groups)]),
+    ...CODE_POINT_CASES.map((text) => [line('codePoints', text), nodeCodePoints(text)]),
+    ...UTF8_BOUNDARIES.map((codePoint) => [line('encode', codePoint.toString(16).toUpperCase()), [String.fromCodePoint(codePoint)]]),
   ];
 }
 
-function expectedResults() {
-  return [
-    ...EMOJI_FOR_CASES.map(nodeEmojiFor),
-    ...FLAG_CASES.map(nodeFlag),
-    ...DECORATE_CASES.map(nodeDecorate),
-    ...LABELS.map(nodeSplit),
-    ...GROUP_CASES.map(nodeVerify),
-  ];
-}
-
-const describeCase = (line) => line.split(FIELD).slice(0, -1).join(' | ');
+const describeCase = (line) => JSON.stringify(line.split(FIELD).slice(0, -1));
 
 function isAvailable(port) {
   const probe = spawnSync(port.interpreter, port.versionArguments, { encoding: 'utf8' });
   return !probe.error && probe.status === 0;
+}
+
+/** Corre el CLI con bytes de entrada y devuelve los bytes de salida, sin decodificar. */
+function runBytes(command, args, input, env) {
+  const bytes = input === undefined || Buffer.isBuffer(input) ? input : Buffer.from(input, 'utf8');
+  return spawnSync(command, args, { input: bytes, env: { ...process.env, ...env, NO_COLOR: env.NO_COLOR ?? '', FORCE_COLOR: env.FORCE_COLOR ?? '', TERM: env.TERM ?? 'xterm-256color' } });
+}
+
+function assertSameBytes(port, node, ported, context) {
+  assert.equal(ported.status, node.status, `${context}: código de salida. stderr: ${ported.stderr}`);
+  assert.equal(ported.stdout.toString('hex'), node.stdout.toString('hex'), `${context}: stdout distinto.\nNode: ${node.stdout}\n${port.name}: ${ported.stdout}`);
+  assert.equal(ported.stderr.toString('hex'), node.stderr.toString('hex'), `${context}: stderr distinto.\nNode: ${node.stderr}\n${port.name}: ${ported.stderr}`);
 }
 
 for (const port of PORTS) {
@@ -189,45 +270,55 @@ for (const port of PORTS) {
       assert.ok(available, `${port.name}: no se pudo correr «${port.interpreter} ${port.versionArguments.join(' ')}».`);
     });
 
-    test('el driver da los mismos resultados que Node en cada caso', () => {
-      const lines = driverLines();
+    test(`el driver da byte a byte lo mismo que Node en cada caso, con fuzz de semilla ${FUZZ_SEED}`, () => {
+      const cases = parityCases();
       const [command, args] = port.driver(port.interpreter);
-      const run = spawnSync(command, args, { input: `${lines.join('\n')}\n`, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      const run = spawnSync(command, args, { input: Buffer.from(`${cases.map(([line]) => line).join('\n')}\n`, 'utf8'), maxBuffer: 64 * 1024 * 1024 });
       assert.equal(run.status, 0, `${port.name}: el driver salió con ${run.status}. stderr: ${run.stderr}`);
-      const actual = run.stdout.replace(/\n$/, '').split('\n').map((result) => result.split(FIELD));
-      const expected = expectedResults();
-      assert.equal(actual.length, expected.length, `${port.name}: el driver devolvió ${actual.length} resultados para ${expected.length} casos.`);
-      const mismatches = expected
-        .map((result, index) => ({ caseLine: describeCase(lines[index]), expected: result, actual: actual[index] }))
-        .filter(({ expected: wanted, actual: got }) => JSON.stringify(wanted) !== JSON.stringify(got));
-      assert.deepEqual(mismatches.slice(0, 10), [], `${port.name}: ${mismatches.length} caso(s) distintos de Node.`);
+      const actual = run.stdout.toString('utf8').replace(/\n$/, '').split('\n');
+      assert.equal(actual.length, cases.length, `${port.name}: el driver devolvió ${actual.length} resultados para ${cases.length} casos.`);
+      const mismatches = cases
+        .map(([line, expected], index) => ({ input: describeCase(line), expected: expected.join(FIELD), actual: actual[index] }))
+        .filter(({ expected, actual: got }) => Buffer.compare(Buffer.from(expected, 'utf8'), Buffer.from(got, 'utf8')) !== 0);
+      assert.deepEqual(mismatches.slice(0, 10), [], `${port.name}: ${mismatches.length} de ${cases.length} caso(s) distintos de Node (EMOJI_FUZZ_SEED=${FUZZ_SEED}).`);
     });
 
-    test('el CLI sale con el mismo código y escribe lo mismo que verify.mjs', () => {
+    test('el CLI escribe los mismos bytes que verify.mjs, con el mismo código de salida, en cada modo de color', () => {
+      const [command, args] = port.cli(port.interpreter);
+      for (const env of COLOR_ENVIRONMENTS) {
+        for (const input of CLI_INPUTS) {
+          const context = `${port.name}, entorno ${JSON.stringify(env)}, entrada ${JSON.stringify(String(input).slice(0, 80))}`;
+          assertSameBytes(port, runBytes(process.execPath, [NODE_VERIFY], input, env), runBytes(command, args, input, env), context);
+        }
+      }
+    });
+
+    test('el driver decodifica cada secuencia UTF-8 inválida con los mismos U+FFFD que Node (WHATWG)', () => {
+      const [command, args] = port.driver(port.interpreter);
+      const lines = INVALID_UTF8_SEQUENCES.map((bytes) => Buffer.concat([Buffer.from(`codePoints${FIELD}a`), Buffer.from(bytes), Buffer.from(`b${FIELD}${END}\n`)]));
+      const run = spawnSync(command, args, { input: Buffer.concat(lines) });
+      assert.equal(run.status, 0, String(run.stderr));
+      const decoder = new TextDecoder('utf-8');
+      const expected = INVALID_UTF8_SEQUENCES.map((bytes) => nodeCodePoints(decoder.decode(Buffer.from([0x61, ...bytes, 0x62])))[0]);
+      assert.deepEqual(run.stdout.toString('utf8').replace(/\n$/, '').split('\n'), expected);
+    });
+
+    test('el CLI lee un archivo, informa el que no puede leer y muestra la ayuda igual que verify.mjs', () => {
       const directory = mkdtempSync(join(tmpdir(), 'emoji-parity-'));
       try {
-        const env = { ...process.env, NO_COLOR: '1' };
         const [command, args] = port.cli(port.interpreter);
-        for (const input of CLI_INPUTS) {
-          const node = spawnSync(process.execPath, [NODE_VERIFY], { input, encoding: 'utf8', env });
-          const ported = spawnSync(command, args, { input, encoding: 'utf8', env });
-          const context = `${port.name}, entrada ${JSON.stringify(input)}`;
-          assert.equal(ported.status, node.status, `${context}: stderr ${ported.stderr}`);
-          assert.equal(ported.stdout, node.stdout, context);
-          // El mensaje de JSON inválido trae el detalle del parser de cada lenguaje: se compara hasta el paréntesis.
-          assert.equal(ported.stderr.split(' (')[0], node.stderr.split(' (')[0], context);
-        }
         const file = join(directory, 'grupos.json');
         writeFileSync(file, CLI_INPUTS[1]);
-        const fromFile = spawnSync(command, [...args, file], { encoding: 'utf8', env });
-        assert.equal(fromFile.status, 1);
-        assert.equal(fromFile.stdout, spawnSync(process.execPath, [NODE_VERIFY, file], { encoding: 'utf8', env }).stdout);
-        const missing = spawnSync(command, [...args, join(directory, 'no-existe.json')], { encoding: 'utf8', env });
-        assert.equal(missing.status, 2);
-        assert.match(missing.stderr, /^✖ /);
-        const help = spawnSync(command, [...args, '--help'], { encoding: 'utf8', env });
-        assert.equal(help.status, 0);
-        assert.match(help.stdout, /^Uso: /);
+        for (const env of [{ NO_COLOR: '1' }, { FORCE_COLOR: '1' }]) {
+          assertSameBytes(port, runBytes(process.execPath, [NODE_VERIFY, file], undefined, env), runBytes(command, [...args, file], undefined, env), `${port.name}: archivo`);
+          const missing = join(directory, 'no-existe.json');
+          assertSameBytes(port, runBytes(process.execPath, [NODE_VERIFY, missing], undefined, env), runBytes(command, [...args, missing], undefined, env), `${port.name}: archivo que no existe`);
+        }
+        // La ayuda nombra el comando de cada lenguaje: fuera de eso, es la misma.
+        const nodeHelp = runBytes(process.execPath, [NODE_VERIFY, '--help'], undefined, {});
+        const portedHelp = runBytes(command, [...args, '--help'], undefined, {});
+        assert.equal(portedHelp.status, nodeHelp.status);
+        assert.equal(portedHelp.stdout.toString('utf8').replace(port.helpCommand, 'node verify.mjs'), nodeHelp.stdout.toString('utf8'));
       } finally {
         rmSync(directory, { recursive: true, force: true });
       }
@@ -236,3 +327,119 @@ for (const port of PORTS) {
     port.extraTests?.(port);
   });
 }
+
+// --- Cada lenguaje con archivos en scripts/emoji/ tiene su versión en PORTS: no hay versión sin prueba de paridad. ---
+
+const LANGUAGE_BY_EXTENSION = { '.sh': 'bash', '.ps1': 'powershell', '.py': 'python' };
+
+test('cada lenguaje con archivos en scripts/emoji/ está en PORTS, con su driver en tests/ports/', () => {
+  const languages = new Set(readdirSync(EMOJI_SCRIPTS).map((file) => LANGUAGE_BY_EXTENSION[extname(file)]).filter(Boolean));
+  const registered = new Set(PORTS.map((port) => port.name));
+  for (const language of languages) assert.ok(registered.has(language), `scripts/emoji/ tiene archivos de ${language} pero PORTS no tiene su versión: sumarla con su driver.`);
+  for (const port of PORTS) {
+    const [, [driver]] = port.driver(port.interpreter);
+    assert.ok(readdirSync(PORTS_DIR).includes(basename(driver)), `${port.name}: falta su driver en tests/ports/.`);
+  }
+});
+
+// --- Prueba exhaustiva de las tablas de catalog-data.sh: cada code point de Unicode, contra las regex de Node. ---
+
+const BASH_DATA = readFileSync(join(EMOJI_SCRIPTS, 'catalog-data.sh'), 'utf8');
+const LAST_CODE_POINT = 0x10ffff;
+const isSurrogate = (codePoint) => codePoint >= 0xd800 && codePoint <= 0xdfff;
+
+/** Los rangos de un array de catalog-data.sh, como función de pertenencia. */
+function bashRanges(name) {
+  const read = (suffix) => BASH_DATA.match(new RegExp(`^EMOJI_${name}_${suffix}=\\(([^)]*)\\)`, 'm'))[1].trim().split(/\s+/).map(Number);
+  const starts = read('STARTS');
+  const ends = read('ENDS');
+  assert.equal(starts.length, ends.length, `${name}: inicios y finales de distinto largo`);
+  starts.forEach((start, index) => {
+    assert.ok(start <= ends[index], `${name}: rango invertido en ${index}`);
+    if (index > 0) assert.ok(start > ends[index - 1] + 1, `${name}: rangos superpuestos o contiguos sin unir en ${index}`);
+  });
+  return (codePoint) => {
+    let low = 0;
+    let high = starts.length - 1;
+    while (low <= high) {
+      const middle = (low + high) >> 1;
+      if (codePoint < starts[middle]) high = middle - 1;
+      else if (codePoint > ends[middle]) low = middle + 1;
+      else return true;
+    }
+    return false;
+  };
+}
+
+/** Las ramas de una función case de catalog-data.sh, como mapa clave -> valor. */
+function bashCaseMap(name) {
+  const body = BASH_DATA.match(new RegExp(`^${name}\\(\\) \\{\\n  case \\$1 in\\n([\\s\\S]*?)\\n    \\*\\) return 1 ;;`, 'm'))[1];
+  const unquote = (text) => text.replace(/^'|'$/g, '').replaceAll("'\\''", "'");
+  const map = new Map();
+  for (const branch of body.split('\n')) {
+    const [, keys, value] = branch.match(/^ {4}(.*)\) REPLY=('(?:[^']|'\\'')*') ;;$/);
+    for (const key of keys.match(/'(?:[^']|'\\'')*'/g)) map.set(unquote(key), unquote(value));
+  }
+  return map;
+}
+
+describe('tablas de catalog-data.sh (prueba exhaustiva contra Node)', () => {
+  const sweep = (check) => {
+    const wrong = [];
+    for (let codePoint = 0; codePoint <= LAST_CODE_POINT && wrong.length < 5; codePoint += 1) {
+      if (!isSurrogate(codePoint) && !check(codePoint, String.fromCodePoint(codePoint))) wrong.push(codePoint.toString(16).toUpperCase());
+    }
+    return wrong;
+  };
+  const ORACLES = {
+    PRESENTATION: /^\p{Emoji_Presentation}$/u,
+    PICTOGRAPHIC: /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator})$/u,
+    EXTEND: /^(?:\p{Grapheme_Extend}|\p{Emoji_Modifier})$/u,
+    WORD: /^[\p{L}\p{N}]$/u,
+    WHITESPACE: /^\s$/u,
+    DIACRITIC: /^\p{Diacritic}$/u,
+  };
+  for (const [name, oracle] of Object.entries(ORACLES)) {
+    test(`EMOJI_${name}: los 1.112.064 code points coinciden con ${oracle}`, () => {
+      const inRanges = bashRanges(name);
+      assert.deepEqual(sweep((codePoint, character) => inRanges(codePoint) === oracle.test(character)), []);
+    });
+  }
+
+  test('_emoji_lower_code_point es toLowerCase() en cada code point', () => {
+    const lower = bashCaseMap('_emoji_lower_code_point');
+    assert.deepEqual(sweep((codePoint, character) => (lower.get(String(codePoint)) ?? character) === character.toLowerCase()), []);
+  });
+
+  test('_emoji_upper_ascii_code_point tiene cada code point no ASCII cuya mayúscula son letras ASCII', () => {
+    const upper = bashCaseMap('_emoji_upper_ascii_code_point');
+    assert.deepEqual(sweep((codePoint, character) => {
+      const uppered = character.toUpperCase();
+      const expected = codePoint > 0x7f && /^[A-Z]+$/.test(uppered) ? uppered : undefined;
+      return upper.get(String(codePoint)) === expected;
+    }), []);
+  });
+
+  test('_emoji_fold_code_point más los diacríticos y las minúsculas reproducen la normalización de catalog.mjs en cada code point latino', () => {
+    const fold = bashCaseMap('_emoji_fold_code_point');
+    const lower = bashCaseMap('_emoji_lower_code_point');
+    const isDiacritic = bashRanges('DIACRITIC');
+    const bashFold = (codePoint, character) => fold.get(String(codePoint)) ?? (isDiacritic(codePoint) ? '' : lower.get(String(codePoint)) ?? character);
+    const latin = (codePoint) => codePoint <= 0x24f || (codePoint >= 0x1e00 && codePoint <= 0x1eff);
+    assert.deepEqual(sweep((codePoint, character) => !latin(codePoint) || bashFold(codePoint, character) === character.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()), []);
+  });
+
+  test('los alias, los nombres de países, los códigos y los alias de región son los de catalog.json', () => {
+    const aliases = bashCaseMap('_emoji_alias');
+    for (const [category, emojis] of Object.entries(CATALOG.categories)) {
+      for (const [emoji, names] of Object.entries(emojis)) for (const name of names) assert.equal(aliases.get(`${category}:${name}`), emoji, `${category}:${name}`);
+    }
+    assert.equal(aliases.size, Object.values(CATALOG.categories).flatMap((emojis) => Object.values(emojis).flat()).length);
+    const names = bashCaseMap('_emoji_country_code_for_name');
+    for (const [code, countryNames] of Object.entries(CATALOG.countries)) for (const name of countryNames) assert.equal(names.get(name), CATALOG.extraCountryNames[name] ?? code, name);
+    for (const [name, code] of Object.entries(CATALOG.extraCountryNames)) assert.equal(names.get(name), code, name);
+    assert.deepEqual(Object.fromEntries(bashCaseMap('_emoji_region_alias')), CATALOG.regionAliases);
+    const codes = BASH_DATA.match(/^_emoji_is_country_code\(\) \{\n {2}case \$1 in\n {4}([A-Z|]+)\) return 0 ;;/m)[1].split('|');
+    assert.deepEqual(codes, Object.keys(CATALOG.countries));
+  });
+});

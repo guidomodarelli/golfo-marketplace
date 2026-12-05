@@ -8,6 +8,9 @@
 # Uso: source catalog.sh; después, emoji_for prod environment && printf '%s\n' "$REPLY".
 # Bash 3.2 (el de macOS) o más nuevo. No depende del locale: decodifica UTF-8 byte a byte y no cambia el locale de quien
 # lo carga (LC_ALL=C solo como local de cada función).
+#
+# Paridad: escribe los mismos bytes que catalog.mjs. Un cambio de comportamiento acá va también en las otras versiones
+# y en tests/emoji-parity.test.mjs (references/terminal.md, «Paridad entre lenguajes»).
 
 EMOJI_SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=catalog-data.sh
@@ -19,35 +22,60 @@ EMOJI_REPLACEMENT_CHARACTER=65533
 EMOJI_ASCII_LETTERS=ABCDEFGHIJKLMNOPQRSTUVWXYZ
 EMOJI_ASCII_LOWERCASE_LETTERS=abcdefghijklmnopqrstuvwxyz
 
-# Decodifica TEXTO en _EMOJI_CPS (code points en decimal) y _EMOJI_CHARS (los bytes de cada uno). Una secuencia
-# inválida cuenta como U+FFFD de un byte.
+EMOJI_REPLACEMENT_BYTES=$'\357\277\275'
+
+# Decodifica TEXTO en _EMOJI_CPS (code points en decimal) y _EMOJI_CHARS (los bytes de cada uno), con el decodificador
+# UTF-8 del estándar WHATWG, el que usa Node: una secuencia inválida (overlong, surrogate, más allá de U+10FFFF,
+# truncada o un byte de continuación suelto) da un U+FFFD por cada subparte máxima, y su carácter en _EMOJI_CHARS es
+# el U+FFFD codificado, no los bytes inválidos.
 _emoji_decode() {
   local LC_ALL=C
-  local text=$1 index=0 lead size cp offset byte
+  local text=$1 index=0 lead needed cp byte lower upper consumed
   local length=${#text}
   _EMOJI_CPS=()
   _EMOJI_CHARS=()
   while (( index < length )); do
     printf -v lead '%d' "'${text:index:1}"
     (( lead < 0 )) && lead=$(( lead + 256 ))
-    if (( lead < 128 )); then size=1 cp=$lead
-    elif (( lead >= 248 )); then size=1 cp=$EMOJI_REPLACEMENT_CHARACTER
-    elif (( lead >= 240 )); then size=4 cp=$(( lead & 7 ))
-    elif (( lead >= 224 )); then size=3 cp=$(( lead & 15 ))
-    elif (( lead >= 192 )); then size=2 cp=$(( lead & 31 ))
-    else size=1 cp=$EMOJI_REPLACEMENT_CHARACTER
+    lower=128 upper=191
+    if (( lead < 128 )); then needed=0 cp=$lead
+    elif (( lead >= 194 && lead <= 223 )); then needed=1 cp=$(( lead & 31 ))
+    elif (( lead >= 224 && lead <= 239 )); then
+      needed=2 cp=$(( lead & 15 ))
+      (( lead == 224 )) && lower=160
+      (( lead == 237 )) && upper=159
+    elif (( lead >= 240 && lead <= 244 )); then
+      needed=3 cp=$(( lead & 7 ))
+      (( lead == 240 )) && lower=144
+      (( lead == 244 )) && upper=143
+    else needed=-1
     fi
-    for (( offset = 1; offset < size; offset += 1 )); do
-      if (( index + offset >= length )); then size=1 cp=$EMOJI_REPLACEMENT_CHARACTER; break; fi
-      printf -v byte '%d' "'${text:index+offset:1}"
+    consumed=1
+    while (( needed > 0 )); do
+      if (( index + consumed >= length )); then needed=-1; break; fi
+      printf -v byte '%d' "'${text:index+consumed:1}"
       (( byte < 0 )) && byte=$(( byte + 256 ))
-      if (( byte < 128 || byte > 191 )); then size=1 cp=$EMOJI_REPLACEMENT_CHARACTER; break; fi
+      if (( byte < lower || byte > upper )); then needed=-1; break; fi
       cp=$(( (cp << 6) | (byte & 63) ))
+      lower=128 upper=191
+      consumed=$(( consumed + 1 ))
+      needed=$(( needed - 1 ))
     done
-    _EMOJI_CPS[${#_EMOJI_CPS[@]}]=$cp
-    _EMOJI_CHARS[${#_EMOJI_CHARS[@]}]=${text:index:size}
-    index=$(( index + size ))
+    if (( needed < 0 )); then
+      _EMOJI_CPS[${#_EMOJI_CPS[@]}]=$EMOJI_REPLACEMENT_CHARACTER
+      _EMOJI_CHARS[${#_EMOJI_CHARS[@]}]=$EMOJI_REPLACEMENT_BYTES
+    else
+      _EMOJI_CPS[${#_EMOJI_CPS[@]}]=$cp
+      _EMOJI_CHARS[${#_EMOJI_CHARS[@]}]=${text:index:consumed}
+    fi
+    index=$(( index + consumed ))
   done
+}
+
+# Deja en REPLY el largo en bytes de TEXTO, sin importar el locale.
+_emoji_byte_length() {
+  local LC_ALL=C
+  REPLY=${#1}
 }
 
 # Deja en REPLY los bytes UTF-8 del code point CP (decimal).

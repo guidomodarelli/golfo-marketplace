@@ -187,7 +187,12 @@ Sumar un emoji a una opción de menú, una fila de tabla o un resultado solo cua
   - **bash** (también para un script de zsh, que puede llamar a uno de bash): `catalog.sh` y `verify.sh`, con `catalog-data.sh`. Corren en Bash 3.2, el de macOS, o más nuevo, sin `jq` ni Node y sin depender del locale. `source catalog.sh` da `emoji_for VALOR [CATEGORÍA]` (deja el emoji en `REPLY`; sale con 1 si no hay uno y con 2 si la categoría no existe) y `emoji_decorate_group [--category C] [--no-color] [--] VALOR...` (deja `EMOJI_LABELS` y `EMOJI_DECORATED`).
   - **Otro lenguaje** (PowerShell, Python): todavía no tiene versión propia. En el script, fijar como constantes solo los emojis que usa, copiados de `catalog.json` (`prod → 🚨`, `Argentina → 🇦🇷`), con la regla del todo o nada en el código que arma cada grupo. En los tests o la CI del proyecto, pasar las etiquetas ya armadas a `node verify.mjs`; donde no esté Node, correrlo desde el entorno del agente antes de entregar.
 
-  Las versiones de cada lenguaje dan los mismos resultados que la de Node: lo prueba `tests/emoji-parity.test.mjs` sobre los mismos casos.
+  **Paridad entre lenguajes.** Las versiones de cada lenguaje escriben los mismos bytes que la de Node, que es la referencia: el mismo emoji, las mismas etiquetas, los mismos hallazgos, los mismos mensajes y códigos de salida, con color y sin él, también ante UTF-8 inválido. Por eso todo cambio de comportamiento, todo agregado y toda eliminación (una regla, un alias, una categoría, un mensaje, una opción del CLI) se hace en **todas** las versiones en el mismo cambio, y se suma el caso que lo prueba a `tests/emoji-parity.test.mjs`. Los datos se editan solo en `catalog.json` y se regeneran con `node build-catalog.mjs`, que reescribe también `catalog-data.sh`. Ese test lo exige byte a byte en cada versión, con:
+  - los casos fijos (cada alias, cada nombre de país y los 676 códigos de dos letras);
+  - fuzz con semilla fija (`EMOJI_FUZZ_SEED` la cambia);
+  - los bordes de UTF-8 y cada modo de color;
+  - una prueba exhaustiva de las tablas generadas en los 1.112.064 code points de Unicode.
+  Si un lenguaje suma archivos en `scripts/emoji/` sin su versión registrada en el test, el test falla.
 
   Los archivos:
   - `scripts/emoji/catalog.mjs`: `emojiFor(valor, { category })` da el emoji de un entorno, sistema, tipo de archivo o país (la bandera sale del nombre en español o inglés, o del código ISO), o `null` si no hay uno obvio. `decorateGroup(valores, { category, color })` decora todo el grupo o nada, y sin color devuelve las palabras solas.

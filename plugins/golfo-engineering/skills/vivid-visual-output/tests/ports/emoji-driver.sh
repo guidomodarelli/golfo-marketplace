@@ -6,7 +6,9 @@
 #   flagForCountryCode␟código␟.         -> ok␟bandera o none
 #   decorateGroup␟categoría␟1|0␟v1…␟.   -> decorated|plain␟etiqueta1…
 #   splitLabel␟etiqueta␟.               -> ok␟emoji␟texto o none␟texto
-#   verifyGroups␟json␟.                 -> hallazgos␟rule␞group␞label␞detail… (␞ = U+001E)
+#   verifyGroups␟json␟.                 -> findings␟rule␞group␞label␞detail… (␞ = U+001E)
+#   codePoints␟texto␟.                  -> sus code points en hexadecimal, separados por espacios
+#   encode␟code point hexadecimal␟.     -> el carácter
 #
 # Bash 3.2 o más nuevo: lo corre la CI de macOS con /bin/bash.
 
@@ -50,6 +52,19 @@ while IFS="$FIELD" read -r -a fields; do
         line+=$FIELD${EMOJI_FINDING_RULES[index]}$RECORD${EMOJI_FINDING_GROUPS[index]}$RECORD${EMOJI_FINDING_LABELS[index]}$RECORD${EMOJI_FINDING_DETAILS[index]}
       done
       printf '%s\n' "$line"
+      ;;
+    codePoints)
+      _emoji_decode "${fields[1]}"
+      line=''
+      for cp in "${_EMOJI_CPS[@]}"; do
+        printf -v hex '%X' "$cp"
+        line+="${line:+ }$hex"
+      done
+      printf '%s\n' "$line"
+      ;;
+    encode)
+      _emoji_encode $(( 16#${fields[1]} ))
+      printf '%s\n' "$REPLY"
       ;;
     *) printf 'unknown\n' ;;
   esac
