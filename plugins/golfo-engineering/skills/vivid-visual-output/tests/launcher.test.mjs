@@ -11,7 +11,7 @@ import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { EFFECTS, LAUNCHER_EFFECTS, MAXIMUM_HEADER_COLUMNS, canDrawWordmark, createAnimation, fittingCanvas, physicalRows } from '../scripts/launcher/effects.mjs';
 import { F2_KEYS, SHIFT_F2_KEYS, createKeyboard, splitKeys } from '../scripts/launcher/keyboard.mjs';
-import { MINIMUM_SCROLL_ROWS, RESIZE_REDRAW_MS, canPinHeader, createPinnedHeader, launcherConfigFile, readSavedEffect, resolveEffect, saveEffect } from '../scripts/launcher/pinned-header.mjs';
+import { MINIMUM_SCROLL_ROWS, RESIZE_REDRAW_MS, RESIZE_SETTLE_MS, canPinHeader, createPinnedHeader, launcherConfigFile, readSavedEffect, resolveEffect, saveEffect } from '../scripts/launcher/pinned-header.mjs';
 
 const ESC = String.fromCharCode(27);
 const GALLERY = fileURLToPath(new URL('../scripts/launcher/gallery.mjs', import.meta.url));
@@ -336,6 +336,26 @@ describe('encabezado fijo', () => {
       stream.rows = 40;
       stream.emit('resize');
       assert.equal(header.pinned, true);
+    } finally {
+      header.unpin();
+    }
+  });
+
+  test('si al arrancar no hay lugar y la ventana cambia sin que entre, no toca la terminal ni esconde el cursor', () => {
+    const clock = fakeClock();
+    const stream = fakeTerminal(100, 10);
+    const header = makeHeader(stream, { now: clock.now });
+    try {
+      assert.equal(header.pin(), false);
+      header.print('línea\n');
+      const before = stream.output;
+      clock.advance(RESIZE_REDRAW_MS);
+      stream.columns = 90;
+      stream.emit('resize');
+      clock.advance(RESIZE_SETTLE_MS);
+      header.unpin();
+      assert.equal(stream.output, before, 'sin redibujo, sin ocultar el cursor y sin nada que devolver al soltar');
+      assert.ok(!stream.output.includes(`${ESC}[?25l`));
     } finally {
       header.unpin();
     }

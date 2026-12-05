@@ -331,6 +331,9 @@ export function createPinnedHeader({
   function relayout() {
     state.lastRelayoutAt = now();
     const fits = loadLargestFitting();
+    // Si el encabezado nunca apareció y sigue sin entrar, la pantalla normal queda como está: el script escribe ahí
+    // sin redibujo, y `unpin()` no tiene nada que devolver (ni el cursor).
+    if (!fits && !state.alternate) return;
     if (fits && !state.pinned) startAnimation();
     if (!fits && state.pinned) pauseAnimation();
     const row = (line) => `${SEQUENCES.clearLine}${line}`;
