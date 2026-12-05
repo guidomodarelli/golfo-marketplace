@@ -366,6 +366,107 @@ _emoji_json_number() {
   [[ $REPLY =~ $_EMOJI_JSON_NUMBER_PATTERN ]]
 }
 
+# Deja en REPLY el número de JavaScript que forman SIGNO, DÍGITOS (sin ceros a los costados) y POINT (el número es
+# 0.DÍGITOS x 10^POINT), escrito como String(número): decimal si 10^-7 <= |número| < 10^21 y exponencial si no.
+_emoji_js_number_format() {
+  local sign=$1 digits=$2 point=$3 length=${#2} exponent zeros=''
+  if (( point >= length && point <= 21 )); then
+    while (( ${#zeros} < point - length )); do zeros+=0; done
+    REPLY=$sign$digits$zeros
+  elif (( point > 0 && point <= 21 )); then
+    REPLY=$sign${digits:0:point}.${digits:point}
+  elif (( point > -6 && point <= 0 )); then
+    while (( ${#zeros} < -point )); do zeros+=0; done
+    REPLY=${sign}0.$zeros$digits
+  else
+    exponent=$(( point - 1 ))
+    if (( exponent >= 0 )); then exponent=+$exponent; fi
+    if (( length == 1 )); then REPLY=$sign${digits}e$exponent; else REPLY=$sign${digits:0:1}.${digits:1}e$exponent; fi
+  fi
+}
+
+# Deja en REPLY el número JSON TEXTO como lo escribe String() de JavaScript: «1e5» -> «100000», «5.0» -> «5»,
+# «-0» -> «0», «1e21» -> «1e+21», «1e400» -> «Infinity». Con hasta 15 dígitos significativos dentro del rango normal de
+# un double, el texto ya es el número más corto que vuelve al mismo double y alcanza con reescribirlo. Si no, awk lo
+# pasa a double y, con sus dígitos exactos, busca como Number::toString el menor largo con un decimal que vuelve al
+# mismo double, probando el de abajo y el de arriba (el redondeo de %e solo no alcanza: 5.960464477539063e-8).
+_emoji_js_number() {
+  local text=$1 sign='' integer fraction='' exponent=0 digits point
+  [[ $text =~ ^(-?)([0-9]+)(\.([0-9]+))?([eE]([+-]?)([0-9]+))?$ ]] || { REPLY=$text; return 1; }
+  sign=${BASH_REMATCH[1]}
+  integer=${BASH_REMATCH[2]}
+  fraction=${BASH_REMATCH[4]}
+  local exponent_sign=${BASH_REMATCH[6]} exponent_digits=${BASH_REMATCH[7]}
+  digits=$integer$fraction
+  while [ "${digits:0:1}" = 0 ]; do digits=${digits:1}; done
+  if [ -z "$digits" ]; then REPLY=0; return 0; fi # -0 también es «0»
+  exponent_digits=${exponent_digits:-0}
+  while (( ${#exponent_digits} > 1 )) && [ "${exponent_digits:0:1}" = 0 ]; do exponent_digits=${exponent_digits:1}; done
+  local trailing=0
+  while [ "${digits: -1}" = 0 ]; do digits=${digits%0}; trailing=$(( trailing + 1 )); done
+  # Un exponente de más de 9 cifras no entra en la aritmética de bash: queda para awk, que da Infinity o 0.
+  if (( ${#exponent_digits} <= 9 )); then
+    exponent=$(( 10#$exponent_digits ))
+    [ "$exponent_sign" = - ] && exponent=$(( -exponent ))
+    # El número es INTEGER.FRACTION x 10^EXPONENT: con los dígitos significativos, 0.DÍGITOS x 10^POINT.
+    local leading=$(( ${#integer} + ${#fraction} - ${#digits} - trailing ))
+    point=$(( ${#integer} - leading + exponent ))
+    if (( ${#digits} <= 15 && point >= -306 && point <= 308 )); then
+      _emoji_js_number_format "$sign" "$digits" "$point"
+      return 0
+    fi
+  fi
+  local shortest
+  shortest=$(awk -v value="$text" 'BEGIN {
+    number = value + 0
+    if (number != 0 && number == number * 2) { print (number > 0 ? "Infinity" : "-Infinity"); exit }
+    if (number == 0) { print "0"; exit }
+    # Los dígitos exactos del double (un double tiene a lo sumo 767 cifras significativas).
+    exact = sprintf("%.770e", number)
+    sign = ""
+    if (substr(exact, 1, 1) == "-") { sign = "-"; exact = substr(exact, 2) }
+    split(exact, parts, "e")
+    all = substr(parts[1], 1, 1) substr(parts[1], 3)
+    sub(/0+$/, "", all)
+    power = parts[2] + 1 # el número es 0.ALL x 10^POWER
+    for (length_digits = 1; length_digits <= 17; length_digits++) {
+      down = substr(all, 1, length_digits)
+      rest = substr(all, length_digits + 1)
+      if (rest == "") { print sign " " down " " power; exit }
+      # UP es DOWN más uno en la última cifra; si se pasa a una cifra más (99 -> 100), sube la potencia.
+      up = ""; carry = 1
+      for (i = length_digits; i >= 1; i--) {
+        digit = substr(down, i, 1) + carry
+        carry = digit == 10 ? 1 : 0
+        up = (digit % 10) up
+      }
+      up_power = power
+      if (carry) { up = "1" up; up_power++ }
+      down_ok = ((sign "0." down "e" power) + 0 == number)
+      up_ok = ((sign "0." up "e" up_power) + 0 == number)
+      if (!down_ok && !up_ok) continue
+      # Si vuelven los dos, gana el más cercano al valor exacto; en un empate (REST es «5» justo), el de última cifra
+      # par, como pide Number::toString.
+      if (down_ok && up_ok) {
+        if (rest == "5") { if (substr(down, length_digits, 1) % 2) down_ok = 0; else up_ok = 0 }
+        else if (substr(rest, 1, 1) < 5) up_ok = 0
+        else down_ok = 0
+      }
+      print (down_ok ? sign " " down " " power : sign " " up " " up_power)
+      exit
+    }
+    print value
+  }') || { REPLY=$text; return 1; }
+  case $shortest in
+    Infinity | -Infinity | 0) REPLY=$shortest; return 0 ;;
+  esac
+  # SHORTEST es «SIGNO DÍGITOS POINT» (0.DÍGITOS x 10^POINT): se vuelve a escribir con la regla de JavaScript.
+  [[ $shortest =~ ^(-?)\ ([0-9]+)\ (-?[0-9]+)$ ]] || { REPLY=$text; return 1; }
+  digits=${BASH_REMATCH[2]}
+  while [ "${digits: -1}" = 0 ]; do digits=${digits%0}; done
+  _emoji_js_number_format "${BASH_REMATCH[1]}" "$digits" "${BASH_REMATCH[3]}"
+}
+
 # Lee un valor. ROLE dice qué es en la forma esperada: top, groups, group, labels, name o skip. Deja el tipo en
 # _EMOJI_JSON_TYPE y, si es string o número, su texto en REPLY.
 _emoji_json_value() {
@@ -462,7 +563,8 @@ _emoji_json_object() {
       name)
         # group.name ?? `grupo N`: null deja el nombre por defecto; lo demás se muestra como String(valor).
         case $_EMOJI_JSON_TYPE in
-          string | number) EMOJI_GROUP_NAMES[group]=$REPLY ;;
+          string) EMOJI_GROUP_NAMES[group]=$REPLY ;;
+          number) _emoji_js_number "$REPLY"; EMOJI_GROUP_NAMES[group]=$REPLY ;;
           true | false) EMOJI_GROUP_NAMES[group]=$_EMOJI_JSON_TYPE ;;
           null) EMOJI_GROUP_NAMES[group]="grupo $(( group + 1 ))" ;;
           *) EMOJI_GROUP_NAMES[group]='[object Object]' ;;
