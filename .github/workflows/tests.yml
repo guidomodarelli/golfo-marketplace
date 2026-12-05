@@ -106,14 +106,15 @@ jobs:
           export EMOJI_PYTHON
           "$EMOJI_PYTHON" --version
           node --test --test-name-pattern='python' plugins/golfo-engineering/skills/vivid-visual-output/tests/emoji-parity.test.mjs
-      - name: vivid-visual-output pinned header and terminal kit parity (Node ↔ Python) on Python 3.9
+      - name: vivid-visual-output pinned header, terminal kit and showcase parity (Node ↔ Python) on Python 3.9
         run: |
           LAUNCHER_PYTHON=$(uv python find 3.9)
           export LAUNCHER_PYTHON
           "$LAUNCHER_PYTHON" --version
           node --test plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-parity.test.mjs \
             plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-kit-parity.test.mjs \
-            plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-kit.test.mjs
+            plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-kit.test.mjs \
+            plugins/golfo-engineering/skills/vivid-visual-output/tests/showcase.test.mjs
       - name: cross-language-parity diff checker (temporary git repositories)
         run: pnpm run test:cross-language-parity
 

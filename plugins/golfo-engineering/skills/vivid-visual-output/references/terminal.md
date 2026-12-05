@@ -259,6 +259,8 @@ Cancelar también corta el trabajo, no solo el dibujo. Si la espera corre en un 
 
 Sin dependencias. Node 18 o superior. El kit vive en [`scripts/terminal/kit.mjs`](../scripts/terminal/kit.mjs) y mide el ancho con [`scripts/terminal/width-data.json`](../scripts/terminal/width-data.json): copiar los dos juntos a la carpeta de helpers de consola del proyecto y cambiar solo `THEME`. No reescribirlo a mano: la suite de conformidad (`tests/terminal-kit-parity.test.mjs`) comprueba que da los mismos bytes que el kit de Python, y una copia editada pierde esa garantía.
 
+Para ver todo junto antes de copiar, la vidriera [`scripts/terminal/showcase.mjs`](../scripts/terminal/showcase.mjs) (su par en Python es [`showcase.py`](../scripts/terminal/showcase.py), con la misma salida) da de alta un usuario con cada tipo de pregunta sobre el encabezado fijo: opciones fijas con emoji, texto libre con validación, lista con filtro sin tildes, checklist y confirmación. Después corre pasos con spinner y termina con un recuadro de los datos creados y una tabla con íconos y estados de color. Sin terminal interactiva usa respuestas de ejemplo y sale plana. Es la referencia para armar preguntas con la sesión de teclado del lanzador sin `readline` ni `input()`.
+
 | Necesidad | Función |
 |---|---|
 | Capacidades del stream | `createOutput(stream)` (o `outputFor(stream, depth, isAgent)`), con `depth`, `isAgent`, `canAnimate`, `width` y `layoutWidth`; `isAgentSession`, `detectColorDepth` |
