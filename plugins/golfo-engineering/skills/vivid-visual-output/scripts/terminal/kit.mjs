@@ -114,10 +114,13 @@ const EMOJI_PRESENTATION = '️';
 const KEYCAP = '⃣';
 const isSkinTone = (codePoint) => codePoint >= 0x1f3fb && codePoint <= 0x1f3ff;
 const isRegionalIndicator = (codePoint) => codePoint >= 0x1f1e6 && codePoint <= 0x1f1ff;
-// Escapes CSI (color, cursor): miden 0 y se copian enteros al cortar.
-const ANSI_ESCAPE_SPLIT = /(\x1b\[[0-9;?]*[ -/]*[@-~])/;
-const ANSI_ESCAPE = /^\x1b\[[0-9;?]*[ -/]*[@-~]$/;
-const ANSI_ESCAPE_GLOBAL = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
+// Escapes CSI (color, cursor) y OSC (un hipervínculo OSC 8, terminado en BEL o ST): miden 0 y se copian enteros al
+// cortar.
+const ANSI_ESCAPE_SOURCE = String.raw`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`;
+const ANSI_ESCAPE_SPLIT = new RegExp(`(${ANSI_ESCAPE_SOURCE})`);
+const ANSI_ESCAPE = new RegExp(`^(?:${ANSI_ESCAPE_SOURCE})$`);
+const ANSI_ESCAPE_GLOBAL = new RegExp(ANSI_ESCAPE_SOURCE, 'g');
+const OSC_PREFIX = '\x1b]';
 
 function inRanges(ranges, codePoint) {
   let low = 0;
@@ -186,7 +189,8 @@ export function sliceVisible(text, maximumWidth) {
   let wasCut = false;
   for (const part of text.split(ANSI_ESCAPE_SPLIT)) {
     if (ANSI_ESCAPE.test(part)) {
-      if (!wasCut) prefix += part;
+      // Después del corte se siguen copiando los OSC: así un hipervínculo abierto recibe su cierre.
+      if (!wasCut || part.startsWith(OSC_PREFIX)) prefix += part;
       hasEscapes = true;
       continue;
     }

@@ -24,6 +24,25 @@ function fakeStream({ isTTY = true, columns = 80, rows = 24 } = {}) {
 
 const lines = (text) => text.split('\n');
 
+describe('hipervínculos OSC 8', () => {
+  const link = (url, text, terminator) => `\x1b]8;;${url}${terminator}${text}\x1b]8;;${terminator}`;
+  for (const [name, terminator] of [['ST', '\x1b\\'], ['BEL', '\x07']]) {
+    test(`cerrados con ${name}, miden lo que su texto y una tabla no se apila por la URL`, () => {
+      const docs = link('https://example.com/una/ruta/muy/larga/de/documentacion', 'docs', terminator);
+      assert.equal(kit.visibleWidth(docs), 4);
+      assert.equal(kit.stripAnsi(docs), 'docs');
+      const table = kit.renderTable(kit.outputFor({ isTTY: false }, 1), [{ title: 'Ver', read: (row) => row }], [docs]);
+      assert.equal(kit.stripAnsi(table), 'Ver\ndocs');
+    });
+
+    test(`cerrados con ${name}, al cortar el texto el vínculo sigue cerrado`, () => {
+      const cut = kit.sliceVisible(`${link('https://example.com', 'documentación', terminator)} y más`, 3);
+      assert.equal(kit.stripAnsi(cut), 'doc');
+      assert.ok(cut.includes(`\x1b]8;;${terminator}`), JSON.stringify(cut));
+    });
+  }
+});
+
 describe('tabla de anchos', () => {
   const data = JSON.parse(readFileSync(join(TERMINAL_DIRECTORY, 'width-data.json'), 'utf8'));
 

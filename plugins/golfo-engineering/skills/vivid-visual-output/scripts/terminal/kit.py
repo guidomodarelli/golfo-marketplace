@@ -242,8 +242,11 @@ TEXT_PRESENTATION = "︎"
 EMOJI_PRESENTATION = "️"
 KEYCAP = "⃣"
 # Escapes CSI (color, cursor): miden 0 y se copian enteros al cortar.
-_ANSI_ESCAPE_SPLIT = re.compile(r"(\x1b\[[0-9;?]*[ -/]*[@-~])")
-_ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+# Escapes CSI (color, cursor) y OSC (un hipervínculo OSC 8, terminado en BEL o ST): miden 0 y se copian enteros al cortar.
+_ANSI_ESCAPE_SOURCE = r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"
+_ANSI_ESCAPE_SPLIT = re.compile(f"({_ANSI_ESCAPE_SOURCE})")
+_ANSI_ESCAPE = re.compile(_ANSI_ESCAPE_SOURCE)
+_OSC_PREFIX = "\x1b]"
 # Lo que `trimEnd` de JavaScript considera espacio: `str.rstrip()` de Python suma \x1c-\x1f y \x85, y no saca ﻿.
 _JAVASCRIPT_WHITESPACE = "\t\n\v\f\r                  　﻿"
 
@@ -325,7 +328,8 @@ def slice_visible(text: str, maximum_width: float) -> str:
     was_cut = False
     for part in _ANSI_ESCAPE_SPLIT.split(text):
         if _ANSI_ESCAPE.fullmatch(part):
-            if not was_cut:
+            # Después del corte se siguen copiando los OSC: así un hipervínculo abierto recibe su cierre.
+            if not was_cut or part.startswith(_OSC_PREFIX):
                 prefix += part
             has_escapes = True
             continue

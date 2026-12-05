@@ -278,8 +278,9 @@ import { createOutput, installTerminalRestore, renderLauncher, renderTable, runS
 const ui = createOutput(process.stderr); // la interfaz va a stderr; los datos, a stdout
 installTerminalRestore(ui);
 const launcher = renderLauncher(ui, { name: 'deploy', version: '2.4.0', description: 'Publica la app y verifica que responda.' });
-ui.stream.write(`${launcher.lines.join('\n')}\n\n`);
+ui.stream.write(`${launcher.lines.join('\n')}\n`); // un solo salto: el brillo sube exactamente launcher.lines.length filas
 const config = await withLauncherShimmer(ui, launcher, loadConfig());
+ui.stream.write('\n');
 await runStep(ui, 'Compilar', () => build(config));
 process.stdout.write(`${renderTable(createOutput(process.stdout), columns, rows)}\n`);
 ```
@@ -1363,9 +1364,10 @@ from console.kit import create_output, install_terminal_restore, launcher_shimme
 ui = create_output(sys.stderr)  # la interfaz va a stderr; los datos, a stdout
 install_terminal_restore(ui)
 launcher = render_launcher(ui, "deploy", "2.4.0", "Publica la app y verifica que responda.")
-ui.write("\n".join(launcher.lines) + "\n\n")
+ui.write("\n".join(launcher.lines) + "\n")  # un solo salto: el brillo sube exactamente len(launcher.lines) filas
 with launcher_shimmer(ui, launcher):
     config = load_config()
+ui.write("\n")
 run_step(ui, "Compilar", lambda spinner: build(config))
 print(render_table(create_output(sys.stdout), columns, rows))
 ```

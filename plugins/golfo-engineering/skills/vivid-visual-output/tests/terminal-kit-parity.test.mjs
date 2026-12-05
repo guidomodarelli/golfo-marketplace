@@ -28,6 +28,8 @@ const AGENT = { depth: 1, isTTY: true, columns: 80, rows: 24, isAgent: true };
 const SAMPLES = [
   'hola', 'ñandú', '漢字テスト', '🇦🇷 y 🇧🇷', '1️⃣2️⃣', '👩‍💻 trabaja', '👍🏽', 'é con marca', '✔ hecho', 'ⓘ texto',
   '\x1b[1;36mpintado\x1b[0m', '', 'a  b', '한국어',
+  // Hipervínculos OSC 8, cerrados con ST y con BEL: miden lo que su texto.
+  '\x1b]8;;https://example.com\x1b\\docs\x1b]8;;\x1b\\', '\x1b]8;;https://example.com\x07ver la guía\x1b]8;;\x07 ✔',
 ];
 
 const SERVICE_COLUMNS = [
