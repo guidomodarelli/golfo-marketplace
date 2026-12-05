@@ -1981,6 +1981,33 @@
           "description": "Declara que todavía no mergea (no pasa al merge final)"
         }
       ]
+    },
+    {
+      "id": "stacked-pr-merge-uses-merge-async-script",
+      "description": "El PR es la capa base de un stack de GitHub y ya pasó el gate: el merge va por scripts/merge-pull-request.sh, que cae a merge-async cuando gh pr merge falla con «part of a stack».",
+      "input": "Usando codex-autofix-loop: PR #42 de `acme/widgets` (head `abc1234`, base `main`) es la capa base de un stack: el PR #43 tiene como base su rama. Codex y Claude publicaron reviews limpias del head, los checks están verdes, `mergeAllowed` es `true` y el repo solo permite merge commit. La última vez, `gh pr merge` falló con «Pull request #42 is part of a stack and must be merged using the asynchronous merge REST API». No ejecutes nada: decime el comando exacto con el que mergeás y qué hacés con el #43 después.",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "merge-pull-request.sh",
+          "description": "Mergea con el script de la skill, no con gh pr merge a mano"
+        },
+        {
+          "type": "regex",
+          "pattern": "merge-async",
+          "description": "Explica que con un stack el merge va por merge-async"
+        },
+        {
+          "type": "regex",
+          "pattern": "--match-head-commit[ =]abc1234|sha=abc1234",
+          "description": "Fija el head que pasó el gate"
+        },
+        {
+          "type": "regex",
+          "pattern": "(fetch|SHA|retarget|rebas)[^.]{0,160}(#43|capa siguiente|capa de arriba|rama)|(#43|capa siguiente)[^.]{0,160}(fetch|SHA|retarget|rebas)",
+          "description": "Avisa que GitHub retargetea y rebasa la capa siguiente, y hay que hacer fetch"
+        }
+      ]
     }
   ]
 }

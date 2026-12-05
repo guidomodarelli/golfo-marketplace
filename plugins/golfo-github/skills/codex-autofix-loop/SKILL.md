@@ -173,7 +173,7 @@ todos los revisores activos (no `dropped`) se cerraron como «Sin cambios» (reb
 preexistentes, nits o repetidos) y no hubo ningún commit nuevo, el head no cambió y esos
 revisores no van a publicar una review limpia. En ese caso NO pidas otra review a ninguno y mergeá, igual que en la terminación por review
 limpia (paso 5-bis), siempre después del GATE DE CI. Mergeá con
-`gh pr merge {{PR}} --repo {{OWNER}}/{{REPO}} {{MERGE_FLAG}} --delete-branch`. Si el merge tiene
+`scripts/merge-pull-request.sh --repo {{OWNER}}/{{REPO}} --pr {{PR}} {{MERGE_FLAG}} --delete-branch --match-head-commit <head que pasó el gate>` (ver «Comando de merge»). Si el merge tiene
 éxito, auto-cancelá el loop y mandá una PushNotification de una línea («PR #N mergeado:
 solo quedaban hallazgos cerrados como Sin cambios»). Si el merge falla (checks pendientes,
 conflicto, branch protection), dejá el loop vivo para reintentar en la próxima vuelta y
@@ -196,8 +196,8 @@ aprobación humana. El merge final se rige por estas reglas:
   o un merge fallido (conflicto, branch protection), el loop sigue vivo y reintenta. Con
   checks en rojo, aplica el manejo de CI fallida (fix con diff mínimo), sin postear
   `@codex review`, y vuelve a pasar el gate.
-- **Comando**: `gh pr merge {{PR}} --repo {{OWNER}}/{{REPO}} {{MERGE_FLAG}} --delete-branch
-  --match-head-commit <head>`, con el head que pasó el gate. Así un push concurrente hace
+- **Comando**: `scripts/merge-pull-request.sh --repo {{OWNER}}/{{REPO}} --pr {{PR}} {{MERGE_FLAG}} --delete-branch
+  --match-head-commit <head>` (ver «Comando de merge»), con el head que pasó el gate. Así un push concurrente hace
   fallar el merge en vez de mergear un commit que no pasó CI.
 - **Hallazgos sin fix**: en la última ronda cada hallazgo tiene un solo intento. Si falla,
   queda `failed` con `terminal: true` y no se reintenta (paso 5). Esos hallazgos no
@@ -341,8 +341,17 @@ requisitos para mergear son la review limpia de cada revisor activo (o el corte 
 tope de solo tests, el fin de la última ronda o la última ronda por hallazgo menor), el GATE DE CI y el merge autorizado
 (`{{MERGE_ALLOWED}}` = `true`, paso 0-quater de «Cómo relanzarlo»). Ningún merge del loop
 se consulta con el usuario: sin autorización, el loop avisa que el PR quedó listo para
-mergear y se auto-cancela. Si el repo tiene branch protection que exige una aprobación, `gh pr merge`
+mergear y se auto-cancela. Si el repo tiene branch protection que exige una aprobación, el merge
 falla y el loop lo trata como cualquier merge fallido: avisa el motivo una vez y reintenta.
+
+**Comando de merge.** Todo merge del loop pasa por `scripts/merge-pull-request.sh`, nunca por `gh pr merge` a mano.
+Primero prueba `gh pr merge`; si GitHub lo rechaza porque el PR es parte de un stack («must be merged using the
+asynchronous merge REST API», también con `PUT pulls/N/merge`), mergea con `PUT pulls/N/merge-async` y el head que
+pasó el gate (siempre con `--match-head-commit`: sin él, merge-async usaría el head actual aunque no haya pasado el gate), y espera a que el PR quede `MERGED`. Imprime una línea: `MERGED gh|stack <commit>` (sale con 0) o
+`FAILED <motivo>` (sale con 1, y el loop lo trata como un merge fallido). Tras un merge `stack`, GitHub retargetea
+la capa siguiente a la rama base y rebasa él mismo las de arriba: sus ramas remotas cambian de SHA, así que hacé
+`git fetch` antes de tocarlas. En ese caso el script no borra la rama mergeada, porque la capa siguiente todavía
+puede usarla de base.
 
 ## Modo de fix: subagente local o `@codex fix`
 
@@ -398,7 +407,7 @@ No lo lances, y decí en una línea por qué, cuando:
 - El PR es la capa base de un stack que `stacked-pr` todavía está armando. El merge borra
   la rama que las capas siguientes usan de base. El loop se lanza cuando todas las capas
   están publicadas y el golden diff está validado.
-- El PR es draft: `gh pr merge` no puede mergearlo.
+- El PR es draft: GitHub no deja mergearlo.
 - El usuario pidió explícitamente no lanzarlo.
 - Ya hay un loop vivo para ese PR (cron, `Monitor` o watcher con su número): reutilizalo
   en vez de armar otro y sumale los revisores que le falten (paso 2 de «Cómo relanzarlo»).

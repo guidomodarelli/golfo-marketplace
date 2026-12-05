@@ -280,6 +280,13 @@ El último PR debe contener todo el cambio intencional y ningún archivo fuera d
 
 - Lanzá el loop de [`codex-autofix-loop`](../codex-autofix-loop/SKILL.md) («Arranque automático al abrir un PR») recién cuando todas las capas estén publicadas y el golden diff validado, no al abrir cada PR: el loop mergea sin preguntar y borra la rama, que las capas siguientes necesitan como base. Ahí lo lanza solo la capa cuya base es `<integration-branch>`; cada capa superior lo lanza cuando, tras el squash de su parent, pasa a apuntar a `<integration-branch>`.
 - Fusioná bottom-up y nunca un child antes que su parent.
+- Mergeá cada capa con `scripts/merge-pull-request.sh` de [`codex-autofix-loop`](../codex-autofix-loop/SKILL.md) («Comando de merge»), no con `gh pr merge`: cuando GitHub reconoce el stack, `gh pr merge` y `PUT pulls/N/merge` fallan con «part of a stack», y el script cae a `PUT pulls/N/merge-async` y verifica que el PR quedó `MERGED`.
+
+  ```bash
+  bash <codex-autofix-loop>/scripts/merge-pull-request.sh --repo <owner>/<repo> --pr <parent-pr> --merge --match-head-commit <head-que-pasó-CI>
+  ```
+
+  Tras un merge `stack`, GitHub retargetea solo la capa siguiente a `<integration-branch>` y rebasa él mismo las de arriba: sus ramas remotas cambian de SHA. Hacé `git fetch` antes de tocarlas y, si `git log origin/<integration-branch>..origin/<child-branch>` ya no trae los commits del parent, saltá el rebase manual de abajo. Pusheá con `--force-with-lease` contra el SHA nuevo que trajo el fetch, nunca contra el que tenías antes.
 - **Antes** de mergear un parent, guardá su tip: después del squash ese commit ya no está en `<integration-branch>` y lo necesitás para recortar el child.
 
   ```bash

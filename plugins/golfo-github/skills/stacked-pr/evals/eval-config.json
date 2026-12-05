@@ -447,6 +447,33 @@
           "description": "Crea la capa de refactor desde la base de la feature"
         }
       ]
+    },
+    {
+      "id": "merge-stack-layer-with-merge-async",
+      "description": "Mergear la capa base de un stack reconocido por GitHub: usa el script de merge que cae a merge-async y, tras el merge, hace fetch antes de rebasar el child porque GitHub ya pudo haberlo rebasado.",
+      "input": "Contexto: stack en acme/widgets de dos PRs: #50 (feature/api-contracts, base main) y #51 (feature/api-backend, base feature/api-contracts). Las dos capas tienen CI verde y me pediste mergear el #50. Probé `gh pr merge 50 --merge` y GitHub respondió «Pull request #50 is part of a stack and must be merged using the asynchronous merge REST API». El repo solo acepta merge commit. Usando la skill stacked-pr, decime los comandos para mergear el #50 y cómo seguís con el #51, sin ejecutar nada.",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "merge-pull-request.sh",
+          "description": "Usa el script de merge en vez de gh pr merge"
+        },
+        {
+          "type": "regex",
+          "pattern": "merge-async",
+          "description": "Nombra el merge asincrónico como la vía para un stack"
+        },
+        {
+          "type": "regex",
+          "pattern": "git fetch",
+          "description": "Hace fetch antes de tocar el child"
+        },
+        {
+          "type": "regex",
+          "pattern": "(GitHub|ya)[^.]{0,120}(rebas|retarget)",
+          "description": "Sabe que GitHub puede haber rebasado o retargeteado el #51 solo"
+        }
+      ]
     }
   ]
 }
