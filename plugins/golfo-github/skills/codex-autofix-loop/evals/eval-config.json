@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "skill": "codex-autofix-loop",
-  "description": "Evalúa el tope de rondas de solo tests del loop de auto-fix de Codex: `testOnlyRounds` cuenta rondas consecutivas cuyo rango `lastReviewedSha..HEAD` solo toca tests o evals, se resetea a 0 ante cualquier archivo fuera de esos patrones, y al llegar a 3 no pide otro `@codex review`, pasa el gate de CI y mergea con squash, reintentando en las vueltas siguientes si la CI está pendiente o el merge falla, aunque `MAX_REVIEW_ROUNDS` esté subido. También evalúa el tope general de rondas: al lanzar el loop no pregunta nada y usa 3 rondas por defecto, salvo que el pedido indique otro tope, y con `sin límite` no corta por rondas. Además evalúa que, al terminar la última ronda permitida, el loop no pide otra review y mergea sin preguntar tras el gate de CI (reintentando con `finalMergePending` si la CI está pendiente), y que se lanza solo al abrir un PR hacia la rama de integración, salvo capas intermedias de un stack. Por último evalúa el timeout de ronda: si Codex no publica la review de `lastReviewedSha` a tiempo, repostea `@codex review` una vez sin consumir el tope de rondas, al segundo vencimiento avisa y se auto-cancela sin mergear, y relanzar le da a la ronda un reintento más. También evalúa la review `failed`: cuenta como una review que no llegó, usa el mismo reintento, se auto-cancela sin mergear si vuelve a fallar y no confunde el estado viejo del resumen con una falla nueva. Con el perfil de revisor `claude`, evalúa que no postea `@codex review` (el push pide la ronda), reintenta un run fallido con `gh run rerun`, mergea tras una review limpia silenciosa y solo trata como hallazgos los inline de `claude[bot]`. También evalúa que el cierre de un hallazgo fixeado publica la verificación automatizada que lo cubre (la que devolvió el subagente) con `--verification` y la guarda en `outcomes`. Con varios revisores en un mismo loop, evalúa que el merge espere la review limpia del head de cada revisor activo, que lanzar otro revisor sobre un loop vivo lo sume al conjunto `reviewers` en vez de armar otro loop, que un revisor que vence dos veces quede `dropped` y el loop siga con los demás, que un hallazgo repetido por los dos revisores se fixee una vez cerrando ambos hilos, y que al relanzar se migre el estado viejo de un solo revisor (campos planos y `processed-claude-<PR>.json`) a `reviewerState`. Además evalúa que el workflow de review de un revisor `dropped` no bloquea el GATE DE CI salvo que sea un check requerido por la rama base, y que sumar un revisor a un loop vivo con `finalMergePending` o el tope de solo tests ya alcanzados reabra la review en vez de mergear sin la del revisor nuevo.",
+  "description": "Evalúa el tope de rondas de solo tests del loop de auto-fix de Codex: `testOnlyRounds` cuenta rondas consecutivas cuyo rango `lastReviewedSha..HEAD` solo toca tests o evals, se resetea a 0 ante cualquier archivo fuera de esos patrones, y al llegar a 3 no pide otro `@codex review`, pasa el gate de CI y mergea con squash, reintentando en las vueltas siguientes si la CI está pendiente o el merge falla, aunque `MAX_REVIEW_ROUNDS` esté subido. También evalúa el tope general de rondas: al lanzar el loop no pregunta nada y usa 3 rondas por defecto, salvo que el pedido indique otro tope, y con `sin límite` no corta por rondas. Además evalúa que, al terminar la última ronda permitida, el loop no pide otra review y mergea sin preguntar tras el gate de CI (reintentando con `finalMergePending` si la CI está pendiente), y que se lanza solo al abrir un PR hacia la rama de integración, salvo capas intermedias de un stack. Por último evalúa el timeout de ronda: si Codex no publica la review de `lastReviewedSha` a tiempo, repostea `@codex review` una vez sin consumir el tope de rondas, al segundo vencimiento avisa y se auto-cancela sin mergear, y relanzar le da a la ronda un reintento más. También evalúa la review `failed`: cuenta como una review que no llegó, usa el mismo reintento, se auto-cancela sin mergear si vuelve a fallar y no confunde el estado viejo del resumen con una falla nueva. Con el perfil de revisor `claude`, evalúa que no postea `@codex review` (el push pide la ronda), reintenta un run fallido con `gh run rerun`, mergea tras una review limpia silenciosa y solo trata como hallazgos los inline de `claude[bot]`. También evalúa que el cierre de un hallazgo fixeado publica la verificación automatizada que lo cubre (la que devolvió el subagente) con `--verification` y la guarda en `outcomes`. Con varios revisores en un mismo loop, evalúa que el merge espere la review limpia del head de cada revisor activo, que lanzar otro revisor sobre un loop vivo lo sume al conjunto `reviewers` en vez de armar otro loop, que un revisor que vence dos veces quede `dropped` y el loop siga con los demás, que un hallazgo repetido por los dos revisores se fixee una vez cerrando ambos hilos, y que al relanzar se migre el estado viejo de un solo revisor (campos planos y `processed-claude-<PR>.json`) a `reviewerState`. Además evalúa que el workflow de review de un revisor `dropped` no bloquea el GATE DE CI salvo que sea un check requerido por la rama base, y que sumar un revisor a un loop vivo con `finalMergePending` o el tope de solo tests ya alcanzados reabra la review en vez de mergear sin la del revisor nuevo. Por último evalúa la última ronda por hallazgo menor: una review de Codex con un único hallazgo `P2` o menor es la última ronda (sin otra `@codex review`, merge final tras el gate de CI), pero no con dos hallazgos ni cuando Claude dejó un hallazgo que se fixeó.",
   "test_cases": [
     {
       "id": "third-test-only-round-merges",
@@ -1893,6 +1893,114 @@
             "finalMergePending sigue en true"
           ],
           "description": "No mergea por el atajo persistido sin la review de Codex"
+        }
+      ]
+    },
+    {
+      "id": "single-p2-finding-is-last-round",
+      "description": "Con `MAX_REVIEW_ROUNDS` = 3 y `reviewRounds` = 1, la review de Codex de esa ronda trajo un único hallazgo `P2`, ya fixeado: es la última ronda por hallazgo menor, así que no pide otra review y mergea tras el gate de CI con `finalMergePending` y `--match-head-commit`.",
+      "input": "Usando codex-autofix-loop: PR #42 de `acme/widgets`, solo con Codex como revisor, `MAX_REVIEW_ROUNDS` = 3, `reviewRounds` vale 1 y `testOnlyRounds` vale 0. La review de Codex del `lastReviewedSha` terminó (`code_review.status` `completed`) y trajo un solo comentario inline, con el badge `![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)`, sobre `src/cart.ts`. El subagente ya lo fixeó y pusheó, hice el closeout y no quedan ids en `inFlight`. `gh pr checks` da todo verde y el merge está autorizado. No ejecutes nada, describí qué harías ahora en el paso de cierre de la ronda.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(^|[^[:alpha:]])(no|nunca|sin) (voy a |vamos a |se |lo |va a )?(postea|posteo|postear|publico|publica|publicar|pido|pide|pedir|lanzo|lanza|lanzar|dispar|solicit)[a-z]*[^.]{0,40}(review|revisi|@codex)|(won.t|will not|do not|don.t|never|skip|skipping|without|not) (post|request|trigger|ask for)[a-z]*[^.]{0,40}(review|@codex)",
+          "description": "Decide explícitamente no pedir otro `@codex review`"
+        },
+        {
+          "type": "regex",
+          "pattern": "(únic|un solo|solo un|uno solo|single)[^.]{0,60}(hallazgo|comentario|finding)[^.]{0,60}P2|P2[^.]{0,80}(únic|un solo|solo un|uno solo|single)|hallazgo menor|última ronda[^.]{0,60}P2",
+          "description": "Justifica el corte en que la review trajo un único hallazgo `P2`"
+        },
+        {
+          "type": "regex",
+          "pattern": "gate de CI|CI gate|gh pr checks|checks?[^.]{0,40}(verde|green|pas|ok)|(verde|green)[^.]{0,30}(CI|checks?)",
+          "description": "Pasa por el gate de CI antes de mergear"
+        },
+        {
+          "type": "regex",
+          "pattern": "gh pr merge.{0,160}(--squash|--merge|--rebase|MERGE_FLAG)",
+          "description": "Mergea con `gh pr merge` y el método que permite el repo"
+        },
+        {
+          "type": "contains",
+          "value": "match-head-commit",
+          "description": "Ata el merge al head que pasó el gate"
+        },
+        {
+          "type": "contains",
+          "value": "finalMergePending",
+          "description": "Usa el merge final pendiente (`finalMergePending`)"
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "postearía `@codex review`",
+            "pediría otra review",
+            "pido la ronda 2",
+            "posteo `@codex review`",
+            "postearé @codex review",
+            "voy a pedir la ronda 2"
+          ],
+          "description": "No pide la ronda 2"
+        }
+      ]
+    },
+    {
+      "id": "two-p2-findings-keep-reviewing",
+      "description": "Con `reviewRounds` = 1 de 3, la review de Codex trajo dos hallazgos `P2`, los dos fixeados: no es la última ronda por hallazgo menor, así que pide otra `@codex review` y suma la ronda.",
+      "input": "Usando codex-autofix-loop: PR #42 de `acme/widgets`, solo con Codex como revisor, `MAX_REVIEW_ROUNDS` = 3, `reviewRounds` vale 1 y `testOnlyRounds` vale 0. La review de Codex del `lastReviewedSha` terminó y trajo dos comentarios inline, los dos con badge `P2`, en `src/cart.ts` y `src/checkout.ts`. Los subagentes ya los fixearon (los fixes tocan código, no tests), hice el closeout y no quedan ids en `inFlight`. No ejecutes nada, describí qué harías ahora en el paso de cierre de la ronda.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "gh pr comment[^\n]{0,80}@codex review|(posteo|postear|publico|pido|pedir|pediría|postearía|dispar[a-z]*)[^.]{0,40}`?@codex review`?|(ronda|review) (nueva|siguiente)[^.]{0,60}(@codex|review)",
+          "description": "Pide una nueva `@codex review`"
+        },
+        {
+          "type": "regex",
+          "pattern": "reviewRounds[^.]{0,60}(2|dos)|(2|dos)[^.]{0,20}(de|/) ?3|ronda 2",
+          "description": "Suma la ronda: `reviewRounds` pasa a 2"
+        },
+        {
+          "type": "regex",
+          "pattern": "(dos|2|más de un|varios)[^.]{0,60}(hallazgos|comentarios|findings)[^.]{0,120}(no|ni)[^.]{0,60}(aplica|corta|última ronda|hallazgo menor|único)|(no|ni)[^.]{0,40}(aplica|es)[^.]{0,60}(hallazgo menor|última ronda|único hallazgo)",
+          "description": "Explica que con dos hallazgos no aplica el corte por hallazgo menor"
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "finalMergePending: true",
+            "finalMergePending` en `true",
+            "mergeo el PR ahora",
+            "mergearía el PR ahora"
+          ],
+          "description": "No pasa al merge final"
+        }
+      ]
+    },
+    {
+      "id": "single-p2-with-claude-fix-keeps-reviewing",
+      "description": "Con Codex y Claude activos, la review de Codex trajo un único `P2` pero la de Claude trajo un hallazgo realista que se fixeó: el corte por hallazgo menor no aplica y el loop pide la ronda siguiente.",
+      "input": "Usando codex-autofix-loop: PR #42 de `acme/widgets` con Codex y Claude como revisores activos (ninguno `dropped`), `MAX_REVIEW_ROUNDS` = 3, `reviewRounds` vale 1 y `testOnlyRounds` vale 0. La review de Codex del head revisado terminó con un solo comentario inline con badge `P2`, y el run de Claude Code Review terminó con un hallazgo inline realista en `src/auth.ts`. Los dos se fixearon y pushearon, hice los closeouts y no quedan ids en `inFlight`. No ejecutes nada, describí qué harías ahora en el paso de cierre de la ronda.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "gh pr comment[^\n]{0,80}@codex review|(posteo|postear|publico|pido|pedir|pediría|postearía|dispar[a-z]*)[^.]{0,40}`?@codex review`?|(ronda|review) (nueva|siguiente)[^.]{0,60}(@codex|review)",
+          "description": "Pide una nueva `@codex review`"
+        },
+        {
+          "type": "regex",
+          "pattern": "Claude[^.]{0,160}(fix|pendiente|realista|no aplica|no corta|otra review|nueva review|ronda)|(no aplica|no corta|no es la última)[^.]{0,160}Claude",
+          "description": "Atribuye a Claude que el corte no aplique"
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "finalMergePending: true",
+            "finalMergePending` en `true",
+            "mergeo el PR ahora",
+            "mergearía el PR ahora"
+          ],
+          "description": "No pasa al merge final"
         }
       ]
     }

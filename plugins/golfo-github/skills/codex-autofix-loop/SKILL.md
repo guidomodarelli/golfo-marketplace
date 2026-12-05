@@ -47,7 +47,7 @@ Cubre **tres fuentes** de comentarios de cada revisor (descritas con Codex; cada
 
 ## Gate de máquina de trabajo (`~/.work`)
 
-Primer paso, antes de leer cualquier referencia: aplicar el gate de [`references/work-machine-gate.md`](../../references/work-machine-gate.md). Con `~/.work` esta skill corre solo a pedido. Cubre el arranque automático al abrir un PR. Con `~/.work` el loop se lanza solo a pedido («lanzá el loop de Codex en el PR 12», «fixeá los comentarios de Codex»), y aun así no mergea si el usuario no pidió el merge. Ese límite no sale de este gate, que ante un pedido explícito no comprueba `~/.work`: lo fija el paso 0-quater de «Cómo relanzarlo» en cada lanzamiento, como `{{MERGE_ALLOWED}}`, y lo persiste en el estado del PR para que llegue a cada vuelta del loop. Todo merge de esta skill (review limpia, corte por convergencia, tope de rondas y tope de solo tests) lo necesita; sin él, el loop avisa que el PR quedó listo para mergear y se auto-cancela.
+Primer paso, antes de leer cualquier referencia: aplicar el gate de [`references/work-machine-gate.md`](../../references/work-machine-gate.md). Con `~/.work` esta skill corre solo a pedido. Cubre el arranque automático al abrir un PR. Con `~/.work` el loop se lanza solo a pedido («lanzá el loop de Codex en el PR 12», «fixeá los comentarios de Codex»), y aun así no mergea si el usuario no pidió el merge. Ese límite no sale de este gate, que ante un pedido explícito no comprueba `~/.work`: lo fija el paso 0-quater de «Cómo relanzarlo» en cada lanzamiento, como `{{MERGE_ALLOWED}}`, y lo persiste en el estado del PR para que llegue a cada vuelta del loop. Todo merge de esta skill (review limpia, corte por convergencia, tope de rondas, última ronda por hallazgo menor y tope de solo tests) lo necesita; sin él, el loop avisa que el PR quedó listo para mergear y se auto-cancela.
 
 ## Perfiles de revisor
 
@@ -63,6 +63,7 @@ un revisor a otro son estos **puntos de variación**, y cada perfil los define e
 | Pedido de review y ack | Cómo se pide la review de una ronda y qué prueba que el revisor la tomó |
 | Review terminada, fallida y limpia | La evidencia que usan el timeout de ronda, el fin de la última ronda y la terminación por review limpia |
 | Severidad | Cómo leer la severidad para el triage |
+| Hallazgo único menor | Cuándo una review del revisor trae un único hallazgo de severidad baja (dispara la «Última ronda por hallazgo menor»; hoy solo lo define Codex) |
 | Modos de fix | Qué valores de `{{FIX_MODE}}` admite |
 | Cierre | `closeout.sh --reviewer <perfil>` |
 
@@ -210,8 +211,32 @@ aprobación humana. El merge final se rige por estas reglas:
 Los fixes de la última ronda no pasan por otra review de ningún revisor: es el costo de cortar en
 el tope, y la CI verde sigue siendo obligatoria. Con `{{MAX_REVIEW_ROUNDS}}` =
 `sin límite`, este tope nunca se agota (`reviewRounds >= {{MAX_REVIEW_ROUNDS}}` es
-siempre falso): el loop sigue hasta la review limpia, el corte por convergencia, el tope
-de solo tests o el cierre del PR.
+siempre falso): el loop sigue hasta la review limpia, el corte por convergencia, la última
+ronda por hallazgo menor, el tope de solo tests o el cierre del PR.
+
+**Última ronda por hallazgo menor:** si una review terminada de Codex, de cualquier ronda (también
+la review inicial), trae **un único hallazgo y es `P2` o menor** (`P2`/`P3`, según «Hallazgo único
+menor» de [references/reviewers/codex.md](references/reviewers/codex.md)), esa review es la última
+ronda aunque queden rondas del tope. Codex ya revisa en profundidad: si en una pasada completa
+solo encontró un detalle de prioridad media o baja, otra `@codex review` gasta tokens sin
+cambiar el resultado. Se trata igual que el «Tope de rondas»: el loop triagea ese hallazgo como
+siempre (fix si corresponde, o «Sin cambios»), con un solo intento (si falla, queda `failed`
+con `terminal: true`), lo cierra, espera a que se vacíe `inFlight`, NO pide otra review y pasa
+al merge final (`finalMergePending: true`, GATE DE CI y `--match-head-commit`; con
+`{{MERGE_ALLOWED}}` = `false`, avisa en vez de mergear). La PushNotification de cierre lo dice
+(«PR #N mergeado: la review de Codex solo trajo un hallazgo P2/P3»).
+
+- **Varios revisores**: con otro revisor activo no `dropped` (por ejemplo Claude), el corte
+  aplica solo si ese revisor ya terminó la review de su `lastReviewedSha` y **no dejó ítems
+  para fixear**: su review fue limpia o todos sus hallazgos se cerraron como «Sin cambios».
+  Si trajo un hallazgo que se fixea, o su review sigue corriendo, la ronda sigue el flujo
+  normal: esos fixes merecen otra review de los dos. Un revisor `dropped` no frena el corte.
+- **Qué no lo dispara**: dos o más hallazgos (aunque todos sean `P2`/`P3`), un `P0`/`P1`, un
+  hallazgo sin badge reconocible, una review que no es del `lastReviewedSha` de Codex o una
+  review fallida o vencida. En esos casos sigue el flujo normal.
+- **Commits ajenos**: un commit que no es fix del loop no se mergea sin review (paso 6,
+  «Commits ajenos con el tope agotado»). Como todavía quedan rondas, el loop no se cancela:
+  pide la review del head y esa review decide si hay otra ronda.
 
 **Tope de rondas de solo tests:** una ronda es «de solo tests» cuando todos los commits que
 entraron al PR desde la última clasificación (los fixes de esa ronda y cualquier commit
@@ -282,7 +307,7 @@ evidencia de review terminada o fallida, y todos los campos (`lastReviewedSha`,
     `failed` no son hallazgos: Codex no publicó comentarios ni review, así que no hay nada que triagear.
 - **Nunca mergea por sí sola**: una ronda vencida o una review `failed` no es una review limpia
   de ese revisor. Mientras el revisor no esté `dropped`, tampoco cuenta para el corte por
-  convergencia, el tope de solo tests ni el fin de la última ronda, aunque la CI esté verde y no
+  convergencia, el tope de solo tests, el fin de la última ronda ni la última ronda por hallazgo menor, aunque la CI esté verde y no
   queden hallazgos abiertos. Ya `dropped`, el merge se decide con los demás revisores.
 - **Relanzar tras el timeout**: el paso 2 de «Cómo relanzarlo» vuelve a activar a cada revisor
   con `dropped` o `reviewTimedOut` en `true`: pone los dos en `false` y su `reviewTimeoutRetries`
@@ -312,7 +337,7 @@ aviso. Por eso, en ese caso:
 **Sin espera de revisión humana:** el loop no frena el merge para que una persona
 apruebe, sin importar qué archivos toque el PR ni el tamaño del diff. Los únicos
 requisitos para mergear son la review limpia de cada revisor activo (o el corte por convergencia, el
-tope de solo tests o el fin de la última ronda), el GATE DE CI y el merge autorizado
+tope de solo tests, el fin de la última ronda o la última ronda por hallazgo menor), el GATE DE CI y el merge autorizado
 (`{{MERGE_ALLOWED}}` = `true`, paso 0-quater de «Cómo relanzarlo»). Ningún merge del loop
 se consulta con el usuario: sin autorización, el loop avisa que el PR quedó listo para
 mergear y se auto-cancela. Si el repo tiene branch protection que exige una aprobación, `gh pr merge`
@@ -382,7 +407,7 @@ No lo lances, y decí en una línea por qué, cuando:
 0. Definí `{{MAX_REVIEW_ROUNDS}}` **sin preguntarle al usuario**: decide cuánto puede
    iterar el loop sin supervisión.
    - Si el pedido ya lo indica, usalo: un entero positivo («tope 5») o `sin límite` (el
-     loop solo corta por review limpia, convergencia, tope de solo tests o cierre del PR).
+     loop solo corta por review limpia, convergencia, hallazgo menor, tope de solo tests o cierre del PR).
    - Si no lo indica (o el valor no es un entero positivo ni «sin límite»), usá
      `{{DEFAULT_MAX_REVIEW_ROUNDS}}` rondas y seguí con el setup.
 
@@ -575,7 +600,8 @@ Claude, hay que relanzarlo. El loop se
 (mergeado/cerrado/borrado); (b) cuando **cada** revisor activo no `dropped` publicó una
 **review limpia** para el head actual, no quedan ítems pendientes de ninguno y pasa el gate de CI (o se da el corte
 por convergencia): ahí el loop **mergea el PR** sin esperar revisión humana y se corta
-solo; (c) cuando termina la última ronda permitida (`{{MAX_REVIEW_ROUNDS}}`): ahí también
+solo; (c) cuando termina la última ronda permitida (`{{MAX_REVIEW_ROUNDS}}`) o una review de
+Codex trae un único hallazgo `P2` o menor («Última ronda por hallazgo menor»): ahí también
 mergea sin preguntar tras el gate de CI; (d) cuando se alcanzan
 `{{MAX_TEST_ONLY_ROUNDS}}` rondas seguidas que solo corrigen tests y el PR se mergea tras el
 gate de CI; (e) cuando todos los revisores quedaron `dropped` porque su review venció por
