@@ -25,12 +25,13 @@ Muestra los efectos del lanzador animados sobre el nombre del script para elegir
   --name         nombre del script (letras, dígitos, - _ . y espacios)
   --version      versión de la línea de meta (default 1.0.0)
   --description  qué hace el script (default: un texto de ejemplo)
-  --theme        JSON con los colores del proyecto (gradientFrom, gradientTo, highlight, accent, muted, ember)
+  --theme        JSON con los colores del proyecto (gradient, gradientFrom, gradientTo, highlight, accent, muted,
+                 ember); sin gradient ni gradientFrom/gradientTo, el wordmark va en arcoíris
   --output       archivo donde escribir la elección como JSON
   -h, --help     esta ayuda
 `;
 
-/** Lee el tema del proyecto: un objeto con colores [r, g, b] (ember: tres colores). */
+/** Lee el tema del proyecto: un objeto con colores [r, g, b] (ember: tres colores; gradient: dos o más). */
 function readTheme(themeFile) {
   if (!themeFile) return createTheme();
   let parsed;
@@ -41,8 +42,12 @@ function readTheme(themeFile) {
   }
   const isRgb = (value) => Array.isArray(value) && value.length === 3 && value.every((channel) => Number.isInteger(channel) && channel >= 0 && channel <= 255);
   for (const [key, value] of Object.entries(parsed)) {
-    const valid = key === 'ember' ? Array.isArray(value) && value.length === 3 && value.every(isRgb) : isRgb(value);
-    if (!valid) throw new Error(`El tema ${themeFile} tiene un color inválido en «${key}»: se espera [r, g, b] con enteros de 0 a 255.`);
+    const isRgbList = (minimum, maximum) => Array.isArray(value) && value.length >= minimum && value.length <= maximum && value.every(isRgb);
+    const valid = key === 'ember' ? isRgbList(3, 3) : key === 'gradient' ? isRgbList(2, Infinity) : isRgb(value);
+    if (!valid) {
+      const expected = key === 'gradient' ? 'una lista de 2 o más [r, g, b]' : key === 'ember' ? 'una lista de 3 [r, g, b]' : '[r, g, b]';
+      throw new Error(`El tema ${themeFile} tiene un color inválido en «${key}»: se espera ${expected} con enteros de 0 a 255.`);
+    }
   }
   return createTheme(parsed);
 }
@@ -161,7 +166,7 @@ const currentEffectName = () => EFFECT_NAMES[state.effectIndex];
 const menuEntries = () => (state.onlyFavorites ? EFFECT_NAMES.filter((effectName) => state.favorites.has(effectName)) : EFFECT_NAMES);
 
 function startEffect() {
-  const canvas = fittingCanvas(state.name, currentEffectName(), { terminalColumns: stream.columns, requestedSize: state.requestedSize });
+  const canvas = fittingCanvas(state.name, currentEffectName(), { terminalColumns: stream.columns, requestedSize: state.requestedSize, uniformSize: true });
   state.canvas = canvas;
   state.usedSize = canvas?.size ?? 0;
   state.animation = canvas ? createAnimation(currentEffectName(), canvas, THEME) : null;

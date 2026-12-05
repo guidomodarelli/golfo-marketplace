@@ -11,7 +11,7 @@ import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { EFFECTS, LAUNCHER_EFFECTS, MAXIMUM_HEADER_COLUMNS, canDrawWordmark, createAnimation, fittingCanvas, physicalRows } from '../scripts/launcher/effects.mjs';
 import { F2_KEYS, SHIFT_F2_KEYS, createKeyboard, splitKeys } from '../scripts/launcher/keyboard.mjs';
-import { MINIMUM_SCROLL_ROWS, canPinHeader, createPinnedHeader, launcherConfigFile, readSavedEffect, resolveEffect, saveEffect } from '../scripts/launcher/pinned-header.mjs';
+import { MINIMUM_SCROLL_ROWS, RESIZE_REDRAW_MS, canPinHeader, createPinnedHeader, launcherConfigFile, readSavedEffect, resolveEffect, saveEffect } from '../scripts/launcher/pinned-header.mjs';
 
 const ESC = String.fromCharCode(27);
 const GALLERY = fileURLToPath(new URL('../scripts/launcher/gallery.mjs', import.meta.url));
@@ -76,18 +76,24 @@ describe('efectos', () => {
     for (const effectName of LAUNCHER_EFFECTS) assert.ok(EFFECTS[effectName].description);
   });
 
-  test('con alto uniforme, todos los efectos ocupan las mismas filas y nunca más ancho que la terminal', () => {
-    const heights = new Set();
-    for (const effectName of LAUNCHER_EFFECTS) {
-      const canvas = fittingCanvas('release-status', effectName, { terminalColumns: 100, uniformRows: true });
-      const animation = createAnimation(effectName, canvas);
-      for (const time of [0, 400, 1600, 5000]) {
-        const frame = animation.frame(time);
-        heights.add(frame.length);
-        for (const line of frame) assert.ok(visibleWidth(line) <= 100, `${effectName} a los ${time} ms mide ${visibleWidth(line)}`);
+  test('con tamaño uniforme, todos los efectos ocupan el mismo lienzo y el wordmark no se mueve', () => {
+    for (const terminalColumns of [60, 100, 140]) {
+      const shapes = new Set();
+      const wordmarkColumns = new Set();
+      for (const effectName of LAUNCHER_EFFECTS) {
+        const canvas = fittingCanvas('release-status', effectName, { terminalColumns, uniformSize: true });
+        shapes.add(`${canvas.cellRows}x${canvas.cellColumns}`);
+        wordmarkColumns.add(canvas.marginColumns);
+        const animation = createAnimation(effectName, canvas);
+        for (const time of [0, 400, 1600, 5000]) {
+          const frame = animation.frame(time);
+          assert.equal(frame.length, canvas.cellRows, `${effectName} a los ${time} ms`);
+          for (const line of frame) assert.ok(visibleWidth(line) <= terminalColumns, `${effectName} a los ${time} ms mide ${visibleWidth(line)}`);
+        }
       }
+      assert.equal(shapes.size, 1, `${terminalColumns} columnas: ${[...shapes].join(', ')}`);
+      assert.equal(wordmarkColumns.size, 1, `${terminalColumns} columnas: el wordmark empieza en columnas distintas`);
     }
-    assert.equal(heights.size, 1);
   });
 
   test('un efecto desconocido falla con un mensaje que lista los válidos', () => {
@@ -186,10 +192,24 @@ describe('encabezado fijo', () => {
     const stream = fakeTerminal(100, 40);
     const header = makeHeader(stream);
     assert.equal(header.pin(), true);
+    assert.ok(stream.output.startsWith(`${ESC}[?1049h`), 'entra a la pantalla alternativa');
     assert.ok(stream.output.includes(`${ESC}[${header.rows + 1};40r`));
+    header.print('✔ Compilar\n');
+    const before = stream.output.length;
     header.unpin();
-    assert.ok(stream.output.endsWith(`${ESC}[r${ESC}8${ESC}[?25h`));
+    const exit = stream.output.slice(before);
+    assert.ok(exit.startsWith(`${ESC}[r${ESC}[?1049l`), 'devuelve el scroll y vuelve a la pantalla normal');
+    assert.ok(exit.endsWith(`${ESC}[?25h`));
+    assert.ok(plain(exit).includes('✔ Compilar\n'), 'deja en la pantalla normal lo que se escribió');
     assert.equal(header.pinned, false);
+  });
+
+  test('sin encabezado fijo no toca la pantalla alternativa al soltarlo', () => {
+    const stream = fakeTerminal(100, 10);
+    const header = makeHeader(stream);
+    header.pin();
+    header.unpin();
+    assert.equal(stream.output, '');
   });
 
   test('no se fija si no quedan filas para los pasos', () => {
@@ -247,24 +267,90 @@ describe('encabezado fijo', () => {
     }
   });
 
-  test('al agrandar la ventana, el encabezado no crece y no pisa lo de abajo', () => {
+  /** Reloj falso: cada cambio de tamaño llega RESIZE_REDRAW_MS después del anterior, así se redibuja enseguida. */
+  function fakeClock() {
+    let time = 0;
+    return { now: () => time, advance: (milliseconds) => { time += milliseconds; } };
+  }
+  const plain = (text) => text.replace(new RegExp(`${ESC}(\[[0-9;?]*[A-Za-z]|[78])`, 'g'), '');
+
+  test('al agrandar la ventana, limpia, vuelve a crecer y reescribe las líneas fijas y la pregunta', () => {
+    const clock = fakeClock();
     const stream = fakeTerminal(79, 40);
-    const header = makeHeader(stream, { name: 'deploy' });
+    const header = makeHeader(stream, { name: 'deploy', now: clock.now });
     try {
       assert.equal(header.pin(), true);
-      const rows = header.rows;
-      stream.columns = 120;
+      const smallRows = header.rows;
+      header.print('✔ [1/2] Compilar\n✔ [2/2] Probar\n');
+      header.live(['? ¿Publico?', 's sí']);
+      const before = stream.output.length;
+      clock.advance(RESIZE_REDRAW_MS);
+      stream.columns = 140;
       stream.emit('resize');
-      assert.equal(header.pinned, true);
-      assert.equal(header.rows, rows);
-      header.shortcuts.find((shortcut) => shortcut.keys === F2_KEYS).action();
-      assert.equal(header.rows, rows);
+      const redraw = stream.output.slice(before);
+      assert.ok(header.rows > smallRows, `${header.rows} filas, antes ${smallRows}`);
+      assert.ok(!redraw.includes(`${ESC}[2J`), 'no borra la pantalla entera');
+      assert.ok(redraw.startsWith(`${ESC}[?2026h`) && redraw.endsWith(`${ESC}[J${ESC}[?2026l`), 'un solo cuadro sincronizado que borra lo que sobra');
+      assert.ok(redraw.includes(`${ESC}[${header.rows + 1};40r`), 'movió la región de scroll');
+      const visible = plain(redraw);
+      const order = ['Compilar', 'Probar', '¿Publico?', 's sí'].map((text) => visible.lastIndexOf(text));
+      assert.deepEqual([...order].sort((first, second) => first - second), order, `orden: ${order}`);
+      assert.ok(order.every((index) => index >= 0));
     } finally {
       header.unpin();
     }
   });
 
-  test('si al achicar ni el tamaño 1 entra, se suelta sin redibujar el lienzo ancho', () => {
+  test('sin lugar queda en pausa, sigue atento a la ventana y vuelve cuando entra; unpin lo suelta para siempre', () => {
+    const clock = fakeClock();
+    const stream = fakeTerminal(100, 40);
+    const header = makeHeader(stream, { now: clock.now });
+    try {
+      header.pin();
+      header.live(['? ¿Publico?']);
+      clock.advance(RESIZE_REDRAW_MS);
+      stream.rows = 9;
+      stream.emit('resize');
+      assert.equal(header.pinned, false);
+      assert.ok(plain(stream.output).endsWith('? ¿Publico?'), 'la pregunta sigue a la vista');
+      clock.advance(RESIZE_REDRAW_MS);
+      stream.rows = 40;
+      stream.emit('resize');
+      assert.equal(header.pinned, true);
+      header.unpin();
+      clock.advance(RESIZE_REDRAW_MS);
+      stream.emit('resize');
+      assert.equal(header.pinned, false);
+    } finally {
+      header.unpin();
+    }
+  });
+
+  test('si al arrancar no hay lugar, aparece solo cuando la ventana crece', () => {
+    const clock = fakeClock();
+    const stream = fakeTerminal(100, 10);
+    const header = makeHeader(stream, { now: clock.now });
+    try {
+      assert.equal(header.pin(), false);
+      clock.advance(RESIZE_REDRAW_MS);
+      stream.rows = 40;
+      stream.emit('resize');
+      assert.equal(header.pinned, true);
+    } finally {
+      header.unpin();
+    }
+  });
+
+  test('el bloque vivo se redibuja en su lugar: sube las filas físicas que ocupaba', () => {
+    const stream = fakeTerminal(20, 40);
+    const header = makeHeader(stream);
+    header.live(['x'.repeat(30), 'leyenda']); // 2 + 1 filas físicas a 20 columnas
+    const before = stream.output.length;
+    header.live(['listo']);
+    assert.equal(stream.output.slice(before), `\r${ESC}[2A${ESC}[0Jlisto`);
+  });
+
+  test('si al achicar ni el tamaño 1 entra, queda en pausa sin redibujar el lienzo ancho', () => {
     const stream = fakeTerminal(120, 40);
     const header = makeHeader(stream);
     assert.equal(header.pin(), true);
@@ -272,20 +358,13 @@ describe('encabezado fijo', () => {
     stream.columns = 30;
     stream.emit('resize');
     assert.equal(header.pinned, false);
+    header.unpin();
     const rowJump = new RegExp(`${ESC}\\[\\d+;1H`, 'g');
     const anyEscape = new RegExp(`${ESC}(\\[[0-9;?]*[A-Za-z]|[78])`, 'g');
     const rows = stream.output.slice(before).replace(rowJump, '\n').replace(anyEscape, '').split('\n');
     for (const row of rows) assert.ok([...row].length <= 30, `mide ${[...row].length}`);
   });
 
-  test('al achicar la ventana sin lugar, se suelta solo', () => {
-    const stream = fakeTerminal(100, 40);
-    const header = makeHeader(stream);
-    header.pin();
-    stream.rows = 9;
-    stream.emit('resize');
-    assert.equal(header.pinned, false);
-  });
 });
 
 describe('galería', () => {

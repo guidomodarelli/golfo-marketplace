@@ -507,6 +507,17 @@
           "description": "No pide Node ni jq para correr el script"
         }
       ]
+    },
+    {
+      "id": "stacked-table-divider-narrow-terminal",
+      "description": "Una tabla que no entra ni achicando columnas se apila como Claude Code: el nombre de la fila, debajo un campo por línea con sangría, y una línea divisoria atenuada entre filas; nunca trunca.",
+      "input": "Mi CLI de Node `svc-status` imprime una tabla de servicios con columnas Servicio, Estado y Ruta (las rutas son largas, tipo `servicios/api/gateway/v2`). En una terminal de 30 columnas se rompe toda. Hacé que se vea bien en terminales angostas.",
+      "assertions": [
+        { "type": "regex", "pattern": "apil|stack|una l[ií]nea por campo", "description": "Apila las filas cuando la tabla no entra" },
+        { "type": "regex", "pattern": "─|divisor|separador|l[ií]nea divisoria", "description": "Separa cada fila apilada con una línea divisoria" },
+        { "type": "regex", "pattern": "fitColumnWidths|achic|partir|wrap", "description": "Antes de apilar, achica las columnas más anchas y parte sus celdas" },
+        { "type": "not_contains_any", "values": ["slice(0, width - 1) + '…'", "truncar la ruta"], "description": "No trunca datos" }
+      ]
     }
   ]
 }
