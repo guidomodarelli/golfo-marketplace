@@ -14,7 +14,7 @@ Cargar esta referencia al armar el primer lanzador de un proyecto, al cambiar su
 
 ## 1. Los scripts
 
-`scripts/launcher/` trae el lanzador ya resuelto, en Node y sin dependencias. Se usan como módulos, no se reescriben: la forma de leer el teclado, el redibujo y la degradación ya están probados en una pseudoconsola real.
+`scripts/launcher/` trae el lanzador ya resuelto, en Node y en Python (3.9 o más nuevo), sin dependencias y con la misma salida byte a byte: cada `.mjs` tiene su `.py` (`pinned-header.mjs` → `pinned_header.py`), más `console.py` con lo que en Node da el runtime (ancho visible, color, modo agente). Se usan como módulos, no se reescriben: la forma de leer el teclado, el redibujo y la degradación ya están probados en una pseudoconsola real.
 
 | Archivo | Para qué |
 |---|---|
@@ -24,7 +24,7 @@ Cargar esta referencia al armar el primer lanzador de un proyecto, al cambiar su
 | `pinned-header.mjs` | El encabezado fijo arriba, animado toda la corrida, con F2 y Shift+F2 y la elección guardada |
 | `demo.mjs` | El ejemplo completo para copiar: encabezado fijo, una lista, una confirmación y pasos con spinner |
 
-La carpeta de la skill puede estar instalada en una caché de solo lectura: los scripts nunca escriben al lado suyo. Para usarlos en un proyecto, copiar `effects.mjs`, `keyboard.mjs` y `pinned-header.mjs` a la carpeta de helpers de consola del proyecto, sin cambiarles la lógica.
+La carpeta de la skill puede estar instalada en una caché de solo lectura: los scripts nunca escriben al lado suyo. Para usarlos en un proyecto, copiar `effects.mjs`, `keyboard.mjs` y `pinned-header.mjs` (en Python, `console.py`, `effects.py`, `keyboard.py` y `pinned_header.py`) a la carpeta de helpers de consola del proyecto, sin cambiarles la lógica.
 
 ## 2. Elegir el efecto: la galería
 
@@ -55,7 +55,7 @@ Para scripts largos, de varios pasos o con preguntas en el medio, donde el brill
 - **Solo con TTY, color de 24 bits y animación posible.** `pin()` lo comprueba solo (`canPinHeader`: sin `NO_COLOR`, sin `TERM=dumb`, fuera de CI y con `getColorDepth()` de 24) y devuelve `false` si falta algo. Sin eso, el lanzador de siempre, en texto o en bloques quietos.
 - **Solo si hay lugar**: con menos de `MINIMUM_SCROLL_ROWS` (8) filas libres debajo, `pin()` devuelve `false` sin tocar la terminal, y el script sigue con el lanzador normal. El teclado arranca igual: es el único lector de las preguntas, y sin encabezado fijo F2 no hace nada. Igual queda atento al tamaño de la ventana y aparece solo en cuanto entra.
 - **Corre en la pantalla alternativa**, como vim o htop (`ESC[?1049h`): la terminal no reacomoda ni manda al historial lo que el encabezado dibujó. Al soltarlo (`unpin()`) vuelve a la pantalla normal y deja ahí el encabezado quieto (si entra a lo ancho) y las líneas que se escribieron, para que el historial conserve la corrida. ConPTY de Windows no le pasa la pantalla alternativa a la terminal que lo aloja: ahí lo que evita el parpadeo es el redibujo de abajo.
-- **Sigue a la ventana mientras se redimensiona.** En cada cambio (`resize`) redibuja todo en una sola escritura sincronizada (`ESC[?2026h` … `ESC[?2026l`), sin borrar la pantalla entera (`ESC[2J` en ConPTY deja la pantalla en blanco en medio del arrastre): cada fila se borra justo antes de escribirla y al final se borra lo que sobra. Redibuja el encabezado al tamaño más grande que entra, debajo las últimas líneas fijas y el bloque vivo. Mientras se arrastra el borde redibuja enseguida, cada `RESIZE_REDRAW_MS` (50 ms) como mucho, porque la terminal ya partió o unió las filas viejas, y una vez más cuando el tamaño queda quieto `RESIZE_SETTLE_MS` (120 ms). Las filas del encabezado van sin espacios al final, así la terminal tiene menos filas que partir al achicar.
+- **Sigue a la ventana mientras se redimensiona.** En cada cambio (Node escucha `resize`; Python mide el tamaño en el hilo de la animación) redibuja todo en una sola escritura sincronizada (`ESC[?2026h` … `ESC[?2026l`), sin borrar la pantalla entera (`ESC[2J` en ConPTY deja la pantalla en blanco en medio del arrastre): cada fila se borra justo antes de escribirla y al final se borra lo que sobra. Redibuja el encabezado al tamaño más grande que entra, debajo las últimas líneas fijas y el bloque vivo. Mientras se arrastra el borde redibuja enseguida, cada `RESIZE_REDRAW_MS` (50 ms) como mucho, porque la terminal ya partió o unió las filas viejas, y una vez más cuando el tamaño queda quieto `RESIZE_SETTLE_MS` (120 ms). Las filas del encabezado van sin espacios al final, así la terminal tiene menos filas que partir al achicar.
 - **Si deja de entrar, queda en pausa, no se suelta.** Sin lugar, se dibujan solo las líneas y el bloque vivo, sin región de scroll; al volver a agrandar, el encabezado reaparece. Solo `unpin()` lo suelta para siempre.
 - **Lo de debajo se escribe con `print` y `live`**, para que el redibujo lo pueda reponer: `print(texto)` agrega líneas fijas (se guardan las últimas `TRANSCRIPT_MAXIMUM_LINES`, 1000) y `live(líneas)` reemplaza el bloque que cambia (la pregunta con su leyenda, el spinner), borrándolo por filas físicas aunque una línea larga ocupe dos. `live([])` lo vacía. `write(texto)` escribe crudo y no se repone: solo para secuencias de control.
 - **F2 pasa al efecto siguiente y Shift+F2 al anterior**, en el orden de la galería. La línea de meta avisa cuál quedó (`✦ brasas · … · guardado`) y el resto del tiempo muestra el chip `F2 cambia el encabezado`. Siempre ocupa una sola fila: en una ventana angosta suelta primero la descripción y después el aviso, porque una línea partida caería en la región de scroll. F2 se anuncia solo ahí, debajo del encabezado: la leyenda de las preguntas, abajo, nunca lo repite.
@@ -93,7 +93,7 @@ keyboard.start(); // siempre: es el único lector de las preguntas, haya o no en
 
 ## 6. Otros lenguajes
 
-Los kits de PowerShell, bash y Python de terminal.md traen el brillo. Para otro efecto en esos lenguajes, portar solo el elegido desde `effects.mjs` (su `frame` y el lienzo de medios bloques) a la función de brillo del kit, con su mismo contrato de espera. El encabezado fijo y F2 quedan para Node: en esos lenguajes, el efecto se cambia con el flag `--launcher-effect`.
+Python usa los `.py` de `scripts/launcher/`, con el mismo contrato (`create_pinned_header`, `pin`, `print`, `live`, `unpin`) y `demo.py` como ejemplo. Los kits de PowerShell y bash de terminal.md traen el brillo; para otro efecto ahí, portar solo el elegido desde `effects.mjs` (su `frame` y el lienzo de medios bloques) a la función de brillo del kit, con su mismo contrato de espera. En esos dos, el encabezado fijo y F2 no están: el efecto se cambia con el flag `--launcher-effect`.
 
 ## 7. Verificar
 

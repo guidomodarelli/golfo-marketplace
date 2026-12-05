@@ -416,3 +416,23 @@ describe('galería', () => {
     assert.match(result.stderr, /terminal interactiva/);
   });
 });
+
+describe('las demos ante una señal de verdad', () => {
+  const SIGNAL_DRIVER = fileURLToPath(new URL('./ports/signal-pty-driver.py', import.meta.url));
+  const PYTHON = process.env.LAUNCHER_PYTHON ?? process.env.EMOJI_PYTHON ?? 'python3';
+  const demos = [
+    ['Node', [process.execPath, fileURLToPath(new URL('../scripts/launcher/demo.mjs', import.meta.url))]],
+    ['Python', [PYTHON, fileURLToPath(new URL('../scripts/launcher/demo.py', import.meta.url))]],
+  ];
+  // Un SIGINT o SIGTERM que manda el proceso padre no pasa por el teclado: la demo tiene que sacar la terminal del modo
+  // crudo y devolver el cursor igual. Necesita una pseudoconsola real (pty de POSIX).
+  for (const [language, command] of demos) {
+    for (const [signalName, exitCode] of [['SIGINT', 130], ['SIGTERM', 143]]) {
+      test(`${language}: con ${signalName} sale con ${exitCode}, en modo con eco y con el cursor visible`, { skip: process.platform === 'win32' && 'necesita pty de POSIX' }, () => {
+        const result = spawnSync(PYTHON, [SIGNAL_DRIVER, signalName, '¿En qué entorno', ...command], { encoding: 'utf8', timeout: 60000 });
+        assert.equal(result.status, 0, result.stderr);
+        assert.deepEqual(JSON.parse(result.stdout), { reached: true, status: exitCode, echo: true, canonical: true, cursorVisible: true });
+      });
+    }
+  }
+});

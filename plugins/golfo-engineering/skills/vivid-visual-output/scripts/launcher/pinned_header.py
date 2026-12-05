@@ -1,0 +1,615 @@
+"""Encabezado fijo: el lanzador queda arriba, animado durante toda la corrida, y el resto de la salida hace scroll
+debajo (región de scroll `ESC [ top ; bottom r`). F2 pasa al efecto siguiente y Shift+F2 al anterior; la elección
+queda en la configuración del usuario y la próxima corrida arranca con ella.
+
+Versión de Python de `pinned-header.mjs`, con el mismo contrato, las mismas secuencias y el mismo archivo de
+configuración (una corrida de Node y otra de Python de la misma herramienta comparten la elección). Dos diferencias
+de plataforma, sin efecto visible: Python no tiene evento `resize`, así que el hilo de la animación mide la ventana
+en cada cuadro y llama a `on_resize` si cambió; y como la animación corre en un hilo, toda la salida del script pasa
+por `header.write` mientras el encabezado está fijo, para que dos escrituras no se mezclen.
+
+Cuándo usarlo y qué no hacer: references/launcher.md («Encabezado fijo y F2»).
+"""
+
+import json
+import os
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+
+from effects import DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LARGEST_SIZE, LAUNCHER_EFFECTS, RESET, create_animation, fitting_canvas, foreground, physical_rows
+from console import is_terminal
+from keyboard import F2_KEYS, SHIFT_F2_KEYS
+
+# Filas que tienen que quedar libres para los pasos; si no, no se fija el encabezado.
+MINIMUM_SCROLL_ROWS = 8
+# Cuánto se ve el aviso del efecto elegido en la línea de meta.
+SWITCH_NOTICE_MS = 1800
+# Profundidad de color que pide el degradé del encabezado (color de 24 bits).
+REQUIRED_COLOR_DEPTH = 24
+CHIP_BACKGROUND = (44, 62, 70)
+NOTICE_MARK = "✦"
+# Ancho de la línea de meta cuando el stream no informa columnas.
+MAXIMUM_META_COLUMNS = 120
+WARNING_COLOR = (240, 190, 90)
+# Mientras se arrastra el borde, el encabezado se redibuja entero cada RESIZE_REDRAW_MS como mucho (la terminal ya
+# partió o unió las filas viejas y lo que quedó hay que reemplazarlo enseguida), y una vez más cuando el tamaño queda
+# quieto RESIZE_SETTLE_MS, por si el último cambio llegó en medio de un redibujo.
+RESIZE_REDRAW_MS = 50
+RESIZE_SETTLE_MS = 120
+# Líneas fijas que se guardan para reescribirlas después de un cambio de tamaño.
+TRANSCRIPT_MAXIMUM_LINES = 1000
+CONFIG_FILE_NAME = "launcher.json"
+PRIVATE_FILE_MODE = 0o600
+
+SEQUENCES = {
+    "hide_cursor": f"{ESCAPE}?25l",
+    "show_cursor": f"{ESCAPE}?25h",
+    "clear_screen": f"{ESCAPE}2J{ESCAPE}H",
+    "clear_line": f"{ESCAPE}2K",
+    "home": f"{ESCAPE}H",
+    "erase_below": f"{ESCAPE}J",
+    # Pantalla alternativa, como vim o htop: la terminal no reacomoda lo viejo al cambiar de tamaño ni lo manda al
+    # historial, y al salir vuelve la pantalla de antes.
+    "enter_alternate_screen": f"{ESCAPE}?1049h",
+    "leave_alternate_screen": f"{ESCAPE}?1049l",
+    # Actualización sincronizada: la terminal que la entiende muestra el cuadro entero de una vez; las demás la ignoran.
+    "begin_synchronized_update": f"{ESCAPE}?2026h",
+    "end_synchronized_update": f"{ESCAPE}?2026l",
+    "save_cursor": "\x1b7",
+    "restore_cursor": "\x1b8",
+    "reset_scroll_region": f"{ESCAPE}r",
+}
+
+
+def _scroll_region(top: int, bottom: int) -> str:
+    return f"{ESCAPE}{top};{bottom}r"
+
+
+def _move_to(row: int, column: int = 1) -> str:
+    return f"{ESCAPE}{row};{column}H"
+
+
+# ── Profundidad de color: `getColorDepth` de Node (lib/internal/tty.js), línea por línea ───────────────────────
+COLORS_2, COLORS_16, COLORS_256, COLORS_16M = 1, 4, 8, 24
+TERM_ENVS: Mapping[str, int] = {
+    "eterm": COLORS_16, "cons25": COLORS_16, "console": COLORS_16, "cygwin": COLORS_16, "dtterm": COLORS_16,
+    "gnome": COLORS_16, "hurd": COLORS_16, "jfbterm": COLORS_16, "konsole": COLORS_16, "kterm": COLORS_16,
+    "mlterm": COLORS_16, "mosh": COLORS_16M, "putty": COLORS_16, "st": COLORS_16, "rxvt-unicode-24bit": COLORS_16M,
+    "terminator": COLORS_16M, "xterm-kitty": COLORS_16M,
+}
+CI_ENVS: Tuple[Tuple[str, int], ...] = (
+    ("APPVEYOR", COLORS_256), ("BUILDKITE", COLORS_256), ("CIRCLECI", COLORS_16M), ("DRONE", COLORS_256),
+    ("GITEA_ACTIONS", COLORS_16M), ("GITHUB_ACTIONS", COLORS_16M), ("GITLAB_CI", COLORS_256), ("TRAVIS", COLORS_256),
+)
+TERM_ENV_PATTERNS: Tuple[str, ...] = ("ansi", "color", "linux", "direct", r"^con[0-9]*x[0-9]", "^rxvt", "^screen", "^xterm", "^vt100", "^vt220")
+
+
+def _windows_build() -> Tuple[int, int]:
+    version = sys.getwindowsversion()  # type: ignore[attr-defined]
+    return version.major, version.build
+
+
+def get_color_depth(env: Mapping[str, str] = os.environ, platform: str = sys.platform,
+                    windows_build: Optional[Callable[[], Tuple[int, int]]] = None) -> int:
+    """Bits de color de la terminal (1, 4, 8 o 24), con las mismas reglas que `stream.getColorDepth()` de Node."""
+    import re
+
+    force_color = env.get("FORCE_COLOR")
+    if force_color is not None:
+        if force_color in ("", "1", "true"):
+            return COLORS_16
+        if force_color == "2":
+            return COLORS_256
+        if force_color == "3":
+            return COLORS_16M
+        return COLORS_2
+    if env.get("NODE_DISABLE_COLORS", "") != "" or env.get("NO_COLOR", "") != "" or env.get("TERM") == "dumb":
+        return COLORS_2
+    if platform == "win32":
+        major, build = (windows_build or _windows_build)()
+        if major >= 10:
+            if build >= 14931:
+                return COLORS_16M
+            if build >= 10586:
+                return COLORS_256
+        return COLORS_16
+    if env.get("TMUX"):
+        return COLORS_16M
+    if "TF_BUILD" in env and "AGENT_NAME" in env:
+        return COLORS_16
+    if "CI" in env:
+        for name, colors in CI_ENVS:
+            if name in env:
+                return colors
+        if env.get("CI_NAME") == "codeship":
+            return COLORS_256
+        return COLORS_2
+    if "TEAMCITY_VERSION" in env:
+        return COLORS_16 if re.search(r"^(9\.(0*[1-9]\d*)\.|\d{2,}\.)", env["TEAMCITY_VERSION"]) else COLORS_2
+    term_program = env.get("TERM_PROGRAM")
+    if term_program == "iTerm.app":
+        version = env.get("TERM_PROGRAM_VERSION")
+        if not version or re.search(r"^[0-2]\.", version):
+            return COLORS_256
+        return COLORS_16M
+    if term_program in ("HyperTerm", "MacTerm"):
+        return COLORS_16M
+    if term_program == "Apple_Terminal":
+        return COLORS_256
+    if env.get("COLORTERM") in ("truecolor", "24bit"):
+        return COLORS_16M
+    term = env.get("TERM")
+    if term:
+        if re.search("truecolor", term):
+            return COLORS_16M
+        if re.search("^xterm-256", term):
+            return COLORS_256
+        lowered = term.lower()
+        if TERM_ENVS.get(lowered):
+            return TERM_ENVS[lowered]
+        if any(re.search(pattern, lowered) for pattern in TERM_ENV_PATTERNS):
+            return COLORS_16
+    if env.get("COLORTERM"):
+        return COLORS_16
+    return COLORS_2
+
+
+class TerminalStream:
+    """El stream donde se dibuja, con lo que el encabezado necesita: si es una terminal, sus columnas y filas, su
+    profundidad de color y `write`. Los tests pasan uno falso con los mismos atributos."""
+
+    def __init__(self, stream=None):
+        self.stream = stream if stream is not None else sys.stdout
+
+    @property
+    def is_tty(self) -> bool:
+        return is_terminal(self.stream)
+
+    def _size(self) -> Optional[os.terminal_size]:
+        try:
+            return os.get_terminal_size(self.stream.fileno())
+        except (AttributeError, OSError, ValueError):
+            return None
+
+    @property
+    def columns(self) -> Optional[int]:
+        size = self._size()
+        return size.columns if size and size.columns > 0 else None
+
+    @property
+    def rows(self) -> Optional[int]:
+        size = self._size()
+        return size.lines if size and size.lines > 0 else None
+
+    def get_color_depth(self, env: Mapping[str, str]) -> int:
+        return get_color_depth(env)
+
+    def write(self, text: str) -> None:
+        self.stream.write(text)
+        self.stream.flush()
+
+
+def _as_terminal(stream) -> "TerminalStream":
+    return stream if hasattr(stream, "get_color_depth") else TerminalStream(stream)
+
+
+def can_pin_header(stream=None, env: Mapping[str, str] = os.environ) -> bool:
+    """Si la terminal admite el encabezado fijo animado: TTY, color de 24 bits y animación permitida. Sin TTY, con
+    `NO_COLOR`, `TERM=dumb`, en CI o con menos de 24 bits de color, False: va el lanzador de siempre."""
+    terminal = _as_terminal(stream)
+    if not terminal.is_tty or env.get("NO_COLOR") or env.get("TERM") == "dumb" or env.get("CI"):
+        return False
+    return terminal.get_color_depth(env) >= REQUIRED_COLOR_DEPTH
+
+
+def launcher_config_file(tool_name: str, override_directory: Optional[str] = None, platform: str = sys.platform,
+                         env: Mapping[str, str] = os.environ) -> str:
+    """Archivo de configuración del usuario para el efecto elegido con F2: `%APPDATA%` en Windows,
+    `~/Library/Application Support` en macOS y `$XDG_CONFIG_HOME` (o `~/.config`) en Linux. `override_directory`
+    (por ejemplo, de una variable de entorno del CLI) la reemplaza, y la usan los tests."""
+    if override_directory:
+        return os.path.join(override_directory, CONFIG_FILE_NAME)
+    home = str(Path.home())
+    if platform == "win32":
+        base = env.get("APPDATA") or os.path.join(home, "AppData", "Roaming")
+    elif platform == "darwin":
+        base = os.path.join(home, "Library", "Application Support")
+    else:
+        base = env.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
+    return os.path.join(base, tool_name, CONFIG_FILE_NAME)
+
+
+def _error_code(error: OSError) -> str:
+    """El código del error como lo nombra Node (`EACCES`, `ENOENT`...), o su mensaje si no tiene."""
+    import errno
+
+    return errno.errorcode.get(error.errno, str(error)) if error.errno else str(error)
+
+
+def read_saved_effect(config_file: str, effects: Sequence[str] = LAUNCHER_EFFECTS,
+                      on_warning: Callable[[str], None] = lambda message: None) -> Optional[str]:
+    """El efecto guardado, o None si no hay, no se puede leer o no es uno de `effects`. `on_warning` recibe el aviso."""
+    try:
+        with open(config_file, encoding="utf-8") as config:
+            text = config.read()
+    except FileNotFoundError:
+        return None
+    except OSError as read_error:
+        on_warning(f"No pude leer {config_file} ({_error_code(read_error)}); uso el efecto del proyecto.")
+        return None
+    try:
+        parsed = json.loads(text)
+    except ValueError as parse_error:
+        on_warning(f"{config_file} no es JSON válido ({parse_error}); uso el efecto del proyecto.")
+        return None
+    saved = parsed.get("effect") if isinstance(parsed, dict) else None
+    if saved in effects:
+        return saved
+    on_warning(f"{config_file} guarda un efecto que no existe («{saved}»); uso el efecto del proyecto.")
+    return None
+
+
+def save_effect(config_file: str, effect_name: str) -> None:
+    """Guarda el efecto con escritura atómica (temporal + rename): una corrida cortada no deja un JSON roto."""
+    os.makedirs(os.path.dirname(config_file) or ".", exist_ok=True)
+    temporary_file = f"{config_file}.{os.getpid()}.tmp"
+    descriptor = os.open(temporary_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, PRIVATE_FILE_MODE)
+    with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as temporary:
+        temporary.write(json.dumps({"effect": effect_name}, indent=2) + "\n")
+    os.replace(temporary_file, config_file)
+
+
+def resolve_effect(config_file: str, project_effect: str, requested: Optional[str] = None,
+                   effects: Sequence[str] = LAUNCHER_EFFECTS, on_warning: Callable[[str], None] = lambda message: None) -> str:
+    """Elige el efecto de la corrida: el del flag (`--launcher-effect`), si no el que guardó el usuario con F2, y si
+    no el del proyecto (el que se eligió en la galería)."""
+    if requested:
+        if requested not in effects:
+            raise ValueError(f"Efecto desconocido «{requested}» en --launcher-effect. Efectos: {', '.join(effects)}.")
+        return requested
+    return read_saved_effect(config_file, effects, on_warning) or project_effect
+
+
+class PinnedHeader:
+    """El encabezado fijo. No toca el teclado: quien llama registra `header.shortcuts` en su única sesión de teclado
+    (`keyboard.py`) y llama a `pin()` al arrancar y a `unpin()` al terminar o en el corte."""
+
+    def __init__(self, name: str, version: str, description: str, effect: str, config_file: Optional[str] = None,
+                 theme: Optional[Mapping[str, object]] = None, effects: Sequence[str] = LAUNCHER_EFFECTS, stream=None,
+                 env: Mapping[str, str] = os.environ, now: Callable[[], float] = lambda: time.time() * 1000,
+                 random: Optional[Callable[[], float]] = None):
+        self.name = name
+        self.version = version
+        self.description = description
+        self.config_file = config_file
+        self.theme = theme if theme is not None else DEFAULT_THEME
+        self.effects = tuple(effects)
+        self.stream = _as_terminal(stream)
+        self.env = env
+        self.now = now
+        # Reemplaza a random.random en los efectos con partículas: con seeded_random los cuadros se repiten (test de paridad).
+        self.random = random
+        self._effect_name = effect
+        self._pinned = False
+        self._animation = None
+        self._settled = None
+        self._rows = 0
+        self._size: Optional[int] = None
+        self._loaded_size: Optional[int] = None
+        self._started_at = 0.0
+        self._notice: Optional[Dict[str, object]] = None
+        self._measured: Tuple[Optional[int], Optional[int]] = (None, None)
+        self._wanted = False
+        self._last_relayout_at = float("-inf")
+        self._settle_pending = False
+        self._resized_at = 0.0
+        self._transcript: List[str] = []
+        self._partial_line = ""
+        self._live_lines: List[str] = []
+        self._live_rows = 0
+        self._alternate = False
+        self._printed_lines = 0
+        self._lines_before_alternate = 0
+        self._lock = threading.RLock()
+        self._stop = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+        self.shortcuts = [
+            {"keys": F2_KEYS, "action": lambda key=None: self.switch_effect(1)},
+            {"keys": SHIFT_F2_KEYS, "action": lambda key=None: self.switch_effect(-1)},
+        ]
+
+    # ── Pintura ───────────────────────────────────────────────────────────────────────────────────────────────
+    def _paint(self, rgb: Sequence[int], text: str, bold: bool = False) -> str:
+        return f"{ESCAPE + '1m' if bold else ''}{foreground(rgb)}{text}{RESET}"
+
+    def _muted(self, text: str) -> str:
+        return self._paint(self.theme["muted"], text)  # type: ignore[arg-type]
+
+    def _accent(self, text: str) -> str:
+        return self._paint(self.theme["accent"], text, bold=True)  # type: ignore[arg-type]
+
+    def _chip(self, key: str) -> str:
+        background = ";".join(str(channel) for channel in CHIP_BACKGROUND)
+        return f"{ESCAPE}48;2;{background}m{ESCAPE}1m{foreground(self.theme['highlight'])} {key} {RESET}"  # type: ignore[arg-type]
+
+    @property
+    def pinned(self) -> bool:
+        return self._pinned
+
+    @property
+    def effect_name(self) -> str:
+        return self._effect_name
+
+    @property
+    def rows(self) -> int:
+        return self._rows
+
+    def meta_line(self) -> str:
+        """La línea de meta, en una sola fila física: con el aviso o el chip de F2 si entran, sin la descripción si
+        hace falta, y si ni así entra, solo la versión. Si ocupara más de una fila, la terminal la partiría y la fila
+        de más caería en la región de scroll, donde cada cuadro pisaría la pregunta o el paso de abajo."""
+        notice = self._notice if self._notice and self.now() < self._notice["until"] else None  # type: ignore[operator]
+        suffix = notice or {"plain": " F2  cambia el encabezado", "text": f"{self._chip('F2')} {self._muted('cambia el encabezado')}"}
+        version_part = {"plain": f"v{self.version}", "text": self._accent(f"v{self.version}")}
+        description_part = {"plain": f" · {self.description}", "text": f" {self._muted(f'· {self.description}')}"}
+        suffix_part = {"plain": f"   {suffix['plain']}", "text": f"   {suffix['text']}"}
+        candidates = [[version_part, description_part, suffix_part], [version_part, suffix_part], [version_part, description_part], [version_part]]
+        columns = self.stream.columns or MAXIMUM_META_COLUMNS
+        fitting = next((parts for parts in candidates if sum(len(part["plain"]) for part in parts) <= columns), [version_part])
+        return "".join(part["text"] for part in fitting)  # type: ignore[misc]
+
+    def _header_lines(self, frame: List[str]) -> List[str]:
+        # Sin espacios al final: una fila más corta que la ventana es una fila menos que la terminal parte al achicarla.
+        return [line.rstrip(" ") for line in ["", *frame, self.meta_line(), ""]]
+
+    def _draw(self, frame: List[str]) -> None:
+        body = "".join(f"{_move_to(index + 1)}{SEQUENCES['clear_line']}{line}" for index, line in enumerate(self._header_lines(frame)))
+        self.stream.write(f"{SEQUENCES['save_cursor']}{body}{SEQUENCES['restore_cursor']}")
+
+    def write(self, text: str) -> None:
+        """Escribe tal cual, sin mezclarse con un cuadro del encabezado, pero sin guardarlo: no se reescribe después de
+        un cambio de tamaño. Para la salida del script, `print` y `live`."""
+        with self._lock:
+            self.stream.write(text)
+
+    # ── Lo que se ve debajo: líneas fijas y el bloque vivo ────────────────────────────────────────────────────
+    def _erase_live(self) -> str:
+        return f"\r{ESCAPE}{self._live_rows - 1}A{ESCAPE}0J" if self._live_rows > 1 else f"\r{ESCAPE}0J"
+
+    def _draw_live(self) -> str:
+        self._live_rows = physical_rows(self._live_lines, self.stream.columns) if self._live_lines else 0
+        return "\n".join(self._live_lines)
+
+    def _remember(self, text: str) -> None:
+        pieces = f"{self._partial_line}{text}".split("\n")
+        self._partial_line = pieces.pop()
+        self._transcript.extend(pieces)
+        self._printed_lines += len(pieces)
+        if len(self._transcript) > TRANSCRIPT_MAXIMUM_LINES:
+            del self._transcript[:len(self._transcript) - TRANSCRIPT_MAXIMUM_LINES]
+
+    def print(self, text: str) -> None:
+        """Deja texto fijo debajo del encabezado (líneas completas, terminadas en `\\n`) y vuelve a dibujar el bloque
+        vivo debajo. Es lo que se reescribe si la ventana cambia de tamaño."""
+        with self._lock:
+            self._remember(text)
+            self.stream.write(f"{self._erase_live()}{text}{self._draw_live()}")
+
+    def live(self, lines: Sequence[str]) -> None:
+        """Reemplaza el bloque que se redibuja en su lugar (un spinner, una pregunta); `live([])` lo borra."""
+        with self._lock:
+            self._live_lines = list(lines)
+            self.stream.write(f"{self._erase_live()}{self._draw_live()}")
+
+    def _transcript_tail(self, available_rows: int) -> List[str]:
+        """Las últimas líneas fijas que entran en `available_rows` filas, para reescribirlas en una pantalla limpia."""
+        tail: List[str] = []
+        used_rows = physical_rows([self._partial_line], self.stream.columns) if self._partial_line else 0
+        for line in reversed(self._transcript):
+            line_rows = physical_rows([line], self.stream.columns)
+            if used_rows + line_rows > available_rows:
+                break
+            used_rows += line_rows
+            tail.insert(0, line)
+        return tail
+
+    # ── Efectos ───────────────────────────────────────────────────────────────────────────────────────────────
+    def _load(self, effect_name: str, requested_size: Optional[int] = None) -> bool:
+        """Carga el efecto en el tamaño pedido, o en el más grande que entre a lo ancho. False si el nombre no entra
+        ni en tamaño 1. Cambiar de efecto conserva el tamaño; solo `_relayout`, con la pantalla limpia, lo vuelve a
+        elegir."""
+        if requested_size is None:
+            requested_size = self._size if self._size is not None else LARGEST_SIZE
+        canvas = fitting_canvas(self.name, effect_name, terminal_columns=self.stream.columns, uniform_size=True, requested_size=requested_size)
+        if canvas is None:
+            return False
+        self._loaded_size = canvas.size
+        if self._pinned:
+            self._size = canvas.size
+        # Otro tamaño del mismo efecto sigue en su momento (un redibujo por cambio de tamaño no reinicia la aparición);
+        # otro efecto arranca de cero.
+        if effect_name != self._effect_name or self._animation is None:
+            self._started_at = self.now()
+        self._effect_name = effect_name
+        self._animation = create_animation(effect_name, canvas, self.theme, self.random)
+        self._settled = create_animation("quieto", canvas, self.theme, self.random)
+        self._rows = len(self._header_lines(self._settled.frame(0)))
+        return True
+
+    def _set_scroll_region(self) -> None:
+        self.stream.write(f"{SEQUENCES['save_cursor']}{_scroll_region(self._rows + 1, self.stream.rows)}{SEQUENCES['restore_cursor']}")
+
+    def switch_effect(self, step: int) -> None:
+        """El efecto siguiente (1) o el anterior (-1), en círculo; lo guarda y avisa en la línea de meta."""
+        with self._lock:
+            if not self._pinned:
+                return
+            index = self.effects.index(self._effect_name)
+            next_name = self.effects[(index + step + len(self.effects)) % len(self.effects)]
+            previous_rows = self._rows
+            if not self._load(next_name):
+                return
+            try:
+                if self.config_file:
+                    save_effect(self.config_file, next_name)
+                detail = f"· {EFFECTS[next_name].description} · guardado"
+                self._notice = {
+                    "plain": f"{NOTICE_MARK} {next_name} {detail}",
+                    "text": f"{self._paint(self.theme['highlight'], NOTICE_MARK)} {self._accent(next_name)} {self._muted(detail)}",  # type: ignore[arg-type]
+                    "until": self.now() + SWITCH_NOTICE_MS,
+                }
+            except OSError as write_error:
+                warning = f"⚠ no pude guardar la elección ({_error_code(write_error)})"
+                self._notice = {"plain": warning, "text": self._paint(WARNING_COLOR, warning), "until": self.now() + SWITCH_NOTICE_MS}
+            if self._rows != previous_rows:
+                self._set_scroll_region()
+            self._draw(self._animation.frame(0))
+
+    def _load_largest_fitting(self) -> bool:
+        """El tamaño más grande que entra a lo ancho y deja MINIMUM_SCROLL_ROWS filas libres; False si ninguno."""
+        size = LARGEST_SIZE
+        while size >= 1:
+            if not self._load(self._effect_name, size):
+                return False
+            if (self.stream.rows or 0) - self._rows >= MINIMUM_SCROLL_ROWS:
+                self._size = self._loaded_size
+                return True
+            size = min(size, self._loaded_size or size) - 1
+        return False
+
+    def _enter_alternate_screen(self) -> str:
+        if self._alternate:
+            return ""
+        self._alternate = True
+        self._lines_before_alternate = self._printed_lines
+        return SEQUENCES["enter_alternate_screen"]
+
+    def _leave_alternate_screen(self) -> str:
+        """Vuelve a la pantalla normal y deja ahí lo que se escribió mientras estaba la alternativa: el encabezado
+        quieto, las líneas fijas y la línea a medias, para que el historial de la terminal conserve la corrida."""
+        if not self._alternate:
+            return ""
+        self._alternate = False
+        pending = min(self._printed_lines - self._lines_before_alternate, len(self._transcript))
+        # El encabezado va solo si entra a lo ancho de la ventana de ahora: si no, solo las líneas.
+        header = self._header_lines(self._settled.frame(0)) if self._load(self._effect_name) else []
+        lines = [*header, *self._transcript[len(self._transcript) - pending:]]
+        return f"{SEQUENCES['leave_alternate_screen']}{''.join(f'{line}' + chr(10) for line in lines)}{self._partial_line}"
+
+    def _relayout(self) -> None:
+        """Redibuja todo en una sola escritura: el encabezado al tamaño más grande que entra, debajo las últimas líneas
+        fijas y el bloque vivo. No borra la pantalla entera (en Windows, `ESC[2J` pasa por ConPTY y se ve en blanco en
+        medio del arrastre): cada fila se borra justo antes de escribirla y al final se borra lo que sobra. Si el
+        encabezado no entra, queda en pausa (solo lo de debajo, sin región de scroll) y vuelve en el próximo cambio de
+        tamaño que le deje lugar."""
+        self._last_relayout_at = self.now()
+        fits = self._load_largest_fitting()
+        # Si el encabezado nunca apareció y sigue sin entrar, la pantalla normal queda como está: el script escribe ahí
+        # sin redibujo, y `unpin()` no tiene nada que devolver (ni el cursor).
+        if not fits and not self._alternate:
+            return
+        if fits and not self._pinned:
+            self._pinned = True
+        if not fits and self._pinned:
+            self._pinned = False
+            self._notice = None
+        clear_line = SEQUENCES["clear_line"]
+        output = SEQUENCES["begin_synchronized_update"] + (self._enter_alternate_screen() if fits else "")
+        output += f"{SEQUENCES['reset_scroll_region']}{SEQUENCES['hide_cursor']}{SEQUENCES['home']}"
+        if fits:
+            frame = self._animation.frame(self.now() - self._started_at)
+            output += "".join(f"{_move_to(index + 1)}{clear_line}{line}" for index, line in enumerate(self._header_lines(frame)))
+            output += f"{_scroll_region(self._rows + 1, self.stream.rows)}{_move_to(self._rows + 1)}"
+        live_rows = physical_rows(self._live_lines, self.stream.columns) if self._live_lines else 0
+        tail = self._transcript_tail(max(0, (self.stream.rows or 0) - (self._rows if fits else 0) - live_rows - 1))
+        output += "".join(f"{clear_line}{line}\n" for line in tail) + f"{clear_line}{self._partial_line}"
+        live = self._draw_live()
+        if self._live_lines:
+            live = clear_line + live.replace("\n", f"\n{clear_line}")
+        self.stream.write(f"{output}{live}{SEQUENCES['erase_below']}{SEQUENCES['end_synchronized_update']}")
+
+    def on_resize(self) -> None:
+        """Se llama cuando cambia el tamaño de la ventana (el hilo de la animación lo detecta solo). La terminal ya
+        reacomodó lo dibujado al nuevo ancho (parte o une filas): se reemplaza enseguida, sin esperar a que termine el
+        arrastre, y una vez más cuando el tamaño queda quieto RESIZE_SETTLE_MS."""
+        with self._lock:
+            if not self._wanted:
+                return
+            self._resized_at = self.now()
+            self._settle_pending = True
+            if self._resized_at - self._last_relayout_at >= RESIZE_REDRAW_MS:
+                self._relayout()
+
+    def _animate(self) -> None:
+        """Hilo del encabezado: anima mientras está fijo y, mientras se lo quiere fijo (hasta `unpin`), mira el
+        tamaño de la ventana, también en pausa: Python no recibe el evento de cambio de tamaño que tiene Node."""
+        while not self._stop.wait(FRAME_MS / 1000):
+            with self._lock:
+                if not self._wanted:
+                    return
+                measured = (self.stream.columns, self.stream.rows)
+                if measured != self._measured:
+                    self._measured = measured
+                    self.on_resize()
+                if self._settle_pending and self.now() - self._resized_at >= RESIZE_SETTLE_MS:
+                    self._settle_pending = False
+                    self._relayout()
+                    continue
+                if self._pinned:
+                    self._draw(self._animation.frame(self.now() - self._started_at))
+
+    def pin(self) -> bool:
+        """Limpia la pantalla, fija el encabezado y empieza a animarlo. Devuelve False (sin tocar la terminal) si la
+        terminal no lo admite (`can_pin_header`) o si ahora no hay lugar: un nombre que no entra o menos de
+        MINIMUM_SCROLL_ROWS filas libres debajo. Sin lugar sigue atento al tamaño de la ventana y aparece solo cuando
+        entra; hasta `unpin()`."""
+        with self._lock:
+            if self._pinned:
+                return True
+            if not can_pin_header(self.stream, self.env):
+                return False
+            if not self._wanted:
+                self._wanted = True
+                self._measured = (self.stream.columns, self.stream.rows)
+                self._stop.clear()
+                self._thread = threading.Thread(target=self._animate, name="vivid-pinned-header", daemon=True)
+                self._thread.start()
+            if not self._load(self._effect_name):
+                return False
+            if (self.stream.rows or 0) - self._rows < MINIMUM_SCROLL_ROWS:
+                return False
+            self.stream.write(f"{self._enter_alternate_screen()}{SEQUENCES['clear_screen']}{SEQUENCES['hide_cursor']}")
+            self.stream.write(f"{_scroll_region(self._rows + 1, self.stream.rows)}{_move_to(self._rows + 1)}")
+            self._pinned = True
+            self._size = self._loaded_size
+            self._draw(self._animation.frame(0))
+            return True
+
+    def unpin(self, redraw: bool = True) -> None:
+        """Suelta el encabezado para siempre: deja el degradé quieto, devuelve el scroll normal y el cursor, y deja de
+        mirar el tamaño de la ventana. Se puede llamar varias veces."""
+        with self._lock:
+            was_pinned = self._pinned
+            self._wanted = False
+            self._settle_pending = False
+            self._stop.set()
+            if was_pinned:
+                self._pinned = False
+                self._notice = None
+                if redraw and not self._alternate:
+                    self._draw(self._settled.frame(0))
+            if was_pinned or self._alternate:
+                reset = f"{SEQUENCES['save_cursor']}{SEQUENCES['reset_scroll_region']}{SEQUENCES['restore_cursor']}"
+                reset = SEQUENCES["reset_scroll_region"] if self._alternate else reset
+                self.stream.write(f"{reset}{self._leave_alternate_screen()}{SEQUENCES['show_cursor']}")
+        thread = self._thread
+        self._thread = None
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(FRAME_MS * 5 / 1000)
+
+def create_pinned_header(name: str, version: str, description: str, effect: str, **options) -> PinnedHeader:
+    """Crea el encabezado fijo, como `createPinnedHeader` de Node."""
+    return PinnedHeader(name, version, description, effect, **options)

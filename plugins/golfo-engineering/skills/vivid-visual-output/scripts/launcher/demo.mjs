@@ -193,11 +193,14 @@ process.on('uncaughtException', (caughtError) => {
   process.exit(1);
 });
 
-// Un SIGTERM (del proceso padre o de `kill`) no pasa por el teclado ni por las excepciones: sin esto, la shell
-// quedaría con la región de scroll fija y el cursor oculto.
-process.on('SIGTERM', () => {
-  restoreTerminal();
-  process.exit(143);
-});
+// Un SIGTERM o un SIGINT de verdad (del proceso padre o de `kill`; el Ctrl+C del teclado llega como tecla) no pasan
+// por el teclado ni por las excepciones: sin esto, la shell quedaría en modo crudo, con la región de scroll fija y el
+// cursor oculto.
+for (const [signalName, exitCode] of [['SIGTERM', 143], ['SIGINT', 130]]) {
+  process.on(signalName, () => {
+    restoreTerminal();
+    process.exit(exitCode);
+  });
+}
 
 process.exit(await main());
