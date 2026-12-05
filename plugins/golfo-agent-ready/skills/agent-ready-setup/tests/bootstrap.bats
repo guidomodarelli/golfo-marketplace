@@ -3222,7 +3222,7 @@ EOF
 commit_agents_and_detach_security_rule() {
   git config user.email agent-ready-tests@example.com
   git config user.name "Agent Ready Tests"
-  git add .agents
+  git add .agents .claude/rules/react-security.md
   git commit -qm "agent-ready assets"
   printf '%s\n' 'Project addition.' >> .agents/rules/react-security.md
   git commit -qam "edit security rule"
@@ -3334,6 +3334,45 @@ commit_agents_and_detach_security_rule() {
   [ "$status" -eq 0 ]
   [ -z "$(git config --get hook.agent-ready-relink.event)" ]
   [ ! -e "$(git rev-parse --git-path hooks)/post-index-change" ]
+}
+
+# bats test_tags=area:relink-hook
+@test "relink hook preserves a detached tracked Claude agent with different content" {
+  mkdir -p .agents/agents .claude/agents
+  printf 'model: inherit\r\n' > .agents/agents/reviewer.md
+  printf 'model: sonnet\r\n' > .claude/agents/reviewer.md
+  printf '%s\n' agents/reviewer.md > .claude/.agent-ready-hard-link-views
+  git config core.autocrlf true
+  git add .agents/agents/reviewer.md .claude/agents/reviewer.md
+
+  run sh "$skill_dir/assets/common/hooks/relink-hard-link-views.sh"
+
+  [ "$status" -eq 0 ]
+  printf 'model: sonnet\r\n' | cmp -s - .claude/agents/reviewer.md
+  [ ! .claude/agents/reviewer.md -ef .agents/agents/reviewer.md ]
+  git diff --quiet -- .claude/agents/reviewer.md
+}
+
+# bats test_tags=area:relink-hook
+@test "relink hook preserves CRLF in a detached view when the source still uses LF" {
+  mkdir -p .agents/rules .claude/rules
+  printf 'Shared rule\n' > .agents/rules/shared.md
+  printf 'Shared rule\r\n' > .claude/rules/shared.md
+  printf '%s\n' rules/shared.md > .claude/.agent-ready-hard-link-views
+  git config core.autocrlf true
+  git add .agents/rules/shared.md .claude/rules/shared.md
+
+  run sh "$skill_dir/assets/common/hooks/relink-hard-link-views.sh"
+
+  [ "$status" -eq 0 ]
+  printf 'Shared rule\r\n' | cmp -s - .claude/rules/shared.md
+  [ ! .claude/rules/shared.md -ef .agents/rules/shared.md ]
+
+  printf 'Shared rule\r\n' > .agents/rules/shared.md
+  run sh "$skill_dir/assets/common/hooks/relink-hard-link-views.sh"
+
+  [ "$status" -eq 0 ]
+  [ .claude/rules/shared.md -ef .agents/rules/shared.md ]
 }
 
 # Builds a PATH that only exposes the given fake provider CLIs plus system tools.

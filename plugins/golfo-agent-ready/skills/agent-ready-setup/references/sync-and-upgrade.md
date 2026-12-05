@@ -110,10 +110,13 @@ La proyección automática de assets:
   las registradas, las de assets borrados. Mientras existan vistas por hard link
   registra en la config local de git el hook `hook.agent-ready-relink`
   (`post-index-change`), que corre `.agents/hooks/relink-hard-link-views.sh` después
-  de reset, stash, cherry-pick, revert o abortar un merge o rebase. En una rama
-  sin ese script, como una anterior a la adopción, el hook sale en silencio. Al ser un hook
-  por config convive con `core.hooksPath` (husky, lefthook) y con hooks propios sin
-  tocarlos. Si la versión de git no soporta hooks por config, instala el archivo
+  de reset, stash, cherry-pick, revert o abortar un merge o rebase. El hook
+  reenlaza una vista existente solo si sus bytes coinciden con los del asset.
+  Así preserva el contenido específico de Claude y los finales de línea del checkout.
+  En una rama sin ese script, como una anterior a la adopción, el hook sale en
+  silencio. Al ser un hook por config convive con `core.hooksPath` (husky, lefthook)
+  y con hooks propios sin tocarlos. Si la versión de git no soporta hooks por
+  config, instala el archivo
   `.git/hooks/post-index-change`; con `core.hooksPath` o un hook propio no lo pisa
   y lo reporta como conflicto.
 - El hook `UserPromptSubmit` de Claude Code corre el mismo script en cada prompt.

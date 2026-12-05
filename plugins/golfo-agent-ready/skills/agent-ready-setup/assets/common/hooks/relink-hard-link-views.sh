@@ -25,6 +25,11 @@ while IFS= read -r relative; do
   [ -f "$source_path" ] && [ ! -L "$source_path" ] || continue
   [ ! -L "$view_path" ] || continue
   [ "$view_path" -ef "$source_path" ] && continue
+  # A hard link would replace the view's bytes, including provider-specific content
+  # and line endings that Git chose for this path.
+  if [ -e "$view_path" ] && ! cmp -s "$source_path" "$view_path"; then
+    continue
+  fi
   if ! ln -f "$source_path" "$view_path" 2>/dev/null; then
     printf '[agent-ready] Aviso: no se pudo reenlazar %s; corré el sync de agent-ready.\n' "$view_path" >&2
   fi
