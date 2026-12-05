@@ -507,6 +507,10 @@ class PinnedHeader:
         tamaño que le deje lugar."""
         self._last_relayout_at = self.now()
         fits = self._load_largest_fitting()
+        # Si el encabezado nunca apareció y sigue sin entrar, la pantalla normal queda como está: el script escribe ahí
+        # sin redibujo, y `unpin()` no tiene nada que devolver (ni el cursor).
+        if not fits and not self._alternate:
+            return
         if fits and not self._pinned:
             self._pinned = True
         if not fits and self._pinned:
