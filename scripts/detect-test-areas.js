@@ -21,8 +21,9 @@
  *   `shell` job does not count. Neither does adding, changing or removing a job outside the area
  *   together with its check in the `Tests` job: before comparing, the references to jobs outside the
  *   area are taken out of each agent-ready job (their id in `needs:`, an env line set only from
- *   `needs.<job>.…`, and an `if … fi` block that tests that variable). Any other edit to those
- *   references still counts.
+ *   `needs.<job>.…`, and an `if … fi` block that tests that variable and reads nothing else: no other
+ *   variable, no `${{ }}` expression, no mention of the area). Any other edit to those references
+ *   still counts, including a block that mixes that variable with agent-ready logic.
  * If either file cannot be parsed, any change to it counts.
  *
  * Any event other than `pull_request` (a push to main, workflow_dispatch) runs every area. If the
@@ -86,6 +87,10 @@ const WORKFLOW_NEEDS_LINE = /^(\s*needs:\s*)(\[[^\]]*\]|[\w-]+)(\s*(#.*)?)$/;
 const WORKFLOW_NEEDS_ENV_LINE = /^\s*([A-Za-z_]\w*):\s*\$\{\{\s*needs\.([\w-]+)\.[\w.-]+\s*\}\}\s*$/;
 const SHELL_IF_LINE = /^\s*if\s.*;\s*then\s*(#.*)?$/;
 const SHELL_FI_LINE = /^\s*fi\s*(#.*)?$/;
+/** A `$NAME` or `${NAME…}` read in a shell line; the name is the first group. */
+const SHELL_VARIABLE_READ = /\$\{?([A-Za-z_]\w*)/g;
+/** The start of a GitHub Actions expression (`${{ … }}`). */
+const WORKFLOW_EXPRESSION_START = '${{';
 
 /**
  * Executes a Git command from the current directory and returns stdout.
@@ -249,6 +254,25 @@ function readsVariable(line, variableNames) {
 }
 
 /**
+ * Tells whether a shell block concerns only jobs outside the area: every variable it reads is one of
+ * their result variables, and it has no workflow expression nor any mention of the area. A block that
+ * mixes in anything else (an agent-ready variable in the condition or the body) is kept and compared.
+ *
+ * @param {string[]} blockLines The lines from the `if` to its `fi`.
+ * @param {Set<string>} outsideVariables The variables set only from jobs outside the area.
+ * @returns {boolean} True when the block can be taken out.
+ */
+function concernsOnlyOutsideJobs(blockLines, outsideVariables) {
+  return blockLines.every((line) => {
+    if (line.includes(WORKFLOW_EXPRESSION_START) || line.includes(AGENT_READY_JOB_MARKER)) {
+      return false;
+    }
+    const readNames = [...line.matchAll(SHELL_VARIABLE_READ)].map((match) => match[1]);
+    return readNames.every((name) => outsideVariables.has(name));
+  });
+}
+
+/**
  * Takes out of an agent-ready job its references to jobs outside the area, so adding or removing one of
  * those jobs together with its check does not count as a change to the area. Only the exact forms it
  * knows are taken out; anything else stays and is compared as it is.
@@ -298,6 +322,10 @@ function withoutOutsideJobReferences(jobText, outsideJobIds) {
     }
     if (depth > 0) {
       throw new Error(`the block «${line.trim().slice(0, 60)}» has no closing fi`);
+    }
+    if (!concernsOnlyOutsideJobs(keptLines.slice(index, end), resultVariables)) {
+      lines.push(line);
+      continue;
     }
     index = end - 1;
   }

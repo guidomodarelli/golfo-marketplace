@@ -286,6 +286,35 @@ run_detect() {
   [[ "$output" == *"agent_ready=false"* ]]
 }
 
+@test "a check on an outside job result that also reads agent-ready logic still runs the agent_ready area" {
+  write_gate_workflow yes
+  use_as_base "Add the final gate with an extra job"
+  sed -i.bak 's/if \[\[ "\$EXTRA_RESULT" != success \]\]; then/if [[ "$EXTRA_RESULT" != success || "$AGENT_READY_NEEDED" == true ]]; then/' .github/workflows/tests.yml
+  rm -f .github/workflows/tests.yml.bak
+  commit_all "Mix an agent-ready variable into the extra check"
+  run_detect
+  [[ "$output" == *"agent_ready=true"* ]]
+  [[ "$output" == *"tests.yml changed: job tests"* ]]
+
+  # Agent-ready logic inside the body of that check counts too.
+  git reset -q --hard main
+  sed -i.bak 's/echo "::error::Extra ended with \$EXTRA_RESULT."/expected="$AGENT_READY_NEEDED"/' .github/workflows/tests.yml
+  rm -f .github/workflows/tests.yml.bak
+  commit_all "Read an agent-ready variable inside the extra check"
+  run_detect
+  [[ "$output" == *"agent_ready=true"* ]]
+  [[ "$output" == *"tests.yml changed: job tests"* ]]
+
+  # So does a workflow expression inside it.
+  git reset -q --hard main
+  sed -i.bak 's/echo "::error::Extra ended with \$EXTRA_RESULT."/echo "${{ needs.changes.outputs.agent_ready }}"/' .github/workflows/tests.yml
+  rm -f .github/workflows/tests.yml.bak
+  commit_all "Use a workflow expression inside the extra check"
+  run_detect
+  [[ "$output" == *"agent_ready=true"* ]]
+  [[ "$output" == *"tests.yml changed: job tests"* ]]
+}
+
 @test "an if block on an outside job result without its fi runs the agent_ready area" {
   write_gate_workflow no
   use_as_base "Add the final gate"
