@@ -35,6 +35,7 @@ Un segundo workflow que responde a menciones `@claude` (por ejemplo `claude.yml`
 | Review fallida | Ese run terminó `failure`, `timed_out`, `startup_failure` o `cancelled` sin otro run más nuevo del mismo head |
 | Review limpia | Run `success` y ningún hallazgo nuevo de `claude[bot]` (ver «Review limpia») |
 | Severidad | No hay badges: el plugin solo publica hallazgos que validó como de alta señal |
+| Hallazgo único menor | No lo define: sin badges no hay severidad que leer. Claude nunca dispara la «Última ronda por hallazgo menor»; solo puede frenarla con ítems pendientes (ver ese punto en `SKILL.md`) |
 | Modos de fix | Solo `local`, aunque `{{FIX_MODE}}` sea `codex` o `auto` para los hallazgos de Codex |
 | Cierre | `closeout.sh --reviewer claude` |
 

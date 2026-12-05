@@ -87,7 +87,10 @@ Por qué el loop funciona como funciona: útil para cambiar la skill, no para co
   limitada al delta, así que cada ronda pide un `@codex review` liso y el registro de
   `outcomes` cierra los hallazgos repetidos; los fixes cubren la clase
   de bug dentro del PR y, al terminar la ronda `{{MAX_REVIEW_ROUNDS}}`, el loop deja de
-  pedir reviews y mergea sin preguntar tras el gate de CI, avisando qué quedó `failed`. Si las rondas solo corrigen tests o evals, el loop corta antes:
+  pedir reviews y mergea sin preguntar tras el gate de CI, avisando qué quedó `failed`. Una review de
+  Codex con un único hallazgo `P2` o menor corta igual, antes del tope: Codex ya revisa en profundidad,
+  y si una pasada completa solo encontró eso, otra ronda casi nunca cambia el resultado y gasta
+  tokens (pedido del usuario, «Última ronda por hallazgo menor»). Si las rondas solo corrigen tests o evals, el loop corta antes:
   tras `{{MAX_TEST_ONLY_ROUNDS}}` rondas seguidas así, mergea si pasa el gate de CI, porque
   esos hallazgos suelen ser variantes de las mismas aserciones y no defectos del producto.
   La política completa es compartida con `review-fix-loop`.
