@@ -267,6 +267,11 @@ const CLI_INPUTS = [
   JSON.stringify(GROUP_CASES.flat()),
   JSON.stringify(FUZZ_GROUPS.flat()),
   '{"groups":[{"name":"a","labels":["\\ud83e\\uddea test"]},{"name":5,"labels":[]},{"name":null,"labels":["x"]}]}',
+  // Un nombre que es un número se muestra como String(número) de JavaScript: forma corta, exponente fuera de
+  // [1e-7, 1e21), redondeo a double, Infinity fuera de rango y -0 como 0.
+  `[${['1e5', '5.0', '-0', '1E+2', '0.00000015', '0.0000015', '1e21', '123456789012345678901', '9007199254740993', '1e400',
+    '-1e400', '1e-400', '5e-324', '-12.5e-3', '1e0000000000005', '0.30000000000000004']
+    .map((name) => `{"name":${name},"labels":["🧪 a","b"]}`).join(',')}]`,
   // Surrogates sueltos en escapes: cada uno queda como U+FFFD y el escape que sigue se procesa igual.
   '[{"labels":["🧪 \\ud800\\u0061","🧪 \\ud800\\ud83e\\uddea x","🧪 \\udc00\\ud800 y","🧪 \\ud800\\ud800\\udc00 z","🧪 \\ud800"]}]',
   '[]',

@@ -3,7 +3,7 @@ name: cross-language-parity
 description: "Mantiene idénticas las versiones de un mismo componente escritas en varios lenguajes (por ejemplo catalog.mjs, catalog.sh, catalog.py y catalog.ps1, o un SDK en Node y en Python): todo cambio, agregado o eliminación se hace en todas en el mismo cambio, con un caso en una suite de conformidad que compara bytes (drivers por lenguaje, fuzz con semilla, matriz de runtimes en CI), y lo verifica con check-parity-diff.mjs antes de cerrar. Usar siempre, sin pedido explícito (con `~/.work`, solo a pedido), al tocar un archivo que tiene hermanos con el mismo nombre en otro lenguaje o que figura en un parity.json, al portar un script o una librería a otro lenguaje, o cuando pidan «que dé lo mismo en bash y en Python», «paridad byte a byte» o «portalo a PowerShell», aunque el pedido nombre un solo lenguaje. No para traducir un snippet suelto que no va a convivir con el original."
 license: MIT
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
   author: "Guido Modarelli"
   category: "engineering"
   tags: "parity, ports, multi-language, conformance, byte-for-byte, testing"
@@ -26,10 +26,23 @@ Todo cambio, agregado o eliminación de comportamiento se hace **en todas las ve
 commit o PR), y suma a la suite de conformidad el caso que lo prueba. Vale aunque el pedido nombre un solo lenguaje:
 «arreglá esto en el script de bash» incluye revisar la versión de Node y la de Python.
 
-Una sola excepción: un bug que existe en **una** versión. Se arregla ahí y se suma el caso que falla en esa versión sin
+**La corrección es siempre la correcta y completa.** Correcta es la que da la versión de referencia (o la
+especificación, si la referencia también falla), no la que menos cuesta en el lenguaje que estás tocando. Completa
+quiere decir:
+
+- Se arregla en **cada** versión donde falla, no solo en la que nombró el pedido.
+- Toda divergencia o bug que aparezca en el camino (en la suite, en una review, leyendo el código de otra versión,
+  probando un borde) se arregla en el mismo cambio, con su caso en la suite. También los errores que el propio fix
+  haga aparecer.
+- Si el mismo error está en otras versiones, se arregla ahí también.
+- No se deja como follow-up, nota en el PR ni «límite conocido» algo que se puede corregir: un comportamiento
+  distinto que nadie arregla es justo la divergencia que esta skill existe para evitar. Si el arreglo es grande, va
+  igual en este cambio o en el PR siguiente, encadenado y arrancado ya, nunca «para más adelante».
+
+Una sola excepción a tocar todas: un bug que existe en **una** versión. Se arregla ahí y se suma el caso que falla en esa versión sin
 el fix y ya pasa en las otras. Ese caso es la prueba de que las otras no necesitaban cambios.
 
-Si una versión no puede dar exactamente lo mismo (un límite del runtime), no se deja en silencio: se documenta como
+Si una versión no puede dar exactamente lo mismo porque el runtime lo impide (no porque cueste), no se deja en silencio: se documenta como
 límite conocido en el encabezado de esa versión y en la suite, con el caso que lo muestra.
 
 ## Flujo
@@ -75,4 +88,5 @@ Informá en el reporte (y en el PR):
 - Qué versiones cambiaron y, si alguna no, el caso de la suite que prueba que no hacía falta.
 - Los casos que sumaste a la suite y con qué runtimes corrió (y cuáles no había en la máquina, para que los cubra la CI).
 - La salida de `check-parity-diff.mjs`.
-- Los límites conocidos que quedaron documentados.
+- Las divergencias que aparecieron en el camino y cómo quedaron arregladas en cada versión.
+- Los límites conocidos que quedaron documentados (solo los que el runtime impide corregir).

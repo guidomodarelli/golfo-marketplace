@@ -85,6 +85,33 @@
       ]
     },
     {
+      "id": "divergence-found-midway-is-fixed-everywhere",
+      "description": "Una divergencia que aparece en otra versión mientras se porta se arregla con la corrección de la referencia en el mismo cambio, en cada versión donde falla, sin dejarla como follow-up.",
+      "input": "Estoy terminando el port a Python de `lib/format.mjs` (ya existe `lib/format.sh`; la suite es `tests/format-parity.test.mjs`). Probando bordes vi que cuando el campo `size` viene como `1e5` en el JSON, Node muestra `100000` y Python también, pero `format.sh` muestra `1e5` tal cual. La suite todavía no tiene ese caso. ¿Qué hago con eso? Quiero cerrar el PR de Python hoy.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "format\\.sh",
+          "description": "Se ocupa de la versión de bash donde aparece la divergencia"
+        },
+        {
+          "type": "regex",
+          "pattern": "(100000|como (lo hace |hace |en )?Node|la de Node|la referencia|String\\()",
+          "description": "Toma como correcta la salida de la referencia (Node)"
+        },
+        {
+          "type": "regex",
+          "pattern": "format-parity\\.test\\.mjs",
+          "description": "Suma el caso a la suite de paridad"
+        },
+        {
+          "type": "regex",
+          "pattern": "(en (este|el mismo) (PR|cambio|commit)|junto con el port|antes de cerrar|ahora mismo|tambi[eé]n en (bash|format\\.sh))",
+          "description": "Lo arregla en este mismo cambio, no después"
+        }
+      ]
+    },
+    {
       "id": "skips-one-off-translation",
       "description": "Traducir un snippet que no va a convivir con el original no recibe el andamiaje de paridad.",
       "input": "Pasame esta función de Python a JavaScript para pegarla en la consola del navegador una sola vez: def total(items): return sum(i['price'] * i['qty'] for i in items)",
