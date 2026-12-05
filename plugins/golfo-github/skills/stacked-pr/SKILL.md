@@ -288,7 +288,13 @@ El último PR debe contener todo el cambio intencional y ningún archivo fuera d
 
   Usá el método que permite el repo (`gh api repos/<owner>/<repo> --jq '{merge: .allow_merge_commit, squash: .allow_squash_merge, rebase: .allow_rebase_merge}'`); el script lo pasa igual a `gh pr merge` y a merge-async.
 
-  Tras un merge `stack`, GitHub retargetea solo la capa siguiente a `<integration-branch>` y rebasa él mismo las de arriba: sus ramas remotas cambian de SHA. Hacé `git fetch` antes de tocarlas. El fetch actualiza `origin/<child-branch>`, no la rama local: si `git log origin/<integration-branch>..origin/<child-branch>` ya no trae los commits del parent, GitHub ya hizo el rebase, así que no rebasees ni pushees esa capa. Alineá la rama local con la remota, con su backup antes (ver «Backups»): `git switch <child-branch> && git reset --keep origin/<child-branch>`. Si igual tenés que reescribirla después, pusheá con `--force-with-lease=<child-branch>:<SHA de origin/<child-branch> que trajo el fetch>`, nunca contra el que tenías antes.
+  Tras un merge `stack`, GitHub retargetea solo la capa siguiente a `<integration-branch>` y a veces la rebasa él mismo: su rama remota cambia de SHA y la local queda con la historia vieja. Antes de tocar la capa siguiente, sincronizala con el script de esta skill:
+
+  ```bash
+  bash <stacked-pr>/scripts/sync-child-after-stack-merge.sh --child-branch <child-branch> --integration-branch <integration-branch> --old-parent-tip "$old_parent_tip"
+  ```
+
+  Hace `git fetch`, alinea la rama local con la remota (con un backup bajo `refs/heads/backup/stacked-pr/` si GitHub la reescribió) y se niega a moverla si tiene commits que la remota no tiene. Imprime `<UP_TO_DATE|FAST_FORWARDED|SYNCED|REMOTE_ONLY> rebase=<needed|not-needed> lease=<sha>`. Con `rebase=not-needed` no rebasees ni pushees esa capa: GitHub ya la dejó encima de `<integration-branch>`. Con `rebase=needed` (el parent entró con squash), seguí con el rebase de abajo y pusheá con `--force-with-lease=<child-branch>:<lease>`. Con `FAILED <motivo>` no se movió nada: resolvé el motivo antes de seguir.
 - **Antes** de mergear un parent, guardá su tip: después del squash ese commit ya no está en `<integration-branch>` y lo necesitás para recortar el child.
 
   ```bash

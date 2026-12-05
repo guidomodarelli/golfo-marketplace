@@ -465,18 +465,13 @@
         },
         {
           "type": "regex",
-          "pattern": "git fetch",
-          "description": "Hace fetch antes de tocar el child"
-        },
-        {
-          "type": "regex",
           "pattern": "(GitHub|ya)[^.]{0,120}(rebas|retarget)",
           "description": "Sabe que GitHub puede haber rebasado o retargeteado el #51 solo"
         },
         {
-          "type": "regex",
-          "pattern": "reset --keep origin/|merge --ff-only origin/|reset --hard origin/feature/api-backend",
-          "description": "Alinea la rama local del #51 con la que rebasó GitHub antes de seguir"
+          "type": "contains",
+          "description": "Sincroniza la rama local del #51 con el script después del merge",
+          "value": "sync-child-after-stack-merge.sh"
         }
       ]
     }
