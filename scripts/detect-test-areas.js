@@ -18,7 +18,11 @@
  *   Adding the script of another suite, or a step to the `test` aggregate, does not count.
  * - `.github/workflows/tests.yml`: anything outside `jobs:`, and any job that mentions `agent_ready`
  *   (the jobs gated on the area, the detection job and the final `Tests` check). A step added to the
- *   `shell` job does not count.
+ *   `shell` job does not count. Neither does adding, changing or removing a job outside the area
+ *   together with its check in the `Tests` job: before comparing, the references to jobs outside the
+ *   area are taken out of each agent-ready job (their id in `needs:`, an env line set only from
+ *   `needs.<job>.…`, and an `if … fi` block that tests that variable). Any other edit to those
+ *   references still counts.
  * If either file cannot be parsed, any change to it counts.
  *
  * Any event other than `pull_request` (a push to main, workflow_dispatch) runs every area. If the
@@ -76,6 +80,12 @@ const WORKFLOW_JOBS_LINE = /^jobs:\s*(#.*)?$/;
 const WORKFLOW_JOB_KEY_LINE = /^ {2}([\w-]+):\s*(#.*)?$/;
 const WORKFLOW_BLANK_OR_COMMENT_LINE = /^\s*(#.*)?$/;
 const WORKFLOW_TOP_LEVEL_LINE = /^[^\s#]/;
+/** `needs: [a, b]` or `needs: a` of a job, the only forms whose ids of other jobs are taken out. */
+const WORKFLOW_NEEDS_LINE = /^(\s*needs:\s*)(\[[^\]]*\]|[\w-]+)(\s*(#.*)?)$/;
+/** An env line whose whole value is one `${{ needs.<job>.<field> }}` expression. */
+const WORKFLOW_NEEDS_ENV_LINE = /^\s*([A-Za-z_]\w*):\s*\$\{\{\s*needs\.([\w-]+)\.[\w.-]+\s*\}\}\s*$/;
+const SHELL_IF_LINE = /^\s*if\s.*;\s*then\s*(#.*)?$/;
+const SHELL_FI_LINE = /^\s*fi\s*(#.*)?$/;
 
 /**
  * Executes a Git command from the current directory and returns stdout.
@@ -213,6 +223,88 @@ function agentReadyJobTexts(workflow) {
 }
 
 /**
+ * Lists the jobs outside the area: those that do not mention it in any version where they exist.
+ *
+ * @param {{jobs: Map<string, string>}[]} workflows Both versions of the workflow, split by splitWorkflowJobs.
+ * @returns {Set<string>} The ids of the jobs outside the area.
+ */
+function jobsOutsideArea(workflows) {
+  const jobIds = new Set(workflows.flatMap((workflow) => [...workflow.jobs.keys()]));
+  return new Set(
+    [...jobIds].filter((jobId) =>
+      workflows.every((workflow) => !(workflow.jobs.get(jobId) ?? '').includes(AGENT_READY_JOB_MARKER)),
+    ),
+  );
+}
+
+/**
+ * Tells whether a shell line reads one of the variables.
+ *
+ * @param {string} line A line of a `run:` script.
+ * @param {Set<string>} variableNames Variable names.
+ * @returns {boolean} True when the line uses `$NAME` or `${NAME…}` of one of them.
+ */
+function readsVariable(line, variableNames) {
+  return [...variableNames].some((name) => new RegExp(`\\$\\{?${name}(?![\\w])`).test(line));
+}
+
+/**
+ * Takes out of an agent-ready job its references to jobs outside the area, so adding or removing one of
+ * those jobs together with its check does not count as a change to the area. Only the exact forms it
+ * knows are taken out; anything else stays and is compared as it is.
+ *
+ * @param {string} jobText The text of an agent-ready job.
+ * @param {Set<string>} outsideJobIds The jobs outside the area (see jobsOutsideArea).
+ * @returns {string} The job without those references.
+ * @throws {Error} When an `if` block that tests one of their variables has no closing `fi`.
+ */
+function withoutOutsideJobReferences(jobText, outsideJobIds) {
+  const resultVariables = new Set();
+  const keptLines = [];
+  for (const line of jobText.split('\n')) {
+    const needsLine = WORKFLOW_NEEDS_LINE.exec(line);
+    if (needsLine) {
+      const [, prefix, value, suffix] = needsLine;
+      const jobIds = value.replace(/^\[|\]$/g, '').split(',').map((jobId) => jobId.trim()).filter(Boolean);
+      const keptIds = jobIds.filter((jobId) => !outsideJobIds.has(jobId));
+      keptLines.push(value.startsWith('[') ? `${prefix}[${keptIds.join(', ')}]${suffix}` : `${prefix}${keptIds.join(', ')}${suffix}`);
+      continue;
+    }
+    const envLine = WORKFLOW_NEEDS_ENV_LINE.exec(line);
+    if (envLine && outsideJobIds.has(envLine[2])) {
+      resultVariables.add(envLine[1]);
+      continue;
+    }
+    keptLines.push(line);
+  }
+  if (resultVariables.size === 0) {
+    return keptLines.join('\n');
+  }
+  const lines = [];
+  for (let index = 0; index < keptLines.length; index += 1) {
+    const line = keptLines[index];
+    if (!(SHELL_IF_LINE.test(line) && readsVariable(line, resultVariables))) {
+      lines.push(line);
+      continue;
+    }
+    let depth = 1;
+    let end = index + 1;
+    for (; end < keptLines.length && depth > 0; end += 1) {
+      if (SHELL_IF_LINE.test(keptLines[end])) {
+        depth += 1;
+      } else if (SHELL_FI_LINE.test(keptLines[end])) {
+        depth -= 1;
+      }
+    }
+    if (depth > 0) {
+      throw new Error(`the block «${line.trim().slice(0, 60)}» has no closing fi`);
+    }
+    index = end - 1;
+  }
+  return lines.join('\n');
+}
+
+/**
  * Tells why a change to the tests workflow needs the agent-ready-setup suites.
  *
  * @param {string} before Workflow at the merge base.
@@ -226,10 +318,14 @@ function workflowChangeReason(before, after) {
   if (baseWorkflow.outside !== headWorkflow.outside) {
     return 'outside its jobs';
   }
+  const outsideJobIds = jobsOutsideArea([baseWorkflow, headWorkflow]);
   for (const jobId of new Set([...baseWorkflow.jobs.keys(), ...headWorkflow.jobs.keys()])) {
-    const baseJob = baseWorkflow.jobs.get(jobId) ?? '';
-    const headJob = headWorkflow.jobs.get(jobId) ?? '';
-    if (baseJob !== headJob && (baseJob.includes(AGENT_READY_JOB_MARKER) || headJob.includes(AGENT_READY_JOB_MARKER))) {
+    if (outsideJobIds.has(jobId)) {
+      continue;
+    }
+    const baseJob = withoutOutsideJobReferences(baseWorkflow.jobs.get(jobId) ?? '', outsideJobIds);
+    const headJob = withoutOutsideJobReferences(headWorkflow.jobs.get(jobId) ?? '', outsideJobIds);
+    if (baseJob !== headJob) {
       return `job ${jobId}`;
     }
   }
@@ -419,7 +515,9 @@ module.exports = {
   decideAgentReady,
   matchesAny,
   packageChangeReason,
+  jobsOutsideArea,
   splitWorkflowJobs,
+  withoutOutsideJobReferences,
   withoutVersion,
   workflowChangeReason,
 };

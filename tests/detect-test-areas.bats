@@ -78,6 +78,83 @@ jobs:
 EOF
 }
 
+# write_gate_workflow <with the extra job: yes|no> [expected agent-ready result] [needs of the extra job]: a workflow
+# with a final `tests` gate like the real one; with `yes`, it adds the `extra` job, outside the area, and its check
+# in the gate.
+write_gate_workflow() {
+  local extra_job='' extra_needs='' extra_env='' extra_check=''
+  if [ "$1" = yes ]; then
+    extra_job="
+  extra:
+    runs-on: macos-latest${3:+
+    needs: $3}
+    steps:
+      - run: pnpm run test:other
+"
+    extra_needs=', extra'
+    extra_env='
+          EXTRA_RESULT: ${{ needs.extra.result }}'
+    extra_check='
+          if [[ "$EXTRA_RESULT" != success ]]; then
+            echo "::error::Extra ended with $EXTRA_RESULT."
+            failed=1
+          fi'
+  fi
+  mkdir -p "$repo_dir/.github/workflows"
+  cat > "$repo_dir/.github/workflows/tests.yml" <<EOF
+name: Tests
+on:
+  pull_request:
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      agent_ready: \${{ steps.detect.outputs.agent_ready }}
+    steps:
+      - id: detect
+        run: node scripts/detect-test-areas.js
+
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - run: pnpm run test:other
+$extra_job
+  agent-ready-linux:
+    needs: changes
+    if: needs.changes.outputs.agent_ready == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: pnpm run test:agent-ready
+
+  tests:
+    if: always()
+    needs: [changes, shell$extra_needs, agent-ready-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          SHELL_RESULT: \${{ needs.shell.result }}$extra_env
+          AGENT_READY_NEEDED: \${{ needs.changes.outputs.agent_ready }}
+          AGENT_READY_RESULT: \${{ needs.agent-ready-linux.result }}
+        run: |
+          failed=0
+          if [[ "\$SHELL_RESULT" != success ]]; then
+            failed=1
+          fi$extra_check
+          expected=skipped
+          if [[ "\$AGENT_READY_NEEDED" == true ]]; then expected=${2:-success}; fi
+          if [[ "\$AGENT_READY_RESULT" != "\$expected" ]]; then
+            failed=1
+          fi
+          exit "\$failed"
+EOF
+}
+
+# use_as_base <message>: commits the working tree and moves main to it, so the next commit is the only change.
+use_as_base() {
+  commit_all "$1"
+  git branch -f main HEAD
+}
+
 commit_all() {
   git add -A
   git commit -qm "$1"
@@ -164,6 +241,62 @@ run_detect() {
   run_detect
   [[ "$output" == *"agent_ready=true"* ]]
   [[ "$output" == *"tests.yml changed: outside its jobs"* ]]
+}
+
+@test "adding a job outside the area with its check in the final gate skips the agent_ready area" {
+  write_gate_workflow no
+  use_as_base "Add the final gate"
+  write_gate_workflow yes
+  commit_all "Add a job outside the area and its check"
+
+  run_detect
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"agent_ready=false"* ]]
+
+  # Taking it out again, or changing only that job, does not count either.
+  git branch -f main HEAD
+  write_gate_workflow no
+  commit_all "Remove the extra job"
+  run_detect
+  [[ "$output" == *"agent_ready=false"* ]]
+}
+
+@test "a change to an agent-ready check or need in the final gate still runs the agent_ready area" {
+  write_gate_workflow yes
+  use_as_base "Add the final gate with an extra job"
+  write_gate_workflow yes failure
+  commit_all "Change the expected agent-ready result"
+  run_detect
+  [[ "$output" == *"agent_ready=true"* ]]
+  [[ "$output" == *"tests.yml changed: job tests"* ]]
+
+  git reset -q --hard main
+  sed -i.bak 's/needs: \[changes, shell, extra, agent-ready-linux\]/needs: [changes, shell, extra]/' .github/workflows/tests.yml
+  rm -f .github/workflows/tests.yml.bak
+  commit_all "Drop the agent-ready job from the gate"
+  run_detect
+  [[ "$output" == *"agent_ready=true"* ]]
+  [[ "$output" == *"tests.yml changed: job tests"* ]]
+
+  # Changing only the job outside the area does not count.
+  git reset -q --hard main
+  write_gate_workflow yes success changes
+  commit_all "Make the extra job need the detection job"
+  run_detect
+  [[ "$output" == *"agent_ready=false"* ]]
+}
+
+@test "an if block on an outside job result without its fi runs the agent_ready area" {
+  write_gate_workflow no
+  use_as_base "Add the final gate"
+  write_gate_workflow yes
+  sed -i.bak '/echo "::error::Extra ended/{n;n;d;}' .github/workflows/tests.yml && rm -f .github/workflows/tests.yml.bak
+  commit_all "Break the block of the extra check"
+
+  run_detect
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"agent_ready=true"* ]]
+  [[ "$output" == *"has no closing fi"* ]]
 }
 
 @test "a workflow it cannot split into jobs runs the agent_ready area" {
