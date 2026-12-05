@@ -48,8 +48,11 @@ emoji_add_group() {
 }
 
 # Corta los _EMOJI_CPS decodificados en graphemes, como Intl.Segmenter: deja en _EMOJI_GRAPHEME_STARTS el índice de
-# inicio de cada uno. Junta las marcas y modificadores (Extend), el ZWJ con el pictográfico que sigue solo si antes del
-# ZWJ hubo un pictográfico (con Extend en el medio, la regla GB11), las banderas de a pares y CR LF.
+# inicio de cada uno. Corta antes y después de un control (salvo CR LF); junta las marcas y modificadores (Extend), el
+# ZWJ, las SpacingMark con lo anterior y los Prepend con lo que sigue; el ZWJ con el pictográfico que sigue solo si antes
+# del ZWJ hubo un pictográfico (con Extend en el medio, la regla GB11), y las banderas de a pares. No aplica las reglas
+# de Hangul (GB6-GB8) ni la de conjuntos índicos (GB9c): nunca juntan un pictográfico, así que no cambian el prefijo de
+# emoji ni sus hallazgos.
 _emoji_graphemes() {
   local count=${#_EMOJI_CPS[@]} index cp previous regional_run=0 joins pictographic_sequence=0 is_pictographic
   _EMOJI_GRAPHEME_STARTS=()
@@ -61,9 +64,11 @@ _emoji_graphemes() {
     if (( index > 0 )); then
       previous=${_EMOJI_CPS[index - 1]}
       if (( previous == 13 && cp == 10 )); then joins=true
-      elif (( previous < 32 || previous == 127 )); then joins=false
+      elif _emoji_is_grapheme_control "$previous" || _emoji_is_grapheme_control "$cp"; then joins=false
       elif (( cp == EMOJI_ZERO_WIDTH_JOINER )); then joins=true
       elif (( cp >= 128 )) && _emoji_in_ranges EXTEND "$cp"; then joins=true
+      elif (( cp >= 128 )) && _emoji_in_ranges SPACING_MARK "$cp"; then joins=true
+      elif (( previous >= 128 )) && _emoji_in_ranges PREPEND "$previous"; then joins=true
       elif (( previous == EMOJI_ZERO_WIDTH_JOINER && pictographic_sequence == 2 )) && [ "$is_pictographic" = true ]; then joins=true
       elif _emoji_is_regional_indicator "$cp" && _emoji_is_regional_indicator "$previous" && (( regional_run % 2 == 1 )); then joins=true
       fi
@@ -75,8 +80,15 @@ _emoji_graphemes() {
     elif (( pictographic_sequence == 1 && cp >= 128 )) && _emoji_in_ranges EXTEND "$cp"; then pictographic_sequence=1
     else pictographic_sequence=0
     fi
-    [ "$joins" = false ] && _EMOJI_GRAPHEME_STARTS[${#_EMOJI_GRAPHEME_STARTS[@]}]=$index
+    if [ "$joins" = false ]; then _EMOJI_GRAPHEME_STARTS[${#_EMOJI_GRAPHEME_STARTS[@]}]=$index; fi
   done
+  return 0
+}
+
+# Sale con 0 si CP es un control para los graphemes (Grapheme_Cluster_Break Control, CR o LF).
+_emoji_is_grapheme_control() {
+  (( $1 < 32 || $1 == 127 )) && return 0
+  (( $1 >= 128 )) && _emoji_in_ranges CONTROL "$1"
 }
 
 # Sale con 0 si los _EMOJI_CPS de FROM a TO (sin incluir) tienen un pictográfico o un indicador regional.

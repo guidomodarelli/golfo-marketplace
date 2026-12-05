@@ -70,6 +70,7 @@ _emoji_decode() {
     fi
     index=$(( index + consumed ))
   done
+  return 0
 }
 
 # Deja en REPLY el largo en bytes de TEXTO, sin importar el locale.
@@ -282,14 +283,21 @@ emoji_for() {
 
 # Decora un grupo de valores (las opciones de un menú, una columna de tabla): todos con su emoji o ninguno. Deja las
 # etiquetas en EMOJI_LABELS («emoji palabra» o la palabra sola) y EMOJI_DECORATED en true o false. --label-function F
-# arma la palabra: se llama con el valor y deja el texto en REPLY. Sale con 2 si la categoría no existe.
+# arma la palabra: se llama con el valor y deja el texto en REPLY. Sale con 2 si la categoría no existe o si a
+# --category o --label-function les falta el valor.
 emoji_decorate_group() {
   local category='' color=true label_function='' value index status
   while [ $# -gt 0 ]; do
     case $1 in
-      --category) category=$2; shift 2 ;;
+      --category | --label-function)
+        if [ $# -lt 2 ]; then
+          printf '✖ emoji/catalog.sh:emoji_decorate_group: a %s le falta el valor.\n' "$1" >&2
+          return 2
+        fi
+        if [ "$1" = --category ]; then category=$2; else label_function=$2; fi
+        shift 2
+        ;;
       --no-color) color=false; shift ;;
-      --label-function) label_function=$2; shift 2 ;;
       --) shift; break ;;
       *) break ;;
     esac

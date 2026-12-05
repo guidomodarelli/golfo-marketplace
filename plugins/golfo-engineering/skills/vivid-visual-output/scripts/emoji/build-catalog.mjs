@@ -69,6 +69,17 @@ export function buildGeneratedSections(nonFlagRegionCodes) {
 }
 
 const LAST_CODE_POINT = 0x10ffff;
+const GRAPHEME_SEGMENTER = new Intl.Segmenter('en', { granularity: 'grapheme' });
+
+/** Cantidad de graphemes de TEXT según Intl.Segmenter. */
+function graphemeCount(text) {
+  return [...GRAPHEME_SEGMENTER.segment(text)].length;
+}
+
+/** Un objeto con `test(character)` como el de una regex, para usar una clase de Intl.Segmenter como patrón. */
+function segmenterClass(predicate) {
+  return { test: predicate };
+}
 const SURROGATES = [0xd800, 0xdfff];
 /** Propiedades Unicode que .NET, bash y Python no exponen: los verificadores de esos lenguajes las leen del JSON. */
 const UNICODE_PROPERTY_PATTERNS = {
@@ -80,6 +91,12 @@ const UNICODE_PROPERTY_PATTERNS = {
   // Case_Ignorable. .NET no lo aplica y bash pasa a minúsculas de a un code point.
   cased: /^\p{Cased}$/u,
   caseIgnorable: /^\p{Case_Ignorable}$/u,
+  // Clases de Grapheme_Cluster_Break que las regex de JavaScript no exponen: salen de Intl.Segmenter, así cada versión
+  // corta los graphemes igual que Node. Control corta antes y después (GB4, GB5); SpacingMark se junta con lo anterior
+  // (GB9a) y Prepend con lo que sigue (GB9b).
+  graphemeControl: segmenterClass((character) => graphemeCount(`a${character}\u0301`) === 3),
+  spacingMark: segmenterClass((character) => graphemeCount(`a${character}`) === 1 && !/^(?:\p{Grapheme_Extend}|\p{Emoji_Modifier}|\u200d)$/u.test(character)),
+  prepend: segmenterClass((character) => graphemeCount(`${character}a`) === 1),
 };
 
 /** Los rangos de code points que cumplen el patrón, en hexadecimal: `"1F300-1F5FF"`, o `"231A"` si es uno solo. */
@@ -133,6 +150,9 @@ const BASH_RANGE_PATTERNS = {
   DIACRITIC: /^\p{Diacritic}$/u,
   CASED: UNICODE_PROPERTY_PATTERNS.cased,
   CASE_IGNORABLE: UNICODE_PROPERTY_PATTERNS.caseIgnorable,
+  CONTROL: UNICODE_PROPERTY_PATTERNS.graphemeControl,
+  SPACING_MARK: UNICODE_PROPERTY_PATTERNS.spacingMark,
+  PREPEND: UNICODE_PROPERTY_PATTERNS.prepend,
 };
 // Letras latinas precompuestas: su NFD sin diacríticos y en minúsculas va tabulado (á → a, Ø → ø, İ → i).
 const LATIN_FOLD_BLOCKS = [[0x0000, 0x024f], [0x1e00, 0x1eff]];

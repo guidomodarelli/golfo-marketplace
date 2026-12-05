@@ -87,13 +87,24 @@ function bashErrexitTest(port) {
       'printf "%s|%s|" "$EMOJI_SPLIT_EMOJI" "$EMOJI_SPLIT_TEXT"',
       'emoji_reset_groups',
       'emoji_add_group uno "🧪 test" "🚨 prod"',
+      'emoji_add_group países "🇦🇷 Argentina" "🇧🇷 Brasil"',
+      'emoji_add_group varios "👨‍👩‍👧 familia" "1️⃣ uno" "🧪ा marca"',
       'emoji_reset_findings',
-      'emoji_verify_groups',
-      'printf "%s" "${#EMOJI_FINDING_RULES[@]}"',
+      // Con hallazgos sale con 1, como documenta: quien usa set -e lo captura igual que cualquier fallo esperado.
+      'status=0; emoji_verify_groups || status=$?',
+      'printf "%s|%s" "${#EMOJI_FINDING_RULES[@]}" "$status"',
     ].join('\n');
     const run = spawnSync(port.interpreter, ['-c', script, 'bash', join(EMOJI_SCRIPTS, 'verify.sh')], { encoding: 'utf8' });
     assert.equal(run.status, 0, run.stderr);
-    assert.equal(run.stdout, 'false|test|foo|false|test|canary|prod|true|🇦🇷 Argentina|🇧🇷 Brasil|ος produccion|🧪|test|0');
+    assert.equal(run.stdout, 'false|test|foo|false|test|canary|prod|true|🇦🇷 Argentina|🇧🇷 Brasil|ος produccion|🧪|test|1|1');
+  });
+
+  test('emoji_decorate_group sale con 2 si a --category o --label-function les falta el valor, sin colgarse', () => {
+    for (const option of ['--category', '--label-function']) {
+      const run = spawnSync(port.interpreter, ['-c', `. "$1"; emoji_decorate_group ${option}; printf %s "$?"`, 'bash', join(EMOJI_SCRIPTS, 'catalog.sh')], { encoding: 'utf8', timeout: 10000 });
+      assert.equal(run.stdout, '2', `${option}: ${run.stderr}`);
+      assert.equal(run.stderr, `✖ emoji/catalog.sh:emoji_decorate_group: a ${option} le falta el valor.\n`);
+    }
   });
 }
 
@@ -139,6 +150,9 @@ const LABELS = [
   '🇦🇷🇧🇷 dos', '🇦 suelto', '1️⃣ uno', '© copyright', 'a🧪 b', '🧪 ✓', '🧪 Ñandú', '🧪 ٣', '', ' ', '🧪\ttab', '🚨 PROD',
   // El ZWJ junta el pictográfico que sigue solo si antes hubo otro pictográfico (con Extend en el medio): regla GB11.
   'a\u200d🧪 b', '\u200d🧪 b', '🧪\u0301\u200d🚨 x', '🧪\ufe0f\u200d🚨 x', '🧪 \u200d🚨 x', '✓\u200d🧪 x',
+  // SpacingMark (GB9a) se junta con el emoji, Prepend (GB9b) con lo que sigue, y un control corta antes y después.
+  '🧪ा test', '🧪\u0903 test', '\u0600🧪 test', '\u0d4e🧪 test', '\u0600 🧪 test', '🧪\u2028\u0301 test', '🧪\u200b\u0301 test',
+  '\u0600\u0085🧪 test', '🧪\u0085ा test',
 ];
 const GROUP_CASES = [
   ...LABELS.map((label) => [{ name: 'uno', labels: [label] }]),
@@ -150,6 +164,9 @@ const GROUP_CASES = [
   // La comparación entre grupos pasa el texto entero a minúsculas: «ΟΣ» es «ος», no «οσ».
   [{ name: 'a', labels: ['🧪 ΟΣ'] }, { name: 'b', labels: ['🚨 ος'] }, { name: 'c', labels: ['🚨 οσ'] }],
   [{ name: 'a', labels: ["🧪 ΑΣ'Β"] }, { name: 'b', labels: ["🚨 ασ'β"] }, { name: 'c', labels: ['🧪 ΑΣ ΒΣ'] }, { name: 'd', labels: ['🚨 ας βς'] }],
+  // Con la SpacingMark, el emoji de «🧪ा test» es «🧪ा»: distinto del de «🧪 test».
+  [{ labels: ['🧪ा test', '🧪 test'] }],
+  [{ labels: ['\u0600🧪 test', '🧪 test'] }],
 ];
 
 // --- Fuzz: casos al azar con semilla fija, así una falla se reproduce igual en cada corrida y en cada máquina. ---
@@ -175,6 +192,7 @@ const FUZZ_PIECES = [
   'ج', '٣', '日', '한', '𝐀', '𐐀', '🧪', '🚨', '💻', '🍎', '🪟', '⚠', '✅', '©', '↔', '🖼', '\ufe0f', '\u200d', '\u200c',
   '🏽', '🏻', '👍', '👨', '👩', '👧', '🏳', '🌈', '🇦', '🇷', '🇧', '🇿', '🏴', '\u{e0067}', '\u{e0062}', '\u{e007f}',
   '1\ufe0f\u20e3', '#', '*', '—', '✓', '.', ',', '"', '\\', "'", '\u0007', '\u007f', '\ufffd',
+  'ा', '\u0903', '\u0600', '\u0d4e', '\u0085', '\u200b', '\u1100', '\u1161',
 ];
 const pickPieces = (random, maximum) => {
   const count = 1 + Math.floor(random() * maximum);
@@ -429,6 +447,9 @@ function bashCaseMap(name) {
   return map;
 }
 
+const GRAPHEME_SEGMENTER = new Intl.Segmenter('en', { granularity: 'grapheme' });
+const graphemeCount = (value) => [...GRAPHEME_SEGMENTER.segment(value)].length;
+
 describe('tablas de catalog-data.sh (prueba exhaustiva contra Node)', () => {
   const sweep = (check) => {
     const wrong = [];
@@ -446,6 +467,9 @@ describe('tablas de catalog-data.sh (prueba exhaustiva contra Node)', () => {
     DIACRITIC: /^\p{Diacritic}$/u,
     CASED: /^\p{Cased}$/u,
     CASE_IGNORABLE: /^\p{Case_Ignorable}$/u,
+    CONTROL: { test: (character) => graphemeCount(`a${character}\u0301`) === 3, toString: () => 'Intl.Segmenter (Control)' },
+    SPACING_MARK: { test: (character) => graphemeCount(`a${character}`) === 1 && !/^(?:\p{Grapheme_Extend}|\p{Emoji_Modifier}|\u200d)$/u.test(character), toString: () => 'Intl.Segmenter (SpacingMark)' },
+    PREPEND: { test: (character) => graphemeCount(`${character}a`) === 1, toString: () => 'Intl.Segmenter (Prepend)' },
   };
   for (const [name, oracle] of Object.entries(ORACLES)) {
     test(`EMOJI_${name}: los 1.112.064 code points coinciden con ${oracle}`, () => {
