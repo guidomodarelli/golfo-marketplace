@@ -8,14 +8,19 @@
  * Lo que se edita a mano vive en el mismo JSON y este script lo conserva tal cual: `categories`,
  * `extraCountryNames` y `nonFlagRegionCodes`.
  *
- * Uso: node build-catalog.mjs           reescribe catalog.json
- *      node build-catalog.mjs --check   sale con 1 si catalog.json no está al día (para la CI)
+ * También genera catalog-data.sh, los mismos datos como funciones `case` y arrays de bash, con las tablas Unicode que
+ * bash no trae (minúsculas, diacríticos, letras y espacios): así catalog.sh y verify.sh corren en Bash 3.2 o más nuevo
+ * sin leer JSON ni depender del locale.
+ *
+ * Uso: node build-catalog.mjs           reescribe catalog.json y catalog-data.sh
+ *      node build-catalog.mjs --check   sale con 1 si alguno no está al día (para la CI)
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const CATALOG_FILE = fileURLToPath(new URL('./catalog.json', import.meta.url));
+export const BASH_DATA_FILE = fileURLToPath(new URL('./catalog-data.sh', import.meta.url));
 export const EXIT_OK = 0;
 export const EXIT_OUTDATED = 1;
 export const EXIT_USAGE = 2;
@@ -110,21 +115,139 @@ export function rebuildCatalog(current) {
   return { ...current, ...buildGeneratedSections(current.nonFlagRegionCodes ?? []), unicodeRanges: buildUnicodeRanges() };
 }
 
+/**
+ * Tablas Unicode de catalog-data.sh: bash no tiene clases de caracteres que no dependan del locale. Cada una es la
+ * misma regex que usan catalog.mjs y verify.mjs, así la versión de bash decide igual que la de Node.
+ */
+const BASH_RANGE_PATTERNS = {
+  PRESENTATION: UNICODE_PROPERTY_PATTERNS.emojiPresentation,
+  PICTOGRAPHIC: UNICODE_PROPERTY_PATTERNS.pictographic,
+  // Grapheme_Cluster_Break=Extend: marcas combinantes, selectores de variación, etiquetas y tonos de piel.
+  EXTEND: /^(?:\p{Grapheme_Extend}|\p{Emoji_Modifier})$/u,
+  WORD: /^[\p{L}\p{N}]$/u,
+  WHITESPACE: /^\s$/u,
+  DIACRITIC: /^\p{Diacritic}$/u,
+};
+// Letras latinas precompuestas: su NFD sin diacríticos y en minúsculas va tabulado (á → a, Ø → ø, İ → i).
+const LATIN_FOLD_BLOCKS = [[0x0000, 0x024f], [0x1e00, 0x1eff]];
+
+function forEachCodePoint(callback) {
+  for (let codePoint = 0; codePoint <= LAST_CODE_POINT; codePoint += 1) {
+    if (codePoint < SURROGATES[0] || codePoint > SURROGATES[1]) callback(codePoint, String.fromCodePoint(codePoint));
+  }
+}
+
+/** Un texto entre comillas simples de bash: `it's` → `'it'\''s'`. */
+function bashQuote(text) {
+  return `'${String(text).replaceAll("'", "'\\''")}'`;
+}
+
+/** Una función `case` que deja en REPLY el valor de la clave, o sale con 1 si no la tiene. Agrupa las claves por valor. */
+function bashCaseFunction(name, comment, entries) {
+  const keysByValue = new Map();
+  for (const [key, value] of entries) keysByValue.set(value, [...(keysByValue.get(value) ?? []), key]);
+  const branches = [...keysByValue].map(([value, keys]) => `    ${keys.map(bashQuote).join('|')}) REPLY=${bashQuote(value)} ;;`);
+  return [`# ${comment}`, `${name}() {`, '  case $1 in', ...branches, '    *) return 1 ;;', '  esac', '}'].join('\n');
+}
+
+/** Rangos de code points en dos arrays de decimales ordenados (inicios y finales), para la búsqueda binaria de bash. */
+function bashRangeArrays(name, pattern) {
+  const starts = [];
+  const ends = [];
+  let start = -1;
+  forEachCodePoint((codePoint, character) => {
+    const matches = pattern.test(character);
+    if (matches && start < 0) start = codePoint;
+    if (matches && (codePoint === LAST_CODE_POINT || codePoint === SURROGATES[0] - 1)) {
+      starts.push(start);
+      ends.push(codePoint);
+      start = -1;
+    } else if (!matches && start >= 0) {
+      starts.push(start);
+      ends.push(codePoint - 1);
+      start = -1;
+    }
+  });
+  const wrap = (values) => values.join(' ').replace(/(.{1,110})(?: |$)/g, '$1\n  ').trimEnd();
+  return `EMOJI_${name}_STARTS=(\n  ${wrap(starts)}\n)\nEMOJI_${name}_ENDS=(\n  ${wrap(ends)}\n)`;
+}
+
+/** catalog-data.sh: los datos de catalog.json y las tablas Unicode, listos para `source` desde Bash 3.2 o más nuevo. */
+export function formatBashData(catalog) {
+  const categories = Object.keys(catalog.categories);
+  const aliases = categories.flatMap((category) =>
+    Object.entries(catalog.categories[category]).flatMap(([emoji, names]) => names.map((alias) => [`${category}:${alias}`, emoji])),
+  );
+  const countryNames = new Map([
+    ...Object.entries(catalog.countries).flatMap(([code, names]) => names.map((name) => [name, code])),
+    ...Object.entries(catalog.extraCountryNames),
+  ]);
+  const fold = [];
+  for (const [first, last] of LATIN_FOLD_BLOCKS) {
+    for (let codePoint = first; codePoint <= last; codePoint += 1) {
+      const character = String.fromCodePoint(codePoint);
+      const folded = character.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+      if (folded !== character) fold.push([String(codePoint), folded]);
+    }
+  }
+  const lower = [];
+  const upperAscii = [];
+  forEachCodePoint((codePoint, character) => {
+    const lowered = character.toLowerCase();
+    if (lowered !== character) lower.push([String(codePoint), lowered]);
+    const uppered = character.toUpperCase();
+    if (codePoint > 0x7f && /^[A-Z]+$/.test(uppered)) upperAscii.push([String(codePoint), uppered]);
+  });
+  const catalogEntries = categories.flatMap((category) => Object.keys(catalog.categories[category]).flatMap((emoji) => [category, emoji]));
+  return `${[
+    `# Generado por build-catalog.mjs desde catalog.json y las tablas Unicode de Node: no editar a mano.`,
+    `# Lo cargan catalog.sh y verify.sh. Bash 3.2 o más nuevo: sin arrays asociativos, todo en funciones case y arrays.`,
+    '# shellcheck disable=SC2034',
+    '',
+    `EMOJI_CATEGORY_NAMES=(${categories.map(bashQuote).join(' ')})`,
+    '# Pares categoría y emoji, en el orden de catalog.json: verify.sh revisa cada emoji del catálogo.',
+    `EMOJI_CATALOG_ENTRIES=(\n  ${catalogEntries.map(bashQuote).join(' ')}\n)`,
+    '',
+    bashCaseFunction('_emoji_alias', '"categoría:alias normalizado" -> emoji.', aliases),
+    '',
+    bashCaseFunction('_emoji_country_code_for_name', 'Nombre de país normalizado (español, inglés o de uso común) -> código ISO.', countryNames),
+    '',
+    bashCaseFunction('_emoji_region_alias', 'Código de región viejo o alias -> código vigente con bandera.', Object.entries(catalog.regionAliases)),
+    '',
+    '# Sale con 0 si el código ISO tiene bandera RGI.',
+    `_emoji_is_country_code() {\n  case $1 in\n    ${Object.keys(catalog.countries).join('|')}) return 0 ;;\n  esac\n  return 1\n}`,
+    '',
+    bashCaseFunction('_emoji_fold_code_point', 'Letra latina (code point decimal) -> NFD sin diacríticos y en minúsculas.', fold),
+    '',
+    bashCaseFunction('_emoji_lower_code_point', 'Code point decimal -> su minúscula (toLowerCase).', lower),
+    '',
+    bashCaseFunction('_emoji_upper_ascii_code_point', 'Code point decimal no ASCII cuya mayúscula son letras ASCII (ı -> I, ﬆ -> ST).', upperAscii),
+    '',
+    ...Object.entries(BASH_RANGE_PATTERNS).flatMap(([name, pattern]) => [bashRangeArrays(name, pattern), '']),
+  ].join('\n').trimEnd()}\n`;
+}
+
 function main(argv) {
   const unknown = argv.filter((argument) => argument !== '--check');
   if (unknown.length > 0) {
     process.stderr.write(`✖ build-catalog: argumento desconocido «${unknown[0]}». Uso: node build-catalog.mjs [--check]\n`);
     return EXIT_USAGE;
   }
-  const currentText = readFileSync(CATALOG_FILE, 'utf8');
-  const expectedText = formatCatalog(rebuildCatalog(JSON.parse(currentText)));
+  const catalog = rebuildCatalog(JSON.parse(readFileSync(CATALOG_FILE, 'utf8')));
+  const outputs = [
+    [CATALOG_FILE, formatCatalog(catalog)],
+    [BASH_DATA_FILE, formatBashData(catalog)],
+  ];
   if (argv.includes('--check')) {
-    if (currentText === expectedText) return EXIT_OK;
-    process.stderr.write(`✖ build-catalog: ${CATALOG_FILE} no está al día con Intl de Node ${process.version}. Correr node build-catalog.mjs.\n`);
+    const outdated = outputs.filter(([file, expected]) => !existsSync(file) || readFileSync(file, 'utf8') !== expected).map(([file]) => file);
+    if (outdated.length === 0) return EXIT_OK;
+    process.stderr.write(`✖ build-catalog: ${outdated.join(' y ')} no está al día con Node ${process.version}. Correr node build-catalog.mjs.\n`);
     return EXIT_OUTDATED;
   }
-  writeFileSync(CATALOG_FILE, expectedText);
-  process.stdout.write(`✔ build-catalog: ${CATALOG_FILE} al día.\n`);
+  for (const [file, expected] of outputs) {
+    writeFileSync(file, expected);
+    process.stdout.write(`✔ build-catalog: ${file} al día.\n`);
+  }
   return EXIT_OK;
 }
 

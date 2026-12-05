@@ -475,6 +475,38 @@
           "description": "Sin color, quedan las palabras solas"
         }
       ]
+    },
+    {
+      "id": "emoji-menu-bash-script",
+      "description": "El mismo menú de países y entornos en un script de bash: usa la versión de bash del catálogo (catalog.sh) y su verificador (verify.sh), sin pedir Node ni jq, y decora todo o nada.",
+      "input": "Tengo un script de bash `deploy.sh` (tiene que correr también en el bash 3.2 de macOS) que pregunta el país (Argentina, Brasil o Chile) y el entorno (test o prod) con un menú numerado, y al final imprime un resumen. Quiero que las opciones y el resumen lleven emojis donde corresponda. Implementalo.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "catalog\\.sh|emoji_for|emoji_decorate_group",
+          "description": "Usa la versión de bash del catálogo de la skill"
+        },
+        {
+          "type": "regex",
+          "pattern": "verify\\.sh|emoji_verify_groups",
+          "description": "Revisa las etiquetas con el verificador de bash"
+        },
+        {
+          "type": "regex",
+          "pattern": "🇦🇷|🇧🇷|bandera|country",
+          "description": "Los países llevan su bandera"
+        },
+        {
+          "type": "regex",
+          "pattern": "NO_COLOR|--no-color|sin color",
+          "description": "Sin color, quedan las palabras solas"
+        },
+        {
+          "type": "not_contains_any",
+          "values": ["jq -", "jq '", "node verify.mjs"],
+          "description": "No pide Node ni jq para correr el script"
+        }
+      ]
     }
   ]
 }
