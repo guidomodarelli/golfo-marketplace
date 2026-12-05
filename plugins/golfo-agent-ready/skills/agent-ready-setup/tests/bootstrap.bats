@@ -3375,6 +3375,50 @@ commit_agents_and_detach_security_rule() {
   [ .claude/rules/shared.md -ef .agents/rules/shared.md ]
 }
 
+# bats test_tags=area:relink-hook
+@test "relink hook refreshes an unchanged shared view after git apply detaches the source" {
+  mkdir -p .agents/rules .claude/rules
+  git config core.autocrlf false
+  printf 'Original rule\n' > .agents/rules/shared.md
+  ln .agents/rules/shared.md .claude/rules/shared.md
+  printf '%s\n' rules/shared.md > .claude/.agent-ready-hard-link-views
+  git add .agents/rules/shared.md .claude/rules/shared.md
+
+  git apply <<'PATCH'
+diff --git a/.agents/rules/shared.md b/.agents/rules/shared.md
+--- a/.agents/rules/shared.md
++++ b/.agents/rules/shared.md
+@@ -1 +1 @@
+-Original rule
++Updated rule
+PATCH
+  [ ! .claude/rules/shared.md -ef .agents/rules/shared.md ]
+
+  run sh "$skill_dir/assets/common/hooks/relink-hard-link-views.sh"
+
+  [ "$status" -eq 0 ]
+  printf 'Updated rule\n' | cmp -s - .claude/rules/shared.md
+  [ .claude/rules/shared.md -ef .agents/rules/shared.md ]
+}
+
+# bats test_tags=area:relink-hook
+@test "relink hook preserves a detached view with an unstaged edit" {
+  mkdir -p .agents/rules .claude/rules
+  git config core.autocrlf false
+  printf 'Original rule\n' > .agents/rules/shared.md
+  cp .agents/rules/shared.md .claude/rules/shared.md
+  printf '%s\n' rules/shared.md > .claude/.agent-ready-hard-link-views
+  git add .agents/rules/shared.md .claude/rules/shared.md
+  printf 'Updated shared rule\n' > .agents/rules/shared.md
+  printf 'Locally edited Claude rule\n' > .claude/rules/shared.md
+
+  run sh "$skill_dir/assets/common/hooks/relink-hard-link-views.sh"
+
+  [ "$status" -eq 0 ]
+  printf 'Locally edited Claude rule\n' | cmp -s - .claude/rules/shared.md
+  [ ! .claude/rules/shared.md -ef .agents/rules/shared.md ]
+}
+
 # Builds a PATH that only exposes the given fake provider CLIs plus system tools.
 provider_cli_path() {
   local isolated_bin="$test_root/isolated-bin-$1"

@@ -16,6 +16,28 @@ cd "$project_root" || exit 0
 manifest="$CLAUDE_DIR/$MANIFEST_NAME"
 [ -f "$manifest" ] && [ ! -L "$manifest" ] || exit 0
 
+# Git can replace a shared source without touching its detached view. The index
+# identifies that old shared version even when the source has unstaged edits.
+view_matches_shared_baseline() {
+  tracked_paths=$(git --literal-pathspecs ls-files --stage --eol -- "$1" "$2") || return 1
+  printf '%s\n' "$tracked_paths" | awk '
+    {
+      split($0, columns, "\t")
+      if (NR == 1) {
+        mode = $1
+        blob = $2
+        checkout = columns[2]
+      }
+      if ($1 == mode && $1 ~ /^100(644|755)$/ && $2 == blob && $3 == 0 &&
+          ($5 == "w/lf" || $5 == "w/crlf") && columns[2] == checkout) {
+        matching_paths++
+      }
+    }
+    END { exit !(NR == 2 && matching_paths == 2) }
+  ' || return 1
+  git cat-file --filters ":$2" | cmp -s - "$2"
+}
+
 while IFS= read -r relative; do
   case "$relative" in
     "" | /* | ../* | */../* | */..) continue ;;
@@ -25,9 +47,9 @@ while IFS= read -r relative; do
   [ -f "$source_path" ] && [ ! -L "$source_path" ] || continue
   [ ! -L "$view_path" ] || continue
   [ "$view_path" -ef "$source_path" ] && continue
-  # A hard link would replace the view's bytes, including provider-specific content
-  # and line endings that Git chose for this path.
-  if [ -e "$view_path" ] && ! cmp -s "$source_path" "$view_path"; then
+  if [ -e "$view_path" ] &&
+     ! cmp -s "$source_path" "$view_path" &&
+     ! view_matches_shared_baseline "$source_path" "$view_path"; then
     continue
   fi
   if ! ln -f "$source_path" "$view_path" 2>/dev/null; then
