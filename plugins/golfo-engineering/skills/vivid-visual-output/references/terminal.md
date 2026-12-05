@@ -524,12 +524,14 @@ function renderStackedRows(output, columns, rows) {
       [
         ...wrapText(titleColumn.read(row), output.layoutWidth).map((line) => paintBold(output, line)),
         // El campo se parte dos columnas más angosto y cada línea lleva la sangría: wrapText no conserva espacios al inicio.
-        ...detailColumns.flatMap(({ title, read, colorOf }) =>
-          wrapText(`${title}: ${read(row)}`, Math.max(output.layoutWidth - STACKED_FIELD_INDENT.length, 1)).map((line) => {
-            const indented = `${STACKED_FIELD_INDENT}${line}`;
+        // Un dato que no entra ni partido (una URL, un ID) va sin sangría, para no pasarse del ancho y partirse.
+        ...detailColumns.flatMap(({ title, read, colorOf }) => {
+          const fieldWidth = Math.max(output.layoutWidth - STACKED_FIELD_INDENT.length, 1);
+          return wrapText(`${title}: ${read(row)}`, fieldWidth).map((line) => {
+            const indented = visibleWidth(line) > fieldWidth ? line : `${STACKED_FIELD_INDENT}${line}`;
             return colorOf ? paint(output, colorOf(row), indented) : indented;
-          }),
-        ),
+          });
+        }),
       ].join('\n'),
     )
     .join(`\n${divider}\n`);
@@ -983,8 +985,10 @@ function Get-RenderedTable {
       foreach ($line in (Split-TextToWidth -Text ([string](& $Columns[0].Read $row)) -Width $outputWidth)) { $lines.Add((Format-Bold -Output $Output -Text $line)) }
       foreach ($column in ($Columns | Select-Object -Skip 1)) {
         # Dos columnas mas angosto y con la sangria en cada linea: Split-TextToWidth no conserva espacios al inicio.
-        foreach ($fieldLine in (Split-TextToWidth -Text "$($column.Title): $(& $column.Read $row)" -Width ([Math]::Max($outputWidth - 2, 1)))) {
-          $line = "  $fieldLine"
+        # Un dato que no entra ni partido (URL, ID) va sin sangria, para no pasarse del ancho y partirse.
+        $fieldWidth = [Math]::Max($outputWidth - 2, 1)
+        foreach ($fieldLine in (Split-TextToWidth -Text "$($column.Title): $(& $column.Read $row)" -Width $fieldWidth)) {
+          $line = if ((Get-VisibleWidth $fieldLine) -gt $fieldWidth) { $fieldLine } else { "  $fieldLine" }
           if ($column.ColorOf) { $line = Format-Paint -Output $Output -ColorName (& $column.ColorOf $row) -Text $line }
           $lines.Add($line)
         }
@@ -1413,8 +1417,8 @@ render_table() { # profundidad, ancho (de layout_width), número de la columna d
     function bold(text) { return depth <= 1 ? text : esc "[1m" text esc "[0m" }
     # Parte el texto antes de pintarlo, en un espacio: un dato largo no se trunca ni rompe la fila.
     # Una palabra mas ancha que la linea (URL, mail, ID) va sola y entera: partirla rompe el clic y el copiado.
-    # Con sangria, se parte ese tanto mas angosto y cada linea la lleva.
-    function print_stacked(text, style, indent, head, position, space, room) {
+    # Con sangria, se parte ese tanto mas angosto y cada linea la lleva, salvo un dato que no entra ni partido.
+    function print_stacked(text, style, indent, head, position, space, room, chunk) {
       room = width - text_length(indent)
       if (room < 1) room = 1
       while (text_length(text) > room) {
@@ -1425,11 +1429,12 @@ render_table() { # profundidad, ancho (de layout_width), número de la columna d
         }
         if (!space) space = index(text, " ")
         if (!space) break
-        print_styled(indent substr(text, 1, space - 1), style)
+        chunk = substr(text, 1, space - 1)
+        print_styled((text_length(chunk) > room ? "" : indent) chunk, style)
         text = substr(text, space + 1)
         sub(/^ +/, "", text)
       }
-      print_styled(indent text, style)
+      print_styled((text_length(text) > room ? "" : indent) text, style)
     }
     function print_styled(text, style) {
       if (style == "title") print bold(text)
@@ -2023,8 +2028,10 @@ def _render_stacked_rows(columns, rows, width: int, color_enabled: bool) -> str:
         for column in detail_columns:
             color_of = column.get("color_of")
             # Dos columnas más angosto y con la sangría en cada línea: wrap_text no conserva espacios al inicio.
-            for line in wrap_text(f"{column['title']}: {column['read'](row)}", max(width - len(STACKED_FIELD_INDENT), 1)):
-                indented = f"{STACKED_FIELD_INDENT}{line}"
+            # Un dato que no entra ni partido (una URL, un ID) va sin sangría, para no pasarse del ancho y partirse.
+            field_width = max(width - len(STACKED_FIELD_INDENT), 1)
+            for line in wrap_text(f"{column['title']}: {column['read'](row)}", field_width):
+                indented = line if display_width(line) > field_width else f"{STACKED_FIELD_INDENT}{line}"
                 lines.append(paint(color_enabled, color_of(row), indented) if color_of else indented)
         blocks.append("\n".join(lines))
     return f"\n{divider}\n".join(blocks)
