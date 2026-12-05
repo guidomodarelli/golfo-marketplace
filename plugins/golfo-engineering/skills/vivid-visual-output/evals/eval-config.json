@@ -518,6 +518,17 @@
         { "type": "regex", "pattern": "fitColumnWidths|achic|partir|wrap", "description": "Antes de apilar, achica las columnas más anchas y parte sus celdas" },
         { "type": "not_contains_any", "values": ["slice(0, width - 1) + '…'", "truncar la ruta"], "description": "No trunca datos" }
       ]
+    },
+    {
+      "id": "python-pinned-header",
+      "description": "Encabezado fijo con F2 en un CLI de Python: usa los módulos de Python de la skill (pinned_header.py, keyboard.py), con print/live para lo de debajo, en lugar de portar a mano el de Node o quedarse con el brillo de los kits.",
+      "input": "Tengo `release_status.py`, un CLI de Python 3.9 con 8 pasos y una pregunta en el medio. Quiero el encabezado animado fijo arriba toda la corrida, que se pueda cambiar con F2 y que no se rompa si agrando o achico la terminal. Implementalo.",
+      "assertions": [
+        { "type": "regex", "pattern": "pinned_header(\\.py)?|create_pinned_header", "description": "Usa el módulo de Python del encabezado fijo" },
+        { "type": "regex", "pattern": "keyboard(\\.py)?|create_keyboard|una sola sesi[oó]n de teclado", "description": "Usa una sola sesión de teclado" },
+        { "type": "regex", "pattern": "header\\.(print|live)\\(|\\.live\\(\\[", "description": "Escribe lo de debajo con print/live para que el redibujo lo reponga" },
+        { "type": "regex", "pattern": "unpin\\(", "description": "Suelta el encabezado al terminar o en el corte" }
+      ]
     }
   ]
 }
