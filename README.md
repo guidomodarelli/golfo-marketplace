@@ -425,7 +425,13 @@ merge-base de su base:
   no dispara Agent Ready.
 - De `tests.yml` cuenta todo lo que está fuera de `jobs:` y cualquier job que mencione `agent_ready`: los
   que dependen del área, el de detección y el check final `Tests`. Sumar un step al job `shell` no dispara
-  Agent Ready.
+  Agent Ready. Tampoco agregar, cambiar o sacar un job ajeno al área junto con su check en `Tests`: antes
+  de comparar, se quitan de los jobs de Agent Ready las referencias a los jobs ajenos (su id en `needs:`,
+  la línea de `env` (dentro de un `env:`) que solo lee `needs.<job>.…` y el bloque `if [[ … ]]; then … fi`
+  que prueba esa variable y en el cuerpo solo tiene `echo "…"`, `failed=1` o `exit 1`, sin leer otra
+  variable, sin `${{ }}` ni `$(…)` y sin mencionar `agent_ready`). Cualquier otro cambio en esas
+  referencias sigue disparando, también un bloque que lee o escribe estado de Agent Ready o una condición
+  `if:` de un step, y un bloque `if` sin su `fi` cuenta como que no se pudo separar.
 - Si `package.json` o `tests.yml` no se pueden leer o separar en jobs, cualquier cambio en ellos dispara Agent Ready.
 - Un `push` a `main` y `workflow_dispatch` corren todo, sin filtro. Son la red de seguridad del filtro, así
   que en `main` una corrida nueva no cancela la anterior.
