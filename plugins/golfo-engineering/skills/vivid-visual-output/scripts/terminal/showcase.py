@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "launcher"))
 
-from effects import create_theme  # noqa: E402
+from effects import RESET, create_theme, foreground  # noqa: E402
 from keyboard import ENTER_KEYS, create_keyboard, is_printable_key  # noqa: E402
 from kit import (  # noqa: E402
     THEME, create_output, graphemes, option_label, paint, paint_bold, render_box, render_table, status_label, truncate_visible,
@@ -35,6 +35,10 @@ TOOL_NAME = "equipo"
 TOOL_VERSION = "1.0.0"
 TOOL_DESCRIPTION = "Da de alta personas en el equipo y les asigna permisos."
 LAUNCHER_EFFECT = "brillo"
+LAUNCHER_THEME = create_theme()  # reemplazar por los colores del proyecto
+CHIP_BACKGROUND = (44, 62, 70)  # el de la tecla F2 del encabezado
+LEGEND_GAP = "   "
+TRUECOLOR_DEPTH = 24
 ROLES = [
     {"value": "admin", "emoji": "👑", "word": "admin", "detail": "todo, también facturación"},
     {"value": "editor", "emoji": "✏️", "word": "editor", "detail": "crea y edita contenido"},
@@ -117,7 +121,7 @@ class Showcase:
         self.keyboard = None
         self.restored = False
         if self.interactive:
-            self.header = create_pinned_header(TOOL_NAME, TOOL_VERSION, TOOL_DESCRIPTION, LAUNCHER_EFFECT, theme=create_theme(), stream=self.stream)
+            self.header = create_pinned_header(TOOL_NAME, TOOL_VERSION, TOOL_DESCRIPTION, LAUNCHER_EFFECT, theme=LAUNCHER_THEME, stream=self.stream)
             self.keyboard = create_keyboard(on_interrupt=self.interrupt)
             for shortcut in self.header.shortcuts:
                 self.keyboard.add_shortcuts(shortcut["keys"], shortcut["action"])
@@ -165,10 +169,18 @@ class Showcase:
 
     # ── Preguntas ────────────────────────────────────────────────────────────────────────────────────────────
     def chip(self, key):
+        """La tecla como el chip de F2 del encabezado; sin color de 24 bits, entre corchetes y en negrita."""
+        if self.ui.depth == TRUECOLOR_DEPTH:
+            background = ";".join(str(channel) for channel in CHIP_BACKGROUND)
+            return f"[48;2;{background}m[1m{foreground(LAUNCHER_THEME['highlight'])} {key} {RESET}"
         return paint_bold(self.ui, f"[{key}]")
 
     def legend(self, pairs):
-        return self.muted("  ·  ").join(f"{self.chip(key)} {self.muted(action)}" for key, action in pairs)
+        """La leyenda de teclas, separada de la pregunta por una línea en blanco."""
+        return ["", LEGEND_GAP.join(f"{self.chip(key)} {self.muted(action)}" for key, action in pairs)]
+
+    def footer(self, error, pairs):
+        return ["", self.error_line(error)] if error else self.legend(pairs)
 
     def answered(self, question, answer):
         return f"{paint(self.ui, 'done', '✔')} {question} {self.muted('›')} {self.accent(answer)}"
@@ -217,7 +229,7 @@ class Showcase:
                 else f"  {self.label(choice)}  {self.muted(choice['detail'])}"
                 for index, choice in enumerate(choices)
             ]
-            return [f"{self.accent('?')} {question}", *rows, self.legend([("↑↓", "mover"), ("Enter", "elegir")])]
+            return [f"{self.accent('?')} {question}", *rows, *self.legend([("↑↓", "mover"), ("Enter", "elegir")])]
 
         def on_key(key, finish):
             if key == ARROW_UP:
@@ -237,7 +249,7 @@ class Showcase:
             shown = state["value"] if state["value"] else self.muted(placeholder)
             return [
                 f"{self.accent('?')} {question} {shown}{self.accent('▏')}",
-                self.error_line(state["error"]) if state["error"] else self.legend([("Enter", "confirmar")]),
+                *self.footer(state["error"], [("Enter", "confirmar")]),
             ]
 
         def on_key(key, finish):
@@ -281,7 +293,7 @@ class Showcase:
             return [
                 f"{self.accent('?')} {question} {query}{self.accent('▏')}  {counter}",
                 *(rows if rows else [no_results]),
-                self.legend([("↑↓", "mover"), ("Enter", "elegir"), ("Retroceso", "borrar")]),
+                *self.legend([("↑↓", "mover"), ("Enter", "elegir"), ("Retroceso", "borrar")]),
             ]
 
         def on_key(key, finish):
@@ -312,9 +324,8 @@ class Showcase:
                 box = paint(self.ui, "done", "◉") if choice["value"] in checked else self.muted("◯")
                 text = f"{box} {self.label(choice)}  {self.muted(choice['detail'])}"
                 rows.append(f"{self.accent('❯')} {text}" if index == state["cursor"] else f"  {text}")
-            footer = (self.error_line(state["error"]) if state["error"]
-                      else self.legend([("↑↓", "mover"), ("Espacio", "marcar"), ("a", "todos"), ("Enter", "confirmar")]))
-            return [f"{self.accent('?')} {question} {self.muted(f'{len(checked)} de {len(choices)}')}", *rows, footer]
+            footer = self.footer(state["error"], [("↑↓", "mover"), ("Espacio", "marcar"), ("a", "todos"), ("Enter", "confirmar")])
+            return [f"{self.accent('?')} {question} {self.muted(f'{len(checked)} de {len(choices)}')}", *rows, *footer]
 
         def on_key(key, finish):
             state["error"] = ""
@@ -345,7 +356,7 @@ class Showcase:
     def confirm(self, question):
         """Sí o no, con el default en mayúscula."""
         def render():
-            return [f"{self.accent('?')} {question} {self.muted('[S/n]')}", self.legend([("s", "sí"), ("n", "no")])]
+            return [f"{self.accent('?')} {question} {self.muted('[S/n]')}", *self.legend([("s", "sí"), ("n", "no")])]
 
         def on_key(key, finish):
             if key.lower() == "s" or key in ENTER_KEYS:

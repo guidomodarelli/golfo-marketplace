@@ -12,7 +12,7 @@
  * resultado sin escapes, como lo vería un log.
  */
 
-import { createTheme } from '../launcher/effects.mjs';
+import { RESET, createTheme, foreground } from '../launcher/effects.mjs';
 import { ENTER_KEYS, createKeyboard, isPrintableKey } from '../launcher/keyboard.mjs';
 import { createPinnedHeader } from '../launcher/pinned-header.mjs';
 import {
@@ -24,6 +24,10 @@ const TOOL_NAME = 'equipo';
 const TOOL_VERSION = '1.0.0';
 const TOOL_DESCRIPTION = 'Da de alta personas en el equipo y les asigna permisos.';
 const LAUNCHER_EFFECT = 'brillo';
+const LAUNCHER_THEME = createTheme(); // reemplazar por los colores del proyecto
+const CHIP_BACKGROUND = [44, 62, 70]; // el de la tecla F2 del encabezado
+const LEGEND_GAP = '   ';
+const TRUECOLOR_DEPTH = 24;
 const ROLES = [
   { value: 'admin', emoji: '👑', word: 'admin', detail: 'todo, también facturación' },
   { value: 'editor', emoji: '✏️', word: 'editor', detail: 'crea y edita contenido' },
@@ -87,7 +91,7 @@ const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, mil
 const foldText = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 const header = interactive
-  ? createPinnedHeader({ name: TOOL_NAME, version: TOOL_VERSION, description: TOOL_DESCRIPTION, effect: LAUNCHER_EFFECT, theme: createTheme(), stream })
+  ? createPinnedHeader({ name: TOOL_NAME, version: TOOL_VERSION, description: TOOL_DESCRIPTION, effect: LAUNCHER_EFFECT, theme: LAUNCHER_THEME, stream })
   : null;
 const keyboard = interactive ? createKeyboard({ onInterrupt: interrupt }) : null;
 if (header) for (const { keys, action } of header.shortcuts) keyboard.addShortcuts(keys, action);
@@ -107,8 +111,13 @@ function interrupt() {
 const print = (text) => (header ? header.print(text) : stream.write(text));
 
 // ── Preguntas ───────────────────────────────────────────────────────────────────────────────────────────────
-const chip = (key) => paintBold(ui, `[${key}]`);
-const legend = (pairs) => pairs.map(([key, action]) => `${chip(key)} ${muted(action)}`).join(muted('  ·  '));
+/** La tecla como el chip de F2 del encabezado; sin color de 24 bits, entre corchetes y en negrita. */
+const chip = (key) => (ui.depth === TRUECOLOR_DEPTH
+  ? `[48;2;${CHIP_BACKGROUND.join(';')}m[1m${foreground(LAUNCHER_THEME.highlight)} ${key} ${RESET}`
+  : paintBold(ui, `[${key}]`));
+/** La leyenda de teclas, separada de la pregunta por una línea en blanco. */
+const legend = (pairs) => ['', pairs.map(([key, action]) => `${chip(key)} ${muted(action)}`).join(LEGEND_GAP)];
+const footer = (error, pairs) => (error ? ['', errorLine(error)] : legend(pairs));
 const answered = (question, answer) => `${paint(ui, 'done', '✔')} ${question} ${muted('›')} ${accent(answer)}`;
 const errorLine = (message) => `${paint(ui, 'error', '✖')} ${paint(ui, 'error', message)}`;
 
@@ -142,7 +151,7 @@ function select(question, choices, initialValue) {
       ...choices.map((choice, index) => (index === cursor
         ? `${accent('❯')} ${accent(label(choice))}  ${muted(choice.detail)}`
         : `  ${label(choice)}  ${muted(choice.detail)}`)),
-      legend([['↑↓', 'mover'], ['Enter', 'elegir']]),
+      ...legend([['↑↓', 'mover'], ['Enter', 'elegir']]),
     ],
     onKey: (key, finish) => {
       if (key === ARROW_UP) cursor = (cursor - 1 + choices.length) % choices.length;
@@ -159,7 +168,7 @@ function textInput(question, { placeholder, validate }) {
   return ask({
     render: () => [
       `${accent('?')} ${question} ${value ? value : muted(placeholder)}${accent('▏')}`,
-      error ? errorLine(error) : legend([['Enter', 'confirmar']]),
+      ...footer(error, [['Enter', 'confirmar']]),
     ],
     onKey: (key, finish) => {
       if (ENTER_KEYS.includes(key)) {
@@ -190,7 +199,7 @@ function filterSelect(question, choices) {
       return [
         `${accent('?')} ${question} ${query || muted('escribí para filtrar')}${accent('▏')}  ${counter}`,
         ...(rows.length ? rows : [`  ${muted(`Sin resultados para «${query}»: borrá letras para ver más.`)}`]),
-        legend([['↑↓', 'mover'], ['Enter', 'elegir'], ['Retroceso', 'borrar']]),
+        ...legend([['↑↓', 'mover'], ['Enter', 'elegir'], ['Retroceso', 'borrar']]),
       ];
     },
     onKey: (key, finish) => {
@@ -222,7 +231,7 @@ function checklist(question, choices) {
         const text = `${box} ${label(choice)}  ${muted(choice.detail)}`;
         return index === cursor ? `${accent('❯')} ${text}` : `  ${text}`;
       }),
-      error ? errorLine(error) : legend([['↑↓', 'mover'], ['Espacio', 'marcar'], ['a', 'todos'], ['Enter', 'confirmar']]),
+      ...footer(error, [['↑↓', 'mover'], ['Espacio', 'marcar'], ['a', 'todos'], ['Enter', 'confirmar']]),
     ],
     onKey: (key, finish) => {
       error = '';
@@ -249,7 +258,7 @@ function checklist(question, choices) {
 /** Sí o no, con el default en mayúscula. */
 function confirm(question) {
   return ask({
-    render: () => [`${accent('?')} ${question} ${muted('[S/n]')}`, legend([['s', 'sí'], ['n', 'no']])],
+    render: () => [`${accent('?')} ${question} ${muted('[S/n]')}`, ...legend([['s', 'sí'], ['n', 'no']])],
     onKey: (key, finish) => {
       if (key.toLowerCase() === 's' || ENTER_KEYS.includes(key)) finish(true, answered(question, 'sí'));
       else if (key.toLowerCase() === 'n') finish(false, answered(question, 'no'));
