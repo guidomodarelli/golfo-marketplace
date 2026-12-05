@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
  * Regenera la parte generada de catalog.json: los nombres de cada país con bandera (`countries`) y los códigos de
- * región viejos o alias que apuntan a uno vigente (`regionAliases`). Los saca de `Intl` de Node una sola vez: así
- * catalog.mjs no depende de `Intl` al cargar, y un script de otro lenguaje copia sus constantes de un JSON legible.
+ * región viejos o alias que apuntan a uno vigente (`regionAliases`) y los rangos Unicode que usan los verificadores
+ * (`unicodeRanges`). Los saca de `Intl` y de las regex Unicode de Node una sola vez, así las versiones de PowerShell,
+ * Python y bash leen los mismos datos sin depender de un `Intl` propio.
  *
  * Lo que se edita a mano vive en el mismo JSON y este script lo conserva tal cual: `categories`,
  * `extraCountryNames` y `nonFlagRegionCodes`.
@@ -62,6 +63,43 @@ export function buildGeneratedSections(nonFlagRegionCodes) {
   return { countries, regionAliases };
 }
 
+const LAST_CODE_POINT = 0x10ffff;
+const SURROGATES = [0xd800, 0xdfff];
+/** Propiedades Unicode que .NET, bash y Python no exponen: los verificadores de esos lenguajes las leen del JSON. */
+const UNICODE_PROPERTY_PATTERNS = {
+  // Se dibuja como emoji (ancho 2) sin U+FE0F: la regla `wide-presentation` del verificador.
+  emojiPresentation: /^\p{Emoji_Presentation}$/u,
+  // Cuenta como emoji al separar el prefijo de una etiqueta: pictográficos e indicadores regionales (banderas).
+  pictographic: /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator})$/u,
+};
+
+/** Los rangos de code points que cumplen el patrón, en hexadecimal: `"1F300-1F5FF"`, o `"231A"` si es uno solo. */
+export function codePointRanges(pattern) {
+  const hex = (codePoint) => codePoint.toString(16).toUpperCase().padStart(4, '0');
+  const ranges = [];
+  let start = -1;
+  const close = (end) => {
+    if (start >= 0) ranges.push(start === end ? hex(start) : `${hex(start)}-${hex(end)}`);
+    start = -1;
+  };
+  for (let codePoint = 0; codePoint <= LAST_CODE_POINT; codePoint += 1) {
+    if (codePoint >= SURROGATES[0] && codePoint <= SURROGATES[1]) {
+      close(codePoint - 1);
+      continue;
+    }
+    const matches = pattern.test(String.fromCodePoint(codePoint));
+    if (matches && start < 0) start = codePoint;
+    if (!matches) close(codePoint - 1);
+  }
+  close(LAST_CODE_POINT);
+  return ranges;
+}
+
+/** `unicodeRanges` del catálogo: cada propiedad con sus rangos, sacados de las regex Unicode de Node. */
+export function buildUnicodeRanges() {
+  return Object.fromEntries(Object.entries(UNICODE_PROPERTY_PATTERNS).map(([name, pattern]) => [name, codePointRanges(pattern)]));
+}
+
 /** JSON con 2 espacios, pero cada lista de textos en una sola línea para que un país ocupe una línea. */
 export function formatCatalog(catalog) {
   return `${JSON.stringify(catalog, null, 2).replace(/\[\n\s+("(?:[^"\\]|\\.)*"(?:,\n\s+"(?:[^"\\]|\\.)*")*)\n\s+\]/g, (match, items) => `[${items.split(/,\n\s+/).join(', ')}]`)}\n`;
@@ -69,7 +107,7 @@ export function formatCatalog(catalog) {
 
 /** El catálogo completo: lo editado a mano tal cual, con la parte generada al día. */
 export function rebuildCatalog(current) {
-  return { ...current, ...buildGeneratedSections(current.nonFlagRegionCodes ?? []) };
+  return { ...current, ...buildGeneratedSections(current.nonFlagRegionCodes ?? []), unicodeRanges: buildUnicodeRanges() };
 }
 
 function main(argv) {
