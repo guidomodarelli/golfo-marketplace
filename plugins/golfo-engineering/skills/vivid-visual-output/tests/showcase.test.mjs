@@ -88,6 +88,8 @@ describe('la vidriera con teclas de verdad', () => {
         'Elegí al menos un canal: sin ninguno no se entera de nada.',
         '✔ ¿Desde qué país trabaja? › 🇺🇾 Uruguay',
       ]) assert.ok(visible.includes(message), `falta «${message}»`);
+      // Las teclas de la leyenda son chips como el de F2 del encabezado (con 24 bits de color), no «[Enter]».
+      assert.ok(visible.includes(' Enter  confirmar') && !visible.includes('[Enter]'), 'la leyenda no usa el chip de F2');
       for (const line of ['✔ Usuario creado · Lucía Fernández', 'Rol        👀 lector', 'Avisos     📱 SMS', 'Equipo (4)']) {
         assert.ok(result.includes(line), `falta «${line}» en el resultado:\n${result}`);
       }
