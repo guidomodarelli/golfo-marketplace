@@ -226,7 +226,7 @@ Para roles fijos de la interfaz, no para valores: el comando para repetir la cor
 
 - **Tablas y recuadros miden como máximo 80 columnas**, o el ancho de la terminal si es menor. También el lanzador de arranque, el resumen y la tabla del `--help`. El encabezado fijo es la excepción: crece con la ventana hasta 120 ([launcher.md](launcher.md#3-tamaño-y-ancho)). Sin TTY, el tope es 80. Los kits lo aplican con `layoutWidth`, `Get-LayoutWidth` o `layout_width` (`MAXIMUM_LAYOUT_COLUMNS`).
 - Con TTY, leer el ancho real en cada dibujo, porque puede cambiar durante la corrida. Fuera de tablas y recuadros, sin TTY no hay ancho: no truncar ni partir las demás líneas.
-- **Si la tabla no entra, primero achicar columnas.** Empezar por la más ancha, de a una, sin bajar del mínimo de cada columna (su parte indivisible más larga: una palabra, un ID), y partir esas celdas en varias líneas. Recién si ni así entra, pasar a formato apilado: una línea por campo debajo del nombre. Después de partir, cada columna mide lo que ocupa su línea más ancha. Nunca truncar un dato. `renderTable` de Node lo hace con `fitColumnWidths`, y el kit de Python trae `fit_column_widths`; los kits de PowerShell y bash apilan directo: si el proyecto los usa con una columna larga, portar esa función.
+- **Si la tabla no entra, primero achicar columnas.** Empezar por la más ancha, de a una, sin bajar del mínimo de cada columna (su parte indivisible más larga: una palabra, un ID), y partir esas celdas en varias líneas. Recién si ni así entra, pasar a formato apilado, como Claude Code: cada fila es un bloque con el nombre y, debajo, una línea por campo (`  Título: valor`), y una línea divisoria atenuada (`─` de lado a lado del ancho de layout) la separa de la siguiente; después de la última fila no va divisoria. Después de partir, cada columna mide lo que ocupa su línea más ancha. Nunca truncar un dato. `renderTable` de Node lo hace con `fitColumnWidths`, y `render_table` de Python con `fit_column_widths`; los kits de PowerShell y bash apilan directo: si el proyecto los usa con una columna larga, portar esa función.
 - **Un dato que se copia nunca se parte.** Una URL, un mail o un ID más ancho que la línea va solo en su renglón, entero y sin sangría, aunque se pase del ancho (dentro de un recuadro, sin borde): partirlo rompe el clic y el copiado. Los tres kits y el de Python lo hacen al partir.
 - **Cortar o partir texto con color nunca parte un escape, y cierra el color al cortar.** Los escapes miden 0 celdas y se copian enteros; si se cortó un texto pintado, terminar con `ESC[0m`. `sliceVisible`, `Get-FittingPrefix` y `slice_visible` lo hacen; el kit de bash recibe texto sin pintar y pinta después.
 - Lo mismo vale para toda línea propia: pasos, errores, banner y el contenido del resumen, también dentro de un recuadro. Partirlas con el mismo ajuste, porque una sola línea larga rompe el recuadro a 40 columnas.
@@ -269,6 +269,9 @@ const SHOW_CURSOR = `${ESCAPE}?25h`;
 const CLEAR_LINE = `\r${ESCAPE}2K`;
 const RESET = `${ESCAPE}0m`;
 const COLUMN_GAP = 2;
+// Separa las filas de una tabla apilada; se repite a lo ancho del layout.
+const STACKED_ROW_DIVIDER = '─';
+const STACKED_FIELD_INDENT = '  ';
 const MAXIMUM_LAYOUT_COLUMNS = 80; // tablas y recuadros: nunca más anchos que esto
 
 // El carácter del proyecto vive acá. Reemplazar estos valores: solo muestran la forma.
@@ -512,19 +515,26 @@ function renderTable(output, columns, rows) {
   return [header.trimEnd(), ...body].join('\n');
 }
 
+/** Cada fila es un bloque (el nombre y, debajo, un campo por línea) y una línea divisoria la separa de la siguiente. */
 function renderStackedRows(output, columns, rows) {
   const [titleColumn, ...detailColumns] = columns;
+  const divider = paint(output, 'muted', STACKED_ROW_DIVIDER.repeat(output.layoutWidth));
   return rows
-    .flatMap((row) => [
-      ...wrapText(titleColumn.read(row), output.layoutWidth).map((line) => paintBold(output, line)),
-      ...detailColumns.flatMap(({ title, read, colorOf }) => {
-        const cell = `  ${title}: ${read(row)}`;
-        return wrapText(cell, output.layoutWidth).map((line) => (colorOf ? paint(output, colorOf(row), line) : line));
-      }),
-      '',
-    ])
-    .join('\n')
-    .trimEnd();
+    .map((row) =>
+      [
+        ...wrapText(titleColumn.read(row), output.layoutWidth).map((line) => paintBold(output, line)),
+        // El campo se parte dos columnas más angosto y cada línea lleva la sangría: wrapText no conserva espacios al inicio.
+        // Un dato que no entra ni partido (una URL, un ID) va sin sangría, para no pasarse del ancho y partirse.
+        ...detailColumns.flatMap(({ title, read, colorOf }) => {
+          const fieldWidth = Math.max(output.layoutWidth - STACKED_FIELD_INDENT.length, 1);
+          return wrapText(`${title}: ${read(row)}`, fieldWidth).map((line) => {
+            const indented = visibleWidth(line) > fieldWidth ? line : `${STACKED_FIELD_INDENT}${line}`;
+            return colorOf ? paint(output, colorOf(row), indented) : indented;
+          });
+        }),
+      ].join('\n'),
+    )
+    .join(`\n${divider}\n`);
 }
 
 /** Recuadro con título, para el resumen y los avisos largos. */
@@ -967,15 +977,22 @@ function Get-RenderedTable {
 
   $lines = New-Object System.Collections.Generic.List[string]
   if ($tableWidth -gt $outputWidth) {
-    foreach ($row in $Rows) {
+    # Cada fila es un bloque (el nombre y, debajo, un campo por linea) y una linea divisoria la separa de la siguiente.
+    $divider = Format-Paint -Output $Output -ColorName muted -Text ([string][char]0x2500 * $outputWidth)
+    for ($rowIndex = 0; $rowIndex -lt $Rows.Count; $rowIndex++) {
+      $row = $Rows[$rowIndex]
+      if ($rowIndex -gt 0) { $lines.Add($divider) }
       foreach ($line in (Split-TextToWidth -Text ([string](& $Columns[0].Read $row)) -Width $outputWidth)) { $lines.Add((Format-Bold -Output $Output -Text $line)) }
       foreach ($column in ($Columns | Select-Object -Skip 1)) {
-        foreach ($line in (Split-TextToWidth -Text "  $($column.Title): $(& $column.Read $row)" -Width $outputWidth)) {
+        # Dos columnas mas angosto y con la sangria en cada linea: Split-TextToWidth no conserva espacios al inicio.
+        # Un dato que no entra ni partido (URL, ID) va sin sangria, para no pasarse del ancho y partirse.
+        $fieldWidth = [Math]::Max($outputWidth - 2, 1)
+        foreach ($fieldLine in (Split-TextToWidth -Text "$($column.Title): $(& $column.Read $row)" -Width $fieldWidth)) {
+          $line = if ((Get-VisibleWidth $fieldLine) -gt $fieldWidth) { $fieldLine } else { "  $fieldLine" }
           if ($column.ColorOf) { $line = Format-Paint -Output $Output -ColorName (& $column.ColorOf $row) -Text $line }
           $lines.Add($line)
         }
       }
-      $lines.Add('')
     }
     return , $lines.ToArray()
   }
@@ -1400,20 +1417,24 @@ render_table() { # profundidad, ancho (de layout_width), número de la columna d
     function bold(text) { return depth <= 1 ? text : esc "[1m" text esc "[0m" }
     # Parte el texto antes de pintarlo, en un espacio: un dato largo no se trunca ni rompe la fila.
     # Una palabra mas ancha que la linea (URL, mail, ID) va sola y entera: partirla rompe el clic y el copiado.
-    function print_stacked(text, style, head, position, space) {
-      while (text_length(text) > width) {
-        head = text_prefix(text, width + 1)
+    # Con sangria, se parte ese tanto mas angosto y cada linea la lleva, salvo un dato que no entra ni partido.
+    function print_stacked(text, style, indent, head, position, space, room, chunk) {
+      room = width - text_length(indent)
+      if (room < 1) room = 1
+      while (text_length(text) > room) {
+        head = text_prefix(text, room + 1)
         space = 0
-        for (position = length(head); position > 3; position--) {
+        for (position = length(head); position > 1; position--) {
           if (substr(head, position, 1) == " ") { space = position; break }
         }
-        if (!space) space = index(substr(text, 4), " ") ? index(substr(text, 4), " ") + 3 : 0
+        if (!space) space = index(text, " ")
         if (!space) break
-        print_styled(substr(text, 1, space - 1), style)
+        chunk = substr(text, 1, space - 1)
+        print_styled((text_length(chunk) > room ? "" : indent) chunk, style)
         text = substr(text, space + 1)
         sub(/^ +/, "", text)
       }
-      print_styled(text, style)
+      print_styled((text_length(text) > room ? "" : indent) text, style)
     }
     function print_styled(text, style) {
       if (style == "title") print bold(text)
@@ -1434,11 +1455,16 @@ render_table() { # profundidad, ancho (de layout_width), número de la columna d
       for (i = 1; i <= column_count; i++) total += widest[i]
       if (width > 0 && total > width) {
         for (row = 2; row <= NR; row++) {
-          print_stacked(cell[row, 1], "title")
+          print_stacked(cell[row, 1], "title", "")
           for (i = 2; i <= column_count; i++) {
-            print_stacked("  " cell[1, i] ": " cell[row, i], (i == status_column) ? status[row] : "")
+            print_stacked(cell[1, i] ": " cell[row, i], (i == status_column) ? status[row] : "", "  ")
           }
-          if (row < NR) print ""
+          # Linea divisoria atenuada entre filas, de lado a lado del ancho.
+          if (row < NR) {
+            divider = ""
+            for (i = 1; i <= width; i++) divider = divider "─"
+            print paint("skipped", divider)
+          }
         }
         exit
       }
@@ -1947,6 +1973,70 @@ def fit_column_widths(natural_widths, minimum_widths, available_width):
     return widths                                  # si sum(widths) > available_width, apilar
 
 
+COLUMN_GAP = 2
+STACKED_ROW_DIVIDER = "─"                      # separa las filas de una tabla apilada, a lo ancho del layout
+STACKED_FIELD_INDENT = "  "                    # sangría de cada campo debajo del nombre
+
+
+def paint_bold(enabled: bool, text: str) -> str:
+    return f"{ESCAPE}1m{text}{RESET}" if enabled else text
+
+
+def render_table(columns, rows, width: int, color_enabled: bool) -> str:
+    """Cada columna: {"title", "read": fila -> str, "color_of": fila -> color (opcional), "align_right": bool}.
+    Si no entra, achica primero las columnas más anchas y parte sus celdas; recién si ni así entra, apila."""
+    def longest_word(cell_text):
+        return max(display_width(word) for word in cell_text.split(" "))
+
+    natural_widths = [max([display_width(column["title"])] + [display_width(column["read"](row)) for row in rows])
+                      for column in columns]
+    minimum_widths = [max([display_width(column["title"])] + [longest_word(column["read"](row)) for row in rows])
+                      for column in columns]
+    gaps_width = COLUMN_GAP * (len(columns) - 1)
+    fitted = fit_column_widths(natural_widths, minimum_widths, width - gaps_width)
+    if sum(fitted) + gaps_width > width:
+        return _render_stacked_rows(columns, rows, width, color_enabled)
+    cell_lines = [[wrap_text(column["read"](row), fitted[index]) for index, column in enumerate(columns)] for row in rows]
+    # Después de partir, cada columna mide lo que ocupa su línea más ancha, sin espacio de sobra.
+    column_widths = [max([display_width(column["title"])]
+                         + [display_width(line) for lines in cell_lines for line in lines[index]])
+                     for index, column in enumerate(columns)]
+    gap = " " * COLUMN_GAP
+    header = gap.join(paint_bold(color_enabled, pad_visible(column["title"], column_widths[index], column.get("align_right", False)))
+                      for index, column in enumerate(columns))
+    body = []
+    for row_index, row in enumerate(rows):
+        for line_index in range(max(len(lines) for lines in cell_lines[row_index])):
+            cells = []
+            for index, column in enumerate(columns):
+                lines = cell_lines[row_index][index]
+                cell = pad_visible(lines[line_index] if line_index < len(lines) else "", column_widths[index],
+                                   column.get("align_right", False))
+                color_of = column.get("color_of")
+                cells.append(paint(color_enabled, color_of(row), cell) if color_of else cell)
+            body.append(gap.join(cells).rstrip())
+    return "\n".join([header.rstrip(), *body])
+
+
+def _render_stacked_rows(columns, rows, width: int, color_enabled: bool) -> str:
+    """Cada fila es un bloque (el nombre y, debajo, un campo por línea) y una línea divisoria la separa de la siguiente."""
+    title_column, *detail_columns = columns
+    divider = paint(color_enabled, "muted", STACKED_ROW_DIVIDER * width)
+    blocks = []
+    for row in rows:
+        lines = [paint_bold(color_enabled, line) for line in wrap_text(title_column["read"](row), width)]
+        for column in detail_columns:
+            color_of = column.get("color_of")
+            # Dos columnas más angosto y con la sangría en cada línea: wrap_text no conserva espacios al inicio.
+            # Un dato que no entra ni partido (una URL, un ID) va sin sangría, para no pasarse del ancho y partirse.
+            field_width = max(width - len(STACKED_FIELD_INDENT), 1)
+            for line in wrap_text(f"{column['title']}: {column['read'](row)}", field_width):
+                indented = line if display_width(line) > field_width else f"{STACKED_FIELD_INDENT}{line}"
+                lines.append(paint(color_enabled, color_of(row), indented) if color_of else indented)
+        blocks.append("\n".join(lines))
+    return f"\n{divider}\n".join(blocks)
+
+
 def option_label(emoji: str, word: str, color_enabled: bool) -> str:
     """Sin color (NO_COLOR, TERM=dumb, pipe), la palabra sola: `🚨 PROD` pasa a `PROD`."""
     return f"{emoji} {word}" if color_enabled else word
@@ -2182,7 +2272,7 @@ def step(stream, label, animate, clock=time.monotonic):
 
 - La interfaz va a stderr: `ui_stream = sys.stderr`, y el ancho se mide sobre ese stream, no sobre stdout.
 - Un prompt que necesita la terminal (el broker de secretos de `interactive-cli-design`) llama a `spinner.stop()` antes de preguntar; el `step` lo vuelve a llamar al final sin efecto.
-- `render_table` sigue la forma del kit de Node: `fit_column_widths`, `wrap_text` por celda y, si no entra, filas apiladas.
+- `render_table` sigue la forma del kit de Node: `fit_column_widths`, `wrap_text` por celda y, si no entra, filas apiladas con una línea divisoria entre ellas.
 
 ## 11. Antes y después
 

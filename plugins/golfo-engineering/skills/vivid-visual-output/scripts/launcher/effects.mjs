@@ -18,22 +18,46 @@ export const MAXIMUM_HEADER_COLUMNS = 120;
 export const MINIMUM_COLUMNS_FOR_LARGE = 80;
 export const LARGEST_SIZE = 3;
 
+/** El degradé del wordmark por defecto: un arcoíris, de rojo a violeta, en diagonal. */
+export const RAINBOW_GRADIENT = Object.freeze([
+  [255, 95, 95], [255, 165, 70], [250, 220, 90], [110, 215, 120], [80, 200, 230], [110, 140, 255], [190, 120, 255],
+]);
+
 /**
- * Tema de ejemplo: solo muestra la forma. Cada proyecto pasa el suyo (paso «Fijar el carácter» de la skill) con
- * `createTheme`, que completa lo que falte con estos valores.
+ * Tema por defecto. El degradé del wordmark es `gradient`, una lista de 2 o más colores [r, g, b] que se recorre en
+ * diagonal (por defecto, el arcoíris); `gradientFrom` y `gradientTo` siguen valiendo para un degradé de dos colores.
+ * Cada proyecto pasa sus colores (paso «Fijar el carácter» de la skill) con `createTheme`, que completa el resto.
  */
 export const DEFAULT_THEME = Object.freeze({
-  gradientFrom: [94, 196, 182],
-  gradientTo: [122, 140, 255],
+  gradient: RAINBOW_GRADIENT,
+  gradientFrom: RAINBOW_GRADIENT[0],
+  gradientTo: RAINBOW_GRADIENT[RAINBOW_GRADIENT.length - 1],
   highlight: [236, 246, 255],
   accent: [94, 196, 182],
   muted: [138, 147, 166],
   ember: [[255, 196, 120], [255, 140, 90], [240, 90, 80]],
 });
 
-/** Tema del proyecto: los colores que pasa, completados con los del tema de ejemplo. */
+/**
+ * Tema del proyecto: los colores que pasa, completados con los del tema por defecto. Con `gradientFrom` o
+ * `gradientTo` y sin `gradient`, el degradé es de esos dos colores, no el arcoíris.
+ */
 export function createTheme(overrides = {}) {
-  return Object.freeze({ ...DEFAULT_THEME, ...overrides });
+  const theme = { ...DEFAULT_THEME, ...overrides };
+  if (!overrides.gradient && (overrides.gradientFrom || overrides.gradientTo)) theme.gradient = [theme.gradientFrom, theme.gradientTo];
+  return Object.freeze(theme);
+}
+
+/** Los colores del degradé de un tema: `gradient`, o si no `gradientFrom` y `gradientTo`. */
+export function gradientStops(theme) {
+  return theme.gradient ?? [theme.gradientFrom, theme.gradientTo];
+}
+
+/** El color en `ratio` (de 0 a 1) de un degradé de varios colores, repartidos en tramos iguales. */
+export function gradientColor(stops, ratio) {
+  const segment = Math.max(0, Math.min(1, ratio)) * (stops.length - 1);
+  const index = Math.min(Math.floor(segment), stops.length - 2);
+  return mix(stops[index], stops[index + 1], segment - index);
 }
 
 // Fuente de bloques de 2 filas, la misma de los kits de terminal.md. Cada celda son 2 píxeles de alto.
@@ -119,7 +143,7 @@ export function renderFrame(canvas, pixelColor, particleAt = () => null) {
   return lines;
 }
 
-const gradientAt = (canvas, theme, x, y) => mix(theme.gradientFrom, theme.gradientTo, (x + y) / (canvas.pixelWidth + canvas.pixelHeight));
+const gradientAt = (canvas, theme, x, y) => gradientColor(gradientStops(theme), (x + y) / (canvas.pixelWidth + canvas.pixelHeight));
 
 // ── Efectos ──────────────────────────────────────────────────────────────────────────────────────────────────
 // Cada efecto declara su margen [filas, columnas] y `create(canvas, theme)` devuelve `{ frame(milisegundos) }`.
@@ -134,18 +158,18 @@ export const EFFECTS = Object.freeze({
   chispas: {
     description: 'Destellos sueltos sobre las letras y estrellitas alrededor',
     margin: [1, 3],
-    create: (canvas, theme) => {
+    create: (canvas, theme, random) => {
       const sparks = new Map();
       let stars = [];
       return {
         frame: (time) => {
-          if (Math.random() < 0.9) {
-            const x = Math.floor(Math.random() * canvas.pixelWidth);
-            const y = Math.floor(Math.random() * canvas.pixelHeight);
+          if (random() < 0.9) {
+            const x = Math.floor(random() * canvas.pixelWidth);
+            const y = Math.floor(random() * canvas.pixelHeight);
             if (canvas.lit(x, y)) sparks.set(`${x},${y}`, time);
           }
-          if (Math.random() < 0.35) {
-            stars.push({ column: Math.floor(Math.random() * canvas.cellColumns), row: Math.floor(Math.random() * canvas.cellRows), born: time });
+          if (random() < 0.35) {
+            stars.push({ column: Math.floor(random() * canvas.cellColumns), row: Math.floor(random() * canvas.cellRows), born: time });
           }
           stars = stars.filter((star) => time - star.born < 700);
           const starAge = new Map(stars.map((star) => [`${star.column},${star.row}`, (time - star.born) / 700]));
@@ -161,7 +185,7 @@ export const EFFECTS = Object.freeze({
               const age = starAge.get(`${column},${row}`);
               if (age === undefined) return null;
               const glyph = age < 0.25 ? '·' : age < 0.5 ? '✦' : age < 0.75 ? '✧' : '·';
-              return { glyph, rgb: mix(theme.highlight, theme.gradientTo, age) };
+              return { glyph, rgb: mix(theme.highlight, gradientStops(theme).at(-1), age) };
             },
           );
         },
@@ -172,13 +196,13 @@ export const EFFECTS = Object.freeze({
   brasas: {
     description: 'Brasas que suben desde abajo y se apagan',
     margin: [2, 3],
-    create: (canvas, theme) => {
+    create: (canvas, theme, random) => {
       let embers = [];
       return {
         frame: (time) => {
           for (let spawn = 0; spawn < 2; spawn += 1) {
-            if (Math.random() < 0.7) {
-              embers.push({ column: Math.random() * canvas.cellColumns, row: canvas.cellRows - 0.01, speed: 0.08 + Math.random() * 0.12, drift: (Math.random() - 0.5) * 0.12, born: time });
+            if (random() < 0.7) {
+              embers.push({ column: random() * canvas.cellColumns, row: canvas.cellRows - 0.01, speed: 0.08 + random() * 0.12, drift: (random() - 0.5) * 0.12, born: time });
             }
           }
           for (const ember of embers) {
@@ -208,11 +232,11 @@ export const EFFECTS = Object.freeze({
   estrellas: {
     description: 'Un campo de estrellas pasa por detrás',
     margin: [1, 4],
-    create: (canvas, theme) => {
+    create: (canvas, theme, random) => {
       const stars = Array.from({ length: Math.round(canvas.cellColumns * canvas.cellRows * 0.06) }, () => ({
-        column: Math.random() * canvas.cellColumns,
-        row: Math.floor(Math.random() * canvas.cellRows),
-        depth: 0.3 + Math.random() * 0.7,
+        column: random() * canvas.cellColumns,
+        row: Math.floor(random() * canvas.cellRows),
+        depth: 0.3 + random() * 0.7,
       }));
       return {
         frame: () => {
@@ -220,7 +244,7 @@ export const EFFECTS = Object.freeze({
             star.column -= star.depth * 0.9;
             if (star.column < 0) {
               star.column += canvas.cellColumns;
-              star.row = Math.floor(Math.random() * canvas.cellRows);
+              star.row = Math.floor(random() * canvas.cellRows);
             }
           }
           const starAt = new Map(stars.map((star) => [`${Math.floor(star.column)},${star.row}`, star]));
@@ -240,8 +264,8 @@ export const EFFECTS = Object.freeze({
 
   aparicion: {
     description: 'Las letras caen columna por columna y después brillan',
-    create: (canvas, theme) => {
-      const delays = Array.from({ length: canvas.pixelWidth }, (_, x) => x * 14 + Math.random() * 120);
+    create: (canvas, theme, random) => {
+      const delays = Array.from({ length: canvas.pixelWidth }, (_, x) => x * 14 + random() * 120);
       const cycleMs = delays.length * 14 + 2600; // cae, brilla y vuelve a caer
       return {
         frame: (elapsed) => renderFrame(canvas, (x, y) => {
@@ -258,13 +282,13 @@ export const EFFECTS = Object.freeze({
 
   escaner: {
     description: 'Una línea de escaneo recorre las letras con interferencia',
-    create: (canvas, theme) => ({
+    create: (canvas, theme, random) => ({
       frame: (time) => {
         const position = (time / 18) % (canvas.pixelWidth + 20) - 10;
         return renderFrame(canvas, (x, y) => {
           const distance = Math.abs(x - position);
           if (distance < 1) return theme.highlight;
-          if (distance < 4 && Math.random() < 0.25) return null;
+          if (distance < 4 && random() < 0.25) return null;
           const trail = x < position ? Math.max(0, 1 - (position - x) / 14) : 0;
           return mix(gradientAt(canvas, theme, x, y), theme.accent, trail * 0.6);
         });
@@ -305,8 +329,12 @@ export const EFFECTS = Object.freeze({
 /** Los efectos que se ofrecen, en el orden de la galería y de F2. */
 export const LAUNCHER_EFFECTS = Object.freeze(['chispas', 'brasas', 'estrellas', 'aparicion', 'escaner', 'ola', 'brillo']);
 
-/** El margen de filas más grande entre los efectos ofrecidos: con él, cambiar de efecto no cambia el alto. */
+/**
+ * El margen más grande entre los efectos ofrecidos, en filas y en columnas: con él, todos ocupan el mismo lienzo y
+ * cambiar de efecto no mueve el wordmark ni de alto ni de costado.
+ */
 export const UNIFORM_MARGIN_ROWS = Math.max(...LAUNCHER_EFFECTS.map((effectName) => (EFFECTS[effectName].margin ?? [0, 0])[0]));
+export const UNIFORM_MARGIN_COLUMNS = Math.max(...LAUNCHER_EFFECTS.map((effectName) => (EFFECTS[effectName].margin ?? [0, 0])[1]));
 
 /** Ancho del encabezado: el de la terminal (80 si no se sabe), con tope en MAXIMUM_HEADER_COLUMNS. */
 export function headerWidth(terminalColumns) {
@@ -315,14 +343,16 @@ export function headerWidth(terminalColumns) {
 
 /**
  * El lienzo más grande (hasta `requestedSize`) que entra en el ancho del encabezado. Debajo de 80 columnas queda en
- * tamaño 1 (2 filas). Con `uniformRows`, todos los efectos usan el mismo alto, para el encabezado fijo con F2.
+ * tamaño 1 (2 filas). Con `uniformSize`, todos los efectos usan el mismo lienzo (mismo alto y mismo ancho, con el wordmark
+ * en el mismo lugar): para el encabezado fijo con F2 y para la galería. `uniformRows` es su nombre anterior.
  * Con `compact`, sin filas de margen de partículas: para el lanzador de arranque, que queda en 2 filas.
  * Devuelve null si ni el tamaño 1 entra: ahí va la línea de texto del lanzador.
  */
-export function fittingCanvas(name, effectName, { terminalColumns, requestedSize = LARGEST_SIZE, uniformRows = false, compact = false } = {}) {
+export function fittingCanvas(name, effectName, { terminalColumns, requestedSize = LARGEST_SIZE, uniformRows = false, uniformSize = uniformRows, compact = false } = {}) {
   const width = headerWidth(terminalColumns);
-  const [effectMarginRows, effectMarginColumns] = EFFECTS[effectName].margin ?? [0, 0];
-  const marginRows = compact ? 0 : uniformRows ? UNIFORM_MARGIN_ROWS : effectMarginRows;
+  const [effectMarginRows, effectMarginColumnsOwn] = EFFECTS[effectName].margin ?? [0, 0];
+  const marginRows = compact ? 0 : uniformSize ? UNIFORM_MARGIN_ROWS : effectMarginRows;
+  const effectMarginColumns = uniformSize ? UNIFORM_MARGIN_COLUMNS : effectMarginColumnsOwn;
   const largestAllowed = width < MINIMUM_COLUMNS_FOR_LARGE ? 1 : Math.min(requestedSize, LARGEST_SIZE);
   for (let size = largestAllowed; size >= 1; size -= 1) {
     for (const marginColumns of [effectMarginColumns, 0]) {
@@ -333,11 +363,28 @@ export function fittingCanvas(name, effectName, { terminalColumns, requestedSize
   return null;
 }
 
-/** La animación de un efecto sobre un lienzo, con el tema del proyecto. */
-export function createAnimation(effectName, canvas, theme = DEFAULT_THEME) {
+/**
+ * La animación de un efecto sobre un lienzo, con el tema del proyecto. `random` reemplaza a `Math.random`: con
+ * `createSeededRandom` los cuadros se repiten, y así los compara el test de paridad con la versión de Python.
+ */
+export function createAnimation(effectName, canvas, theme = DEFAULT_THEME, { random = Math.random } = {}) {
   const effect = EFFECTS[effectName];
   if (!effect) throw new Error(`launcher/effects:createAnimation: efecto desconocido «${effectName}». Efectos: ${LAUNCHER_EFFECTS.join(', ')}.`);
-  return effect.create(canvas, theme);
+  return effect.create(canvas, theme, random);
+}
+
+/**
+ * Números pseudoaleatorios en [0, 1) a partir de una semilla (mulberry32): la misma semilla da la misma serie en
+ * Node y en Python (`seeded_random`), con aritmética de 32 bits.
+ */
+export function createSeededRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
 /** Columnas que ocupa un texto en la terminal, sin contar los escapes de color ni de cursor. */

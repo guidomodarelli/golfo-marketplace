@@ -10,7 +10,7 @@
  */
 
 import { parseArgs } from 'node:util';
-import { ESCAPE, LAUNCHER_EFFECTS, RESET, canDrawWordmark, createTheme, foreground, physicalRows } from './effects.mjs';
+import { ESCAPE, LAUNCHER_EFFECTS, RESET, canDrawWordmark, createTheme, foreground } from './effects.mjs';
 import { ENTER_KEYS, createKeyboard } from './keyboard.mjs';
 import { createPinnedHeader, launcherConfigFile, resolveEffect } from './pinned-header.mjs';
 
@@ -38,9 +38,21 @@ const accent = (text) => paint(THEME.accent, text, { bold: true });
 const chip = (key) => `${ESCAPE}48;2;${COLORS.chip.join(';')}m${ESCAPE}1m${foreground(THEME.highlight)} ${key} ${RESET}`;
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
+const USAGE = `Uso: node demo.mjs [--name <nombre>] [--launcher-effect <efecto>] [--fast]
+  --name <nombre>             nombre del wordmark (default: ${TOOL_NAME})
+  --launcher-effect <efecto>  efecto del encabezado: ${LAUNCHER_EFFECTS.join(', ')}
+  --fast                      pasos de 150 ms (para probarlo en una pseudoconsola)
+  -h, --help                  muestra esta ayuda
+Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.
+`;
+
 function parseOptions() {
   try {
-    const { values } = parseArgs({ options: { name: { type: 'string', default: TOOL_NAME }, 'launcher-effect': { type: 'string' }, fast: { type: 'boolean' } } });
+    const { values } = parseArgs({ options: { name: { type: 'string', default: TOOL_NAME }, 'launcher-effect': { type: 'string' }, fast: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+    if (values.help) {
+      process.stdout.write(USAGE);
+      process.exit(0);
+    }
     if (!canDrawWordmark(values.name)) throw new Error(`--name «${values.name}» tiene caracteres que la fuente no dibuja.`);
     return values;
   } catch (parseError) {
@@ -76,23 +88,21 @@ function interrupt() {
 }
 
 // ── Preguntas con la misma sesión de teclado ────────────────────────────────────────────────────────────────
-const legend = (pairs) => [...pairs, ...(header.pinned ? [header.legendHint] : [])].map(([key, label]) => `${chip(key)} ${muted(label)}`).join('   ');
+const legend = (pairs) => pairs.map(([key, label]) => `${chip(key)} ${muted(label)}`).join('   ');
 const answered = (question, answer) => `${paint(COLORS.success, '✓')} ${question} ${muted('›')} ${accent(answer)}`;
 
-/** `render()` da las líneas de la pregunta y `onKey(key, finish)` la actualiza; `finish` deja una línea resumida. */
+/**
+ * `render()` da las líneas de la pregunta y `onKey(key, finish)` la actualiza; `finish` deja una línea resumida. La
+ * pregunta es el bloque vivo del encabezado (`header.live`): se redibuja en su lugar y, si la ventana cambia de
+ * tamaño, el encabezado la vuelve a dibujar entera.
+ */
 function ask({ render, onKey }) {
   return new Promise((resolve) => {
-    // Filas físicas, no líneas: en una ventana angosta la leyenda se parte y hay que subir todas sus filas.
-    let drawnRows = 0;
-    const draw = (lines) => {
-      const moveBack = drawnRows > 1 ? `\r${ESCAPE}${drawnRows - 1}A` : '\r';
-      stream.write(`${moveBack}${ESCAPE}0J${lines.join('\n')}`);
-      drawnRows = physicalRows(lines, stream.columns);
-    };
+    const draw = (lines) => header.live(lines);
     const finish = (value, summary) => {
       keyboard.setActivePrompt(null);
-      draw([summary]);
-      stream.write('\n\n');
+      header.live([]);
+      header.print(`${summary}\n\n`);
       resolve(value);
     };
     let answeredAlready = false;
@@ -142,13 +152,16 @@ async function runStep(index, total, title, durationMs) {
   const counter = accent(`[${index}/${total}]`);
   const startedAt = Date.now();
   let frame = 0;
+  const elapsed = () => muted(`${((Date.now() - startedAt) / 1000).toFixed(1)} s`);
+  // El spinner es el bloque vivo; al terminar, el paso queda como línea fija.
   const spinner = setInterval(() => {
-    stream.write(`\r${ESCAPE}2K${accent(SPINNER_FRAMES[frame % SPINNER_FRAMES.length])} ${counter} ${title} ${muted(`${((Date.now() - startedAt) / 1000).toFixed(1)} s`)}`);
+    header.live([`${accent(SPINNER_FRAMES[frame % SPINNER_FRAMES.length])} ${counter} ${title} ${elapsed()}`]);
     frame += 1;
   }, SPINNER_INTERVAL_MS);
   await sleep(durationMs);
   clearInterval(spinner);
-  stream.write(`\r${ESCAPE}2K${paint(COLORS.success, '✔')} ${counter} ${title} ${muted(`${((Date.now() - startedAt) / 1000).toFixed(1)} s`)}\n`);
+  header.live([]);
+  header.print(`${paint(COLORS.success, '✔')} ${counter} ${title} ${elapsed()}\n`);
 }
 
 async function main() {
@@ -157,7 +170,7 @@ async function main() {
     process.stderr.write('Sin terminal interactiva con color: el encabezado no se fija, no se anima ni escucha F2.\n');
     return 0;
   }
-  if (!header.pin()) stream.write(`\n${muted(`(ventana de ${stream.rows} filas: el encabezado no se fija)`)}\n\n`);
+  if (!header.pin()) header.print(`\n${muted(`(ventana de ${stream.rows} filas: el encabezado no se fija)`)}\n\n`);
   keyboard.start();
   const stepMs = options.fast ? 150 : 2000;
   const environment = await select('¿En qué entorno publico?', ENVIRONMENTS);

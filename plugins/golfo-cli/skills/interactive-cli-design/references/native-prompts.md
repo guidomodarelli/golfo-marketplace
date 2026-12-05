@@ -153,7 +153,7 @@ Una lista más alta que la terminal rompe el redibujo: las filas de arriba salen
 
 - **Cómo se ve** (chip de la tecla, acción atenuada, `·` entre pares, forma sin color `[Espacio] marcar`) lo define `vivid-visual-output` (`references/terminal.md`, «Bloques que se reutilizan», fila «Leyenda de teclas»).
 - **Va debajo de la lista**, en su renglón y con uno en blanco antes, y cuenta en las filas que el redibujo sube.
-- **Solo lo que vale ahora:** `Espacio marcar` solo en un multiselect; `escribí filtrar` sin filtro y `Backspace borrar · Esc limpiar` con filtro; en un input, `Backspace borrar · Esc vaciar` solo con algo escrito; en «Otro…» vacío, `Esc volver a la lista`. Los atajos globales van al final (`F2 encabezado`).
+- **Solo lo que vale ahora:** `Espacio marcar` solo en un multiselect; `escribí filtrar` sin filtro y `Backspace borrar · Esc limpiar` con filtro; en un input, `Backspace borrar · Esc vaciar` solo con algo escrito; en «Otro…» vacío, `Esc volver a la lista`. Los atajos globales van al final (`F2 acento`), salvo el que cambia el encabezado: ese se anuncia debajo del encabezado, nunca en la leyenda de abajo.
 - **El contador va en el encabezado** (`· 2 marcadas`), no en la leyenda.
 - **En una terminal angosta se parte por pares**, nunca dentro de uno, y un renglón nuevo no empieza con el separador.
 - **Se borra al responder.** Bajo un agente no hay leyenda, porque no hay prompt.
@@ -194,7 +194,7 @@ Un atajo que vale en todo el script (F2 para cambiar el encabezado, `?` para la 
 - **Un solo lector reparte las teclas:** Ctrl+C corta, los atajos van a su acción y el resto a la pregunta abierta; sin pregunta abierta se descartan.
 - **Las preguntas son estados que reciben teclas**, no llamadas a `input()` o a `readline`. Así el atajo anda en medio de una pregunta y la pregunta se redibuja después.
 - **El atajo no ensucia la pregunta:** si dibuja en otra zona, guarda y restaura el cursor (`ESC 7` / `ESC 8`).
-- **La leyenda de cada pregunta lo nombra** al final.
+- **Se anuncia en la zona sobre la que actúa:** el atajo del encabezado (F2), en la línea de meta debajo del encabezado y nunca en la leyenda de las preguntas; otro atajo global (`?` ayuda, F2 acento sin encabezado), al final de la leyenda de cada pregunta.
 
 **Por qué no alternar modos (Node en Windows).** Apagar el modo crudo, preguntar con `readline` y volver a prenderlo deja a stdin sin entregar teclas después de la pregunta: `isRaw` y `readableFlowing` dicen que todo está bien, pero no llega ningún `data`. Reproducido en una ConPTY con Node 24 y un script mínimo: la tecla llega si el script nunca apagó el modo crudo, o si lo apagó pero leyó sin `readline`; con el ciclo completo no llega. Los módulos de Node siguen esta regla (`keyboard.mjs`) y juntan una secuencia partida entre dos lecturas (F2 llega como `O` + `Q`) antes de despacharla, con una espera corta para el Esc solo (`createKeyDecoder`); en Python, `keyboard.py` usa un solo hilo lector para toda la corrida.
 
