@@ -71,7 +71,7 @@ jobs:
         run: pnpm run test:skill-coverage
       - name: golfo-github PR reply template hook
         run: pnpm run test:pr-reply-hook
-      - name: vivid-visual-output launcher (effects, keyboard, pinned header, gallery)
+      - name: vivid-visual-output launcher (effects, keyboard, pinned header, gallery and its Node ↔ Python parity)
         run: pnpm run test:vivid-launcher
       - name: agent-ready npm launcher (@golfo/agent-ready)
         run: pnpm run test:agent-ready-launcher
@@ -106,6 +106,12 @@ jobs:
           export EMOJI_PYTHON
           "$EMOJI_PYTHON" --version
           node --test --test-name-pattern='python' plugins/golfo-engineering/skills/vivid-visual-output/tests/emoji-parity.test.mjs
+      - name: vivid-visual-output pinned header parity (Node ↔ Python) on Python 3.9
+        run: |
+          LAUNCHER_PYTHON=$(uv python find 3.9)
+          export LAUNCHER_PYTHON
+          "$LAUNCHER_PYTHON" --version
+          node --test plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-parity.test.mjs
       - name: cross-language-parity diff checker (temporary git repositories)
         run: pnpm run test:cross-language-parity
 

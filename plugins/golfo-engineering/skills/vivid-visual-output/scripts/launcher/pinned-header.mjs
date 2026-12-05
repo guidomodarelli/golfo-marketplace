@@ -3,13 +3,18 @@
  * debajo (región de scroll `ESC [ top ; bottom r`). F2 pasa al efecto siguiente y Shift+F2 al anterior; la elección
  * queda en la configuración del usuario y la próxima corrida arranca con ella.
  *
+ * El encabezado también es dueño de lo que se ve debajo: `print(text)` deja líneas fijas y `live(lines)` el bloque
+ * que se redibuja (un spinner, una pregunta). Así, cuando la ventana cambia de tamaño, espera a que deje de cambiar,
+ * limpia la pantalla, se vuelve a medir (también más grande) y reescribe las últimas líneas y el bloque vivo, en vez
+ * de dejar los restos que la terminal reacomoda al partir o unir filas.
+ *
  * Cuándo usarlo y qué no hacer: references/launcher.md («Encabezado fijo y F2»).
  */
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LARGEST_SIZE, LAUNCHER_EFFECTS, RESET, createAnimation, fittingCanvas, foreground } from './effects.mjs';
+import { DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LARGEST_SIZE, LAUNCHER_EFFECTS, RESET, createAnimation, fittingCanvas, foreground, physicalRows } from './effects.mjs';
 import { F2_KEYS, SHIFT_F2_KEYS } from './keyboard.mjs';
 
 /** Filas que tienen que quedar libres para los pasos; si no, no se fija el encabezado. */
@@ -32,12 +37,30 @@ const NOTICE_MARK = '✦';
 /** Ancho de la línea de meta cuando el stream no informa columnas. */
 const MAXIMUM_META_COLUMNS = 120;
 const WARNING_COLOR = [240, 190, 90];
+/**
+ * Mientras se arrastra el borde, el encabezado se redibuja entero cada RESIZE_REDRAW_MS como mucho (la terminal ya
+ * partió o unió las filas viejas y lo que quedó hay que reemplazarlo enseguida), y una vez más cuando el tamaño queda
+ * quieto RESIZE_SETTLE_MS, por si el último cambio llegó en medio de un redibujo.
+ */
+export const RESIZE_REDRAW_MS = 50;
+export const RESIZE_SETTLE_MS = 120;
+/** Líneas fijas que se guardan para reescribirlas después de un cambio de tamaño. */
+export const TRANSCRIPT_MAXIMUM_LINES = 1000;
 
 const SEQUENCES = {
   hideCursor: `${ESCAPE}?25l`,
   showCursor: `${ESCAPE}?25h`,
   clearScreen: `${ESCAPE}2J${ESCAPE}H`,
   clearLine: `${ESCAPE}2K`,
+  home: `${ESCAPE}H`,
+  eraseBelow: `${ESCAPE}J`,
+  // Pantalla alternativa, como vim o htop: la terminal no reacomoda lo viejo al cambiar de tamaño ni lo manda al
+  // historial, y al salir vuelve la pantalla de antes.
+  enterAlternateScreen: `${ESCAPE}?1049h`,
+  leaveAlternateScreen: `${ESCAPE}?1049l`,
+  // Actualización sincronizada: la terminal que la entiende muestra el cuadro entero de una vez; las demás la ignoran.
+  beginSynchronizedUpdate: `${ESCAPE}?2026h`,
+  endSynchronizedUpdate: `${ESCAPE}?2026l`,
   saveCursor: '\x1b7',
   restoreCursor: '\x1b8',
   resetScrollRegion: `${ESCAPE}r`,
@@ -116,13 +139,19 @@ export function createPinnedHeader({
   stream = process.stdout,
   env = process.env,
   now = () => Date.now(),
+  // Reemplaza a Math.random en los efectos con partículas: con createSeededRandom los cuadros se repiten (test de paridad).
+  random = Math.random,
 }) {
   const paint = (rgb, text, { bold = false } = {}) => `${bold ? `${ESCAPE}1m` : ''}${foreground(rgb)}${text}${RESET}`;
   const muted = (text) => paint(theme.muted, text);
   const accent = (text) => paint(theme.accent, text, { bold: true });
   const chip = (key) => `${ESCAPE}48;2;${CHIP_BACKGROUND.join(';')}m${ESCAPE}1m${foreground(theme.highlight)} ${key} ${RESET}`;
 
-  const state = { effectName: effect, pinned: false, animation: null, settled: null, rows: 0, size: null, loadedSize: null, startedAt: 0, timer: null, notice: null };
+  const state = {
+    effectName: effect, pinned: false, animation: null, settled: null, rows: 0, size: null, loadedSize: null, startedAt: 0, timer: null, notice: null,
+    wanted: false, lastRelayoutAt: -Infinity, resizeTimer: null, transcript: [], partialLine: '', liveLines: [], liveRows: 0,
+    alternate: false, printedLines: 0, linesBeforeAlternate: 0,
+  };
 
   /**
    * La línea de meta, en una sola fila física: con el aviso o el chip de F2 si entran, sin la descripción si hace
@@ -142,7 +171,8 @@ export function createPinnedHeader({
     return fitting.map((part) => part.text).join('');
   }
 
-  const headerLines = (frame) => ['', ...frame, metaLine(), ''];
+  // Sin espacios al final: una fila más corta que la ventana es una fila menos que la terminal parte al achicarla.
+  const headerLines = (frame) => ['', ...frame, metaLine(), ''].map((line) => line.replace(/ +$/, ''));
 
   function draw(frame) {
     const body = headerLines(frame).map((line, index) => `${SEQUENCES.moveTo(index + 1)}${SEQUENCES.clearLine}${line}`).join('');
@@ -150,19 +180,20 @@ export function createPinnedHeader({
   }
 
   /**
-   * Carga el efecto. false si el nombre no entra ni en tamaño 1. Una vez fijado, el tamaño nunca crece (al agrandar
-   * la ventana): un encabezado más alto pisaría la pregunta o el paso que ya están dibujados debajo.
+   * Carga el efecto en el tamaño pedido, o en el más grande que entre a lo ancho. false si el nombre no entra ni en
+   * tamaño 1. Cambiar de efecto conserva el tamaño; solo `relayout`, con la pantalla limpia, lo vuelve a elegir.
    */
-  function load(effectName) {
-    const requestedSize = state.size ?? LARGEST_SIZE;
-    const canvas = fittingCanvas(name, effectName, { terminalColumns: stream.columns, uniformRows: true, requestedSize });
+  function load(effectName, requestedSize = state.size ?? LARGEST_SIZE) {
+    const canvas = fittingCanvas(name, effectName, { terminalColumns: stream.columns, uniformSize: true, requestedSize });
     if (!canvas) return false;
     state.loadedSize = canvas.size;
     if (state.pinned) state.size = canvas.size;
+    // Otro tamaño del mismo efecto sigue en su momento (un redibujo por cambio de tamaño no reinicia la aparición);
+    // otro efecto arranca de cero.
+    if (effectName !== state.effectName || !state.animation) state.startedAt = now();
     state.effectName = effectName;
-    state.animation = createAnimation(effectName, canvas, theme);
-    state.settled = createAnimation('quieto', canvas, theme);
-    state.startedAt = now();
+    state.animation = createAnimation(effectName, canvas, theme, { random });
+    state.settled = createAnimation('quieto', canvas, theme, { random });
     state.rows = headerLines(state.settled.frame(0)).length;
     return true;
   }
@@ -189,53 +220,193 @@ export function createPinnedHeader({
     draw(state.animation.frame(0));
   }
 
-  function onResize() {
-    if (!state.pinned) return;
-    // Si ni el tamaño 1 entra, el lienzo cargado es el del ancho anterior: dibujarlo partiría sus filas sobre lo de
-    // abajo, así que se suelta sin redibujar el encabezado.
-    const fits = load(state.effectName);
-    if (!fits || (stream.rows ?? 0) - state.rows < MINIMUM_SCROLL_ROWS) {
-      unpin({ redraw: fits });
-      return;
+  // ── Lo que se ve debajo: líneas fijas y el bloque vivo ─────────────────────────────────────────────────────
+  const eraseLive = () => (state.liveRows > 1 ? `\r${ESCAPE}${state.liveRows - 1}A${ESCAPE}0J` : `\r${ESCAPE}0J`);
+
+  function drawLive() {
+    state.liveRows = state.liveLines.length ? physicalRows(state.liveLines, stream.columns) : 0;
+    return state.liveLines.join('\n');
+  }
+
+  function remember(text) {
+    const pieces = `${state.partialLine}${text}`.split('\n');
+    state.partialLine = pieces.pop();
+    state.transcript.push(...pieces);
+    state.printedLines += pieces.length;
+    if (state.transcript.length > TRANSCRIPT_MAXIMUM_LINES) state.transcript.splice(0, state.transcript.length - TRANSCRIPT_MAXIMUM_LINES);
+  }
+
+  /**
+   * Deja texto fijo debajo del encabezado (líneas completas, terminadas en `\n`) y vuelve a dibujar el bloque vivo
+   * debajo. Es lo que se reescribe si la ventana cambia de tamaño.
+   */
+  function print(text) {
+    remember(text);
+    stream.write(`${eraseLive()}${text}${drawLive()}`);
+  }
+
+  /** Reemplaza el bloque que se redibuja en su lugar (un spinner, una pregunta); `live([])` lo borra. */
+  function live(lines) {
+    state.liveLines = [...lines];
+    stream.write(`${eraseLive()}${drawLive()}`);
+  }
+
+  /** Las últimas líneas fijas que entran en `availableRows` filas, para reescribirlas en una pantalla limpia. */
+  function transcriptTail(availableRows) {
+    const tail = [];
+    let usedRows = state.partialLine ? physicalRows([state.partialLine], stream.columns) : 0;
+    for (let index = state.transcript.length - 1; index >= 0; index -= 1) {
+      const lineRows = physicalRows([state.transcript[index]], stream.columns);
+      if (usedRows + lineRows > availableRows) break;
+      usedRows += lineRows;
+      tail.unshift(state.transcript[index]);
     }
-    setScrollRegion();
+    return tail;
+  }
+
+  /** El tamaño más grande que entra a lo ancho y deja MINIMUM_SCROLL_ROWS filas libres; false si ninguno. */
+  function loadLargestFitting() {
+    for (let size = LARGEST_SIZE; size >= 1; size -= 1) {
+      if (!load(state.effectName, size)) return false;
+      if ((stream.rows ?? 0) - state.rows >= MINIMUM_SCROLL_ROWS) {
+        state.size = state.loadedSize;
+        return true;
+      }
+      if (state.loadedSize < size) size = state.loadedSize;
+    }
+    return false;
+  }
+
+  /**
+   * Con la ventana ya quieta: limpia la pantalla, vuelve a medir el encabezado y reescribe debajo las últimas líneas
+   * fijas y el bloque vivo. Si el encabezado ya no entra, se suelta y queda solo lo de debajo.
+   */
+  function startAnimation() {
+    state.pinned = true;
+    clearInterval(state.timer);
+    state.timer = setInterval(() => {
+      draw(state.animation.frame(now() - state.startedAt));
+    }, FRAME_MS);
+  }
+
+  function pauseAnimation() {
+    state.pinned = false;
+    clearInterval(state.timer);
+    state.notice = null;
+  }
+
+  /**
+   * Con la ventana ya quieta: limpia la pantalla, vuelve a medir el encabezado y reescribe debajo las últimas líneas
+   * fijas y el bloque vivo. Si el encabezado no entra, queda en pausa (solo lo de debajo, sin región de scroll) y
+   * vuelve en el próximo cambio de tamaño que le deje lugar.
+   */
+  function enterAlternateScreen() {
+    if (state.alternate) return '';
+    state.alternate = true;
+    state.linesBeforeAlternate = state.printedLines;
+    return SEQUENCES.enterAlternateScreen;
+  }
+
+  /**
+   * Vuelve a la pantalla normal y deja ahí lo que se escribió mientras estaba la alternativa: el encabezado quieto,
+   * las líneas fijas y la línea a medias, para que el historial de la terminal conserve la corrida.
+   */
+  function leaveAlternateScreen() {
+    if (!state.alternate) return '';
+    state.alternate = false;
+    const pending = Math.min(state.printedLines - state.linesBeforeAlternate, state.transcript.length);
+    // El encabezado va solo si entra a lo ancho de la ventana de ahora: si no, solo las líneas.
+    const header = load(state.effectName) ? headerLines(state.settled.frame(0)) : [];
+    const lines = [...header, ...state.transcript.slice(state.transcript.length - pending)];
+    return `${SEQUENCES.leaveAlternateScreen}${lines.map((line) => `${line}\n`).join('')}${state.partialLine}`;
+  }
+
+  /**
+   * Redibuja todo en una sola escritura: el encabezado al tamaño más grande que entra, debajo las últimas líneas
+   * fijas y el bloque vivo. No borra la pantalla entera (en Windows, `ESC[2J` pasa por ConPTY y se ve en blanco en
+   * medio del arrastre): cada fila se borra justo antes de escribirla y al final se borra lo que sobra. Si el
+   * encabezado no entra, queda en pausa (solo lo de debajo, sin región de scroll) y vuelve en el próximo cambio de
+   * tamaño que le deje lugar.
+   */
+  function relayout() {
+    state.lastRelayoutAt = now();
+    const fits = loadLargestFitting();
+    if (fits && !state.pinned) startAnimation();
+    if (!fits && state.pinned) pauseAnimation();
+    const row = (line) => `${SEQUENCES.clearLine}${line}`;
+    let output = `${SEQUENCES.beginSynchronizedUpdate}${fits ? enterAlternateScreen() : ''}`;
+    output += `${SEQUENCES.resetScrollRegion}${SEQUENCES.hideCursor}${SEQUENCES.home}`;
+    if (fits) {
+      output += headerLines(state.animation.frame(now() - state.startedAt)).map((line, index) => `${SEQUENCES.moveTo(index + 1)}${row(line)}`).join('');
+      output += `${SEQUENCES.scrollRegion(state.rows + 1, stream.rows)}${SEQUENCES.moveTo(state.rows + 1)}`;
+    }
+    const liveRows = state.liveLines.length ? physicalRows(state.liveLines, stream.columns) : 0;
+    const tail = transcriptTail(Math.max(0, (stream.rows ?? 0) - (fits ? state.rows : 0) - liveRows - 1));
+    output += tail.map((line) => `${row(line)}\n`).join('') + row(state.partialLine);
+    const live = state.liveLines.length ? `${SEQUENCES.clearLine}${drawLive().split('\n').join(`\n${SEQUENCES.clearLine}`)}` : drawLive();
+    stream.write(`${output}${live}${SEQUENCES.eraseBelow}${SEQUENCES.endSynchronizedUpdate}`);
+  }
+
+  function onResize() {
+    if (!state.wanted) return;
+    // La terminal ya reacomodó lo dibujado al nuevo ancho (parte o une filas): se reemplaza enseguida, sin esperar a
+    // que termine el arrastre, y una vez más al final.
+    if (now() - state.lastRelayoutAt >= RESIZE_REDRAW_MS) relayout();
+    clearTimeout(state.resizeTimer);
+    state.resizeTimer = setTimeout(() => {
+      if (state.wanted) relayout();
+    }, RESIZE_SETTLE_MS);
   }
 
   /**
    * Limpia la pantalla, fija el encabezado y empieza a animarlo. Devuelve false (sin tocar la terminal) si la
-   * terminal no lo admite (`canPinHeader`) o si no hay lugar: un nombre que no entra o menos de MINIMUM_SCROLL_ROWS
-   * filas libres debajo.
+   * terminal no lo admite (`canPinHeader`) o si ahora no hay lugar: un nombre que no entra o menos de
+   * MINIMUM_SCROLL_ROWS filas libres debajo. Sin lugar sigue atento al tamaño de la ventana y aparece solo cuando
+   * entra; hasta `unpin()`.
    */
   function pin() {
     if (state.pinned) return true;
     if (!canPinHeader(stream, env)) return false;
+    if (!state.wanted) {
+      state.wanted = true;
+      stream.on?.('resize', onResize);
+    }
     if (!load(state.effectName)) return false;
     if ((stream.rows ?? 0) - state.rows < MINIMUM_SCROLL_ROWS) return false;
-    stream.write(`${SEQUENCES.clearScreen}${SEQUENCES.hideCursor}`);
+    stream.write(`${enterAlternateScreen()}${SEQUENCES.clearScreen}${SEQUENCES.hideCursor}`);
     stream.write(`${SEQUENCES.scrollRegion(state.rows + 1, stream.rows)}${SEQUENCES.moveTo(state.rows + 1)}`);
-    state.pinned = true;
     state.size = state.loadedSize;
     draw(state.animation.frame(0));
-    state.timer = setInterval(() => draw(state.animation.frame(now() - state.startedAt)), FRAME_MS);
-    stream.on?.('resize', onResize);
+    startAnimation();
     return true;
   }
 
-  /** Deja el degradé quieto, devuelve el scroll normal y el cursor. Se puede llamar varias veces. */
+  /**
+   * Suelta el encabezado para siempre: deja el degradé quieto, devuelve el scroll normal y el cursor, y deja de mirar
+   * el tamaño de la ventana. Se puede llamar varias veces.
+   */
   function unpin({ redraw = true } = {}) {
-    if (!state.pinned) return;
-    state.pinned = false;
-    clearInterval(state.timer);
+    const wasPinned = state.pinned;
+    state.wanted = false;
     stream.off?.('resize', onResize);
-    state.notice = null;
-    if (redraw) draw(state.settled.frame(0));
-    stream.write(`${SEQUENCES.saveCursor}${SEQUENCES.resetScrollRegion}${SEQUENCES.restoreCursor}${SEQUENCES.showCursor}`);
+    clearTimeout(state.resizeTimer);
+    if (wasPinned) {
+      pauseAnimation();
+      if (redraw && !state.alternate) draw(state.settled.frame(0));
+    }
+    if (!wasPinned && !state.alternate) return;
+    const reset = `${SEQUENCES.saveCursor}${SEQUENCES.resetScrollRegion}${SEQUENCES.restoreCursor}`;
+    stream.write(`${state.alternate ? SEQUENCES.resetScrollRegion : reset}${leaveAlternateScreen()}${SEQUENCES.showCursor}`);
   }
 
   return {
     pin,
     unpin,
     switchEffect,
+    print,
+    live,
+    /** Escribe tal cual, sin guardarlo: no se reescribe después de un cambio de tamaño. */
+    write: (text) => stream.write(text),
     get pinned() {
       return state.pinned;
     },
@@ -250,7 +421,5 @@ export function createPinnedHeader({
       { keys: F2_KEYS, action: () => switchEffect(1) },
       { keys: SHIFT_F2_KEYS, action: () => switchEffect(-1) },
     ],
-    /** El par de la leyenda de cada pregunta mientras el encabezado está fijo. */
-    legendHint: ['F2', 'encabezado'],
   };
 }
