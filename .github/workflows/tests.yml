@@ -89,15 +89,29 @@ jobs:
         run: pnpm run test:pr-flow-graph
       - name: UI interaction efficiency recorder (real browser)
         run: pnpm run test:ui-interaction-efficiency
-      - name: vivid-visual-output emoji catalog and verifier (Node and its bash version)
+      - name: vivid-visual-output emoji catalog and verifier (Node and its bash and Python versions)
         env:
-          EMOJI_PORTS_REQUIRED: bash
+          EMOJI_PORTS_REQUIRED: bash,python
         run: pnpm run test:vivid-emoji
+      # The Python version promises Python 3.9: its parity runs on that version too, without replacing the python3 that
+      # the other steps use. uv installs it because actions/setup-python has no 3.9 build for every ubuntu-latest image
+      # (none for Ubuntu 26.04).
+      - uses: astral-sh/setup-uv@v6
+      - name: vivid-visual-output emoji catalog parity on Python 3.9
+        env:
+          EMOJI_PORTS_REQUIRED: python
+        run: |
+          uv python install 3.9
+          EMOJI_PYTHON=$(uv python find 3.9)
+          export EMOJI_PYTHON
+          "$EMOJI_PYTHON" --version
+          node --test --test-name-pattern='python' plugins/golfo-engineering/skills/vivid-visual-output/tests/emoji-parity.test.mjs
       - name: cross-language-parity diff checker (temporary git repositories)
         run: pnpm run test:cross-language-parity
 
   # The bash version of the vivid-visual-output emoji catalog promises Bash 3.2, the /bin/bash of macOS: its parity
-  # with Node runs there too. It only needs Node, without installing the repository dependencies.
+  # with Node runs there too, with the Python version on the runner's python3. It only needs Node, without installing
+  # the repository dependencies.
   emoji-ports-macos:
     name: Emoji ports (macOS, Bash 3.2)
     runs-on: macos-latest
@@ -107,12 +121,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      - name: Parity of the bash emoji catalog and verifier with Node, on /bin/bash
+      - name: Parity of the bash and Python emoji catalog and verifier with Node, on /bin/bash and python3
         env:
           EMOJI_BASH: /bin/bash
-          EMOJI_PORTS_REQUIRED: bash
+          EMOJI_PORTS_REQUIRED: bash,python
         run: |
           /bin/bash --version | head -1
+          python3 --version
           node --test plugins/golfo-engineering/skills/vivid-visual-output/tests/emoji-parity.test.mjs
 
   agent-ready-linux:

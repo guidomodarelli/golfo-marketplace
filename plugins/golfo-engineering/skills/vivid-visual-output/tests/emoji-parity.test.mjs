@@ -27,7 +27,7 @@ const REQUIRED_PORTS = new Set((process.env.EMOJI_PORTS_REQUIRED ?? '').split(',
 
 /**
  * Las versiones en otros lenguajes. `driver` corre los casos de una vez; `cli` es el comando del verificador.
- * EMOJI_BASH elige otro bash (en macOS, /bin/bash es el 3.2).
+ * EMOJI_BASH elige otro bash (en macOS, /bin/bash es el 3.2) y EMOJI_PYTHON otro Python (la CI prueba el 3.9).
  */
 const PORTS = [
   {
@@ -44,7 +44,62 @@ const PORTS = [
       bashStreamInputTest(port);
     },
   },
+  {
+    name: 'python',
+    interpreter: process.env.EMOJI_PYTHON ?? 'python3',
+    versionArguments: ['--version'],
+    driver: (interpreter) => [interpreter, [join(PORTS_DIR, 'emoji-driver.py')]],
+    cli: (interpreter) => [interpreter, [join(EMOJI_SCRIPTS, 'verify.py')]],
+    helpCommand: 'python3 verify.py',
+    extraTests: (port) => {
+      pythonDataTest(port);
+      pythonIsolatedModeTest(port);
+    },
+  },
 ];
+
+// Las tablas Unicode de catalog-data.sh y catalog_data.py, en el orden de build-catalog.mjs.
+const TABLE_NAMES = ['PRESENTATION', 'PICTOGRAPHIC', 'EXTEND', 'WORD', 'WHITESPACE', 'DIACRITIC', 'CASED', 'CASE_IGNORABLE', 'CONTROL', 'SPACING_MARK', 'PREPEND'];
+
+/**
+ * catalog_data.py y catalog-data.sh salen de las mismas tablas de build-catalog.mjs: los rangos y los mapas de Python son
+ * los de bash, que la prueba exhaustiva de abajo compara con Node en cada code point.
+ */
+function pythonDataTest(port) {
+  test('catalog_data.py tiene las mismas tablas que catalog-data.sh', () => {
+    const script = [
+      'import json, sys',
+      'sys.path.insert(0, sys.argv[1])',
+      'import catalog_data as data',
+      `names = ${JSON.stringify(TABLE_NAMES)}`,
+      'ranges = {name: [list(getattr(data, name + "_STARTS")), list(getattr(data, name + "_ENDS"))] for name in names}',
+      'maps = {"fold": data.FOLD, "lower": data.LOWER, "upper": data.UPPER_ASCII}',
+      'sys.stdout.buffer.write(json.dumps({"ranges": ranges, "maps": {key: {str(k): v for k, v in value.items()} for key, value in maps.items()},'
+        + ' "aliases": data.ALIASES, "names": data.COUNTRY_CODE_FOR_NAME, "regions": data.REGION_ALIASES,'
+        + ' "codes": sorted(data.COUNTRY_CODES), "entries": data.CATALOG_ENTRIES}, ensure_ascii=False).encode("utf-8"))',
+    ].join('\n');
+    const run = spawnSync(port.interpreter, ['-c', script, EMOJI_SCRIPTS], { maxBuffer: 64 * 1024 * 1024 });
+    assert.equal(run.status, 0, String(run.stderr));
+    const python = JSON.parse(run.stdout.toString('utf8'));
+    for (const name of TABLE_NAMES) assert.deepEqual(python.ranges[name], [bashArray(name, 'STARTS'), bashArray(name, 'ENDS')], name);
+    for (const [key, functionName] of Object.entries({ fold: '_emoji_fold_code_point', lower: '_emoji_lower_code_point', upper: '_emoji_upper_ascii_code_point' })) {
+      assert.deepEqual(python.maps[key], Object.fromEntries(bashCaseMap(functionName)), key);
+    }
+    assert.deepEqual(python.aliases, Object.fromEntries(bashCaseMap('_emoji_alias')));
+    assert.deepEqual(python.names, Object.fromEntries(bashCaseMap('_emoji_country_code_for_name')));
+    assert.deepEqual(python.regions, CATALOG.regionAliases);
+    assert.deepEqual(python.codes, Object.keys(CATALOG.countries).sort());
+    assert.deepEqual(python.entries, Object.entries(CATALOG.categories).flatMap(([category, emojis]) => Object.keys(emojis).map((emoji) => [category, emoji])));
+  });
+}
+
+/** Con `python -I` el directorio del script no entra a sys.path: verify.py lo suma igual y encuentra catalog.py. */
+function pythonIsolatedModeTest(port) {
+  test('el CLI de Python corre también en modo aislado (python -I)', () => {
+    const env = { NO_COLOR: '1' };
+    assertSameBytes(port, runBytes(process.execPath, [NODE_VERIFY], CLI_INPUTS[0], env), runBytes(port.interpreter, ['-I', join(EMOJI_SCRIPTS, 'verify.py')], CLI_INPUTS[0], env), `${port.name}: python -I`);
+  });
+}
 
 /**
  * catalog.sh decodifica con LC_ALL=C solo como local de cada función: después de usarlo, el script que lo cargó sigue
@@ -450,11 +505,15 @@ const BASH_DATA = readFileSync(join(EMOJI_SCRIPTS, 'catalog-data.sh'), 'utf8');
 const LAST_CODE_POINT = 0x10ffff;
 const isSurrogate = (codePoint) => codePoint >= 0xd800 && codePoint <= 0xdfff;
 
+/** Los decimales de un array de catalog-data.sh: `EMOJI_<NAME>_<SUFFIX>=(...)`. */
+function bashArray(name, suffix) {
+  return BASH_DATA.match(new RegExp(`^EMOJI_${name}_${suffix}=\\(([^)]*)\\)`, 'm'))[1].trim().split(/\s+/).map(Number);
+}
+
 /** Los rangos de un array de catalog-data.sh, como función de pertenencia. */
 function bashRanges(name) {
-  const read = (suffix) => BASH_DATA.match(new RegExp(`^EMOJI_${name}_${suffix}=\\(([^)]*)\\)`, 'm'))[1].trim().split(/\s+/).map(Number);
-  const starts = read('STARTS');
-  const ends = read('ENDS');
+  const starts = bashArray(name, 'STARTS');
+  const ends = bashArray(name, 'ENDS');
   assert.equal(starts.length, ends.length, `${name}: inicios y finales de distinto largo`);
   starts.forEach((start, index) => {
     assert.ok(start <= ends[index], `${name}: rango invertido en ${index}`);

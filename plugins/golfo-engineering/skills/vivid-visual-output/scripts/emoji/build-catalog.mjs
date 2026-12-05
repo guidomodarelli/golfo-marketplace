@@ -10,9 +10,10 @@
  *
  * También genera catalog-data.sh, los mismos datos como funciones `case` y arrays de bash, con las tablas Unicode que
  * bash no trae (minúsculas, diacríticos, letras y espacios): así catalog.sh y verify.sh corren en Bash 3.2 o más nuevo
- * sin leer JSON ni depender del locale.
+ * sin leer JSON ni depender del locale. Y catalog_data.py, las mismas tablas para catalog.py y verify.py: Python trae
+ * `unicodedata` y `str.lower()`, pero con la versión de Unicode de cada Python, que no siempre es la del ICU de Node.
  *
- * Uso: node build-catalog.mjs           reescribe catalog.json y catalog-data.sh
+ * Uso: node build-catalog.mjs           reescribe catalog.json, catalog-data.sh y catalog_data.py
  *      node build-catalog.mjs --check   sale con 1 si alguno no está al día (para la CI)
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -21,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 
 export const CATALOG_FILE = fileURLToPath(new URL('./catalog.json', import.meta.url));
 export const BASH_DATA_FILE = fileURLToPath(new URL('./catalog-data.sh', import.meta.url));
+export const PYTHON_DATA_FILE = fileURLToPath(new URL('./catalog_data.py', import.meta.url));
 export const EXIT_OK = 0;
 export const EXIT_OUTDATED = 1;
 export const EXIT_USAGE = 2;
@@ -137,10 +139,11 @@ export function rebuildCatalog(current) {
 }
 
 /**
- * Tablas Unicode de catalog-data.sh: bash no tiene clases de caracteres que no dependan del locale. Cada una es la
- * misma regex que usan catalog.mjs y verify.mjs, así la versión de bash decide igual que la de Node.
+ * Tablas Unicode de catalog-data.sh y catalog_data.py: bash no tiene clases de caracteres que no dependan del locale y
+ * las de Python siguen su propia versión de Unicode. Cada una es la misma regex que usan catalog.mjs y verify.mjs, así
+ * las otras versiones deciden igual que la de Node.
  */
-const BASH_RANGE_PATTERNS = {
+const TABLE_RANGE_PATTERNS = {
   PRESENTATION: UNICODE_PROPERTY_PATTERNS.emojiPresentation,
   PICTOGRAPHIC: UNICODE_PROPERTY_PATTERNS.pictographic,
   // Grapheme_Cluster_Break=Extend: marcas combinantes, selectores de variación, etiquetas y tonos de piel.
@@ -154,7 +157,7 @@ const BASH_RANGE_PATTERNS = {
   SPACING_MARK: UNICODE_PROPERTY_PATTERNS.spacingMark,
   PREPEND: UNICODE_PROPERTY_PATTERNS.prepend,
 };
-// Sílabas hangul precompuestas: su NFD (jamos) lo calcula catalog.sh con la fórmula de Unicode, sin tabla.
+// Sílabas hangul precompuestas: su NFD (jamos) lo calculan catalog.sh y catalog.py con la fórmula de Unicode, sin tabla.
 const HANGUL_SYLLABLES = [0xac00, 0xd7a3];
 
 function forEachCodePoint(callback) {
@@ -176,8 +179,8 @@ function bashCaseFunction(name, comment, entries) {
   return [`# ${comment}`, `${name}() {`, '  case $1 in', ...branches, '    *) return 1 ;;', '  esac', '}'].join('\n');
 }
 
-/** Rangos de code points en dos arrays de decimales ordenados (inicios y finales), para la búsqueda binaria de bash. */
-function bashRangeArrays(name, pattern) {
+/** Rangos de code points que cumplen el patrón, en dos arrays de decimales ordenados (inicios y finales). */
+function rangeBounds(pattern) {
   const starts = [];
   const ends = [];
   let start = -1;
@@ -194,12 +197,21 @@ function bashRangeArrays(name, pattern) {
       start = -1;
     }
   });
+  return { starts, ends };
+}
+
+/** Los rangos del patrón como dos arrays de bash (inicios y finales), para su búsqueda binaria. */
+function bashRangeArrays(name, pattern) {
+  const { starts, ends } = rangeBounds(pattern);
   const wrap = (values) => values.join(' ').replace(/(.{1,110})(?: |$)/g, '$1\n  ').trimEnd();
   return `EMOJI_${name}_STARTS=(\n  ${wrap(starts)}\n)\nEMOJI_${name}_ENDS=(\n  ${wrap(ends)}\n)`;
 }
 
-/** catalog-data.sh: los datos de catalog.json y las tablas Unicode, listos para `source` desde Bash 3.2 o más nuevo. */
-export function formatBashData(catalog) {
+/**
+ * Lo que necesitan las versiones sin `Intl` para buscar un valor: alias, nombres de países y las tablas de mayúsculas,
+ * minúsculas y NFD sin diacríticos, con cada code point en decimal.
+ */
+function lookupTables(catalog) {
   const categories = Object.keys(catalog.categories);
   const aliases = categories.flatMap((category) =>
     Object.entries(catalog.categories[category]).flatMap(([emoji, names]) => names.map((alias) => [`${category}:${alias}`, emoji])),
@@ -214,7 +226,7 @@ export function formatBashData(catalog) {
   forEachCodePoint((codePoint, character) => {
     if (codePoint >= HANGUL_SYLLABLES[0] && codePoint <= HANGUL_SYLLABLES[1]) return;
     const folded = character.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-    const fallback = BASH_RANGE_PATTERNS.DIACRITIC.test(character) ? '' : character.toLowerCase();
+    const fallback = TABLE_RANGE_PATTERNS.DIACRITIC.test(character) ? '' : character.toLowerCase();
     if (folded !== fallback) fold.push([String(codePoint), folded]);
   });
   const lower = [];
@@ -225,6 +237,12 @@ export function formatBashData(catalog) {
     const uppered = character.toUpperCase();
     if (codePoint > 0x7f && /^[A-Z]+$/.test(uppered)) upperAscii.push([String(codePoint), uppered]);
   });
+  return { categories, aliases, countryNames, fold, lower, upperAscii };
+}
+
+/** catalog-data.sh: los datos de catalog.json y las tablas Unicode, listos para `source` desde Bash 3.2 o más nuevo. */
+export function formatBashData(catalog) {
+  const { categories, aliases, countryNames, fold, lower, upperAscii } = lookupTables(catalog);
   const catalogEntries = categories.flatMap((category) => Object.keys(catalog.categories[category]).flatMap((emoji) => [category, emoji]));
   return `${[
     `# Generado por build-catalog.mjs desde catalog.json y las tablas Unicode de Node: no editar a mano.`,
@@ -250,7 +268,85 @@ export function formatBashData(catalog) {
     '',
     bashCaseFunction('_emoji_upper_ascii_code_point', 'Code point decimal no ASCII cuya mayúscula son letras ASCII (ı -> I, ﬆ -> ST).', upperAscii),
     '',
-    ...Object.entries(BASH_RANGE_PATTERNS).flatMap(([name, pattern]) => [bashRangeArrays(name, pattern), '']),
+    ...Object.entries(TABLE_RANGE_PATTERNS).flatMap(([name, pattern]) => [bashRangeArrays(name, pattern), '']),
+  ].join('\n').trimEnd()}\n`;
+}
+
+/**
+ * Un literal de Python con el mismo valor: el string de JSON.stringify lo es (escapa los controles con \n, \t o \u00XX
+ * y deja tal cual el resto, también los caracteres fuera del BMP), salvo «\u2028» y «\u2029», que JSON deja crudos y
+ * un editor puede tomar como fin de línea.
+ */
+function pythonString(text) {
+  return JSON.stringify(String(text)).replace(/[\u2028\u2029]/g, (character) => `\\u${character.codePointAt(0).toString(16)}`);
+}
+
+/** Una lista de literales de Python, de a varios por línea: `[\n    a, b,\n    c,\n]`. */
+function pythonList(items, opening = '[', closing = ']') {
+  if (items.length === 0) return `${opening}${closing}`;
+  const lines = [];
+  let line = '';
+  for (const item of items) {
+    const piece = `${item},`;
+    if (line && line.length + 1 + piece.length > 112) {
+      lines.push(line);
+      line = piece;
+    } else line = line ? `${line} ${piece}` : piece;
+  }
+  lines.push(line);
+  return `${opening}\n${lines.map((text) => `    ${text}`).join('\n')}\n${closing}`;
+}
+
+/** Un dict de Python con claves en el orden de ENTRIES ([clave, valor] ya convertidos a literal). */
+function pythonDict(entries) {
+  return pythonList(entries.map(([key, value]) => `${key}: ${value}`), '{', '}');
+}
+
+/** catalog_data.py: los datos de catalog.json y las tablas Unicode como constantes de Python 3.9 o más nuevo. */
+export function formatPythonData(catalog) {
+  const { categories, aliases, countryNames, fold, lower, upperAscii } = lookupTables(catalog);
+  const catalogEntries = categories.flatMap((category) => Object.keys(catalog.categories[category]).map((emoji) => `(${pythonString(category)}, ${pythonString(emoji)})`));
+  const codePointMap = (entries) => pythonDict(entries.map(([codePoint, value]) => [codePoint, pythonString(value)]));
+  const textMap = (entries) => pythonDict([...entries].map(([key, value]) => [pythonString(key), pythonString(value)]));
+  const ranges = Object.entries(TABLE_RANGE_PATTERNS).map(([name, pattern]) => {
+    const { starts, ends } = rangeBounds(pattern);
+    return `${name}_STARTS = ${pythonList(starts, '(', ')')}\n${name}_ENDS = ${pythonList(ends, '(', ')')}`;
+  });
+  return `${[
+    '"""Generado por build-catalog.mjs desde catalog.json y las tablas Unicode de Node: no editar a mano.',
+    '',
+    'Lo cargan catalog.py y verify.py. Las tablas reemplazan a unicodedata y str.lower(), que siguen la versión de Unicode',
+    'de cada Python: con estas, todas deciden igual que Node.',
+    '"""',
+    '',
+    `CATEGORY_NAMES = ${pythonList(categories.map(pythonString), '(', ')')}`,
+    '',
+    '# Pares categoría y emoji, en el orden de catalog.json: verify.py revisa cada emoji del catálogo.',
+    `CATALOG_ENTRIES = ${pythonList(catalogEntries, '(', ')')}`,
+    '',
+    '# "categoría:alias normalizado" -> emoji.',
+    `ALIASES = ${textMap(aliases)}`,
+    '',
+    '# Nombre de país normalizado (español, inglés o de uso común) -> código ISO.',
+    `COUNTRY_CODE_FOR_NAME = ${textMap(countryNames)}`,
+    '',
+    '# Código de región viejo o alias -> código vigente con bandera.',
+    `REGION_ALIASES = ${textMap(Object.entries(catalog.regionAliases))}`,
+    '',
+    '# Códigos ISO con bandera RGI.',
+    `COUNTRY_CODES = frozenset(${pythonList(Object.keys(catalog.countries).map(pythonString), '(', ')')})`,
+    '',
+    '# Code point -> NFD sin diacríticos y en minúsculas, cuando no sale de las otras tablas.',
+    `FOLD = ${codePointMap(fold)}`,
+    '',
+    '# Code point -> su minúscula (toLowerCase).',
+    `LOWER = ${codePointMap(lower)}`,
+    '',
+    '# Code point no ASCII cuya mayúscula son letras ASCII (ı -> I, ﬆ -> ST).',
+    `UPPER_ASCII = ${codePointMap(upperAscii)}`,
+    '',
+    '# Rangos de cada propiedad Unicode: inicios y finales ordenados, para la búsqueda binaria.',
+    ...ranges.flatMap((block) => [block, '']),
   ].join('\n').trimEnd()}\n`;
 }
 
@@ -264,6 +360,7 @@ function main(argv) {
   const outputs = [
     [CATALOG_FILE, formatCatalog(catalog)],
     [BASH_DATA_FILE, formatBashData(catalog)],
+    [PYTHON_DATA_FILE, formatPythonData(catalog)],
   ];
   if (argv.includes('--check')) {
     const outdated = outputs.filter(([file, expected]) => !existsSync(file) || readFileSync(file, 'utf8') !== expected).map(([file]) => file);

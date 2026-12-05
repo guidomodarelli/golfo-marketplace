@@ -386,11 +386,11 @@ rueda reales sobre páginas servidas con `page.route`, incluidas navegaciones co
 `pnpm run test:vivid-emoji` corre con `node --test` la suite del catálogo y el verificador de emojis de
 `vivid-visual-output` (`scripts/emoji/`): banderas por nombre de país, emojis de entorno, el todo o nada
 por grupo, las reglas de ancho y los exit codes del CLI. Sin dependencias. También falla si
-`scripts/emoji/catalog.json` o `scripts/emoji/catalog-data.sh` no están al día con Node: se regeneran con
+`scripts/emoji/catalog.json`, `scripts/emoji/catalog-data.sh` o `scripts/emoji/catalog_data.py` no están al día con Node: se regeneran con
 `node plugins/golfo-engineering/skills/vivid-visual-output/scripts/emoji/build-catalog.mjs`. La misma corrida
-compara byte a byte con Node la versión de bash (`catalog.sh` y `verify.sh`, en `tests/emoji-parity.test.mjs`: casos fijos, fuzz con semilla fija que cambia `EMOJI_FUZZ_SEED`, UTF-8 inválido, cada modo de color y las tablas de `catalog-data.sh` en todos los code points) y la saltea
-si no hay `bash`, salvo con `EMOJI_PORTS_REQUIRED=bash`, como en la CI; `EMOJI_BASH` elige otro bash (en macOS,
-`EMOJI_BASH=/bin/bash` prueba el 3.2).
+compara byte a byte con Node las versiones de bash (`catalog.sh` y `verify.sh`) y de Python (`catalog.py` y `verify.py`), en `tests/emoji-parity.test.mjs`: casos fijos, fuzz con semilla fija que cambia `EMOJI_FUZZ_SEED`, UTF-8 inválido, cada modo de color y las tablas de `catalog-data.sh` en todos los code points. Saltea
+la versión cuyo intérprete no está (`bash`, `python3`), salvo con `EMOJI_PORTS_REQUIRED=bash,python`, como en la CI;
+`EMOJI_BASH` elige otro bash (en macOS, `EMOJI_BASH=/bin/bash` prueba el 3.2) y `EMOJI_PYTHON` otro Python.
 `pnpm run test:cross-language-parity` corre con `node --test` la suite de `check-parity-diff.mjs`, el
 verificador de `cross-language-parity`, sobre repos git temporales: grupos inferidos y declarados en
 `parity.json`, cambios en una sola versión con y sin la suite de paridad, borrados, ports nuevos y exit codes.

@@ -9,7 +9,7 @@
  *
  * Sin dependencias: lee catalog.json, que trae los nombres de países ya generados (no necesita `Intl`).
  *
- * Es la referencia de las versiones de otros lenguajes (catalog.sh): un cambio de comportamiento acá va también en
+ * Es la referencia de las versiones de otros lenguajes (catalog.sh, catalog.py): un cambio de comportamiento acá va también en
  * ellas y en tests/emoji-parity.test.mjs, que exige los mismos bytes (references/terminal.md, «Paridad entre lenguajes»).
  */
 
