@@ -43,6 +43,16 @@ describe('hipervínculos OSC 8', () => {
   }
 });
 
+describe('sílabas coreanas descompuestas', () => {
+  const HAN = '한'; // 한 en jamo: L + V + T
+  test('cada sílaba es un solo carácter de ancho 2 y al cortar no se parte', () => {
+    assert.deepEqual(kit.graphemes(`${HAN}글`), [HAN, '글']);
+    assert.equal(kit.visibleWidth(HAN), 2);
+    assert.equal(kit.sliceVisible(`${HAN}글`, 2), HAN);
+    assert.equal(kit.visibleWidth('각'), 2); // 가 precompuesta + T = 각
+  });
+});
+
 describe('tabla de anchos', () => {
   const data = JSON.parse(readFileSync(join(TERMINAL_DIRECTORY, 'width-data.json'), 'utf8'));
 
@@ -186,6 +196,20 @@ class Stream:
     def write(self, text):
         self.text += text
 `;
+
+describe('bytes que escribe kit.py', () => {
+  test('create_output deja UTF-8 y \\n aunque el stream traduzca saltos a \\r\\n (Windows con salida redirigida)', () => {
+    const written = runPython(`${PYTHON_PRELUDE}
+import io
+raw = io.BytesIO()
+stream = io.TextIOWrapper(raw, encoding='cp1252', newline='\\r\\n')
+output = kit.create_output(stream, {})
+output.write('paso ✔\\nlisto\\n')
+print(raw.getvalue().hex())
+`).trim();
+    assert.equal(Buffer.from(written, 'hex').toString('utf8'), 'paso ✔\nlisto\n');
+  });
+});
 
 describe('hilos y salida de kit.py', () => {
   test('el brillo dibuja cuadros desde su hilo, se asienta en el degradé y devuelve el cursor', () => {

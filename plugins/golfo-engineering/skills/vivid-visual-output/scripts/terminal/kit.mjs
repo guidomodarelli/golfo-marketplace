@@ -114,6 +114,30 @@ const EMOJI_PRESENTATION = '️';
 const KEYCAP = '⃣';
 const isSkinTone = (codePoint) => codePoint >= 0x1f3fb && codePoint <= 0x1f3ff;
 const isRegionalIndicator = (codePoint) => codePoint >= 0x1f1e6 && codePoint <= 0x1f1ff;
+const HANGUL_SYLLABLE_FIRST = 0xac00;
+const HANGUL_SYLLABLE_LAST = 0xd7a3;
+const HANGUL_TRAILING_COUNT = 28;
+
+/** Tipo de jamo para pegar una sílaba coreana descompuesta (ᄒ + ᅡ + ᆫ = 한): L, V, T, LV, LVT o null. */
+function hangulType(codePoint) {
+  if ((codePoint >= 0x1100 && codePoint <= 0x115f) || (codePoint >= 0xa960 && codePoint <= 0xa97c)) return 'L';
+  if ((codePoint >= 0x1160 && codePoint <= 0x11a7) || (codePoint >= 0xd7b0 && codePoint <= 0xd7c6)) return 'V';
+  if ((codePoint >= 0x11a8 && codePoint <= 0x11ff) || (codePoint >= 0xd7cb && codePoint <= 0xd7fb)) return 'T';
+  if (codePoint >= HANGUL_SYLLABLE_FIRST && codePoint <= HANGUL_SYLLABLE_LAST) {
+    return (codePoint - HANGUL_SYLLABLE_FIRST) % HANGUL_TRAILING_COUNT === 0 ? 'LV' : 'LVT';
+  }
+  return null;
+}
+
+/** Las reglas GB6-GB8 de Unicode: L sigue con L, V, LV o LVT; V o LV con V o T; T o LVT con T. */
+function joinsHangul(previousCodePoint, codePoint) {
+  const previousType = hangulType(previousCodePoint);
+  const currentType = hangulType(codePoint);
+  if (previousType === 'L') return ['L', 'V', 'LV', 'LVT'].includes(currentType);
+  if (previousType === 'V' || previousType === 'LV') return currentType === 'V' || currentType === 'T';
+  if (previousType === 'T' || previousType === 'LVT') return currentType === 'T';
+  return false;
+}
 // Escapes CSI (color, cursor) y OSC (un hipervínculo OSC 8, terminado en BEL o ST): miden 0 y se copian enteros al
 // cortar.
 const ANSI_ESCAPE_SOURCE = String.raw`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`;
@@ -140,7 +164,7 @@ export function stripAnsi(text) {
 
 /**
  * Lo que una terminal dibuja como un solo carácter: marcas combinantes, selectores de variación, ZWJ, tonos de piel,
- * keycaps y pares de indicadores regionales se pegan al anterior. No es la segmentación completa de Unicode: alcanza
+ * keycaps, pares de indicadores regionales y los jamo de una sílaba coreana se pegan al anterior. No es la segmentación completa de Unicode: alcanza
  * para medir y cortar, igual en Node y en Python.
  */
 export function graphemes(text) {
@@ -153,6 +177,7 @@ export function graphemes(text) {
       || character === TEXT_PRESENTATION || character === EMOJI_PRESENTATION || character === ZERO_WIDTH_JOINER
       || isSkinTone(codePoint) || previous.endsWith(ZERO_WIDTH_JOINER)
       || (isRegionalIndicator(codePoint) && [...previous].length === 1 && isRegionalIndicator(previous.codePointAt(0)))
+      || joinsHangul([...previous].at(-1).codePointAt(0), codePoint)
     );
     if (joins) clusters[clusters.length - 1] += character;
     else clusters.push(character);

@@ -129,18 +129,77 @@ def _terminal_size(stream: Any, attribute: str) -> Optional[int]:
     return size.columns if attribute == "columns" else size.lines
 
 
-def _terminal_color_depth(env: Environment) -> int:
-    """Lo que `getColorDepth` de Node deduce de una terminal real, en sus casos comunes."""
-    if env.get("COLORTERM", "").lower() in ("truecolor", "24bit"):
+# Las tablas de `getColorDepth` de Node (lib/internal/tty.js), en el mismo orden.
+_TERM_COLOR_DEPTHS = {
+    "eterm": 4, "cons25": 4, "console": 4, "cygwin": 4, "dtterm": 4, "gnome": 4, "hurd": 4, "jfbterm": 4, "konsole": 4,
+    "kterm": 4, "mlterm": 4, "mosh": 24, "putty": 4, "st": 4, "rxvt-unicode-24bit": 24, "terminator": 24, "xterm-kitty": 24,
+}
+_CI_COLOR_DEPTHS = (
+    ("APPVEYOR", 8), ("BUILDKITE", 8), ("CIRCLECI", 24), ("DRONE", 8), ("GITEA_ACTIONS", 24), ("GITHUB_ACTIONS", 24),
+    ("GITLAB_CI", 8), ("TRAVIS", 8),
+)
+_TERM_16_COLOR_PATTERNS = tuple(re.compile(pattern) for pattern in (
+    r"ansi", r"color", r"linux", r"direct", r"^con[0-9]*x[0-9]", r"^rxvt", r"^screen", r"^xterm", r"^vt100", r"^vt220",
+))
+_WINDOWS_TRUECOLOR_BUILD = 14931
+_WINDOWS_256_COLOR_BUILD = 10586
+
+
+def _windows_version() -> Sequence[int]:
+    version = sys.getwindowsversion()  # type: ignore[attr-defined]
+    return version.major, version.build
+
+
+def terminal_color_depth(env: Optional[Environment] = None, platform: str = sys.platform,
+                         windows_version: Optional[Sequence[int]] = None) -> int:
+    """Lo que `getColorDepth(env)` de Node deduce de una terminal real: el mismo orden de señales (FORCE_COLOR, NO_COLOR,
+    Windows por versión, TMUX, CI, TERM_PROGRAM, COLORTERM y TERM), para que los dos kits pinten igual."""
+    env = _environment(env)
+    force_color = env.get("FORCE_COLOR")
+    if force_color is not None:
+        return {"": 4, "1": 4, "true": 4, "2": 8, "3": 24}.get(force_color, 1)
+    if env.get("NODE_DISABLE_COLORS") or env.get("NO_COLOR") or env.get("TERM") == "dumb":
+        return 1
+    if platform == "win32":
+        major, build = windows_version if windows_version is not None else _windows_version()
+        if major >= 10 and build >= _WINDOWS_TRUECOLOR_BUILD:
+            return 24
+        if major >= 10 and build >= _WINDOWS_256_COLOR_BUILD:
+            return 8
+        return 4
+    if env.get("TMUX"):
         return 24
-    if sys.platform == "win32":
-        return 24  # la consola de Windows 10 o más nuevo dibuja 24 bits, y Node lo da así
-    term_program = env.get("TERM_PROGRAM", "")
+    if "TF_BUILD" in env and "AGENT_NAME" in env:
+        return 4
+    if "CI" in env:
+        for name, depth in _CI_COLOR_DEPTHS:
+            if name in env:
+                return depth
+        return 8 if env.get("CI_NAME") == "codeship" else 1
+    if "TEAMCITY_VERSION" in env:
+        return 4 if re.match(r"(9\.(0*[1-9]\d*)\.|\d{2,}\.)", env["TEAMCITY_VERSION"]) else 1
+    term_program = env.get("TERM_PROGRAM")
     if term_program == "iTerm.app":
+        version = env.get("TERM_PROGRAM_VERSION")
+        return 8 if not version or re.match(r"[0-2]\.", version) else 24
+    if term_program in ("HyperTerm", "MacTerm"):
         return 24
-    if term_program == "Apple_Terminal" or "256" in env.get("TERM", ""):
+    if term_program == "Apple_Terminal":
         return 8
-    return 4
+    if env.get("COLORTERM") in ("truecolor", "24bit"):
+        return 24
+    term = env.get("TERM")
+    if term:
+        if "truecolor" in term:
+            return 24
+        if term.startswith("xterm-256"):
+            return 8
+        lowered = term.lower()
+        if _TERM_COLOR_DEPTHS.get(lowered):
+            return _TERM_COLOR_DEPTHS[lowered]
+        if any(pattern.search(lowered) for pattern in _TERM_16_COLOR_PATTERNS):
+            return 4
+    return 4 if env.get("COLORTERM") else 1
 
 
 def detect_color_depth(stream: Any, env: Optional[Environment] = None) -> int:
@@ -158,7 +217,7 @@ def detect_color_depth(stream: Any, env: Optional[Environment] = None) -> int:
     if (continuous_integration and continuous_integration not in ("0", "false")) or not is_terminal(stream):
         return 1
     get_color_depth = getattr(stream, "get_color_depth", None)
-    return int(get_color_depth(env)) if get_color_depth is not None else _terminal_color_depth(env)
+    return int(get_color_depth(env)) if get_color_depth is not None else terminal_color_depth(env)
 
 
 class Output:
@@ -207,7 +266,8 @@ def _prepare_stream(stream: Any) -> None:
     reconfigure = getattr(stream, "reconfigure", None)
     if reconfigure is not None:
         try:
-            reconfigure(encoding="utf-8")
+            # Saltos como Node: sin newline, Windows convierte cada salto en CR LF al escribir a un archivo o un pipe.
+            reconfigure(encoding="utf-8", newline="\n")
         except (ValueError, OSError):
             pass  # un stream cerrado o sin buffer de texto sigue con su codificación
     if sys.platform != "win32":
@@ -241,7 +301,6 @@ ZERO_WIDTH_JOINER = "‍"
 TEXT_PRESENTATION = "︎"
 EMOJI_PRESENTATION = "️"
 KEYCAP = "⃣"
-# Escapes CSI (color, cursor): miden 0 y se copian enteros al cortar.
 # Escapes CSI (color, cursor) y OSC (un hipervínculo OSC 8, terminado en BEL o ST): miden 0 y se copian enteros al cortar.
 _ANSI_ESCAPE_SOURCE = r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"
 _ANSI_ESCAPE_SPLIT = re.compile(f"({_ANSI_ESCAPE_SOURCE})")
@@ -272,13 +331,41 @@ def _is_regional_indicator(code_point: int) -> bool:
     return 0x1F1E6 <= code_point <= 0x1F1FF
 
 
+_HANGUL_SYLLABLE_FIRST, _HANGUL_SYLLABLE_LAST, _HANGUL_TRAILING_COUNT = 0xAC00, 0xD7A3, 28
+
+
+def _hangul_type(code_point: int) -> Optional[str]:
+    """Tipo de jamo para pegar una sílaba coreana descompuesta (ᄒ + ᅡ + ᆫ = 한): L, V, T, LV, LVT o None."""
+    if 0x1100 <= code_point <= 0x115F or 0xA960 <= code_point <= 0xA97C:
+        return "L"
+    if 0x1160 <= code_point <= 0x11A7 or 0xD7B0 <= code_point <= 0xD7C6:
+        return "V"
+    if 0x11A8 <= code_point <= 0x11FF or 0xD7CB <= code_point <= 0xD7FB:
+        return "T"
+    if _HANGUL_SYLLABLE_FIRST <= code_point <= _HANGUL_SYLLABLE_LAST:
+        return "LV" if (code_point - _HANGUL_SYLLABLE_FIRST) % _HANGUL_TRAILING_COUNT == 0 else "LVT"
+    return None
+
+
+def _joins_hangul(previous_code_point: int, code_point: int) -> bool:
+    """Las reglas GB6-GB8 de Unicode: L sigue con L, V, LV o LVT; V o LV con V o T; T o LVT con T."""
+    previous_type, current_type = _hangul_type(previous_code_point), _hangul_type(code_point)
+    if previous_type == "L":
+        return current_type in ("L", "V", "LV", "LVT")
+    if previous_type in ("V", "LV"):
+        return current_type in ("V", "T")
+    if previous_type in ("T", "LVT"):
+        return current_type == "T"
+    return False
+
+
 def strip_ansi(text: str) -> str:
     return _ANSI_ESCAPE.sub("", text)
 
 
 def graphemes(text: str) -> List[str]:
     """Lo que una terminal dibuja como un solo carácter: marcas combinantes, selectores de variación, ZWJ, tonos de
-    piel, keycaps y pares de indicadores regionales se pegan al anterior. No es la segmentación completa de Unicode:
+    piel, keycaps, pares de indicadores regionales y los jamo de una sílaba coreana se pegan al anterior. No es la segmentación completa de Unicode:
     alcanza para medir y cortar, igual en Node y en Python."""
     clusters: List[str] = []
     for character in text:
@@ -290,6 +377,7 @@ def graphemes(text: str) -> List[str]:
             or _is_skin_tone(code_point)
             or previous.endswith(ZERO_WIDTH_JOINER)
             or (_is_regional_indicator(code_point) and len(previous) == 1 and _is_regional_indicator(ord(previous)))
+            or _joins_hangul(ord(previous[-1]), code_point)
         )
         if joins:
             clusters[-1] += character

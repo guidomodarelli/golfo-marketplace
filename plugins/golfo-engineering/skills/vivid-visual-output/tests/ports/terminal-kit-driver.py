@@ -128,6 +128,8 @@ def run_case(case):
         return kit.is_agent_session(*args)
     if call == "detectColorDepth":
         return kit.detect_color_depth(FakeStream(args[0]), args[1])
+    if call == "terminalColorDepth":
+        return kit.terminal_color_depth(args[0])
     if call == "outputWidths":
         return {"width": None if output.width == float("inf") else output.width, "layoutWidth": output.layout_width,
                 "canAnimate": output.can_animate}

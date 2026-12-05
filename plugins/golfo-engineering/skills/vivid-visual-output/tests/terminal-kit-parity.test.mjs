@@ -10,6 +10,7 @@ import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
+import { WriteStream } from 'node:tty';
 import { fileURLToPath } from 'node:url';
 import * as kit from '../scripts/terminal/kit.mjs';
 
@@ -28,6 +29,8 @@ const AGENT = { depth: 1, isTTY: true, columns: 80, rows: 24, isAgent: true };
 const SAMPLES = [
   'hola', 'ñandú', '漢字テスト', '🇦🇷 y 🇧🇷', '1️⃣2️⃣', '👩‍💻 trabaja', '👍🏽', 'é con marca', '✔ hecho', 'ⓘ texto',
   '\x1b[1;36mpintado\x1b[0m', '', 'a  b', '한국어',
+  // Sílabas coreanas descompuestas en jamo (L+V+T, L+V y precompuesta LV + T): cada una es un solo carácter de ancho 2.
+  '한글', '하 각',
   // Hipervínculos OSC 8, cerrados con ST y con BEL: miden lo que su texto.
   '\x1b]8;;https://example.com\x1b\\docs\x1b]8;;\x1b\\', '\x1b]8;;https://example.com\x07ver la guía\x1b]8;;\x07 ✔',
 ];
@@ -119,6 +122,18 @@ const CASES = [
     [{ isTTY: true }, { CI: 'true', FORCE_COLOR: '2' }], [{ isTTY: true }, { FORCE_COLOR: '0' }],
     [{ isTTY: true }, { CLAUDECODE: '1', FORCE_COLOR: '3' }], [{ isTTY: false }, { CI: '0', FORCE_COLOR: '1' }],
   ].map(([stream, env]) => ({ name: `detectColorDepth ${JSON.stringify(stream)} ${JSON.stringify(env)}`, call: 'detectColorDepth', args: [stream, env] })),
+  // La detección de una terminal real: Node usa `getColorDepth` de tty y Python la porta, señal por señal.
+  ...[
+    {}, { COLORTERM: 'truecolor' }, { COLORTERM: '24bit' }, { COLORTERM: 'yes' }, { TERM: 'screen-256color', TMUX: '/tmp/x' },
+    { TERM: 'xterm-kitty' }, { TERM: 'xterm-256color' }, { TERM: 'xterm' }, { TERM: 'screen' }, { TERM: 'linux' },
+    { TERM: 'rxvt-unicode-24bit' }, { TERM: 'xterm-truecolor' }, { TERM: 'mosh' }, { TERM: 'putty' }, { TERM: 'weird' },
+    { TERM_PROGRAM: 'iTerm.app' }, { TERM_PROGRAM: 'iTerm.app', TERM_PROGRAM_VERSION: '3.5.0' },
+    { TERM_PROGRAM: 'iTerm.app', TERM_PROGRAM_VERSION: '2.9' }, { TERM_PROGRAM: 'Apple_Terminal' }, { TERM_PROGRAM: 'HyperTerm' },
+    { CI: 'true' }, { CI: 'true', GITHUB_ACTIONS: 'true' }, { CI: '', GITLAB_CI: '1' }, { CI: '1', CI_NAME: 'codeship' },
+    { TF_BUILD: 'True', AGENT_NAME: 'x' }, { TEAMCITY_VERSION: '9.1.2' }, { TEAMCITY_VERSION: '8.0' },
+    { FORCE_COLOR: '' }, { FORCE_COLOR: '2' }, { FORCE_COLOR: '3' }, { FORCE_COLOR: 'no' }, { NO_COLOR: '1', TERM: 'xterm-kitty' },
+    { NO_COLOR: '', TERM: 'xterm-kitty' }, { NODE_DISABLE_COLORS: '1' }, { TERM: 'dumb', COLORTERM: 'truecolor' },
+  ].map((env) => ({ name: `terminalColorDepth ${JSON.stringify(env)}`, call: 'terminalColorDepth', args: [env] })),
   ...[PLAIN, COLOR_24, NARROW_24, { depth: 24, isTTY: true, rows: 24 }, { depth: 1, isTTY: true, columns: 200, rows: 24 }].map((output) => ({
     name: `outputWidths ${JSON.stringify(output)}`, call: 'outputWidths', output,
   })),
@@ -200,6 +215,7 @@ async function runNode({ call, output: outputSpec, args = [] }) {
     case 'formatElapsed': return kit.formatElapsed(...args);
     case 'isAgentSession': return kit.isAgentSession(...args);
     case 'detectColorDepth': return kit.detectColorDepth(fakeStream(args[0]), args[1]);
+    case 'terminalColorDepth': return WriteStream.prototype.getColorDepth(args[0]);
     case 'outputWidths':
       return { width: output.width === Infinity ? null : output.width, layoutWidth: output.layoutWidth, canAnimate: output.canAnimate };
     case 'runStep': return runStepCase(output, ...args);
