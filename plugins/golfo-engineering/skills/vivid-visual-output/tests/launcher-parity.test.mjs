@@ -88,6 +88,11 @@ const SCENARIOS = [
     steps: [['pin'], ['print', '(ventana chica)\n'], ['advance', 60], ['resize', 100, 40], ['print', 'listo\n'], ['unpin']],
   },
   {
+    title: 'arranca sin lugar y la ventana cambia sin que entre: no toca la terminal',
+    name: 'deploy', columns: 100, rows: 10,
+    steps: [['pin'], ['print', 'línea\n'], ['advance', 60], ['resize', 90, 10], ['advance', 60], ['resize', 80, 9], ['unpin']],
+  },
+  {
     title: 'F2 y Shift+F2 cambian el efecto y lo avisan en la meta',
     name: 'release-status', columns: 110, rows: 40,
     steps: [['pin'], ['switch', 1], ['advance', 500], ['switch', -1], ['advance', 4000], ['print', 'ok\n'], ['unpin']],
