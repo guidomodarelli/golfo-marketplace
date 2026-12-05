@@ -37,7 +37,7 @@ límite conocido en el encabezado de esa versión y en la suite, con el caso que
 1. **Inventario.** Corré el verificador para ver qué grupos toca el cambio:
 
    ```bash
-   node <skill-dir>/scripts/check-parity-diff.mjs            # base: origin/main, master o develop
+   node <skill-dir>/scripts/check-parity-diff.mjs            # base: la de origin/HEAD (o --base <ref>)
    node <skill-dir>/scripts/check-parity-diff.mjs --json     # para leerlo desde otro programa
    ```
 

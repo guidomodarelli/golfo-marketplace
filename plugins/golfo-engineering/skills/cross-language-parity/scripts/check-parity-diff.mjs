@@ -12,9 +12,13 @@
  * Para cada grupo que el diff toca:
  * - Si cambiaron todas sus versiones, está bien.
  * - Si cambió solo una parte y también cambió su suite de paridad (los `tests` del manifiesto o, en un grupo inferido,
- *   un archivo cuyo nombre dice parity o conformance), queda como aviso: el caso nuevo de la suite prueba que las otras
- *   versiones ya se comportan así.
+ *   un archivo cuyo nombre dice parity o conformance y que nombra a una de las versiones del grupo, como `catalog.sh`),
+ *   queda como aviso: el caso nuevo de la suite prueba que las otras versiones ya se comportan así.
  * - Si cambió solo una parte y la suite no, es una brecha de paridad: sale con 1.
+ * - Una versión nueva al lado de un grupo declarado que no figura en su `parity.json` también es una brecha.
+ *
+ * Sin --base usa la rama por defecto del remoto (origin/HEAD) o, si no está, origin/main, origin/master u
+ * origin/develop; si no encuentra ninguna, sale con 2 y pide --base.
  *
  * Uso: node check-parity-diff.mjs [--base <ref>] [--json] [--help]
  * Salida: 0 sin brechas, 1 con alguna brecha, 2 si los argumentos o git fallan.
@@ -36,6 +40,10 @@ export const LANGUAGE_BY_EXTENSION = Object.freeze({
 export const MANIFEST_NAME = 'parity.json';
 const PARITY_TEST_PATTERN = /parity|conformance/i;
 const DEFAULT_BASE_CANDIDATES = ['origin/main', 'origin/master', 'origin/develop'];
+const REMOTE_HEAD_REF = 'refs/remotes/origin/HEAD';
+const REMOTE_REF_PREFIX = 'refs/remotes/';
+/** Estados de `git diff --name-status` que traen dos rutas: rename y copia. */
+const TWO_PATH_STATUSES = /^[RC]/;
 const EXIT_OK = 0;
 const EXIT_GAP = 1;
 const EXIT_USAGE = 2;
@@ -45,7 +53,7 @@ const USAGE = `Uso: node check-parity-diff.mjs [--base <ref>] [--json] [--help]
 Compara el diff de la rama (desde el merge-base con <ref>) más el árbol de trabajo y avisa
 cuando un cambio tocó solo algunas versiones de un componente escrito en varios lenguajes.
 
-  --base <ref>  rama base (por defecto origin/main, origin/master u origin/develop)
+  --base <ref>  rama base (por defecto la de origin/HEAD, o origin/main, origin/master u origin/develop)
   --json        salida JSON para otro programa o un agente
   --help        esta ayuda
 
@@ -61,6 +69,11 @@ function git(cwd, args) {
     const stderr = String(cause.stderr ?? '').trim();
     throw new ParityCheckError(`check-parity-diff: git ${args.join(' ')} falló${stderr ? `: ${stderr}` : ''}`, { cause });
   }
+}
+
+/** Rutas de una salida de git con -z: separadas por NUL y sin las comillas ni escapes de core.quotePath. */
+function splitNul(output) {
+  return output.split('\0').filter(Boolean);
 }
 
 function refExists(cwd, ref) {
@@ -87,28 +100,27 @@ function toPosix(filePath) {
  */
 export function collectChangedFiles(cwd, baseRef) {
   const changed = new Set();
+  // Con -z cada entrada es «estado NUL ruta NUL», o «estado NUL vieja NUL nueva NUL» en un rename o una copia.
   const addNameStatus = (output) => {
-    for (const line of output.split('\n')) {
-      if (!line.trim()) continue;
-      const [, ...paths] = line.split('\t');
-      for (const changedPath of paths) changed.add(changedPath);
+    const fields = splitNul(output);
+    for (let index = 0; index < fields.length;) {
+      const pathCount = TWO_PATH_STATUSES.test(fields[index]) ? 2 : 1;
+      for (const changedPath of fields.slice(index + 1, index + 1 + pathCount)) changed.add(changedPath);
+      index += 1 + pathCount;
     }
   };
   if (baseRef) {
     const mergeBase = git(cwd, ['merge-base', baseRef, 'HEAD']).trim();
-    addNameStatus(git(cwd, ['diff', '--name-status', '-M', `${mergeBase}`, 'HEAD']));
+    addNameStatus(git(cwd, ['diff', '--name-status', '-z', '-M', `${mergeBase}`, 'HEAD']));
   }
-  addNameStatus(git(cwd, ['diff', '--name-status', '-M', 'HEAD']));
-  for (const untracked of git(cwd, ['ls-files', '--others', '--exclude-standard']).split('\n')) {
-    if (untracked.trim()) changed.add(untracked);
-  }
+  addNameStatus(git(cwd, ['diff', '--name-status', '-z', '-M', 'HEAD']));
+  for (const untracked of splitNul(git(cwd, ['ls-files', '-z', '--others', '--exclude-standard']))) changed.add(untracked);
   return changed;
 }
 
 function readManifestGroups(root) {
   const groups = [];
-  const manifests = git(root, ['ls-files', '--cached', '--others', '--exclude-standard', `*${MANIFEST_NAME}`])
-    .split('\n')
+  const manifests = splitNul(git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', `*${MANIFEST_NAME}`]))
     .filter((manifestPath) => path.posix.basename(manifestPath) === MANIFEST_NAME);
   for (const manifestPath of manifests) {
     const absolute = path.join(root, manifestPath);
@@ -139,7 +151,10 @@ function readManifestGroups(root) {
   return groups;
 }
 
-/** Grupos inferidos: hermanos de cada archivo cambiado con el mismo nombre base y otro lenguaje. */
+/**
+ * Grupos inferidos: hermanos de cada archivo cambiado con el mismo nombre base y otro lenguaje. Si un hermano ya está
+ * en un grupo declarado, el archivo cambiado que no figura en ningún parity.json queda como versión sin registrar.
+ */
 function inferGroups(root, changedFiles, declaredFiles) {
   const groups = new Map();
   for (const changedPath of changedFiles) {
@@ -163,8 +178,11 @@ function inferGroups(root, changedFiles, declaredFiles) {
         members.add(otherPath);
       }
     }
+    const declaredSiblings = [...members].filter((member) => declaredFiles.has(member));
     const files = [...members].filter((member) => !declaredFiles.has(member)).sort();
-    if (new Set(files.map(languageOf)).size >= 2) {
+    if (declaredSiblings.length > 0) {
+      groups.set(key, { name: key, source: 'inferido', files: [...members].sort(), tests: [], unregistered: files });
+    } else if (new Set(files.map(languageOf)).size >= 2) {
       groups.set(key, { name: key, source: 'inferido', files, tests: null });
     }
   }
@@ -185,11 +203,42 @@ export function evaluateParity(root, changedFiles) {
     const changed = group.files.filter((file) => changedFiles.has(file));
     if (changed.length === 0) continue;
     const unchanged = group.files.filter((file) => !changedFiles.has(file));
-    const tests = group.tests ? group.tests.filter((test) => changedFiles.has(test)) : changedParityTests;
-    const status = unchanged.length === 0 ? 'ok' : tests.length > 0 ? 'warn' : 'gap';
-    results.push({ status, name: group.name, source: group.source, changed, unchanged, tests });
+    const tests = group.tests ?? changedParityTests.filter((test) => testNamesGroup(root, test, group.files));
+    const changedTests = group.tests ? tests.filter((test) => changedFiles.has(test)) : tests;
+    const unregistered = group.unregistered ?? [];
+    const status = unregistered.length > 0 ? 'gap' : unchanged.length === 0 ? 'ok' : changedTests.length > 0 ? 'warn' : 'gap';
+    const result = { status, name: group.name, source: group.source, changed, unchanged, tests: changedTests };
+    if (unregistered.length > 0) result.unregistered = unregistered;
+    results.push(result);
   }
   return results;
+}
+
+/**
+ * Un test de paridad cuenta para un grupo inferido solo si nombra a una de sus versiones (`catalog.sh`): un test de
+ * paridad de otro componente no prueba nada sobre este. Un test borrado no se puede leer y no cuenta.
+ */
+function testNamesGroup(root, testPath, groupFiles) {
+  const absolute = path.join(root, testPath);
+  if (!existsSync(absolute)) return false;
+  const content = readFileSync(absolute, 'utf8');
+  return groupFiles.some((file) => content.includes(path.posix.basename(file)));
+}
+
+/** Rama base por defecto: la de origin/HEAD o la primera de DEFAULT_BASE_CANDIDATES que exista. */
+function defaultBase(root) {
+  try {
+    const remoteHead = execFileSync('git', ['symbolic-ref', '--quiet', REMOTE_HEAD_REF], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const ref = remoteHead.startsWith(REMOTE_REF_PREFIX) ? remoteHead.slice(REMOTE_REF_PREFIX.length) : remoteHead;
+    if (ref && refExists(root, ref)) return ref;
+  } catch {
+    // Sin origin/HEAD: se prueban los nombres de siempre.
+  }
+  const candidate = DEFAULT_BASE_CANDIDATES.find((name) => refExists(root, name));
+  if (candidate) return candidate;
+  throw new ParityCheckError(
+    `check-parity-diff: no encontré la rama base (origin/HEAD, ${DEFAULT_BASE_CANDIDATES.join(', ')}); pasala con --base <ref>, por ejemplo --base origin/trunk`,
+  );
 }
 
 function parseArguments(argv) {
@@ -228,7 +277,9 @@ function renderReport(results, baseRef, useColor) {
     if (result.status === 'warn') {
       lines.push(`    suite de paridad tocada: ${result.tests.join(', ')}; confirmá que las otras versiones ya pasan el caso nuevo.`);
     }
-    if (result.status === 'gap') {
+    if (result.unregistered) {
+      lines.push(`    sin registrar en parity.json: ${result.unregistered.join(', ')}; sumalas a su grupo y a la suite de paridad.`);
+    } else if (result.status === 'gap') {
       lines.push('    hacé el mismo cambio en las versiones sin cambios, o sumá a la suite de paridad el caso que prueba que ya se comportan así.');
     }
   }
@@ -253,7 +304,7 @@ export function main(argv = process.argv.slice(2), cwd = process.cwd()) {
     if (baseRef && !refExists(root, baseRef)) {
       throw new ParityCheckError(`check-parity-diff: la ref base «${baseRef}» no existe`);
     }
-    baseRef ??= DEFAULT_BASE_CANDIDATES.find((candidate) => refExists(root, candidate)) ?? null;
+    baseRef ??= defaultBase(root);
     const changedFiles = new Set([...collectChangedFiles(root, baseRef)].map(toPosix));
     const results = evaluateParity(root, changedFiles);
     const hasGap = results.some((result) => result.status === 'gap');

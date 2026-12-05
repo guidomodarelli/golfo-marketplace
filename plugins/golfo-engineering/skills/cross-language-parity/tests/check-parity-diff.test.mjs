@@ -50,7 +50,8 @@ const PORTS = {
   'lib/catalog.mjs': 'export const value = 1;\n',
   'lib/catalog.sh': 'value=1\n',
   'lib/catalog.py': 'value = 1\n',
-  'tests/emoji-parity.test.mjs': '// casos\n',
+  'tests/emoji-parity.test.mjs': '// casos de catalog.sh y catalog.py\n',
+  'tests/other-parity.test.mjs': '// casos de verify.sh\n',
 };
 
 test('sin cambios en componentes con versiones en varios lenguajes sale con 0', (context) => {
@@ -88,11 +89,59 @@ test('cambiar una sola versión sin tocar la suite de paridad es una brecha', (c
 test('cambiar una sola versión junto con la suite de paridad queda como aviso', (context) => {
   const { root } = createRepository(PORTS);
   context.after(() => rmSync(root, { recursive: true, force: true }));
-  writeFiles(root, { 'lib/catalog.sh': 'value=2\n', 'tests/emoji-parity.test.mjs': '// caso nuevo\n' });
+  writeFiles(root, { 'lib/catalog.sh': 'value=2\n', 'tests/emoji-parity.test.mjs': '// caso nuevo de catalog.sh\n' });
   const { code, report } = checkJson(root);
   assert.equal(code, 0);
   assert.equal(report.groups[0].status, 'warn');
   assert.deepEqual(report.groups[0].tests, ['tests/emoji-parity.test.mjs']);
+});
+
+test('un test de paridad de otro componente no cubre al grupo', (context) => {
+  const { root } = createRepository(PORTS);
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFiles(root, { 'lib/catalog.mjs': 'export const value = 2;\n', 'tests/other-parity.test.mjs': '// caso nuevo de verify.sh\n' });
+  const { code, report } = checkJson(root);
+  assert.equal(code, 1);
+  assert.equal(report.groups[0].status, 'gap');
+  assert.deepEqual(report.groups[0].tests, []);
+});
+
+test('una carpeta con caracteres no ASCII no esconde la brecha', (context) => {
+  const { root } = createRepository({ 'catálogo/catalog.mjs': 'a\n', 'catálogo/catalog.py': 'a\n' });
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFiles(root, { 'catálogo/catalog.mjs': 'b\n' });
+  const { code, report } = checkJson(root);
+  assert.equal(code, 1);
+  assert.deepEqual(report.groups[0].changed, ['catálogo/catalog.mjs']);
+  assert.deepEqual(report.groups[0].unchanged, ['catálogo/catalog.py']);
+});
+
+test('una versión nueva al lado de un grupo declarado sin sumarla al parity.json es una brecha', (context) => {
+  const manifest = JSON.stringify({ groups: [{ name: 'catalog', files: ['catalog.mjs', 'catalog.py'], tests: ['parity.test.mjs'] }] });
+  const { root } = createRepository({ 'lib/parity.json': manifest, 'lib/catalog.mjs': 'a\n', 'lib/catalog.py': 'a\n', 'lib/parity.test.mjs': 'a\n' });
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFiles(root, { 'lib/catalog.ps1': 'a\n' });
+  const { code, report } = checkJson(root);
+  assert.equal(code, 1);
+  assert.equal(report.groups[0].status, 'gap');
+  assert.deepEqual(report.groups[0].unregistered, ['lib/catalog.ps1']);
+});
+
+test('sin --base usa origin/HEAD y, si no hay rama base, sale con 2 y pide --base', (context) => {
+  const { root, run } = createRepository(PORTS);
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFiles(root, { 'lib/catalog.py': 'value = 2\n' });
+  run('commit', '-q', '-am', 'cambio solo en Python');
+  const environment = { ...process.env, NO_COLOR: '1' };
+  const withoutBase = spawnSync(process.execPath, [SCRIPT, '--json'], { cwd: root, encoding: 'utf8', env: environment });
+  assert.equal(withoutBase.status, 2);
+  assert.match(withoutBase.stderr, /pasala con --base <ref>/);
+  // Un remoto cuya rama por defecto se llama trunk: origin/HEAD apunta a ella.
+  run('update-ref', 'refs/remotes/origin/trunk', 'main');
+  run('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk');
+  const withRemoteHead = spawnSync(process.execPath, [SCRIPT, '--json'], { cwd: root, encoding: 'utf8', env: environment });
+  assert.equal(withRemoteHead.status, 1, withRemoteHead.stderr);
+  assert.equal(JSON.parse(withRemoteHead.stdout).base, 'origin/trunk');
 });
 
 test('los commits de la rama cuentan, no solo el árbol de trabajo', (context) => {
