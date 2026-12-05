@@ -112,6 +112,38 @@ run_helper() {
   [ "$output" = "APPLIES 100 P2 $head_sha" ]
 }
 
+@test "a finding in the review body keeps the normal flow" {
+  write_state "$head_sha" completed
+  printf '[{"id":10,"user":{"login":"%s"},"submitted_at":"2026-01-01T00:00:00Z","body":"**Reviewed commit:** `%s`\\n**<sub><sub>![P1 Badge](https://img.shields.io/badge/P1-orange?style=flat)</sub></sub>  Body finding**"}]\n' \
+    "$bot" "${head_sha:0:10}" > "$FAKE_GH_DIR/reviews"
+  printf '[%s]\n' "$(finding 100 10 P2)" > "$FAKE_GH_DIR/inline"
+  run_helper --sha "$head_sha"
+  [ "$status" -eq 1 ]
+  [ "$output" = "NOT_APPLIES el body de la review trae hallazgos" ]
+}
+
+@test "a finding in a general comment after the review keeps the normal flow" {
+  printf '[{"id":10,"user":{"login":"%s"},"submitted_at":"2026-01-01T00:00:00Z","body":"**Reviewed commit:** `%s`"}]\n' \
+    "$bot" "${head_sha:0:10}" > "$FAKE_GH_DIR/reviews"
+  printf '[{"id":7,"user":{"login":"%s"},"created_at":"2025-12-31T00:00:00Z","body":"![P1 Badge](x) old round"},{"id":8,"user":{"login":"%s"},"created_at":"2026-01-01T00:00:05Z","body":"![P1 Badge](x) General finding"}]\n' \
+    "$bot" "$bot" > "$FAKE_GH_DIR/general"
+  printf '[%s]\n' "$(finding 100 10 P2)" > "$FAKE_GH_DIR/inline"
+  run_helper --sha "$head_sha"
+  [ "$status" -eq 1 ]
+  [ "$output" = "NOT_APPLIES hay hallazgos en comentarios generales (8)" ]
+}
+
+@test "a general finding of an earlier round does not block the cutoff" {
+  printf '[{"id":10,"user":{"login":"%s"},"submitted_at":"2026-01-01T00:00:00Z","body":"**Reviewed commit:** `%s`"}]\n' \
+    "$bot" "${head_sha:0:10}" > "$FAKE_GH_DIR/reviews"
+  printf '[{"id":7,"user":{"login":"%s"},"created_at":"2025-12-31T00:00:00Z","body":"![P1 Badge](x) old round"}]\n' \
+    "$bot" > "$FAKE_GH_DIR/general"
+  printf '[%s]\n' "$(finding 100 10 P2)" > "$FAKE_GH_DIR/inline"
+  run_helper --sha "$head_sha"
+  [ "$status" -eq 0 ]
+  [ "$output" = "APPLIES 100 P2 $head_sha" ]
+}
+
 @test "pages of every endpoint are joined before counting" {
   write_state "$head_sha" completed
   write_review 10 "$head_sha"

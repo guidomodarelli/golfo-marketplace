@@ -89,6 +89,7 @@ decision=$(jq -nr \
   --slurpfile inline_file "$work_dir/inline.json" \
   --slurpfile general_file "$work_dir/general.json" '
   def same_commit($left; $right): ($left | startswith($right)) or ($right | startswith($left));
+  def has_badge: (.body // "") | test("!\\[P[0-3] Badge\\]");
   def reviewed_commit: [(.body // "") | capture("Reviewed commit:\\*\\* `(?<sha>[0-9a-f]{7,40})`")] | first | .sha?;
   $reviews_file[0] as $reviews | $inline_file[0] as $inline | $general_file[0] as $general
   | ([$general[] | select(.user.login == $bot) | (.body // "")
@@ -109,7 +110,10 @@ decision=$(jq -nr \
       | if $review == null then "UNKNOWN no hay review de Codex con Reviewed commit de \($target[0:10])"
         else
           [$inline[] | select(.user.login == $bot and .pull_request_review_id == $review.id and .in_reply_to_id == null)] as $findings
-          | if ($findings | length) != 1 then "NOT_APPLIES la review trajo \($findings | length) hallazgos"
+          | [$general[] | select(.user.login == $bot and has_badge and ((.created_at // "") >= ($review.submitted_at // "")))] as $general_findings
+          | if ($review | has_badge) then "NOT_APPLIES el body de la review trae hallazgos"
+            elif ($general_findings | length) > 0 then "NOT_APPLIES hay hallazgos en comentarios generales (\($general_findings[0].id))"
+            elif ($findings | length) != 1 then "NOT_APPLIES la review trajo \($findings | length) hallazgos"
             else
               $findings[0] as $finding
               | ([($finding.body // "") | capture("!\\[(?<level>P[0-3]) Badge\\]")] | first | .level?) as $level
