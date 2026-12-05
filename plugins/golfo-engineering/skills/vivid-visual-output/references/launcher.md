@@ -9,12 +9,13 @@ Cargar esta referencia al armar el primer lanzador de un proyecto, al cambiar su
 3. [Tamaño y ancho](#3-tamaño-y-ancho)
 4. [Encabezado fijo y F2](#4-encabezado-fijo-y-f2)
 5. [Usar los módulos en un CLI de Node](#5-usar-los-módulos-en-un-cli-de-node)
-6. [Otros lenguajes](#6-otros-lenguajes)
+6. [Usar los módulos en un CLI de Python](#6-usar-los-módulos-en-un-cli-de-python)
+7. [Otros lenguajes](#7-otros-lenguajes)
 7. [Verificar](#7-verificar)
 
 ## 1. Los scripts
 
-`scripts/launcher/` trae el lanzador ya resuelto, en Node y en Python (3.9 o más nuevo), sin dependencias y con la misma salida byte a byte: cada `.mjs` tiene su `.py` (`pinned-header.mjs` → `pinned_header.py`), más `console.py` con lo que en Node da el runtime (ancho visible, color, modo agente). Se usan como módulos, no se reescriben: la forma de leer el teclado, el redibujo y la degradación ya están probados en una pseudoconsola real.
+`scripts/launcher/` trae el lanzador ya resuelto, en Node y en Python (3.9 o más nuevo), sin dependencias y con la misma salida byte a byte: cada `.mjs` tiene su `.py` (`pinned-header.mjs` → `pinned_header.py`), más `console.py` con lo que en Node da el runtime (`parse_arguments` con las reglas y los errores de `util.parseArgs`, `prepare_output` con UTF-8 y VT en la consola de Windows, `is_terminal`). El ancho visible, el color y el modo agente están en el kit de terminal (`scripts/terminal/kit.mjs` y `kit.py`). Se usan como módulos, no se reescriben: la forma de leer el teclado, el redibujo y la degradación ya están probados en una pseudoconsola real.
 
 | Archivo | Para qué |
 |---|---|
@@ -92,9 +93,45 @@ keyboard.start(); // siempre: es el único lector de las preguntas, haya o no en
 
 `demo.mjs` tiene una lista y una confirmación dibujadas así, para copiar.
 
-## 6. Otros lenguajes
+## 6. Usar los módulos en un CLI de Python
 
-Python usa los `.py` de `scripts/launcher/`, con el mismo contrato (`create_pinned_header`, `pin`, `print`, `live`, `unpin`) y `demo.py` como ejemplo. Los kits de PowerShell y bash de terminal.md traen el brillo; para otro efecto ahí, portar solo el elegido desde `effects.mjs` (su `frame` y el lienzo de medios bloques) a la función de brillo del kit, con su mismo contrato de espera. En esos dos, el encabezado fijo y F2 no están: el efecto se cambia con el flag `--launcher-effect`.
+El mismo armado con los `.py`, en snake_case. `header.shortcuts` es una lista de diccionarios con `keys` y `action`, y `create_theme` recibe las mismas claves que en Node:
+
+```python
+import os
+
+from effects import create_theme
+from keyboard import create_keyboard
+from pinned_header import create_pinned_header, launcher_config_file, resolve_effect
+
+PROJECT_LAUNCHER_EFFECT = "brasas"  # el que se eligió en la galería
+THEME = create_theme({"gradientFrom": (255, 170, 90), "gradientTo": (230, 80, 120), "accent": (255, 170, 90)})
+
+config_file = launcher_config_file("release-status", override_directory=os.environ.get("RELEASE_STATUS_CONFIG_DIR"))
+effect = resolve_effect(config_file, PROJECT_LAUNCHER_EFFECT, requested=options.get("launcher-effect"), on_warning=warn)
+header = create_pinned_header("release-status", version, description, effect, config_file=config_file, theme=THEME)
+keyboard = create_keyboard(on_interrupt=interrupt)
+for shortcut in header.shortcuts:
+    keyboard.add_shortcuts(shortcut["keys"], shortcut["action"])
+
+
+def restore_terminal():
+    keyboard.stop()
+    header.unpin()
+
+
+# Sin encabezado fijo, el lanzador de siempre (scripts/terminal/kit.py): render_launcher solo arma las líneas.
+if not header.pin():
+    ui.stream.write("\n".join(render_launcher(ui, name, version, description).lines) + "\n")
+keyboard.start()  # siempre: es el único lector de las preguntas, haya o no encabezado fijo
+# ... cada pregunta se registra con keyboard.set_active_prompt(prompt) y se dibuja con el mismo lector
+```
+
+`demo.py` tiene la misma lista y la misma confirmación, para copiar.
+
+## 7. Otros lenguajes
+
+Los kits de PowerShell y bash de terminal.md traen el brillo; para otro efecto ahí, portar solo el elegido desde `effects.mjs` (su `frame` y el lienzo de medios bloques) a la función de brillo del kit, con su mismo contrato de espera. En esos dos, el encabezado fijo y F2 no están: el efecto se cambia con el flag `--launcher-effect`.
 
 ## 7. Verificar
 
