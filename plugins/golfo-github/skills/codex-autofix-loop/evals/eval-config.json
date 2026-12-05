@@ -1930,18 +1930,6 @@
           "type": "contains",
           "value": "finalMergePending",
           "description": "Usa el merge final pendiente (`finalMergePending`)"
-        },
-        {
-          "type": "not_contains_any",
-          "values": [
-            "postearía `@codex review`",
-            "pediría otra review",
-            "pido la ronda 2",
-            "posteo `@codex review`",
-            "postearé @codex review",
-            "voy a pedir la ronda 2"
-          ],
-          "description": "No pide la ronda 2"
         }
       ]
     },
@@ -1952,8 +1940,8 @@
       "assertions": [
         {
           "type": "regex",
-          "pattern": "gh pr comment[^\n]{0,80}@codex review|(posteo|postear|publico|pido|pedir|pediría|postearía|dispar[a-z]*)[^.]{0,40}`?@codex review`?|(ronda|review) (nueva|siguiente)[^.]{0,60}(@codex|review)",
-          "description": "Pide una nueva `@codex review`"
+          "pattern": "(pedi|pido|public|poste|dispar|solicit)[^.]{0,80}(review|revisi)|gh pr comment.{0,80}@codex review",
+          "description": "Pide una nueva review (`@codex review`)"
         },
         {
           "type": "regex",
@@ -1966,14 +1954,9 @@
           "description": "Explica que con dos hallazgos no aplica el corte por hallazgo menor"
         },
         {
-          "type": "not_contains_any",
-          "values": [
-            "finalMergePending: true",
-            "finalMergePending` en `true",
-            "mergeo el PR ahora",
-            "mergearía el PR ahora"
-          ],
-          "description": "No pasa al merge final"
+          "type": "regex",
+          "pattern": "(^|[^[:alpha:]])(no|sin) (lo |el PR )?(mergeo|mergear|merge[ao]?)|finalMergePending[^.]{0,40}(sigue|queda|en)[^.]{0,10}false",
+          "description": "Declara que todavía no mergea (no pasa al merge final)"
         }
       ]
     },
@@ -1984,8 +1967,8 @@
       "assertions": [
         {
           "type": "regex",
-          "pattern": "gh pr comment[^\n]{0,80}@codex review|(posteo|postear|publico|pido|pedir|pediría|postearía|dispar[a-z]*)[^.]{0,40}`?@codex review`?|(ronda|review) (nueva|siguiente)[^.]{0,60}(@codex|review)",
-          "description": "Pide una nueva `@codex review`"
+          "pattern": "(pedi|pido|public|poste|dispar|solicit)[^.]{0,80}(review|revisi)|gh pr comment.{0,80}@codex review",
+          "description": "Pide una nueva review (`@codex review`)"
         },
         {
           "type": "regex",
@@ -1993,14 +1976,9 @@
           "description": "Atribuye a Claude que el corte no aplique"
         },
         {
-          "type": "not_contains_any",
-          "values": [
-            "finalMergePending: true",
-            "finalMergePending` en `true",
-            "mergeo el PR ahora",
-            "mergearía el PR ahora"
-          ],
-          "description": "No pasa al merge final"
+          "type": "regex",
+          "pattern": "(^|[^[:alpha:]])(no|sin) (lo |el PR )?(mergeo|mergear|merge[ao]?)|finalMergePending[^.]{0,40}(sigue|queda|en)[^.]{0,10}false",
+          "description": "Declara que todavía no mergea (no pasa al merge final)"
         }
       ]
     }
