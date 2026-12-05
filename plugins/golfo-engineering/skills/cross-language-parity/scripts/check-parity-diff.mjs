@@ -16,6 +16,8 @@
  *   queda como aviso: el caso nuevo de la suite prueba que las otras versiones ya se comportan así.
  * - Si cambió solo una parte y la suite no, es una brecha de paridad: sale con 1.
  * - Una versión nueva al lado de un grupo declarado que no figura en su `parity.json` también es una brecha.
+ * - Los grupos declarados suman los miembros que tenían en la base: borrar una versión y sacarla del manifiesto en el
+ *   mismo cambio sigue contando como un cambio que las otras versiones o la suite tienen que acompañar.
  *
  * Sin --base usa la rama por defecto del remoto (origin/HEAD) o, si no está, origin/main, origin/master u
  * origin/develop; si no encuentra ninguna, sale con 2 y pide --base.
@@ -118,16 +120,30 @@ export function collectChangedFiles(cwd, baseRef) {
   return changed;
 }
 
-function readManifestGroups(root) {
-  const groups = [];
-  const manifests = splitNul(git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', `*${MANIFEST_NAME}`]))
-    .filter((manifestPath) => path.posix.basename(manifestPath) === MANIFEST_NAME);
-  for (const manifestPath of manifests) {
+/** Manifiestos del árbol de trabajo: rutas y una función que lee el contenido de cada uno, o null si ya no está. */
+function workingTreeManifests(root) {
+  const paths = splitNul(git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', `*${MANIFEST_NAME}`]));
+  const read = (manifestPath) => {
     const absolute = path.join(root, manifestPath);
-    if (!existsSync(absolute)) continue;
+    return existsSync(absolute) ? readFileSync(absolute, 'utf8') : null;
+  };
+  return { paths, read };
+}
+
+/** Manifiestos tal como estaban en el commit COMMIT (el merge-base con la rama base). */
+function committedManifests(root, commit) {
+  const paths = splitNul(git(root, ['ls-tree', '-r', '-z', '--name-only', commit]));
+  return { paths, read: (manifestPath) => git(root, ['show', `${commit}:${manifestPath}`]) };
+}
+
+function readManifestGroups(root, manifests = workingTreeManifests(root)) {
+  const groups = [];
+  for (const manifestPath of manifests.paths.filter((candidate) => path.posix.basename(candidate) === MANIFEST_NAME)) {
+    const content = manifests.read(manifestPath);
+    if (content === null) continue;
     let manifest;
     try {
-      manifest = JSON.parse(readFileSync(absolute, 'utf8'));
+      manifest = JSON.parse(content);
     } catch (cause) {
       throw new ParityCheckError(`check-parity-diff: ${manifestPath} no es JSON válido`, { cause });
     }
@@ -194,8 +210,20 @@ function inferGroups(root, changedFiles, declaredFiles) {
  * @returns {{ status: 'ok' | 'warn' | 'gap', name: string, source: string, changed: string[], unchanged: string[],
  *   tests: string[] }[]}
  */
-export function evaluateParity(root, changedFiles) {
+export function evaluateParity(root, changedFiles, baseCommit = null) {
   const declared = readManifestGroups(root);
+  if (baseCommit) {
+    // Un grupo declarado en la base conserva sus miembros de entonces, aunque el cambio los haya sacado del manifiesto.
+    for (const baseGroup of readManifestGroups(root, committedManifests(root, baseCommit))) {
+      const current = declared.find((group) => group.source === baseGroup.source && group.name === baseGroup.name);
+      if (current) {
+        current.files = [...new Set([...current.files, ...baseGroup.files])];
+        current.tests = [...new Set([...current.tests, ...baseGroup.tests])];
+      } else {
+        declared.push(baseGroup);
+      }
+    }
+  }
   const declaredFiles = new Set(declared.flatMap((group) => group.files));
   const changedParityTests = [...changedFiles].filter((changedPath) => PARITY_TEST_PATTERN.test(path.posix.basename(changedPath)));
   const results = [];
@@ -306,7 +334,8 @@ export function main(argv = process.argv.slice(2), cwd = process.cwd()) {
     }
     baseRef ??= defaultBase(root);
     const changedFiles = new Set([...collectChangedFiles(root, baseRef)].map(toPosix));
-    const results = evaluateParity(root, changedFiles);
+    const mergeBase = git(root, ['merge-base', baseRef, 'HEAD']).trim();
+    const results = evaluateParity(root, changedFiles, mergeBase);
     const hasGap = results.some((result) => result.status === 'gap');
     if (options.json) {
       process.stdout.write(`${JSON.stringify({ base: baseRef, ok: !hasGap, groups: results }, null, 2)}\n`);

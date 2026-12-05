@@ -204,6 +204,25 @@ test('un grupo declarado en parity.json usa sus archivos y su suite aunque los n
   assert.equal(result.report.groups[0].status, 'warn');
 });
 
+test('borrar una versión declarada y sacarla del parity.json en el mismo cambio sigue siendo una brecha', (context) => {
+  const manifest = (files) => JSON.stringify({ groups: [{ name: 'cliente http', files, tests: ['conformance/run.mjs'] }] });
+  const { root, run } = createRepository({
+    'sdk/parity.json': manifest(['node/client.mjs', 'python/http_client.py', 'powershell/request.ps1']),
+    'sdk/node/client.mjs': 'a\n',
+    'sdk/python/http_client.py': 'a\n',
+    'sdk/powershell/request.ps1': 'a\n',
+    'sdk/conformance/run.mjs': 'a\n',
+  });
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  run('rm', '-q', 'sdk/powershell/request.ps1');
+  writeFiles(root, { 'sdk/parity.json': manifest(['node/client.mjs', 'python/http_client.py']) });
+  const { code, report } = checkJson(root);
+  assert.equal(code, 1);
+  assert.equal(report.groups[0].status, 'gap');
+  assert.deepEqual(report.groups[0].changed, ['sdk/powershell/request.ps1']);
+  assert.deepEqual(report.groups[0].unchanged, ['sdk/node/client.mjs', 'sdk/python/http_client.py']);
+});
+
 test('un parity.json inválido sale con 2 y dice qué archivo falló', (context) => {
   const { root } = createRepository({ 'parity.json': '{ no es json' });
   context.after(() => rmSync(root, { recursive: true, force: true }));
