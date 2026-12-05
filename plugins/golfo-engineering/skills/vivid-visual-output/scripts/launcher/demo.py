@@ -262,15 +262,19 @@ def main(argv):
     prepare_output()
     demo = Demo(parse_options(argv))
 
-    # Un SIGTERM (del proceso padre o de `kill`) no pasa por el teclado: sin esto, la shell quedaría con la región de
-    # scroll fija y el cursor oculto.
-    def terminate(signal_number, frame):
-        demo.restore_terminal()
-        stream.flush()
-        os._exit(EXIT_TERMINATED)
+    # Un SIGTERM o un SIGINT de verdad (del proceso padre o de `kill`; el Ctrl+C del teclado llega como tecla) no pasan
+    # por el teclado: sin esto, la shell quedaría en modo crudo, con la región de scroll fija y el cursor oculto.
+    def terminate(exit_code):
+        def handle(signal_number, frame):
+            demo.restore_terminal()
+            stream.flush()
+            os._exit(exit_code)
+
+        return handle
 
     if hasattr(signal, "SIGTERM"):
-        signal.signal(signal.SIGTERM, terminate)
+        signal.signal(signal.SIGTERM, terminate(EXIT_TERMINATED))
+    signal.signal(signal.SIGINT, terminate(EXIT_INTERRUPTED))
     try:
         return demo.main()
     except Exception:  # noqa: BLE001 — cualquier falla deja la terminal como estaba antes de salir
