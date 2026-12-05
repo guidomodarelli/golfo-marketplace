@@ -296,6 +296,7 @@ def create_output(stream: Any, env: Optional[Environment] = None) -> Output:
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "width-data.json"), encoding="utf-8") as _width_file:
     _WIDTH_DATA = json.load(_width_file)
 _COMBINING_STARTS = [start for start, _ in _WIDTH_DATA["combining"]]
+_SPACING_STARTS = [start for start, _ in _WIDTH_DATA["spacing"]]
 _WIDE_STARTS = [start for start, _ in _WIDTH_DATA["wide"]]
 ZERO_WIDTH_JOINER = "‍"
 TEXT_PRESENTATION = "︎"
@@ -317,6 +318,10 @@ def _in_ranges(starts: Sequence[int], ranges: Sequence[Sequence[int]], code_poin
 
 def _is_combining(code_point: int) -> bool:
     return _in_ranges(_COMBINING_STARTS, _WIDTH_DATA["combining"], code_point)
+
+
+def _is_spacing_mark(code_point: int) -> bool:
+    return _in_ranges(_SPACING_STARTS, _WIDTH_DATA["spacing"], code_point)
 
 
 def _is_wide(code_point: int) -> bool:
@@ -364,8 +369,8 @@ def strip_ansi(text: str) -> str:
 
 
 def graphemes(text: str) -> List[str]:
-    """Lo que una terminal dibuja como un solo carácter: marcas combinantes, selectores de variación, ZWJ, tonos de
-    piel, keycaps, pares de indicadores regionales y los jamo de una sílaba coreana se pegan al anterior. No es la segmentación completa de Unicode:
+    """Lo que una terminal dibuja como un solo carácter: marcas combinantes (también las que ocupan espacio, como la i
+    de कि), selectores de variación, ZWJ, tonos de piel, keycaps, pares de indicadores regionales y los jamo de una sílaba coreana se pegan al anterior. No es la segmentación completa de Unicode:
     alcanza para medir y cortar, igual en Node y en Python."""
     clusters: List[str] = []
     for character in text:
@@ -373,6 +378,7 @@ def graphemes(text: str) -> List[str]:
         previous = clusters[-1] if clusters else None
         joins = previous is not None and (
             _is_combining(code_point)
+            or _is_spacing_mark(code_point)
             or character in (TEXT_PRESENTATION, EMOJI_PRESENTATION, ZERO_WIDTH_JOINER)
             or _is_skin_tone(code_point)
             or previous.endswith(ZERO_WIDTH_JOINER)

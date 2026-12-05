@@ -163,7 +163,8 @@ export function stripAnsi(text) {
 }
 
 /**
- * Lo que una terminal dibuja como un solo carácter: marcas combinantes, selectores de variación, ZWJ, tonos de piel,
+ * Lo que una terminal dibuja como un solo carácter: marcas combinantes (también las que ocupan espacio, como la i de
+ * कि), selectores de variación, ZWJ, tonos de piel,
  * keycaps, pares de indicadores regionales y los jamo de una sílaba coreana se pegan al anterior. No es la segmentación completa de Unicode: alcanza
  * para medir y cortar, igual en Node y en Python.
  */
@@ -173,7 +174,7 @@ export function graphemes(text) {
     const codePoint = character.codePointAt(0);
     const previous = clusters[clusters.length - 1];
     const joins = previous !== undefined && (
-      inRanges(WIDTH_DATA.combining, codePoint)
+      inRanges(WIDTH_DATA.combining, codePoint) || inRanges(WIDTH_DATA.spacing, codePoint)
       || character === TEXT_PRESENTATION || character === EMOJI_PRESENTATION || character === ZERO_WIDTH_JOINER
       || isSkinTone(codePoint) || previous.endsWith(ZERO_WIDTH_JOINER)
       || (isRegionalIndicator(codePoint) && [...previous].length === 1 && isRegionalIndicator(previous.codePointAt(0)))

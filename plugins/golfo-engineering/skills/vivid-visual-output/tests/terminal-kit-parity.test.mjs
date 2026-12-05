@@ -31,6 +31,8 @@ const SAMPLES = [
   '\x1b[1;36mpintado\x1b[0m', '', 'a  b', '한국어',
   // Sílabas coreanas descompuestas en jamo (L+V+T, L+V y precompuesta LV + T): cada una es un solo carácter de ancho 2.
   '한글', '하 각',
+  // Marcas vocálicas que ocupan espacio (Mc): la i de कि va pegada a su base.
+  'किताब', 'हिंदी',
   // Hipervínculos OSC 8, cerrados con ST y con BEL: miden lo que su texto.
   '\x1b]8;;https://example.com\x1b\\docs\x1b]8;;\x1b\\', '\x1b]8;;https://example.com\x07ver la guía\x1b]8;;\x07 ✔',
 ];

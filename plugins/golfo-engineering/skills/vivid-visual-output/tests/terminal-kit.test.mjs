@@ -53,11 +53,19 @@ describe('sílabas coreanas descompuestas', () => {
   });
 });
 
+describe('marcas vocálicas que ocupan espacio', () => {
+  test('la i de कि se pega a su base: un solo carácter de ancho 1 que no se parte al cortar', () => {
+    assert.deepEqual(kit.graphemes('किताब'), ['कि', 'ता', 'ब']);
+    assert.equal(kit.visibleWidth('कि'), 1);
+    assert.equal(kit.sliceVisible('किताब', 1), 'कि');
+  });
+});
+
 describe('tabla de anchos', () => {
   const data = JSON.parse(readFileSync(join(TERMINAL_DIRECTORY, 'width-data.json'), 'utf8'));
 
   test('los rangos están ordenados, sin solaparse y dentro de Unicode', () => {
-    for (const ranges of [data.combining, data.wide]) {
+    for (const ranges of [data.combining, data.spacing, data.wide]) {
       ranges.forEach(([start, end], index) => {
         assert.ok(start <= end && end <= 0x10ffff, `rango inválido ${start}-${end}`);
         if (index > 0) assert.ok(start > ranges[index - 1][1] + 1, `rango ${start} pegado o solapado con el anterior`);

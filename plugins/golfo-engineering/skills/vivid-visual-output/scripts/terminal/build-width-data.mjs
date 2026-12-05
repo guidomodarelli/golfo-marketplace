@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Genera width-data.json: los rangos de code points que el kit de terminal (kit.mjs y kit.py) mide con 0 o con 2
-// columnas. Node y Python leen la misma tabla, así que miden igual sin depender de la versión de Unicode de cada
+// columnas, y los de las marcas que ocupan espacio (Mc, como la i de कि), que se pegan a su base sin sumar ancho.
+// Node y Python leen la misma tabla, así que miden igual sin depender de la versión de Unicode de cada
 // runtime (`unicodedata` de Python cambia con cada versión; Node no trae East_Asian_Width).
 //
 //   node build-width-data.mjs          reescribe width-data.json
@@ -52,9 +53,11 @@ function mergeRanges(ranges) {
 export function buildWidthData() {
   const emojiPresentation = /\p{Emoji_Presentation}/u;
   const combining = /[\p{Mn}\p{Me}]/u;
+  const spacingMark = /\p{Mc}/u;
   return {
     unicode: process.versions.unicode,
     combining: rangesMatching((character) => combining.test(character)),
+    spacing: rangesMatching((character) => spacingMark.test(character)),
     wide: mergeRanges([...WIDE_BLOCKS, ...rangesMatching((character) => emojiPresentation.test(character))]),
   };
 }
@@ -62,7 +65,7 @@ export function buildWidthData() {
 /** El JSON con un rango por línea, para que un cambio de versión se lea en el diff. */
 export function formatWidthData(data) {
   const rangeLines = (ranges) => ranges.map((range) => `    ${JSON.stringify(range)}`).join(',\n');
-  return `{\n  "unicode": ${JSON.stringify(data.unicode)},\n  "combining": [\n${rangeLines(data.combining)}\n  ],\n  "wide": [\n${rangeLines(data.wide)}\n  ]\n}\n`;
+  return `{\n  "unicode": ${JSON.stringify(data.unicode)},\n  "combining": [\n${rangeLines(data.combining)}\n  ],\n  "spacing": [\n${rangeLines(data.spacing)}\n  ],\n  "wide": [\n${rangeLines(data.wide)}\n  ]\n}\n`;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
