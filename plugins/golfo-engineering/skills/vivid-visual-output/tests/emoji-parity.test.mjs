@@ -37,7 +37,10 @@ const PORTS = [
     driver: (interpreter) => [interpreter, [join(PORTS_DIR, 'emoji-driver.sh')]],
     cli: (interpreter) => [interpreter, [join(EMOJI_SCRIPTS, 'verify.sh')]],
     helpCommand: 'bash verify.sh',
-    extraTests: bashLocaleTest,
+    extraTests: (port) => {
+      bashLocaleTest(port);
+      bashErrexitTest(port);
+    },
   },
 ];
 
@@ -60,6 +63,40 @@ function bashLocaleTest(port) {
   });
 }
 
+/**
+ * Un script con `set -euo pipefail` puede cargar catalog.sh y verify.sh y usar su API: un valor sin emoji o un grupo
+ * sin decorar se informan por las variables, sin cortar a quien llama.
+ */
+function bashErrexitTest(port) {
+  test('la API de bash no corta a quien la usa con set -euo pipefail', () => {
+    const script = [
+      'set -euo pipefail',
+      '. "$1"',
+      'emoji_decorate_group --category environment test foo',
+      'printf "%s|" "$EMOJI_DECORATED" "${EMOJI_LABELS[@]}"',
+      'emoji_decorate_group -- test canary prod',
+      'printf "%s|" "$EMOJI_DECORATED" "${EMOJI_LABELS[@]}"',
+      'emoji_decorate_group --category country Argentina Brasil',
+      'printf "%s|" "$EMOJI_DECORATED" "${EMOJI_LABELS[@]}"',
+      // Un texto vacío deja arrays vacíos: con set -u, Bash 3.2 no deja expandirlos sin protegerlos.
+      'emoji_normalize ""',
+      'emoji_split_label "" || true',
+      'emoji_normalize "  ΟΣ Producción "',
+      'printf "%s|" "$REPLY"',
+      'emoji_split_label "🧪 test"',
+      'printf "%s|%s|" "$EMOJI_SPLIT_EMOJI" "$EMOJI_SPLIT_TEXT"',
+      'emoji_reset_groups',
+      'emoji_add_group uno "🧪 test" "🚨 prod"',
+      'emoji_reset_findings',
+      'emoji_verify_groups',
+      'printf "%s" "${#EMOJI_FINDING_RULES[@]}"',
+    ].join('\n');
+    const run = spawnSync(port.interpreter, ['-c', script, 'bash', join(EMOJI_SCRIPTS, 'verify.sh')], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(run.stdout, 'false|test|foo|false|test|canary|prod|true|🇦🇷 Argentina|🇧🇷 Brasil|ος produccion|🧪|test|0');
+  });
+}
+
 const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 const TWO_LETTER_CODES = LETTERS.flatMap((first) => LETTERS.map((second) => first + second));
 const CATEGORY_NAMES = Object.keys(CATALOG.categories);
@@ -71,6 +108,8 @@ const TRICKY_VALUES = [
   '', '   ', 'ar', 'AR', ' mx ', 'Méxicó', 'PRODUCCIÓN', '  Producción  ', 'ıt', 'ﬆ', 'ß', 'Ελλάδα', 'Россия', '日本',
   '🧪', 'test 🧪', 'São Tomé y Príncipe', 'côte d’ivoire', 'U.K.', 'UK', 'eeuu', 'E.E.U.U.', 'release', 'Mac', 'ios',
   'ˆar', 'ár', 'Mé́xico', ' chile ', 'MÜNCHEN', 'Åland', 'Curaçao', 'İtalya', 'zz', 'planilla',
+  // Σ final de toLowerCase(): con letra antes y sin letra después, también con diacríticos o apóstrofos en el medio.
+  'ΟΣ', 'Σ', 'ΑΣΑ', 'ΑΣ\u0301', "ΑΣ'Β", 'Α\u0301Σ', 'ΑΣ.',
 ];
 
 const EMOJI_FOR_CASES = [
@@ -98,6 +137,8 @@ const LABELS = [
   '🇦🇷 Argentina', 'Argentina', '🧪 🚨 test', '🧪🚨 test', '  🧪   test  ', '✅\u{FE0F} listo', '⚠ aviso', '⚠\u{FE0F} aviso',
   '🖼 imagen', '🧪', '🧪 —', '👨‍👩‍👧 familia', '👍🏽 ok', '🏳️‍🌈 orgullo', '🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F} Inglaterra',
   '🇦🇷🇧🇷 dos', '🇦 suelto', '1️⃣ uno', '© copyright', 'a🧪 b', '🧪 ✓', '🧪 Ñandú', '🧪 ٣', '', ' ', '🧪\ttab', '🚨 PROD',
+  // El ZWJ junta el pictográfico que sigue solo si antes hubo otro pictográfico (con Extend en el medio): regla GB11.
+  'a\u200d🧪 b', '\u200d🧪 b', '🧪\u0301\u200d🚨 x', '🧪\ufe0f\u200d🚨 x', '🧪 \u200d🚨 x', '✓\u200d🧪 x',
 ];
 const GROUP_CASES = [
   ...LABELS.map((label) => [{ name: 'uno', labels: [label] }]),
@@ -106,6 +147,9 @@ const GROUP_CASES = [
   [{ name: 'a', labels: ['🧪 Test'] }, { name: 'b', labels: ['🚨 TEST'] }, { labels: ['🧪 test', '🚨 prod'] }],
   [{ name: 'países', labels: ['🇦🇷 Argentina', '🇧🇷 Brasil', 'Chile'] }, { name: '', labels: [] }],
   [{ name: 'Ñ', labels: ['🧪 Ελλάδα'] }, { name: 'Ω', labels: ['🚨 ελλάδα'] }],
+  // La comparación entre grupos pasa el texto entero a minúsculas: «ΟΣ» es «ος», no «οσ».
+  [{ name: 'a', labels: ['🧪 ΟΣ'] }, { name: 'b', labels: ['🚨 ος'] }, { name: 'c', labels: ['🚨 οσ'] }],
+  [{ name: 'a', labels: ["🧪 ΑΣ'Β"] }, { name: 'b', labels: ["🚨 ασ'β"] }, { name: 'c', labels: ['🧪 ΑΣ ΒΣ'] }, { name: 'd', labels: ['🚨 ας βς'] }],
 ];
 
 // --- Fuzz: casos al azar con semilla fija, así una falla se reproduce igual en cada corrida y en cada máquina. ---
@@ -167,6 +211,8 @@ const CLI_INPUTS = [
   JSON.stringify(GROUP_CASES.flat()),
   JSON.stringify(FUZZ_GROUPS.flat()),
   '{"groups":[{"name":"a","labels":["\\ud83e\\uddea test"]},{"name":5,"labels":[]},{"name":null,"labels":["x"]}]}',
+  // Surrogates sueltos en escapes: cada uno queda como U+FFFD y el escape que sigue se procesa igual.
+  '[{"labels":["🧪 \\ud800\\u0061","🧪 \\ud800\\ud83e\\uddea x","🧪 \\udc00\\ud800 y","🧪 \\ud800\\ud800\\udc00 z","🧪 \\ud800"]}]',
   '[]',
   '{"groups":[]}',
   'nope',
@@ -398,6 +444,8 @@ describe('tablas de catalog-data.sh (prueba exhaustiva contra Node)', () => {
     WORD: /^[\p{L}\p{N}]$/u,
     WHITESPACE: /^\s$/u,
     DIACRITIC: /^\p{Diacritic}$/u,
+    CASED: /^\p{Cased}$/u,
+    CASE_IGNORABLE: /^\p{Case_Ignorable}$/u,
   };
   for (const [name, oracle] of Object.entries(ORACLES)) {
     test(`EMOJI_${name}: los 1.112.064 code points coinciden con ${oracle}`, () => {

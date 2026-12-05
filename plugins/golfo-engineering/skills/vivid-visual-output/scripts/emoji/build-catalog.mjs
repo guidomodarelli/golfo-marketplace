@@ -76,6 +76,10 @@ const UNICODE_PROPERTY_PATTERNS = {
   emojiPresentation: /^\p{Emoji_Presentation}$/u,
   // Cuenta como emoji al separar el prefijo de una etiqueta: pictográficos e indicadores regionales (banderas).
   pictographic: /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator})$/u,
+  // Final_Sigma de toLowerCase(): «Σ» pasa a «ς» si antes hay una letra con caso y después no, saltando los
+  // Case_Ignorable. .NET no lo aplica y bash pasa a minúsculas de a un code point.
+  cased: /^\p{Cased}$/u,
+  caseIgnorable: /^\p{Case_Ignorable}$/u,
 };
 
 /** Los rangos de code points que cumplen el patrón, en hexadecimal: `"1F300-1F5FF"`, o `"231A"` si es uno solo. */
@@ -127,6 +131,8 @@ const BASH_RANGE_PATTERNS = {
   WORD: /^[\p{L}\p{N}]$/u,
   WHITESPACE: /^\s$/u,
   DIACRITIC: /^\p{Diacritic}$/u,
+  CASED: UNICODE_PROPERTY_PATTERNS.cased,
+  CASE_IGNORABLE: UNICODE_PROPERTY_PATTERNS.caseIgnorable,
 };
 // Letras latinas precompuestas: su NFD sin diacríticos y en minúsculas va tabulado (á → a, Ø → ø, İ → i).
 const LATIN_FOLD_BLOCKS = [[0x0000, 0x024f], [0x1e00, 0x1eff]];

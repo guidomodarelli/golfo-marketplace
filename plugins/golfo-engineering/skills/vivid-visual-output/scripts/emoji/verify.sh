@@ -48,25 +48,33 @@ emoji_add_group() {
 }
 
 # Corta los _EMOJI_CPS decodificados en graphemes, como Intl.Segmenter: deja en _EMOJI_GRAPHEME_STARTS el índice de
-# inicio de cada uno. Junta las marcas y modificadores (Extend), el ZWJ con el pictográfico que sigue, las banderas
-# de a pares y CR LF.
+# inicio de cada uno. Junta las marcas y modificadores (Extend), el ZWJ con el pictográfico que sigue solo si antes del
+# ZWJ hubo un pictográfico (con Extend en el medio, la regla GB11), las banderas de a pares y CR LF.
 _emoji_graphemes() {
-  local count=${#_EMOJI_CPS[@]} index cp previous regional_run=0 joins
+  local count=${#_EMOJI_CPS[@]} index cp previous regional_run=0 joins pictographic_sequence=0 is_pictographic
   _EMOJI_GRAPHEME_STARTS=()
   for (( index = 0; index < count; index += 1 )); do
     cp=${_EMOJI_CPS[index]}
     joins=false
+    is_pictographic=false
+    if (( cp >= 128 )) && ! _emoji_is_regional_indicator "$cp" && _emoji_in_ranges PICTOGRAPHIC "$cp"; then is_pictographic=true; fi
     if (( index > 0 )); then
       previous=${_EMOJI_CPS[index - 1]}
       if (( previous == 13 && cp == 10 )); then joins=true
       elif (( previous < 32 || previous == 127 )); then joins=false
       elif (( cp == EMOJI_ZERO_WIDTH_JOINER )); then joins=true
       elif (( cp >= 128 )) && _emoji_in_ranges EXTEND "$cp"; then joins=true
-      elif (( previous == EMOJI_ZERO_WIDTH_JOINER )) && ! _emoji_is_regional_indicator "$cp" && _emoji_in_ranges PICTOGRAPHIC "$cp"; then joins=true
+      elif (( previous == EMOJI_ZERO_WIDTH_JOINER && pictographic_sequence == 2 )) && [ "$is_pictographic" = true ]; then joins=true
       elif _emoji_is_regional_indicator "$cp" && _emoji_is_regional_indicator "$previous" && (( regional_run % 2 == 1 )); then joins=true
       fi
     fi
     if _emoji_is_regional_indicator "$cp"; then regional_run=$(( regional_run + 1 )); else regional_run=0; fi
+    # 1: pictográfico seguido de Extend; 2: además un ZWJ al final. Solo el 2 junta el pictográfico que sigue.
+    if [ "$is_pictographic" = true ]; then pictographic_sequence=1
+    elif (( cp == EMOJI_ZERO_WIDTH_JOINER && pictographic_sequence == 1 )); then pictographic_sequence=2
+    elif (( pictographic_sequence == 1 && cp >= 128 )) && _emoji_in_ranges EXTEND "$cp"; then pictographic_sequence=1
+    else pictographic_sequence=0
+    fi
     [ "$joins" = false ] && _EMOJI_GRAPHEME_STARTS[${#_EMOJI_GRAPHEME_STARTS[@]}]=$index
   done
 }
@@ -120,7 +128,8 @@ _emoji_issues() {
   _EMOJI_ISSUE_DETAILS=()
   local count=${#_EMOJI_CPS[@]} graphemes=${#_EMOJI_GRAPHEME_STARTS[@]} index start end visible=0 cp has_selector=false
   local -a bare
-  for cp in "${_EMOJI_CPS[@]}"; do
+  bare=()
+  for cp in ${_EMOJI_CPS[@]+"${_EMOJI_CPS[@]}"}; do
     if (( cp == EMOJI_VARIATION_SELECTOR_16 )); then has_selector=true; else bare[${#bare[@]}]=$cp; fi
   done
   if [ "$has_selector" = true ]; then _EMOJI_ISSUE_RULES+=(variation-selector); _EMOJI_ISSUE_DETAILS+=('lleva U+FE0F'); fi
@@ -143,7 +152,7 @@ _emoji_issues() {
 _emoji_has_word_character() {
   _emoji_decode "$1"
   local cp
-  for cp in "${_EMOJI_CPS[@]}"; do
+  for cp in ${_EMOJI_CPS[@]+"${_EMOJI_CPS[@]}"}; do
     if (( cp < 128 )); then
       (( (cp >= 48 && cp <= 57) || (cp >= 65 && cp <= 90) || (cp >= 97 && cp <= 122) )) && return 0
     elif _emoji_in_ranges WORD "$cp"; then return 0
@@ -152,12 +161,14 @@ _emoji_has_word_character() {
   return 1
 }
 
-# TEXTO en minúsculas (toLowerCase, code point por code point) en REPLY.
+# TEXTO en minúsculas en REPLY, como toLowerCase(): code point por code point, salvo la «Σ» final, que pasa a «ς».
 _emoji_lower_text() {
   _emoji_decode "$1"
   local count=${#_EMOJI_CPS[@]} index lowered=''
+  _EMOJI_CASE_CPS=(${_EMOJI_CPS[@]+"${_EMOJI_CPS[@]}"})
   for (( index = 0; index < count; index += 1 )); do
     if (( _EMOJI_CPS[index] >= 65 && _EMOJI_CPS[index] <= 90 )); then lowered+=${EMOJI_ASCII_LOWERCASE_LETTERS:_EMOJI_CPS[index]-65:1}
+    elif (( _EMOJI_CPS[index] == EMOJI_CAPITAL_SIGMA )) && _emoji_is_final_sigma "$index"; then lowered+=$EMOJI_FINAL_SIGMA_BYTES
     elif (( _EMOJI_CPS[index] >= 128 )) && _emoji_lower_code_point "${_EMOJI_CPS[index]}"; then lowered+=$REPLY
     else lowered+=${_EMOJI_CHARS[index]}
     fi
@@ -184,6 +195,7 @@ emoji_reset_findings() {
 emoji_verify_groups() {
   local before=${#EMOJI_FINDING_RULES[@]} group groups=${#EMOJI_GROUP_NAMES[@]} index label name first count
   local -a seen_keys seen_emojis seen_groups part_labels part_emojis part_texts
+  seen_keys=() seen_emojis=() seen_groups=() part_labels=() part_emojis=() part_texts=()
   local with_emoji missing seen issue key found
   for (( group = 0; group < groups; group += 1 )); do
     name=${EMOJI_GROUP_NAMES[group]}
@@ -273,7 +285,7 @@ _emoji_json_hex4() {
 
 # Lee un string en REPLY, con los escapes resueltos. Un surrogate suelto queda como U+FFFD.
 _emoji_json_string() {
-  local value='' character high
+  local value='' character high low
   _EMOJI_JSON_POS=$(( _EMOJI_JSON_POS + 1 ))
   while :; do
     character=${_EMOJI_JSON:_EMOJI_JSON_POS:1}
@@ -294,18 +306,23 @@ _emoji_json_string() {
           u)
             _emoji_json_hex4 || return 1
             high=$REPLY
-            if (( high >= 55296 && high <= 56319 )) && [ "${_EMOJI_JSON:_EMOJI_JSON_POS:2}" = '\u' ]; then
+            # Un high surrogate seguido de otro \u que no es low: el primero queda como U+FFFD y el segundo se procesa
+            # como un escape nuevo (puede ser otro high que sí forme par con el que sigue).
+            while (( high >= 55296 && high <= 56319 )) && [ "${_EMOJI_JSON:_EMOJI_JSON_POS:2}" = '\u' ]; do
               _EMOJI_JSON_POS=$(( _EMOJI_JSON_POS + 2 ))
               _emoji_json_hex4 || return 1
-              if (( REPLY >= 56320 && REPLY <= 57343 )); then
-                _emoji_encode $(( 65536 + ((high - 55296) << 10) + (REPLY - 56320) ))
+              low=$REPLY
+              if (( low >= 56320 && low <= 57343 )); then
+                _emoji_encode $(( 65536 + ((high - 55296) << 10) + (low - 56320) ))
                 value+=$REPLY
-                continue
+                high=-1
+                break
               fi
               _emoji_encode "$EMOJI_REPLACEMENT_CHARACTER"
               value+=$REPLY
-              high=$REPLY
-            fi
+              high=$low
+            done
+            if (( high < 0 )); then continue; fi
             if (( high >= 55296 && high <= 57343 )); then high=$EMOJI_REPLACEMENT_CHARACTER; fi
             # El cero no entra en un string de bash: queda como U+FFFD.
             (( high == 0 )) && high=$EMOJI_REPLACEMENT_CHARACTER
@@ -517,7 +534,7 @@ emoji_verify_main() {
   if (( REPLY != size )); then input=$'\001'; fi
   # Los bytes UTF-8 inválidos pasan a U+FFFD, como cuando Node lee el archivo con readFileSync(..., 'utf8').
   _emoji_decode "$input"
-  printf -v input '%s' "${_EMOJI_CHARS[@]}"
+  printf -v input '%s' ${_EMOJI_CHARS[@]+"${_EMOJI_CHARS[@]}"}
   if ! emoji_parse_groups_json "$input"; then
     _emoji_paint 2 31 ✖
     printf '%s %s\n' "$REPLY" "$EMOJI_PARSE_ERROR" >&2

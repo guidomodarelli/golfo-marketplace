@@ -108,6 +108,29 @@ _emoji_in_ranges() {
   return 1
 }
 
+EMOJI_CAPITAL_SIGMA=931
+EMOJI_FINAL_SIGMA_BYTES=$'\317\202'
+
+# Sale con 0 si la «Σ» en el índice INDEX de _EMOJI_CASE_CPS es final, como la decide toLowerCase() (Final_Sigma de
+# Unicode): saltando los Case_Ignorable, antes hay una letra con caso y después no.
+_emoji_is_final_sigma() {
+  local index count=${#_EMOJI_CASE_CPS[@]} cp
+  for (( index = $1 - 1; index >= 0; index -= 1 )); do
+    cp=${_EMOJI_CASE_CPS[index]}
+    if _emoji_in_ranges CASE_IGNORABLE "$cp"; then continue; fi
+    if _emoji_in_ranges CASED "$cp"; then break; fi
+    return 1
+  done
+  if (( index < 0 )); then return 1; fi
+  for (( index = $1 + 1; index < count; index += 1 )); do
+    cp=${_EMOJI_CASE_CPS[index]}
+    if _emoji_in_ranges CASE_IGNORABLE "$cp"; then continue; fi
+    if _emoji_in_ranges CASED "$cp"; then return 1; fi
+    break
+  done
+  return 0
+}
+
 # Espacio en blanco de JavaScript (\s, el que quita trim()).
 _emoji_is_whitespace() {
   if (( $1 < 128 )); then (( $1 == 32 || ($1 >= 9 && $1 <= 13) )); return; fi
@@ -133,7 +156,7 @@ _emoji_join_trimmed() {
 _emoji_utf16_length() {
   _emoji_decode "$1"
   local cp count=0
-  for cp in "${_EMOJI_CPS[@]}"; do
+  for cp in ${_EMOJI_CPS[@]+"${_EMOJI_CPS[@]}"}; do
     if (( cp > 65535 )); then count=$(( count + 2 )); else count=$(( count + 1 )); fi
   done
   REPLY=$count
@@ -144,15 +167,31 @@ _emoji_utf16_length() {
 emoji_normalize() {
   _emoji_decode "$1"
   local count=${#_EMOJI_CPS[@]} index cp from=0 to
-  local -a pieces
+  local -a pieces sigma_indexes
+  pieces=() sigma_indexes=()
   for (( index = 0; index < count; index += 1 )); do
     cp=${_EMOJI_CPS[index]}
     if _emoji_fold_code_point "$cp"; then pieces[index]=$REPLY
     elif _emoji_in_ranges DIACRITIC "$cp"; then pieces[index]=''
-    elif _emoji_lower_code_point "$cp"; then pieces[index]=$REPLY
+    elif _emoji_lower_code_point "$cp"; then
+      pieces[index]=$REPLY
+      if (( cp == EMOJI_CAPITAL_SIGMA )); then sigma_indexes[${#sigma_indexes[@]}]=$index; fi
     else pieces[index]=${_EMOJI_CHARS[index]}
     fi
   done
+  # toLowerCase() corre sobre el texto ya sin diacríticos: el contexto de cada «Σ» son los code points que quedaron.
+  if (( ${#sigma_indexes[@]} > 0 )); then
+    local -a case_positions
+    case_positions=()
+    _EMOJI_CASE_CPS=()
+    for (( index = 0; index < count; index += 1 )); do
+      case_positions[index]=${#_EMOJI_CASE_CPS[@]}
+      if [ -n "${pieces[index]}" ]; then _EMOJI_CASE_CPS[${#_EMOJI_CASE_CPS[@]}]=${_EMOJI_CPS[index]}; fi
+    done
+    for index in "${sigma_indexes[@]}"; do
+      if _emoji_is_final_sigma "${case_positions[index]}"; then pieces[index]=$EMOJI_FINAL_SIGMA_BYTES; fi
+    done
+  fi
   # trim() va después de quitar los diacríticos: un diacrítico suelto en el borde también se va.
   to=$count
   while (( from < to )) && { [ -z "${pieces[from]}" ] || _emoji_is_whitespace "${_EMOJI_CPS[from]}"; }; do from=$(( from + 1 )); done
@@ -256,11 +295,13 @@ emoji_decorate_group() {
     esac
   done
   local -a emojis
+  emojis=()
   local missing=false
   index=0
   for value in "$@"; do
-    emoji_for "$value" "$category"
-    status=$?
+    # Un valor sin emoji es lo normal del todo o nada: el `||` evita que `set -e` corte el script de quien llama.
+    status=0
+    emoji_for "$value" "$category" || status=$?
     (( status == 2 )) && return 2
     (( status != 0 )) && missing=true
     emojis[index]=$REPLY
