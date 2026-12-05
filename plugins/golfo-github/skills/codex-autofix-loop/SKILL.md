@@ -216,7 +216,8 @@ ronda por hallazgo menor, el tope de solo tests o el cierre del PR.
 
 **Última ronda por hallazgo menor:** si una review terminada de Codex, de cualquier ronda (también
 la review inicial), trae **un único hallazgo y es `P2` o menor** (`P2`/`P3`, según «Hallazgo único
-menor» de [references/reviewers/codex.md](references/reviewers/codex.md)), esa review es la última
+menor» de [references/reviewers/codex.md](references/reviewers/codex.md), que lo decide con
+`scripts/minor-finding-cutoff.sh`), esa review es la última
 ronda aunque queden rondas del tope. Codex ya revisa en profundidad: si en una pasada completa
 solo encontró un detalle de prioridad media o baja, otra `@codex review` gasta tokens sin
 cambiar el resultado. Se trata igual que el «Tope de rondas»: el loop triagea ese hallazgo como

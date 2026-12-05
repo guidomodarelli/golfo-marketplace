@@ -19,9 +19,14 @@ Fuentes de hallazgos y lo que se descarta (resumen `codex-pull-request-review-su
 
 ## Hallazgo único menor
 
-Es la condición de la «Última ronda por hallazgo menor» de `SKILL.md`. Una review de Codex la cumple cuando es una **review terminada** de `reviewerState.codex.lastReviewedSha` (la evidencia de la tabla) y trae **exactamente un hallazgo**, con severidad `P2` o `P3`:
+Es la condición de la «Última ronda por hallazgo menor» de `SKILL.md`: la **review terminada** de Codex de un commit trae **exactamente un hallazgo**, con severidad `P2` o `P3`. No la reconstruyas a mano: decidila con [`scripts/minor-finding-cutoff.sh`](../../scripts/minor-finding-cutoff.sh), que lee el PR con `gh api` y devuelve una línea:
 
-- **Review**: la review del bot (`pulls/{{PR}}/reviews`) cuyo body trae `**Reviewed commit:**` con un prefijo de `lastReviewedSha`. Si hay varias del mismo commit, vale la más nueva.
-- **Hallazgos de esa review**: los comentarios inline del bot con `pull_request_review_id` igual al `id` de esa review e `in_reply_to_id` nulo (los mismos que el paso 2 trata como hallazgos). Se cuentan todos, también los que el loop ya cerró. El body de la review no suma: es el receipt. Si el último estado `codex-review-state:v1` de ese commit trae `security_review` con `has_any_findings: true`, no aplica: esos hallazgos no se cuentan en esta lista y no se puede afirmar que sea uno solo.
-- **Severidad**: el badge del inicio del body, `![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)` o `![P3 Badge](…/badge/P3-blue…)`. Un hallazgo `P0`/`P1`, o uno sin badge reconocible, no la cumple.
-- **Sin certeza, no aplica**: si no se puede identificar la review del commit o la lista de sus inline (un listado falla, la review no tiene `**Reviewed commit:**`), la ronda sigue el flujo normal. Una review limpia (cero hallazgos) tampoco es este caso: la resuelve el paso 5-bis.
+```bash
+bash <skill-dir>/scripts/minor-finding-cutoff.sh --repo {{OWNER}}/{{REPO}} --pr {{PR}} [--sha <lastReviewedSha>]
+```
+
+- **`--sha`**: el `reviewerState.codex.lastReviewedSha`. Si está en `null` (el loop arrancó cuando la review automática inicial de Codex ya había terminado), omitilo: el script toma el commit de la última review terminada del estado `codex-review-state:v1`, el mismo respaldo de REVISADO en «Head avanzado sin review».
+- **`APPLIES <comment-id> <P2|P3> <commit>`** (exit 0): se cumple.
+- **`NOT_APPLIES <motivo>`** (exit 1) o **`UNKNOWN <motivo>`** (exit 3): no se cumple; la ronda sigue el flujo normal. `UNKNOWN` cubre lo que no se puede afirmar: la review sigue corriendo, el estado es de otro commit, no hay review con `**Reviewed commit:**` de ese commit o GitHub no respondió.
+
+Qué cuenta (y cubren sus tests, `tests/minor-finding-cutoff.bats`): la review del bot cuyo `**Reviewed commit:**` es de ese commit (la más nueva si hay varias); sus hallazgos son los inline del bot con ese `pull_request_review_id` e `in_reply_to_id` nulo, también los ya cerrados; la severidad es el badge `![P2 Badge]`/`![P3 Badge]` del body. Un `P0`/`P1`, un hallazgo sin badge, dos o más hallazgos o una `security_review` con hallazgos dan `NOT_APPLIES`.
