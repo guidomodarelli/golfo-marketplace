@@ -101,6 +101,32 @@ run_helper() {
   [ -z "$(git -C "$test_root/local" for-each-ref refs/heads/backup/)" ]
 }
 
+@test "a local-only merge commit stops the sync without moving anything" {
+  github_merges_and_rebases
+  cd "$test_root/local"
+  git switch --quiet -c side "$old_parent_tip"
+  commit side-change
+  git switch --quiet feature/child
+  git merge --quiet --no-ff -m "merge side" side
+  before="$(git rev-parse HEAD)"
+  run_helper
+  [ "$status" -eq 1 ]
+  [[ "$output" == "FAILED feature/child has 1 merge commit(s) that origin/feature/child does not have"* ]]
+  [ "$(git -C "$test_root/local" rev-parse HEAD)" = "$before" ]
+  [ -f "$test_root/local/side-change.txt" ]
+}
+
+@test "a single-branch clone still fetches the integration branch" {
+  github_merges_and_rebases
+  rm -rf "$test_root/local"
+  git clone --quiet --single-branch -b feature/parent "$test_root/origin.git" "$test_root/local" 2>/dev/null
+  git -C "$test_root/local" fetch --quiet origin "$old_parent_tip" 2>/dev/null || true
+  run_helper
+  [ "$status" -eq 0 ]
+  [[ "$output" == "REMOTE_ONLY rebase=not-needed lease="* ]]
+  git -C "$test_root/local" rev-parse --verify --quiet refs/remotes/origin/main >/dev/null
+}
+
 @test "a local branch behind the remote is fast-forwarded without a backup" {
   cd "$test_root/github"
   commit child-2

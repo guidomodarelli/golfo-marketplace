@@ -79,7 +79,11 @@ git check-ref-format "refs/remotes/$remote/x" >/dev/null 2>&1 || fail_usage "--r
 [[ "$run_id" =~ $RUN_ID_PATTERN ]] || fail_usage "--run-id may only have letters, digits, dots, dashes and underscores"
 
 git rev-parse --git-dir >/dev/null 2>&1 || fail "not inside a git repository"
-git fetch --quiet "$remote" "$integration_branch" "$child_branch" 2>/dev/null \
+# Explicit refspecs: a --single-branch clone (or any custom fetch mapping) would not
+# update both remote-tracking refs from plain branch names.
+git fetch --quiet "$remote" \
+  "+refs/heads/$integration_branch:refs/remotes/$remote/$integration_branch" \
+  "+refs/heads/$child_branch:refs/remotes/$remote/$child_branch" 2>/dev/null \
   || fail "git fetch $remote $integration_branch $child_branch failed"
 remote_child="$(git rev-parse --verify --quiet "refs/remotes/$remote/$child_branch^{commit}")" \
   || fail "$remote/$child_branch does not exist"
@@ -136,7 +140,13 @@ if git merge-base --is-ancestor "$local_child" "$remote_child"; then
 fi
 
 # Rewritten by GitHub: only the child's own commits (after the old parent tip) must be
-# present in the remote child, as the same commit or an equivalent patch.
+# present in the remote child, as the same commit or an equivalent patch. `git cherry`
+# skips merge commits, so a local-only merge (with conflict resolutions or other changes)
+# is refused on its own: its changes cannot be proven to be in the remote child.
+local_merges="$(git rev-list --count --merges "$local_child" "^$remote_child" "^$old_parent_tip")"
+if [[ "$local_merges" -gt 0 ]]; then
+  fail "$child_branch has $local_merges merge commit(s) that $remote/$child_branch does not have; integrate them by hand"
+fi
 local_only="$(git cherry "$remote_child" "$local_child" "$old_parent_tip" 2>/dev/null | grep -c '^+' || true)"
 if [[ "$local_only" -gt 0 ]]; then
   fail "$child_branch has $local_only commit(s) that $remote/$child_branch does not have; integrate them by hand"
