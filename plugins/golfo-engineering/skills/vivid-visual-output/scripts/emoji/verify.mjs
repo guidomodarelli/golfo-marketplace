@@ -12,7 +12,11 @@
  *
  * Uso como CLI: `node verify.mjs grupos.json` o por stdin. El JSON es `{ "groups": [{ "name": "entornos",
  * "labels": ["🧪 test", "🚨 prod"] }] }` o directamente el array de grupos. Sale con 0 sin hallazgos, 1 con hallazgos y
- * 2 si la entrada no es válida. `verifyCatalog()` aplica las mismas reglas a cada emoji de catalog.mjs.
+ * 2 si la entrada no es válida. `verifyCatalog()` aplica las mismas reglas a cada emoji de catalog.mjs. Color con TTY o
+ * con FORCE_COLOR, salvo NO_COLOR o TERM=dumb.
+ *
+ * Es la referencia de las versiones de otros lenguajes (verify.sh): un cambio de comportamiento acá va también en
+ * ellas y en tests/emoji-parity.test.mjs, que exige los mismos bytes (references/terminal.md, «Paridad entre lenguajes»).
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -108,7 +112,9 @@ export function parseGroupsInput(text) {
   try {
     data = JSON.parse(text);
   } catch (cause) {
-    throw new Error(`emoji/verify: la entrada no es JSON válido (${cause.message}).`, { cause });
+    // Sin el detalle del parser, que cambia de un lenguaje a otro: el mensaje es el mismo byte a byte en todas las
+    // versiones. El detalle queda en `cause`.
+    throw new Error('emoji/verify: la entrada no es JSON válido.', { cause });
   }
   const groups = Array.isArray(data) ? data : data?.groups;
   const valid = Array.isArray(groups) && groups.every((group) => Array.isArray(group?.labels) && group.labels.every((label) => typeof label === 'string'));
@@ -116,8 +122,10 @@ export function parseGroupsInput(text) {
   return groups;
 }
 
+/** Color con TTY o con FORCE_COLOR (distinto de 0), salvo NO_COLOR o TERM=dumb: la misma regla en cada versión. */
 function paint(stream, code, text) {
-  const color = stream.isTTY && !process.env.NO_COLOR && process.env.TERM !== 'dumb';
+  const forced = Boolean(process.env.FORCE_COLOR) && process.env.FORCE_COLOR !== '0';
+  const color = (stream.isTTY || forced) && !process.env.NO_COLOR && process.env.TERM !== 'dumb';
   return color ? `\x1b[${code}m${text}\x1b[0m` : text;
 }
 
@@ -129,7 +137,13 @@ function main(argv) {
   }
   let groups;
   try {
-    groups = parseGroupsInput(readFileSync(file ?? 0, 'utf8'));
+    let text;
+    try {
+      text = readFileSync(file ?? 0, 'utf8');
+    } catch (cause) {
+      throw new Error(`emoji/verify: no se puede leer «${file ?? 'stdin'}».`, { cause });
+    }
+    groups = parseGroupsInput(text);
   } catch (error) {
     process.stderr.write(`${paint(process.stderr, 31, '✖')} ${error.message}\n`);
     return EXIT_USAGE;

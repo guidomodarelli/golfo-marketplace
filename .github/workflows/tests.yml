@@ -89,8 +89,29 @@ jobs:
         run: pnpm run test:pr-flow-graph
       - name: UI interaction efficiency recorder (real browser)
         run: pnpm run test:ui-interaction-efficiency
-      - name: vivid-visual-output emoji catalog and verifier
+      - name: vivid-visual-output emoji catalog and verifier (Node and its bash version)
+        env:
+          EMOJI_PORTS_REQUIRED: bash
         run: pnpm run test:vivid-emoji
+
+  # The bash version of the vivid-visual-output emoji catalog promises Bash 3.2, the /bin/bash of macOS: its parity
+  # with Node runs there too. It only needs Node, without installing the repository dependencies.
+  emoji-ports-macos:
+    name: Emoji ports (macOS, Bash 3.2)
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Parity of the bash emoji catalog and verifier with Node, on /bin/bash
+        env:
+          EMOJI_BASH: /bin/bash
+          EMOJI_PORTS_REQUIRED: bash
+        run: |
+          /bin/bash --version | head -1
+          node --test plugins/golfo-engineering/skills/vivid-visual-output/tests/emoji-parity.test.mjs
 
   agent-ready-linux:
     name: Agent Ready (ubuntu-latest)
@@ -312,7 +333,7 @@ jobs:
   tests:
     name: Tests
     if: always()
-    needs: [changes, shell, agent-ready-linux, agent-ready-cross-platform, bootstrap, browser]
+    needs: [changes, shell, emoji-ports-macos, agent-ready-linux, agent-ready-cross-platform, bootstrap, browser]
     runs-on: ubuntu-latest
     steps:
       - name: Require every suite that had to run to pass
@@ -320,6 +341,7 @@ jobs:
           CHANGES_RESULT: ${{ needs.changes.result }}
           AGENT_READY_NEEDED: ${{ needs.changes.outputs.agent_ready }}
           SHELL_RESULT: ${{ needs.shell.result }}
+          EMOJI_PORTS_MACOS_RESULT: ${{ needs.emoji-ports-macos.result }}
           AGENT_READY_RESULTS: >-
             agent-ready-linux=${{ needs.agent-ready-linux.result }}
             agent-ready-cross-platform=${{ needs.agent-ready-cross-platform.result }}
@@ -333,6 +355,10 @@ jobs:
           fi
           if [[ "$SHELL_RESULT" != success ]]; then
             echo "::error::Shell suites ended with '$SHELL_RESULT'."
+            failed=1
+          fi
+          if [[ "$EMOJI_PORTS_MACOS_RESULT" != success ]]; then
+            echo "::error::Emoji ports (macOS, Bash 3.2) ended with '$EMOJI_PORTS_MACOS_RESULT'."
             failed=1
           fi
           expected=skipped

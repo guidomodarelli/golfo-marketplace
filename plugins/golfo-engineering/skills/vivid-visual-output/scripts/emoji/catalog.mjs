@@ -8,12 +8,15 @@
  * - Sin color (`color: false`), no decora: queda la palabra.
  *
  * Sin dependencias: lee catalog.json, que trae los nombres de países ya generados (no necesita `Intl`).
+ *
+ * Es la referencia de las versiones de otros lenguajes (catalog.sh): un cambio de comportamiento acá va también en
+ * ellas y en tests/emoji-parity.test.mjs, que exige los mismos bytes (references/terminal.md, «Paridad entre lenguajes»).
  */
 
 import { readFileSync } from 'node:fs';
 
 /**
- * Los datos del catálogo, de donde los scripts de otros lenguajes copian sus constantes: categorías, nombres de países y
+ * Los datos del catálogo, compartidos con las versiones de PowerShell, Python y bash: categorías, nombres de países y
  * códigos de región. Se edita en catalog.json (y su parte generada con build-catalog.mjs), nunca acá.
  */
 export const CATALOG = Object.freeze(JSON.parse(readFileSync(new URL('./catalog.json', import.meta.url), 'utf8')));
