@@ -388,7 +388,8 @@ _emoji_js_number_format() {
 # Deja en REPLY el número JSON TEXTO como lo escribe String() de JavaScript: «1e5» -> «100000», «5.0» -> «5»,
 # «-0» -> «0», «1e21» -> «1e+21», «1e400» -> «Infinity». Con hasta 15 dígitos significativos dentro del rango normal de
 # un double, el texto ya es el número más corto que vuelve al mismo double y alcanza con reescribirlo. Si no, awk lo
-# pasa a double y busca la menor precisión de %e que vuelve al mismo valor, la que elige JavaScript.
+# pasa a double y, con sus dígitos exactos, busca como Number::toString el menor largo con un decimal que vuelve al
+# mismo double, probando el de abajo y el de arriba (el redondeo de %e solo no alcanza: 5.960464477539063e-8).
 _emoji_js_number() {
   local text=$1 sign='' integer fraction='' exponent=0 digits point
   [[ $text =~ ^(-?)([0-9]+)(\.([0-9]+))?([eE]([+-]?)([0-9]+))?$ ]] || { REPLY=$text; return 1; }
@@ -420,21 +421,50 @@ _emoji_js_number() {
     number = value + 0
     if (number != 0 && number == number * 2) { print (number > 0 ? "Infinity" : "-Infinity"); exit }
     if (number == 0) { print "0"; exit }
-    for (precision = 0; precision <= 16; precision++) {
-      candidate = sprintf("%." precision "e", number)
-      if (candidate + 0 == number) break
+    # Los dígitos exactos del double (un double tiene a lo sumo 767 cifras significativas).
+    exact = sprintf("%.770e", number)
+    sign = ""
+    if (substr(exact, 1, 1) == "-") { sign = "-"; exact = substr(exact, 2) }
+    split(exact, parts, "e")
+    all = substr(parts[1], 1, 1) substr(parts[1], 3)
+    sub(/0+$/, "", all)
+    power = parts[2] + 1 # el número es 0.ALL x 10^POWER
+    for (length_digits = 1; length_digits <= 17; length_digits++) {
+      down = substr(all, 1, length_digits)
+      rest = substr(all, length_digits + 1)
+      if (rest == "") { print sign " " down " " power; exit }
+      # UP es DOWN más uno en la última cifra; si se pasa a una cifra más (99 -> 100), sube la potencia.
+      up = ""; carry = 1
+      for (i = length_digits; i >= 1; i--) {
+        digit = substr(down, i, 1) + carry
+        carry = digit == 10 ? 1 : 0
+        up = (digit % 10) up
+      }
+      up_power = power
+      if (carry) { up = "1" up; up_power++ }
+      down_ok = ((sign "0." down "e" power) + 0 == number)
+      up_ok = ((sign "0." up "e" up_power) + 0 == number)
+      if (!down_ok && !up_ok) continue
+      # Si vuelven los dos, gana el más cercano al valor exacto; en un empate (REST es «5» justo), el de última cifra
+      # par, como pide Number::toString.
+      if (down_ok && up_ok) {
+        if (rest == "5") { if (substr(down, length_digits, 1) % 2) down_ok = 0; else up_ok = 0 }
+        else if (substr(rest, 1, 1) < 5) up_ok = 0
+        else down_ok = 0
+      }
+      print (down_ok ? sign " " down " " power : sign " " up " " up_power)
+      exit
     }
-    print candidate
+    print value
   }') || { REPLY=$text; return 1; }
   case $shortest in
     Infinity | -Infinity | 0) REPLY=$shortest; return 0 ;;
   esac
-  # SHORTEST es [-]D.DDDe[+-]X: se vuelve a escribir con la regla de JavaScript.
-  [[ $shortest =~ ^(-?)([0-9])\.?([0-9]*)e([+-][0-9]+)$ ]] || { REPLY=$text; return 1; }
-  digits=${BASH_REMATCH[2]}${BASH_REMATCH[3]}
+  # SHORTEST es «SIGNO DÍGITOS POINT» (0.DÍGITOS x 10^POINT): se vuelve a escribir con la regla de JavaScript.
+  [[ $shortest =~ ^(-?)\ ([0-9]+)\ (-?[0-9]+)$ ]] || { REPLY=$text; return 1; }
+  digits=${BASH_REMATCH[2]}
   while [ "${digits: -1}" = 0 ]; do digits=${digits%0}; done
-  exponent=${BASH_REMATCH[4]#+}
-  _emoji_js_number_format "${BASH_REMATCH[1]}" "$digits" $(( 10#${exponent#-} * ${exponent%%[0-9]*}1 + 1 ))
+  _emoji_js_number_format "${BASH_REMATCH[1]}" "$digits" "${BASH_REMATCH[3]}"
 }
 
 # Lee un valor. ROLE dice qué es en la forma esperada: top, groups, group, labels, name o skip. Deja el tipo en
