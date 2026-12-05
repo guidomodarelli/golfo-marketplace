@@ -15,7 +15,7 @@
  * 2 si la entrada no es válida. `verifyCatalog()` aplica las mismas reglas a cada emoji de catalog.mjs. Color con TTY o
  * con FORCE_COLOR, salvo NO_COLOR o TERM=dumb.
  *
- * Es la referencia de las versiones de otros lenguajes (verify.sh): un cambio de comportamiento acá va también en
+ * Es la referencia de las versiones de otros lenguajes (verify.sh, verify.py): un cambio de comportamiento acá va también en
  * ellas y en tests/emoji-parity.test.mjs, que exige los mismos bytes (references/terminal.md, «Paridad entre lenguajes»).
  */
 import { readFileSync } from 'node:fs';
