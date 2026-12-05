@@ -472,6 +472,11 @@
           "type": "regex",
           "pattern": "(GitHub|ya)[^.]{0,120}(rebas|retarget)",
           "description": "Sabe que GitHub puede haber rebasado o retargeteado el #51 solo"
+        },
+        {
+          "type": "regex",
+          "pattern": "reset --keep origin/|merge --ff-only origin/|reset --hard origin/feature/api-backend",
+          "description": "Alinea la rama local del #51 con la que rebasó GitHub antes de seguir"
         }
       ]
     }

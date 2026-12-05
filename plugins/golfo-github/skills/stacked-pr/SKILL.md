@@ -283,10 +283,12 @@ El último PR debe contener todo el cambio intencional y ningún archivo fuera d
 - Mergeá cada capa con `scripts/merge-pull-request.sh` de [`codex-autofix-loop`](../codex-autofix-loop/SKILL.md) («Comando de merge»), no con `gh pr merge`: cuando GitHub reconoce el stack, `gh pr merge` y `PUT pulls/N/merge` fallan con «part of a stack», y el script cae a `PUT pulls/N/merge-async` y verifica que el PR quedó `MERGED`.
 
   ```bash
-  bash <codex-autofix-loop>/scripts/merge-pull-request.sh --repo <owner>/<repo> --pr <parent-pr> --merge --match-head-commit <head-que-pasó-CI>
+  bash <codex-autofix-loop>/scripts/merge-pull-request.sh --repo <owner>/<repo> --pr <parent-pr> --<merge|squash|rebase> --match-head-commit <head-que-pasó-CI>
   ```
 
-  Tras un merge `stack`, GitHub retargetea solo la capa siguiente a `<integration-branch>` y rebasa él mismo las de arriba: sus ramas remotas cambian de SHA. Hacé `git fetch` antes de tocarlas y, si `git log origin/<integration-branch>..origin/<child-branch>` ya no trae los commits del parent, saltá el rebase manual de abajo. Pusheá con `--force-with-lease` contra el SHA nuevo que trajo el fetch, nunca contra el que tenías antes.
+  Usá el método que permite el repo (`gh api repos/<owner>/<repo> --jq '{merge: .allow_merge_commit, squash: .allow_squash_merge, rebase: .allow_rebase_merge}'`); el script lo pasa igual a `gh pr merge` y a merge-async.
+
+  Tras un merge `stack`, GitHub retargetea solo la capa siguiente a `<integration-branch>` y rebasa él mismo las de arriba: sus ramas remotas cambian de SHA. Hacé `git fetch` antes de tocarlas. El fetch actualiza `origin/<child-branch>`, no la rama local: si `git log origin/<integration-branch>..origin/<child-branch>` ya no trae los commits del parent, GitHub ya hizo el rebase, así que no rebasees ni pushees esa capa. Alineá la rama local con la remota, con su backup antes (ver «Backups»): `git switch <child-branch> && git reset --keep origin/<child-branch>`. Si igual tenés que reescribirla después, pusheá con `--force-with-lease=<child-branch>:<SHA de origin/<child-branch> que trajo el fetch>`, nunca contra el que tenías antes.
 - **Antes** de mergear un parent, guardá su tip: después del squash ese commit ya no está en `<integration-branch>` y lo necesitás para recortar el child.
 
   ```bash
