@@ -46,6 +46,7 @@ For local development, skills symlink into each provider's own skills folder (`~
 - **Reference files are loaded on-demand** — skills declare them but only load when the relevant command executes.
 - **Skills EXECUTE actions** — they write files, run installations, produce reports. They don't just show instructions.
 - **Start in `skills/`, promote to `plugins/`** when production-ready.
+- **Code with versions in several languages** (a script or library that ships in Node, bash, Python, PowerShell…, such as the emoji catalog of `vivid-visual-output`): every change, addition or removal goes to all versions in the same pull request, with its case in the shared conformance suite that compares bytes. Follow the skill `cross-language-parity` (plugin `golfo-engineering`) and run its `scripts/check-parity-diff.mjs` before opening the pull request.
 
 ## Plugin Scopes
 

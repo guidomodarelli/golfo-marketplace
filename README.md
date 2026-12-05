@@ -57,7 +57,7 @@ Cada plugin tiene un ámbito: una plataforma o una tecnología. Una skill va al 
 |---|---|---|
 | `golfo-kit` | Núcleo para trabajar con agentes | skill-optimizer, be-ambitious, deepen-prompt, cross-agent-skill-portability, windows-git-bash-agent-gotchas |
 | `golfo-agent-ready` | Setup Agent Ready de un repositorio (Claude Code y Codex) | agent-ready-setup |
-| `golfo-engineering` | Cualquier lenguaje, front, back o CLI | constants-refactor, refactor-modularize-code, simplify-code, systematic-debugging, async-operation-error-handling, error-observability-diagnostics, review-maintainability, review-performance, review-security, vivid-visual-output, undocumented-protocol-client |
+| `golfo-engineering` | Cualquier lenguaje, front, back o CLI | constants-refactor, refactor-modularize-code, simplify-code, systematic-debugging, async-operation-error-handling, error-observability-diagnostics, review-maintainability, review-performance, review-security, vivid-visual-output, undocumented-protocol-client, cross-language-parity |
 | `golfo-javascript` | Solo JavaScript y TypeScript, front o back | typed-errors-refactor, enforce-jsdoc-tsdoc, test-best-practices, mock-first-testing-design, golfo-lint-adoption, golfo-npm-package-release |
 | `golfo-testing` | Testing en cualquier lenguaje | test-planning, fix-tests-intelligently |
 | `golfo-frontend` | Cualquier tecnología de UI (web, mobile nativo o React) | ui-ux-flow-patterns, optimistic-action-mutations, ui-interaction-efficiency, widget-ui-proposals |
@@ -391,6 +391,9 @@ por grupo, las reglas de ancho y los exit codes del CLI. Sin dependencias. Tambi
 compara byte a byte con Node la versión de bash (`catalog.sh` y `verify.sh`, en `tests/emoji-parity.test.mjs`: casos fijos, fuzz con semilla fija que cambia `EMOJI_FUZZ_SEED`, UTF-8 inválido, cada modo de color y las tablas de `catalog-data.sh` en todos los code points) y la saltea
 si no hay `bash`, salvo con `EMOJI_PORTS_REQUIRED=bash`, como en la CI; `EMOJI_BASH` elige otro bash (en macOS,
 `EMOJI_BASH=/bin/bash` prueba el 3.2).
+`pnpm run test:cross-language-parity` corre con `node --test` la suite de `check-parity-diff.mjs`, el
+verificador de `cross-language-parity`, sobre repos git temporales: grupos inferidos y declarados en
+`parity.json`, cambios en una sola versión con y sin la suite de paridad, borrados, ports nuevos y exit codes.
 `skill-eval-runner/install.sh` instala `run-evals` como symlink al script del repo o, donde no hay
 symlinks reales (Git Bash en Windows), como un lanzador que lo ejecuta: nunca una copia que quede vieja.
 
@@ -470,6 +473,7 @@ se vuelve más lento. Durante una tarea, corré solo lo que cubre el cambio y de
 | `pr-flow-graph`: el modelo de flujo, `scripts/` o `assets/flow-graph-template.html` | `pnpm run test:pr-flow-graph` (con Playwright para la suite de navegador) |
 | Medidor de `ui-interaction-efficiency` (`scripts/interaction-recorder.js`) | `pnpm run test:ui-interaction-efficiency` (con Playwright) |
 | Emojis de `vivid-visual-output` (`scripts/emoji/`) | `pnpm run test:vivid-emoji` |
+| Verificador de `cross-language-parity` (`scripts/check-parity-diff.mjs`) | `pnpm run test:cross-language-parity` |
 | Módulos de prompts de `interactive-cli-design` (`scripts/prompts/`) | `pnpm run test:cli-prompts` (lógica en Node y Python y escenarios en una pseudoconsola real; en Windows, los de PTY necesitan `pip install pywinpty` y si no se saltean) |
 | Helper de `jira-ticket` (`scripts/jira-ticket.py`) | `pnpm run test:jira-ticket` (necesita `pytest`: `python3 -m pip install pytest`) |
 | Frontmatter de una skill o `plugin.json` de un plugin | `pnpm validate-portable-plugins` |

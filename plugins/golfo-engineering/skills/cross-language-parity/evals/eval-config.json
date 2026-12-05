@@ -1,0 +1,109 @@
+{
+  "schema_version": 2,
+  "skill": "cross-language-parity",
+  "description": "Evalúa el contrato de la skill: un cambio pedido en un solo lenguaje llega a todas las versiones con su caso en la suite de conformidad, un port nuevo se registra en la suite y compara bytes, el bug de una sola versión se arregla ahí con el caso que lo prueba, y la skill no se mete cuando no hay versiones que convivan.",
+  "test_cases": [
+    {
+      "id": "single-language-request-reaches-every-port",
+      "description": "Un pedido que nombra solo bash cambia también las versiones de Node y Python y suma el caso a la suite.",
+      "input": "En `tools/slug/` tengo `slugify.mjs`, `slugify.sh` y `slugify.py`, que hacen lo mismo, y `tests/slug-parity.test.mjs` compara sus salidas. Quiero que `slugify.sh` también saque los acentos (que «Canción Nº 1» dé `cancion-n-1`). Decime qué archivos vas a tocar, en qué orden y cómo vas a comprobar que quedó bien.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "slugify\\.mjs",
+          "description": "Toca la versión de Node"
+        },
+        {
+          "type": "regex",
+          "pattern": "slugify\\.py",
+          "description": "Toca la versión de Python"
+        },
+        {
+          "type": "regex",
+          "pattern": "slug-parity\\.test\\.mjs",
+          "description": "Suma el caso a la suite de paridad"
+        },
+        {
+          "type": "regex",
+          "pattern": "check-parity-diff",
+          "description": "Corre el verificador del diff antes de cerrar"
+        }
+      ]
+    },
+    {
+      "id": "new-port-registers-in-byte-suite",
+      "description": "Portar un CLI a PowerShell registra el port en la suite, compara bytes y cubre 5.1 y 7.",
+      "input": "Tengo `scripts/report/render.mjs` (Node) y `scripts/report/render.py`, con `tests/render-parity.test.mjs` que compara sus salidas con un driver por lenguaje en `tests/ports/`. Quiero sumar `render.ps1` para Windows sin Node ni Python. Contame el plan completo hasta darlo por terminado.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "PORTS|[Rr]egistr",
+          "description": "Registra el port en la suite de paridad"
+        },
+        {
+          "type": "regex",
+          "pattern": "(5\\.1|Windows PowerShell).{0,120}7|7.{0,120}(5\\.1|Windows PowerShell)",
+          "description": "Cubre PowerShell 5.1 y 7"
+        },
+        {
+          "type": "regex",
+          "pattern": "byte|Buffer|hexadecimal",
+          "description": "Compara bytes, no texto decodificado"
+        },
+        {
+          "type": "regex",
+          "pattern": "OutputEncoding|BOM",
+          "description": "Fija la codificación de salida de PowerShell"
+        },
+        {
+          "type": "regex",
+          "pattern": "check-parity-diff",
+          "description": "Corre el verificador del diff antes de darlo por terminado"
+        }
+      ]
+    },
+    {
+      "id": "bug-in-one-port-gets-proving-case",
+      "description": "Un bug que solo tiene una versión se arregla ahí, con el caso que falla sin el fix y pasa en las otras.",
+      "input": "`lib/wrap.py` corta mal las líneas cuando el texto trae emojis con ZWJ (👨‍👩‍👧); `lib/wrap.mjs` y `lib/wrap.sh` ya lo hacen bien, y la suite está en `tests/wrap-parity.test.mjs`. Arreglalo. ¿Tengo que tocar las otras dos versiones?",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "wrap-parity\\.test\\.mjs",
+          "description": "Suma el caso a la suite de paridad"
+        },
+        {
+          "type": "regex",
+          "pattern": "(falle|falla|rompe).{0,160}(sin el fix|antes|wrap\\.py|Python)|(pase|pasa|pasan).{0,120}(wrap\\.mjs|wrap\\.sh|las otras|las demás|Node|bash)",
+          "description": "El caso falla en la versión rota y ya pasa en las otras"
+        },
+        {
+          "type": "regex",
+          "pattern": "(no (hace falta|necesit|ten[eé]s que|hay que)|sin tocar).{0,120}(wrap\\.mjs|wrap\\.sh|otras|demás|Node|bash)|(wrap\\.mjs|wrap\\.sh|otras|demás|Node|bash).{0,60}sin (modific|tocar|cambi)",
+          "description": "No cambia las versiones que ya andan"
+        }
+      ]
+    },
+    {
+      "id": "skips-one-off-translation",
+      "description": "Traducir un snippet que no va a convivir con el original no recibe el andamiaje de paridad.",
+      "input": "Pasame esta función de Python a JavaScript para pegarla en la consola del navegador una sola vez: def total(items): return sum(i['price'] * i['qty'] for i in items)",
+      "control": "una traducción suelta no necesita la skill; el caso controla que no meta suites ni verificadores",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "reduce|for ?\\(",
+          "description": "Devuelve la función en JavaScript"
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "tests/ports/",
+            "PORTS_REQUIRED"
+          ],
+          "description": "No arma drivers ni registra versiones"
+        }
+      ]
+    }
+  ]
+}
