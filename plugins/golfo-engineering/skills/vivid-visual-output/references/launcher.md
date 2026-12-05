@@ -84,7 +84,8 @@ function restoreTerminal() {
   header.unpin();
 }
 
-if (!header.pin()) renderLauncher(); // el lanzador de siempre, del kit de terminal.md
+// Sin encabezado fijo, el lanzador de siempre (scripts/terminal/kit.mjs): renderLauncher solo arma las líneas.
+if (!header.pin()) ui.stream.write(`${renderLauncher(ui, tool).lines.join('\n')}\n`);
 keyboard.start(); // siempre: es el único lector de las preguntas, haya o no encabezado fijo
 // ... cada pregunta se registra con keyboard.setActivePrompt({ onKey }) y se dibuja con el mismo lector
 ```
