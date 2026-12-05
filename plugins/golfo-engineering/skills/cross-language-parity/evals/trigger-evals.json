@@ -1,0 +1,14 @@
+[
+  { "query": "en scripts/emoji tengo catalog.mjs y catalog.sh, agregale al de bash el alias 'cohete' para 🚀", "should_trigger": true },
+  { "query": "portá tools/backup.sh a PowerShell, tiene que funcionar en 5.1 y dar la misma salida que el de bash", "should_trigger": true },
+  { "query": "el SDK tiene client.mjs y client.py y el de python devuelve el error con otro texto que el de node, unificalos", "should_trigger": true },
+  { "query": "borrá la opción --legacy de render.py, ya nadie la usa (render.mjs también la tiene)", "should_trigger": true },
+  { "query": "quiero que verify.ps1 y verify.mjs den exactamente los mismos bytes, armame tests para eso", "should_trigger": true },
+  { "query": "arreglá el bug de wrap.sh con los emojis de banderas", "should_trigger": true },
+  { "query": "convertime este one-liner de awk a python para correrlo una vez sobre un csv", "should_trigger": false },
+  { "query": "escribí un script de bash que haga backup de ~/Documents a un disco externo", "should_trigger": false },
+  { "query": "migrá el backend de Express a Fastify, borrando el código viejo cuando termine", "should_trigger": false },
+  { "query": "hacé que este CLI de Node tenga colores y respete NO_COLOR", "should_trigger": false },
+  { "query": "el profile de zsh y el de PowerShell tienen distinto el Tab de fzf", "should_trigger": false },
+  { "query": "agregá tests unitarios a utils/format.py", "should_trigger": false }
+]

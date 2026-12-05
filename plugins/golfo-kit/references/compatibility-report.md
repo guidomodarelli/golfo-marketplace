@@ -8,7 +8,7 @@
 ## A. Resumen ejecutivo
 
 - **Fecha de auditoría:** 2026-10-23 (generado 2026-10-23T21:00:00Z).
-- **Total de skills analizadas:** 61.
+- **Total de skills analizadas:** 62.
 - **Funcionalidades deshabilitadas:** 0.
 - **Adaptaciones implementadas:** 44; verificadas: 20.
 - **Problemas críticos pendientes:** ninguno.
@@ -43,7 +43,7 @@ Dependencias implícitas de navegador de measured-performance-optimization, prev
 | `adapted` | 0 | 1 | 1 |
 | `partial` | 0 | 0 | 0 |
 | `incompatible` | 0 | 0 | 0 |
-| `unverified` | 57 | 60 | 60 |
+| `unverified` | 58 | 61 | 61 |
 
 ### Regla de derivación del estado
 
@@ -75,6 +75,7 @@ Una funcionalidad `disabled` lista las alternativas investigadas y ninguna es vi
 | `constants-refactor` | `unverified` | `unverified` | `unverified` |
 | `create-issue` | `unverified` | `unverified` | `unverified` |
 | `cross-agent-skill-portability` | `unverified` | `unverified` | `unverified` |
+| `cross-language-parity` | `unverified` | `unverified` | `unverified` |
 | `deepen-prompt` | `unverified` | `unverified` | `unverified` |
 | `device-visual-bug-repro` | `unverified` | `unverified` | `unverified` |
 | `enforce-jsdoc-tsdoc` | `unverified` | `unverified` | `unverified` |
@@ -819,6 +820,76 @@ Sin dependencias específicas de agente detectadas por inspección. No se ejecut
 | Prueba | Agente | Tipo | Comando | Resultado | Evidencia |
 |---|---|---|---|---|---|
 | `static-inspection` | `any` | static | `grep -rE "AskUserQuestion\|request_user_input\|Monitor\|Cron(Create\|List\|Delete)\|PushNotification\|TaskStop\|Agent\|subagent\|mcp__\|claude -p\|codex exec\|~/.claude\|~/.codex\|apply_patch\|update_plan" plugins/golfo-kit/skills/cross-agent-skill-portability` | `passed` | Inspección de SKILL.md y references al migrar la skill desde system-config (2026-11-19). Las menciones a herramientas de Hermes, Claude Code o Codex son alternativas por agente documentadas en la propia skill. |
+
+Pendiente de verificar:
+
+- Ejecutar la skill en Claude Code con un caso real.
+- Ejecutar la skill en Codex CLI con un caso real.
+- Ejecutar la skill en Hermes Agent con un caso real.
+
+### `cross-language-parity`
+
+**Identificación**
+
+- Nombre: Cross Language Parity; versión: 1.0.0; SKILL.md: `plugins/golfo-engineering/skills/cross-language-parity/SKILL.md`.
+- Propósito: Mantiene idénticas las versiones de un componente escritas en varios lenguajes, con una suite que compara bytes y un verificador del diff.
+- Funcionalidades principales: regla de paridad entre lenguajes; suite de conformidad byte a byte; verificador check-parity-diff.mjs.
+- Agentes soportados declarados: no declara.
+
+**Dependencias**
+
+| Dependencia | Tipo | Obligatoria | Agentes que la tienen |
+|---|---|---|---|
+| `git` en PATH | command | sí | `claude_code`; `codex`; `hermes` |
+| `node` en PATH (para `scripts/check-parity-diff.mjs`) | command | sí | `claude_code`; `codex`; `hermes` |
+
+**Compatibilidad por agente**
+
+#### cross-language-parity / `claude_code`: `unverified`
+
+Sin dependencias específicas de agente detectadas por inspección. No se ejecutó en Claude Code durante esta auditoría, así que su funcionamiento no está verificado.
+
+- Capacidades faltantes: ninguna.
+- Alternativas investigadas: ninguna.
+
+| Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
+|---|---|---|---|---|---|---|---|
+| `core-workflow` | sí | `unverified` | `native` | Instrucciones de la skill y un script de Node; no usa herramientas específicas de agente. | — | Sin dependencias específicas detectadas por inspección; no ejecutada en Claude Code en esta auditoría. | Inspección estática (prueba static-inspection).; prueba `static-inspection` |
+
+#### cross-language-parity / `codex`: `unverified`
+
+Sin dependencias específicas de agente detectadas por inspección. No se ejecutó en Codex CLI durante esta auditoría, así que su funcionamiento no está verificado.
+
+- Capacidades faltantes: ninguna.
+- Alternativas investigadas: ninguna.
+
+| Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
+|---|---|---|---|---|---|---|---|
+| `core-workflow` | sí | `unverified` | `native` | Instrucciones de la skill y un script de Node; no usa herramientas específicas de agente. | — | Sin dependencias específicas detectadas por inspección; no ejecutada en Codex CLI en esta auditoría. | Inspección estática (prueba static-inspection).; prueba `static-inspection` |
+
+#### cross-language-parity / `hermes`: `unverified`
+
+Sin dependencias específicas de agente detectadas por inspección. No se ejecutó en Hermes Agent durante esta auditoría, así que su funcionamiento no está verificado.
+
+- Capacidades faltantes: ninguna.
+- Alternativas investigadas: ninguna.
+
+| Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
+|---|---|---|---|---|---|---|---|
+| `core-workflow` | sí | `unverified` | `native` | Instrucciones de la skill y un script de Node; no usa herramientas específicas de agente. | — | Sin dependencias específicas detectadas por inspección; no ejecutada en Hermes Agent en esta auditoría. | Inspección estática (prueba static-inspection).; prueba `static-inspection` |
+
+**Implementación**
+
+- Adaptaciones: ninguna.
+- Archivos modificados: ninguno.
+- Fallback: ninguno.
+- Cambios de comportamiento respecto del original: ninguno.
+
+**Verificación**
+
+| Prueba | Agente | Tipo | Comando | Resultado | Evidencia |
+|---|---|---|---|---|---|
+| `static-inspection` | `any` | static | `grep -rE "AskUserQuestion\|request_user_input\|Monitor\|Cron(Create\|List\|Delete)\|PushNotification\|TaskStop\|Agent\|subagent\|mcp__\|claude -p\|codex exec\|~/.claude\|~/.codex\|apply_patch\|update_plan" plugins/golfo-engineering/skills/cross-language-parity` | `passed` | Inspección de SKILL.md, references y scripts del 2026-12-05: sin coincidencias. |
 
 Pendiente de verificar:
 

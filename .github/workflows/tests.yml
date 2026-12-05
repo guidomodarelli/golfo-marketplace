@@ -93,6 +93,8 @@ jobs:
         env:
           EMOJI_PORTS_REQUIRED: bash
         run: pnpm run test:vivid-emoji
+      - name: cross-language-parity diff checker (temporary git repositories)
+        run: pnpm run test:cross-language-parity
 
   # The bash version of the vivid-visual-output emoji catalog promises Bash 3.2, the /bin/bash of macOS: its parity
   # with Node runs there too. It only needs Node, without installing the repository dependencies.
