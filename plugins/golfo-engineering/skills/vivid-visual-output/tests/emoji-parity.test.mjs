@@ -40,6 +40,8 @@ const PORTS = [
     extraTests: (port) => {
       bashLocaleTest(port);
       bashErrexitTest(port);
+      bashFirstUseTest(port);
+      bashStreamInputTest(port);
     },
   },
 ];
@@ -60,6 +62,40 @@ function bashLocaleTest(port) {
     const script = `. "$1"; emoji_for prod; emoji_for Argentina country; ${countCharacters}; printf ' %s' "$LC_ALL"`;
     const run = spawnSync(port.interpreter, ['-c', script, 'bash', join(EMOJI_SCRIPTS, 'catalog.sh')], { encoding: 'utf8', env: { ...process.env, LC_ALL: locale } });
     assert.equal(run.stdout, `1 ${locale}`, run.stderr);
+  });
+}
+
+/**
+ * La secuencia documentada (source verify.sh, emoji_add_group, emoji_verify_groups) anda con `set -u` sin llamar antes
+ * a emoji_reset_findings: los arrays de hallazgos existen desde que se carga.
+ */
+function bashFirstUseTest(port) {
+  test('verify.sh deja listos los arrays de hallazgos al cargarse, también con set -u', () => {
+    const script = '. "$1"; set -u; emoji_add_group entornos "🧪 test" "🚨 prod"; emoji_verify_groups; printf %s "${#EMOJI_FINDING_RULES[@]}"';
+    const run = spawnSync(port.interpreter, ['-c', script, 'bash', join(EMOJI_SCRIPTS, 'verify.sh')], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(run.stdout, '0');
+  });
+}
+
+/**
+ * Un archivo que no se puede releer, como el pipe de una process substitution, se lee una sola vez: la salida es la
+ * misma que la de verify.mjs con ese contenido en un archivo común.
+ */
+function bashStreamInputTest(port) {
+  test('el CLI de bash lee la entrada de una process substitution igual que de un archivo', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'emoji-parity-'));
+    try {
+      for (const input of [CLI_INPUTS[0], CLI_INPUTS[1]]) {
+        const file = join(directory, 'grupos.json');
+        writeFileSync(file, input);
+        const script = '"$3" "$1" <(cat -- "$2")';
+        const streamed = runBytes(port.interpreter, ['-c', script, 'bash', join(EMOJI_SCRIPTS, 'verify.sh'), file, port.interpreter], undefined, { NO_COLOR: '1' });
+        assertSameBytes(port, runBytes(process.execPath, [NODE_VERIFY, file], undefined, { NO_COLOR: '1' }), streamed, `${port.name}: process substitution`);
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 }
 
@@ -121,6 +157,8 @@ const TRICKY_VALUES = [
   'ˆar', 'ár', 'Mé́xico', ' chile ', 'MÜNCHEN', 'Åland', 'Curaçao', 'İtalya', 'zz', 'planilla',
   // Σ final de toLowerCase(): con letra antes y sin letra después, también con diacríticos o apóstrofos en el medio.
   'ΟΣ', 'Σ', 'ΑΣΑ', 'ΑΣ\u0301', "ΑΣ'Β", 'Α\u0301Σ', 'ΑΣ.',
+  // Equivalentes canónicos fuera de los bloques latinos (signo de ángstrom, griego con tono) y sílabas hangul.
+  '\u212bland Islands', 'Ἀθήνα', 'ΆΣ', '대한민국', '한국', 'Ω\u0301',
 ];
 
 const EMOJI_FOR_CASES = [
@@ -492,13 +530,18 @@ describe('tablas de catalog-data.sh (prueba exhaustiva contra Node)', () => {
     }), []);
   });
 
-  test('_emoji_fold_code_point más los diacríticos y las minúsculas reproducen la normalización de catalog.mjs en cada code point latino', () => {
+  test('_emoji_fold_code_point, los jamos hangul, los diacríticos y las minúsculas reproducen la normalización de catalog.mjs en cada code point', () => {
     const fold = bashCaseMap('_emoji_fold_code_point');
     const lower = bashCaseMap('_emoji_lower_code_point');
     const isDiacritic = bashRanges('DIACRITIC');
-    const bashFold = (codePoint, character) => fold.get(String(codePoint)) ?? (isDiacritic(codePoint) ? '' : lower.get(String(codePoint)) ?? character);
-    const latin = (codePoint) => codePoint <= 0x24f || (codePoint >= 0x1e00 && codePoint <= 0x1eff);
-    assert.deepEqual(sweep((codePoint, character) => !latin(codePoint) || bashFold(codePoint, character) === character.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()), []);
+    // La fórmula de _emoji_hangul_jamos (Unicode, sección 3.12), escrita aparte para no confiar en el NFD de Node.
+    const hangul = (codePoint) => {
+      const index = codePoint - 0xac00;
+      return String.fromCodePoint(0x1100 + Math.floor(index / 588), 0x1161 + Math.floor((index % 588) / 28), ...(index % 28 ? [0x11a7 + (index % 28)] : []));
+    };
+    const bashFold = (codePoint, character) => (codePoint >= 0xac00 && codePoint <= 0xd7a3 ? hangul(codePoint)
+      : fold.get(String(codePoint)) ?? (isDiacritic(codePoint) ? '' : lower.get(String(codePoint)) ?? character));
+    assert.deepEqual(sweep((codePoint, character) => bashFold(codePoint, character) === character.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()), []);
   });
 
   test('los alias, los nombres de países, los códigos y los alias de región son los de catalog.json', () => {

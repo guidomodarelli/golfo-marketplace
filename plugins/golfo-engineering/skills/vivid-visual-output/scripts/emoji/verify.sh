@@ -201,6 +201,7 @@ emoji_reset_findings() {
   EMOJI_FINDING_LABELS=()
   EMOJI_FINDING_DETAILS=()
 }
+emoji_reset_findings
 
 # Verifica los grupos cargados con emoji_add_group (o emoji_parse_groups_json) y agrega los hallazgos a
 # EMOJI_FINDING_*. Sale con 1 si encontró alguno.
@@ -525,16 +526,16 @@ emoji_verify_main() {
     return "$EMOJI_VERIFY_EXIT_OK"
   fi
   local input_file=$file temporary='' size
-  if [ -n "$file" ]; then
-    if [ ! -f "$file" ] || [ ! -r "$file" ]; then
-      _emoji_paint 2 31 ✖
-      printf '%s emoji/verify: no se puede leer «%s».\n' "$REPLY" "$file" >&2
-      return "$EMOJI_VERIFY_EXIT_USAGE"
-    fi
-  else
-    # stdin pasa por un archivo temporal para poder contar sus bytes: bash descarta los NUL al leer.
+  if [ -n "$file" ] && { [ -d "$file" ] || [ ! -r "$file" ]; }; then
+    _emoji_paint 2 31 ✖
+    printf '%s emoji/verify: no se puede leer «%s».\n' "$REPLY" "$file" >&2
+    return "$EMOJI_VERIFY_EXIT_USAGE"
+  fi
+  if [ -z "$file" ] || [ ! -f "$file" ]; then
+    # stdin, o un archivo que no se puede releer (un pipe de <(...), /dev/stdin), pasa una sola vez por un archivo
+    # temporal para poder contar sus bytes: bash descarta los NUL al leer.
     temporary=$(mktemp "${TMPDIR:-/tmp}/emoji-verify.XXXXXX") || return "$EMOJI_VERIFY_EXIT_USAGE"
-    cat > "$temporary"
+    if [ -n "$file" ]; then cat -- "$file" > "$temporary"; else cat > "$temporary"; fi
     input_file=$temporary
   fi
   size=$(wc -c < "$input_file")

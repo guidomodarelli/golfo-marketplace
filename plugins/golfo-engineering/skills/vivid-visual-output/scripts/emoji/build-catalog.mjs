@@ -154,8 +154,8 @@ const BASH_RANGE_PATTERNS = {
   SPACING_MARK: UNICODE_PROPERTY_PATTERNS.spacingMark,
   PREPEND: UNICODE_PROPERTY_PATTERNS.prepend,
 };
-// Letras latinas precompuestas: su NFD sin diacríticos y en minúsculas va tabulado (á → a, Ø → ø, İ → i).
-const LATIN_FOLD_BLOCKS = [[0x0000, 0x024f], [0x1e00, 0x1eff]];
+// Sílabas hangul precompuestas: su NFD (jamos) lo calcula catalog.sh con la fórmula de Unicode, sin tabla.
+const HANGUL_SYLLABLES = [0xac00, 0xd7a3];
 
 function forEachCodePoint(callback) {
   for (let codePoint = 0; codePoint <= LAST_CODE_POINT; codePoint += 1) {
@@ -208,14 +208,15 @@ export function formatBashData(catalog) {
     ...Object.entries(catalog.countries).flatMap(([code, names]) => names.map((name) => [name, code])),
     ...Object.entries(catalog.extraCountryNames),
   ]);
+  // Va tabulado todo code point cuyo NFD sin diacríticos y en minúsculas no sale de quitarlo si es diacrítico o de
+  // pasarlo a minúsculas: letras precompuestas de cualquier alfabeto (á → a, Ά → α, Å → å) y equivalentes canónicos.
   const fold = [];
-  for (const [first, last] of LATIN_FOLD_BLOCKS) {
-    for (let codePoint = first; codePoint <= last; codePoint += 1) {
-      const character = String.fromCodePoint(codePoint);
-      const folded = character.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-      if (folded !== character) fold.push([String(codePoint), folded]);
-    }
-  }
+  forEachCodePoint((codePoint, character) => {
+    if (codePoint >= HANGUL_SYLLABLES[0] && codePoint <= HANGUL_SYLLABLES[1]) return;
+    const folded = character.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+    const fallback = BASH_RANGE_PATTERNS.DIACRITIC.test(character) ? '' : character.toLowerCase();
+    if (folded !== fallback) fold.push([String(codePoint), folded]);
+  });
   const lower = [];
   const upperAscii = [];
   forEachCodePoint((codePoint, character) => {
@@ -243,7 +244,7 @@ export function formatBashData(catalog) {
     '# Sale con 0 si el código ISO tiene bandera RGI.',
     `_emoji_is_country_code() {\n  case $1 in\n    ${Object.keys(catalog.countries).join('|')}) return 0 ;;\n  esac\n  return 1\n}`,
     '',
-    bashCaseFunction('_emoji_fold_code_point', 'Letra latina (code point decimal) -> NFD sin diacríticos y en minúsculas.', fold),
+    bashCaseFunction('_emoji_fold_code_point', 'Code point decimal -> NFD sin diacríticos y en minúsculas, cuando no sale de las otras tablas.', fold),
     '',
     bashCaseFunction('_emoji_lower_code_point', 'Code point decimal -> su minúscula (toLowerCase).', lower),
     '',

@@ -79,6 +79,20 @@ _emoji_byte_length() {
   REPLY=${#1}
 }
 
+# Deja en REPLY los jamos de la sílaba hangul CP (decimal), su NFD según la fórmula de Unicode (sección 3.12).
+_emoji_hangul_jamos() {
+  local index=$(( $1 - EMOJI_HANGUL_FIRST )) jamos
+  _emoji_encode $(( 4352 + index / 588 ))
+  jamos=$REPLY
+  _emoji_encode $(( 4449 + index % 588 / 28 ))
+  jamos+=$REPLY
+  if (( index % 28 > 0 )); then
+    _emoji_encode $(( 4519 + index % 28 ))
+    jamos+=$REPLY
+  fi
+  REPLY=$jamos
+}
+
 # Deja en REPLY los bytes UTF-8 del code point CP (decimal).
 _emoji_encode() {
   local cp=$1 escapes
@@ -110,6 +124,9 @@ _emoji_in_ranges() {
 }
 
 EMOJI_CAPITAL_SIGMA=931
+# Sílabas hangul precompuestas (U+AC00 a U+D7A3).
+EMOJI_HANGUL_FIRST=44032
+EMOJI_HANGUL_LAST=55203
 EMOJI_FINAL_SIGMA_BYTES=$'\317\202'
 
 # Sale con 0 si la «Σ» en el índice INDEX de _EMOJI_CASE_CPS es final, como la decide toLowerCase() (Final_Sigma de
@@ -164,7 +181,8 @@ _emoji_utf16_length() {
 }
 
 # Sin acentos, en minúsculas y sin espacios de más: «Producción » -> «produccion». La normalización de catalog.json
-# (NFD sin diacríticos): las letras latinas precompuestas salen de una tabla y las demás solo pasan a minúsculas.
+# (NFD sin diacríticos): las letras precompuestas salen de una tabla, las sílabas hangul de su fórmula y las demás
+# solo pasan a minúsculas.
 emoji_normalize() {
   _emoji_decode "$1"
   local count=${#_EMOJI_CPS[@]} index cp from=0 to
@@ -172,7 +190,8 @@ emoji_normalize() {
   pieces=() sigma_indexes=()
   for (( index = 0; index < count; index += 1 )); do
     cp=${_EMOJI_CPS[index]}
-    if _emoji_fold_code_point "$cp"; then pieces[index]=$REPLY
+    if (( cp >= EMOJI_HANGUL_FIRST && cp <= EMOJI_HANGUL_LAST )); then _emoji_hangul_jamos "$cp"; pieces[index]=$REPLY
+    elif _emoji_fold_code_point "$cp"; then pieces[index]=$REPLY
     elif _emoji_in_ranges DIACRITIC "$cp"; then pieces[index]=''
     elif _emoji_lower_code_point "$cp"; then
       pieces[index]=$REPLY
