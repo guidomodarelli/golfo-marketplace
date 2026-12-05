@@ -1,0 +1,118 @@
+// Paridad del encabezado fijo entre Node (pinned-header.mjs) y Python (pinned_header.py): los mismos pasos, sobre una
+// terminal falsa con reloj falso, tienen que escribir exactamente los mismos bytes. También el teclado (keyboard.mjs y
+// keyboard.py): la misma entrada cruda se parte en las mismas teclas.
+//
+// LAUNCHER_PYTHON elige otro Python (la CI prueba el 3.9); si no, EMOJI_PYTHON y después python3.
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { spawnSync } from 'node:child_process';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createSeededRandom } from '../scripts/launcher/effects.mjs';
+import { isPrintableKey, splitKeys } from '../scripts/launcher/keyboard.mjs';
+import { createPinnedHeader } from '../scripts/launcher/pinned-header.mjs';
+
+const TESTS_DIRECTORY = dirname(fileURLToPath(import.meta.url));
+const PYTHON_DRIVER = join(TESTS_DIRECTORY, 'ports', 'pinned-header-driver.py');
+const KEYBOARD_DRIVER = join(TESTS_DIRECTORY, 'ports', 'keyboard-driver.py');
+
+// Entradas crudas como llegan de la terminal: teclas sueltas, pegadas, partidas a mitad de secuencia, emojis y controles.
+const KEYBOARD_INPUTS = [
+  'a', 'hola', '\x1bOQ', '\x1b[12~', '\x1b[[B', '\x1b[1;2Q', '\x1b[12;2~', '\x1bO2Q', '\x1bO', '\x1b[12', '\x1b',
+  '\x1b[A\x1b[Bx', '\r', '\n', '\x03', '\x7f', '\x1bx', 'ñandú', '🧪✔', 'a\x1bOQb\x1b[1', '',
+];
+const PYTHON = process.env.LAUNCHER_PYTHON ?? process.env.EMOJI_PYTHON ?? 'python3';
+
+/** Aplica los pasos en Node, igual que el driver de Python, y devuelve lo escrito. */
+function runNode(scenario) {
+  let time = scenario.start ?? 1000;
+  const stream = Object.assign(new EventEmitter(), {
+    columns: scenario.columns, rows: scenario.rows, isTTY: true, getColorDepth: () => 24, output: '',
+    write(text) { this.output += text; return true; },
+  });
+  const header = createPinnedHeader({
+    name: scenario.name, version: '1.0.0', description: 'Prueba.', effect: scenario.effect ?? 'brillo', stream, env: {}, now: () => time,
+    random: createSeededRandom(scenario.seed ?? 7),
+  });
+  try {
+    for (const [command, ...values] of scenario.steps) {
+      if (command === 'pin') header.pin();
+      else if (command === 'advance') time += values[0];
+      else if (command === 'print') header.print(values[0]);
+      else if (command === 'live') header.live(values[0]);
+      else if (command === 'resize') { [stream.columns, stream.rows] = values; stream.emit('resize'); }
+      else if (command === 'switch') header.switchEffect(values[0]);
+      else if (command === 'unpin') header.unpin();
+      else throw new Error(`launcher-parity: paso desconocido ${command}`);
+    }
+  } finally {
+    header.unpin(); // apaga los timers del redibujo final
+  }
+  return stream.output;
+}
+
+function runPython(scenario) {
+  const result = spawnSync(PYTHON, [PYTHON_DRIVER], { input: JSON.stringify(scenario), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  assert.equal(result.status, 0, `${PYTHON} ${PYTHON_DRIVER} falló: ${result.error?.message ?? result.stderr}`);
+  return result.stdout;
+}
+
+/** El primer byte distinto, con contexto, para que un fallo diga dónde se separan. */
+function firstDifference(expected, actual) {
+  let index = 0;
+  while (index < expected.length && expected[index] === actual[index]) index += 1;
+  const context = (text) => JSON.stringify(text.slice(Math.max(0, index - 40), index + 40));
+  return `difieren en el carácter ${index}\n  node:   ${context(expected)}\n  python: ${context(actual)}`;
+}
+
+const SCENARIOS = [
+  {
+    title: 'fija, escribe, pregunta y suelta',
+    name: 'release-status', columns: 100, rows: 40,
+    steps: [['pin'], ['advance', 40], ['print', '✔ [1/2] Compilar\n✔ [2/2] Probar\n'], ['live', ['? ¿Publico?', 's sí']], ['live', []], ['print', 'fin\n'], ['unpin']],
+  },
+  {
+    title: 'se redimensiona: crece, se queda sin lugar a lo ancho y a lo alto, y vuelve',
+    name: 'release-status', columns: 100, rows: 40,
+    steps: [
+      ['pin'], ['advance', 40], ['print', '✔ [1/2] Compilar\n'], ['live', ['? ¿Publico?', 's sí']],
+      ['advance', 60], ['resize', 140, 40], ['advance', 60], ['resize', 30, 40], ['advance', 60], ['resize', 100, 9],
+      ['advance', 60], ['resize', 100, 40], ['live', []], ['print', 'fin\n'], ['unpin'],
+    ],
+  },
+  {
+    title: 'arranca sin lugar y aparece cuando la ventana crece',
+    name: 'deploy', columns: 100, rows: 10,
+    steps: [['pin'], ['print', '(ventana chica)\n'], ['advance', 60], ['resize', 100, 40], ['print', 'listo\n'], ['unpin']],
+  },
+  {
+    title: 'F2 y Shift+F2 cambian el efecto y lo avisan en la meta',
+    name: 'release-status', columns: 110, rows: 40,
+    steps: [['pin'], ['switch', 1], ['advance', 500], ['switch', -1], ['advance', 4000], ['print', 'ok\n'], ['unpin']],
+  },
+];
+
+describe('paridad del teclado Node ↔ Python', () => {
+  test('splitKeys e isPrintableKey parten y clasifican igual cada entrada', () => {
+    const expected = KEYBOARD_INPUTS.map((input) => {
+      const { keys, rest } = splitKeys(input);
+      return { keys, rest, printable: keys.map(isPrintableKey) };
+    });
+    const result = spawnSync(PYTHON, [KEYBOARD_DRIVER], { input: JSON.stringify(KEYBOARD_INPUTS), encoding: 'utf8' });
+    assert.equal(result.status, 0, `${PYTHON} ${KEYBOARD_DRIVER} falló: ${result.error?.message ?? result.stderr}`);
+    assert.deepEqual(JSON.parse(result.stdout), expected);
+  });
+});
+
+describe('paridad del encabezado fijo Node ↔ Python', () => {
+  for (const scenario of SCENARIOS) {
+    test(scenario.title, () => {
+      const nodeOutput = runNode(scenario);
+      const pythonOutput = runPython(scenario);
+      assert.ok(nodeOutput.length > 0, 'Node escribió algo');
+      if (nodeOutput !== pythonOutput) assert.fail(firstDifference(nodeOutput, pythonOutput));
+    });
+  }
+});

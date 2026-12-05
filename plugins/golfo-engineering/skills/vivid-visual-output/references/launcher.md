@@ -97,7 +97,7 @@ Python usa los `.py` de `scripts/launcher/`, con el mismo contrato (`create_pinn
 
 ## 7. Verificar
 
-- `pnpm run test:vivid-launcher` corre los tests de tamaños, efectos, teclado, encabezado fijo y galería.
+- `pnpm run test:vivid-launcher` corre los tests de tamaños, efectos, teclado, encabezado fijo y galería, y la paridad Node ↔ Python del encabezado (`tests/launcher-parity.test.mjs`: los mismos pasos tienen que escribir los mismos bytes; `LAUNCHER_PYTHON` elige el Python, la CI prueba el 3.9).
 - En una pseudoconsola real (ConPTY en Windows, `script` o un PTY en Linux y macOS), correr `demo.mjs --fast` y apretar F2 durante un paso, en la lista, partido en dos lecturas (`ESC O` y después `Q`) y en la confirmación: las cuatro tienen que cambiar el efecto y el script tiene que terminar con código 0.
 - Con 10 filas, `pin()` no fija el encabezado y el script sigue igual; al agrandar la ventana, el encabezado aparece.
 - Achicar la ventana hasta que el encabezado no entre y volver a agrandarla, también arrastrando rápido el borde: el encabezado vuelve, sin restos de filas partidas, con las últimas líneas y la pregunta en su lugar.
