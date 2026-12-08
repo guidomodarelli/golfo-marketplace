@@ -280,6 +280,21 @@ El último PR debe contener todo el cambio intencional y ningún archivo fuera d
 
 - Lanzá el loop de [`codex-autofix-loop`](../codex-autofix-loop/SKILL.md) («Arranque automático al abrir un PR») recién cuando todas las capas estén publicadas y el golden diff validado, no al abrir cada PR: el loop mergea sin preguntar y borra la rama, que las capas siguientes necesitan como base. Ahí lo lanza solo la capa cuya base es `<integration-branch>`; cada capa superior lo lanza cuando, tras el squash de su parent, pasa a apuntar a `<integration-branch>`.
 - Fusioná bottom-up y nunca un child antes que su parent.
+- Mergeá cada capa con `scripts/merge-pull-request.sh` de [`codex-autofix-loop`](../codex-autofix-loop/SKILL.md) («Comando de merge»), no con `gh pr merge`: cuando GitHub reconoce el stack, `gh pr merge` y `PUT pulls/N/merge` fallan con «part of a stack», y el script cae a `PUT pulls/N/merge-async` y verifica que el PR quedó `MERGED`.
+
+  ```bash
+  bash <codex-autofix-loop>/scripts/merge-pull-request.sh --repo <owner>/<repo> --pr <parent-pr> --<merge|squash|rebase> --match-head-commit <head-que-pasó-CI>
+  ```
+
+  Usá el método que permite el repo (`gh api repos/<owner>/<repo> --jq '{merge: .allow_merge_commit, squash: .allow_squash_merge, rebase: .allow_rebase_merge}'`); el script lo pasa igual a `gh pr merge` y a merge-async.
+
+  Tras un merge `stack`, GitHub retargetea solo la capa siguiente a `<integration-branch>` y a veces la rebasa él mismo: su rama remota cambia de SHA y la local queda con la historia vieja. Antes de tocar la capa siguiente, sincronizala con el script de esta skill:
+
+  ```bash
+  bash <stacked-pr>/scripts/sync-child-after-stack-merge.sh --child-branch <child-branch> --integration-branch <integration-branch> --old-parent-tip "$old_parent_tip"
+  ```
+
+  Hace `git fetch`, alinea la rama local con la remota (con un backup bajo `refs/heads/backup/stacked-pr/` si GitHub la reescribió) y se niega a moverla si tiene commits que la remota no tiene. Imprime `<UP_TO_DATE|FAST_FORWARDED|SYNCED|REMOTE_ONLY> rebase=<needed|not-needed> lease=<sha>`. Con `rebase=not-needed` no rebasees ni pushees esa capa: GitHub ya la dejó encima de `<integration-branch>`. Con `rebase=needed` (el parent entró con squash), seguí con el rebase de abajo y pusheá con `--force-with-lease=<child-branch>:<lease>`. Con `FAILED <motivo>` no se movió nada: resolvé el motivo antes de seguir.
 - **Antes** de mergear un parent, guardá su tip: después del squash ese commit ya no está en `<integration-branch>` y lo necesitás para recortar el child.
 
   ```bash
