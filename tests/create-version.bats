@@ -34,7 +34,8 @@ JSON
   git -c init.defaultBranch=main init -q --bare "$remote_dir"
   git -C "$repo_dir" remote add origin "$remote_dir"
   git -C "$repo_dir" push -q origin main
-  unset FORCE_COLOR NO_COLOR CI TERM
+  # Node also reads GITHUB_ACTIONS and TMUX: with them it finds color whatever CI says.
+  unset FORCE_COLOR NO_COLOR CI TERM GITHUB_ACTIONS TMUX
 
   # bats has no terminal, and Node only sets these properties on a real one. Every test still
   # runs the real script; this preload only makes it see a terminal on the chosen streams.
