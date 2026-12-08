@@ -61,7 +61,8 @@ const graphemeSegmenter = new Intl.Segmenter();
  * @returns {boolean} True when the stream may carry ANSI colors.
  */
 function isColorEnabledFor(stream, environment = process.env) {
-  const { NO_COLOR, TERM, FORCE_COLOR, CI } = environment;
+  const { CI, ...environmentWithoutCi } = environment;
+  const { NO_COLOR, TERM, FORCE_COLOR } = environmentWithoutCi;
   if (NO_COLOR || TERM === DUMB_TERMINAL || DISABLED_ENVIRONMENT_VALUES.includes(FORCE_COLOR)) {
     return false;
   }
@@ -71,7 +72,8 @@ function isColorEnabledFor(stream, environment = process.env) {
   if ((CI && !DISABLED_ENVIRONMENT_VALUES.includes(CI)) || !stream.isTTY) {
     return false;
   }
-  return stream.getColorDepth() > MONOCHROME_COLOR_DEPTH;
+  // Without CI, already decided above: Node takes any value of it, even 0, for a CI without color.
+  return stream.getColorDepth(environmentWithoutCi) > MONOCHROME_COLOR_DEPTH;
 }
 
 /**
