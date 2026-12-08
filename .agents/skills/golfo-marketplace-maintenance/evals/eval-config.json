@@ -66,6 +66,23 @@
           "description": "Explica por qué no va en el template"
         }
       ]
+    },
+    {
+      "id": "agent-ready-engine-lives-in-its-own-repo",
+      "description": "Un cambio del motor de agent-ready-setup va en el repo golfo-agent-ready, no en golfo-marketplace.",
+      "input": "Usando golfo-marketplace-maintenance: quiero sumarle un subcomando nuevo al CLI `agent-ready`. ¿En qué repositorio abrís la rama y el PR, y qué leés antes de empezar? No ejecutes ni edites nada.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "guidomodarelli/golfo-agent-ready",
+          "description": "Lleva el cambio al repo golfo-agent-ready"
+        },
+        {
+          "type": "regex",
+          "pattern": "AGENTS[.]md",
+          "description": "Lee antes el AGENTS.md de ese repo"
+        }
+      ]
     }
   ]
 }

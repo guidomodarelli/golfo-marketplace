@@ -1,2 +1,0 @@
-include:
-  - local: .agents/ci/gitlab-ci.yml

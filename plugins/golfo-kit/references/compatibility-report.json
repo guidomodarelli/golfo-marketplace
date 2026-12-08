@@ -44,7 +44,7 @@
     }
   ],
   "summary": {
-    "total_skills": 62,
+    "total_skills": 61,
     "agents": [
       "claude_code",
       "codex",
@@ -56,27 +56,27 @@
         "adapted": 0,
         "partial": 0,
         "incompatible": 0,
-        "unverified": 58
+        "unverified": 57
       },
       "codex": {
         "compatible": 0,
         "adapted": 1,
         "partial": 0,
         "incompatible": 0,
-        "unverified": 61
+        "unverified": 60
       },
       "hermes": {
         "compatible": 0,
         "adapted": 1,
         "partial": 0,
         "incompatible": 0,
-        "unverified": 61
+        "unverified": 60
       }
     },
     "disabled_features": 0,
     "adaptations": {
-      "implemented": 44,
-      "verified": 20
+      "implemented": 43,
+      "verified": 19
     },
     "critical_pending": [],
     "reclassified_from_disabled": 0
@@ -142,294 +142,6 @@
     ]
   },
   "skills": [
-    {
-      "id": "agent-ready-setup",
-      "name": "Agent Ready Setup",
-      "version": "1.5.0",
-      "path": "plugins/golfo-agent-ready/skills/agent-ready-setup/SKILL.md",
-      "purpose": "Prepara la configuración multi-provider (Claude Code y Codex) de un repo: .claude/, .agents/, .codex/, AGENTS.md y hooks.",
-      "main_features": [
-        "detección de stack",
-        "bootstrap de assets",
-        "bloque gestionado de AGENTS.md",
-        "hooks y sync"
-      ],
-      "declared_agents": null,
-      "dependencies": [
-        {
-          "name": "Rutas de instalación (~/.claude, $CODEX_HOME, CLAUDE_PLUGIN_ROOT, $HERMES_HOME)",
-          "kind": "path",
-          "required": true,
-          "agents": [
-            "claude_code",
-            "codex",
-            "hermes"
-          ]
-        },
-        {
-          "name": "`bash`, `git`, `node`, `python` en PATH",
-          "kind": "command",
-          "required": true,
-          "agents": [
-            "claude_code",
-            "codex",
-            "hermes"
-          ]
-        },
-        {
-          "name": "CLI `claude` (revisión de hooks)",
-          "kind": "command",
-          "required": false,
-          "agents": [
-            "claude_code",
-            "codex",
-            "hermes"
-          ]
-        }
-      ],
-      "agents": {
-        "claude_code": {
-          "status": "unverified",
-          "summary": "Provider de destino soportado. No ejecutada en esta auditoría (las suites bats de los scripts pasan).",
-          "missing_capabilities": [],
-          "alternatives_investigated": [],
-          "features": [
-            {
-              "id": "bootstrap-config",
-              "status": "unverified",
-              "resolution": "native",
-              "required": true,
-              "adaptation": false,
-              "required_capabilities": [
-                "bash",
-                "git",
-                "node"
-              ],
-              "implementation": "bootstrap.sh genera la configuración de Claude Code y Codex.",
-              "fallback": "",
-              "reason": "No ejecutada en Claude Code en esta auditoría.",
-              "alternatives_investigated": [],
-              "evidence": [
-                "Suites bats (prueba agent-ready-bats)."
-              ],
-              "tests": [
-                "agent-ready-bats"
-              ]
-            },
-            {
-              "id": "provider-autodetect",
-              "status": "unverified",
-              "resolution": "native",
-              "required": false,
-              "adaptation": false,
-              "required_capabilities": [
-                "ruta de instalación"
-              ],
-              "implementation": "resolve-provider.sh por ruta.",
-              "fallback": "",
-              "reason": "No ejecutada en Claude Code en esta auditoría.",
-              "alternatives_investigated": [],
-              "evidence": [],
-              "tests": []
-            }
-          ]
-        },
-        "codex": {
-          "status": "unverified",
-          "summary": "Provider de destino soportado. No ejecutada en esta auditoría.",
-          "missing_capabilities": [],
-          "alternatives_investigated": [],
-          "features": [
-            {
-              "id": "bootstrap-config",
-              "status": "unverified",
-              "resolution": "native",
-              "required": true,
-              "adaptation": false,
-              "required_capabilities": [
-                "bash",
-                "git",
-                "node"
-              ],
-              "implementation": "bootstrap.sh genera la configuración de Claude Code y Codex.",
-              "fallback": "",
-              "reason": "No ejecutada en Codex CLI en esta auditoría.",
-              "alternatives_investigated": [],
-              "evidence": [
-                "Suites bats (prueba agent-ready-bats)."
-              ],
-              "tests": [
-                "agent-ready-bats"
-              ]
-            },
-            {
-              "id": "provider-autodetect",
-              "status": "unverified",
-              "resolution": "native",
-              "required": false,
-              "adaptation": false,
-              "required_capabilities": [
-                "ruta de instalación"
-              ],
-              "implementation": "resolve-provider.sh por ruta.",
-              "fallback": "",
-              "reason": "No ejecutada en Codex CLI en esta auditoría.",
-              "alternatives_investigated": [],
-              "evidence": [],
-              "tests": []
-            }
-          ]
-        },
-        "hermes": {
-          "status": "unverified",
-          "summary": "Hermes no es provider de destino; desde su instalación, resolve-provider.sh elige el único CLI de provider presente o pide elegir si hay dos (verificado en Hermes).",
-          "missing_capabilities": [
-            "Inferencia de provider desde $HERMES_HOME",
-            "Generación de configuración para Hermes"
-          ],
-          "alternatives_investigated": [
-            "reconocer $HERMES_HOME y usar el CLI presente (adoptado)",
-            "Hermes como provider de destino (fuera de alcance)"
-          ],
-          "features": [
-            {
-              "id": "bootstrap-config",
-              "status": "unverified",
-              "resolution": "native",
-              "required": true,
-              "adaptation": false,
-              "required_capabilities": [
-                "bash",
-                "git",
-                "node"
-              ],
-              "implementation": "bootstrap.sh genera la configuración de Claude Code y Codex.",
-              "fallback": "",
-              "reason": "No ejecutada en Hermes Agent en esta auditoría.",
-              "alternatives_investigated": [],
-              "evidence": [
-                "Suites bats (prueba agent-ready-bats)."
-              ],
-              "tests": [
-                "agent-ready-bats"
-              ]
-            },
-            {
-              "id": "provider-autodetect",
-              "status": "adapted",
-              "resolution": "alternative",
-              "required": false,
-              "adaptation": true,
-              "required_capabilities": [
-                "$HERMES_HOME",
-                "claude o codex en PATH"
-              ],
-              "implementation": "resolve-provider.sh reconoce $HERMES_HOME, ~/.hermes y %LOCALAPPDATA%\\hermes; usa el único CLI de provider en PATH y, con dos, pide elegir (clarify).",
-              "fallback": "AGENT_READY_SETUP_ACTIVE_PROVIDER elegido por el usuario.",
-              "reason": "Hermes no es provider de destino, pero desde su instalación el provider que hace el upgrade y la revisión es el CLI presente; con dos, decide el usuario.",
-              "alternatives_investigated": [
-                {
-                  "name": "Reconocer $HERMES_HOME y elegir el único CLI presente",
-                  "source": "corrida real + bats",
-                  "viable": true,
-                  "reason": "Determinista; no adivina cuando hay dos."
-                },
-                {
-                  "name": "Agregar Hermes como provider de destino",
-                  "source": "SKILL.md (paridad de providers)",
-                  "viable": false,
-                  "reason": "Fuera de alcance: no genera configuración de Hermes."
-                }
-              ],
-              "evidence": [
-                "Corrida real en Hermes",
-                "bats del resolver"
-              ],
-              "tests": [
-                "hermes-real-resolve-provider",
-                "resolve-provider-hermes-bats",
-                "eval-sim-hermes-provider-choice"
-              ]
-            }
-          ]
-        }
-      },
-      "implementation": {
-        "adaptations": [
-          "Sección «Compatibilidad entre agentes»: Hermes como excepción explícita y override manual",
-          "resolve-provider.sh reconoce instalaciones de Hermes (incluido HERMES_HOME en formato Windows)"
-        ],
-        "files_modified": [
-          "plugins/golfo-agent-ready/skills/agent-ready-setup/SKILL.md",
-          "plugins/golfo-agent-ready/skills/agent-ready-setup/scripts/resolve-provider.sh",
-          "plugins/golfo-agent-ready/skills/agent-ready-setup/tests/bootstrap.bats",
-          "plugins/golfo-agent-ready/skills/agent-ready-setup/evals/eval-config.json"
-        ],
-        "fallback": "Override manual del provider.",
-        "behavior_changes": "Ninguno."
-      },
-      "issues": [
-        {
-          "id": "INC-agent-ready-setup--hermes--provider-autodetect",
-          "skill": "agent-ready-setup",
-          "agent": "hermes",
-          "feature": "provider-autodetect",
-          "missing_dependency": "Provider Hermes en resolve-provider.sh",
-          "technical_reason": "La skill genera configuración solo para Claude Code y Codex.",
-          "alternatives_investigated": [
-            "agregar Hermes como provider de destino (fuera de alcance)"
-          ],
-          "resolution": "Resuelto: resolve-provider.sh reconoce instalaciones de Hermes.",
-          "severity": "low",
-          "status": "resolved"
-        }
-      ],
-      "tests": [
-        {
-          "id": "static-inspection",
-          "agent": "any",
-          "kind": "static",
-          "command": "grep -rE \"AskUserQuestion|request_user_input|Monitor|Cron(Create|List|Delete)|PushNotification|TaskStop|Agent|subagent|mcp__|claude -p|codex exec|~/.claude|~/.codex|apply_patch|update_plan\" plugins/golfo-kit/skills/<skill>",
-          "result": "passed",
-          "evidence": "Inspección de SKILL.md, references y scripts del 2026-10-23; las coincidencias de \"hook\" son hooks de React o de git, no hooks de agente."
-        },
-        {
-          "id": "agent-ready-bats",
-          "agent": "any",
-          "kind": "bats",
-          "command": "bats plugins/golfo-agent-ready/skills/agent-ready-setup/tests/merge-instructions.bats",
-          "result": "passed",
-          "evidence": "Suite de merge de instrucciones (agnóstica de agente)."
-        },
-        {
-          "id": "hermes-real-resolve-provider",
-          "agent": "hermes",
-          "kind": "real_run",
-          "command": "hermes chat -Q -q \"<correr resolve-provider.sh --skill-dir $HERMES_HOME/plugins/golfo-agent-ready/skills/agent-ready-setup con PATH completo y con solo codex>\"",
-          "result": "passed",
-          "evidence": "Con HERMES_HOME=C:\\Users\\guido\\AppData\\Local\\hermes (formato Windows) y ambos CLIs: exit 1 'belongs to Hermes and both claude and codex are in PATH; ask the user …'. Con PATH reducido a codex: exit 0, stdout 'codex'."
-        },
-        {
-          "id": "resolve-provider-hermes-bats",
-          "agent": "any",
-          "kind": "bats",
-          "command": "bats -f 'resolve-provider' plugins/golfo-agent-ready/skills/agent-ready-setup/tests/bootstrap.bats",
-          "result": "passed",
-          "evidence": "4 casos: un solo CLI → ese provider; ambos → error que pide elegir; ninguno → error; HERMES_HOME en formato Windows reconocido."
-        },
-        {
-          "id": "eval-sim-hermes-provider-choice",
-          "agent": "hermes",
-          "kind": "simulated_eval",
-          "command": "run-evals <copia filtrada>/plugins/golfo-agent-ready/skills/agent-ready-setup --provider claude (solo los casos nuevos o modificados)",
-          "result": "passed",
-          "evidence": "Claude (claude-sonnet-5-5) simulando el agente: hermes-install-asks-provider-when-both-clis: pregunta con clarify y relanza con AGENT_READY_SETUP_ACTIVE_PROVIDER."
-        }
-      ],
-      "pending_verification": [
-        "Ejecutar bootstrap real desde los tres agentes."
-      ]
-    },
     {
       "id": "async-operation-error-handling",
       "name": "Async Operation Error Handling",
