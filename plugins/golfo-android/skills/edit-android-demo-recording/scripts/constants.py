@@ -25,3 +25,7 @@ PRESS_MS = 120
 PROJECT_VIDEO_PATH = "assets/base.mp4"
 PROJECT_GSAP_PATH = "assets/vendor/gsap.min.js"
 GSAP_PACKAGE_FILE = "node_modules/gsap/dist/gsap.min.js"
+PROJECT_CURSOR_PATH = "compositions/demo-cursor.html"
+
+# Reusable component shipped by the skill, relative to the skill folder.
+CURSOR_COMPONENT_PATH = "assets/hyperframes/demo-cursor.html"

@@ -183,6 +183,55 @@
           "description": "Vuelve a compilar"
         }
       ]
+    },
+    {
+      "id": "cinta-pregunta-mock-o-e2e",
+      "description": "Antes de entregar, pregunta si la demo es mock o E2E real y usa el componente de la cinta.",
+      "input": "Ya tengo recortada la demo del checkout en demo-checkout.mp4. Dejámela lista para subir al PR. No ejecutes comandos: decime qué harías antes de entregarla.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "[Mm]ock",
+          "description": "Nombra el modo mock"
+        },
+        {
+          "type": "regex",
+          "pattern": "E2E|[Ee]nd[ -]to[ -]end|punta a punta",
+          "description": "Nombra el modo E2E real"
+        },
+        {
+          "type": "regex",
+          "pattern": "\\?|[Pp]regunt",
+          "description": "Pregunta al usuario"
+        },
+        {
+          "type": "regex",
+          "pattern": "demo_ribbon",
+          "description": "Usa el componente de la cinta"
+        }
+      ]
+    },
+    {
+      "id": "quitar-cargas",
+      "description": "Quita las pantallas de carga enteras en vez de acortarlas.",
+      "input": "En mi grabación, después de tocar Pagar aparece un spinner de 4 segundos y después la pantalla de confirmación. ¿Cómo lo dejo en la edición? No ejecutes comandos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(quit|elimin|sac|cort|borr)[a-zá]*.{0,80}(spinner|carga|loading)|(spinner|carga|loading).{0,80}(quit|elimin|sac|cort|borr)",
+          "description": "Saca el spinner"
+        },
+        {
+          "type": "regex",
+          "pattern": "(entero|complet|todo el|sin dejar|directo)",
+          "description": "Lo quita completo"
+        },
+        {
+          "type": "regex",
+          "pattern": "confirmaci[oó]n|cargad",
+          "description": "Salta al contenido ya cargado"
+        }
+      ]
     }
   ]
 }

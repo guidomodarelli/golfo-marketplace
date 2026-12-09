@@ -5,6 +5,7 @@ The render test runs only when `HYPERFRAMES_TEST_PROJECT` names a folder prepare
 composition and checks the arrow tip on every click frame.
 """
 
+import html
 import json
 import os
 from pathlib import Path
@@ -76,29 +77,34 @@ class WriteProjectTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"ensure_tools.py --project .* --install"):
             hyperframes_project.write_project(self.timeline, self.video, self.root / "project")
 
-    def test_project_follows_the_composition_contract(self):
+    def test_project_mounts_the_cursor_component_unchanged(self):
         project = self.root / "project"
         gsap = project / "node_modules" / "gsap" / "dist" / "gsap.min.js"
         gsap.parent.mkdir(parents=True)
         gsap.write_text("/* gsap */")
         index = hyperframes_project.write_project(self.timeline, self.video, project, seed=5)
-        html = index.read_text(encoding="utf-8")
+        page = index.read_text(encoding="utf-8")
         duration = f'data-duration="{self.timeline["duration"]:.6f}"'
-        self.assertEqual(html.count(duration), 3)
-        self.assertIn(f'data-width="{WIDTH}" data-height="{HEIGHT}"', html)
-        self.assertIn('window.__timelines["main"] = tl;', html)
-        self.assertIn("gsap.timeline({ paused: true })", html)
-        self.assertIn('<video id="base-video" class="clip" src="assets/base.mp4" muted', html)
+        self.assertEqual(page.count(duration), 3)
+        self.assertIn(f'data-width="{WIDTH}" data-height="{HEIGHT}"', page)
+        self.assertIn('window.__timelines["main"] = gsap.timeline({ paused: true });', page)
+        self.assertIn('<video id="base-video" class="clip" src="assets/base.mp4" muted', page)
+        self.assertIn('data-composition-src="compositions/demo-cursor.html"', page)
+        component = SCRIPTS.parent / "assets" / "hyperframes" / "demo-cursor.html"
+        self.assertEqual((project / "compositions" / "demo-cursor.html").read_bytes(),
+                         component.read_bytes())
         self.assertEqual((project / "assets" / "vendor" / "gsap.min.js").read_text(), "/* gsap */")
         self.assertTrue((project / "assets" / "base.mp4").is_file())
-        data = json.loads(html.split('type="application/json">')[1].split("</script>")[0])
-        self.assertEqual(data["presses"], [round(click["at"], 6) for click in self.timeline["clicks"]])
-        positions = {frame: [x, y] for frame, x, y in data["positions"]}
+        attribute = page.split('data-variable-values="')[1].split('"')[0]
+        variables = json.loads(html.unescape(attribute))
+        track = json.loads(variables["track"])
+        self.assertEqual(track["presses"], [round(click["at"], 6) for click in self.timeline["clicks"]])
+        positions = {frame: [x, y] for frame, x, y in track["positions"]}
         for click in self.timeline["clicks"]:
             last_change = max(frame for frame in positions if frame <= click["frame"])
             self.assertEqual(positions[last_change], [click["x"], click["y"]])
         rewritten = hyperframes_project.write_project(self.timeline, self.video, project, seed=5)
-        self.assertEqual(rewritten.read_text(encoding="utf-8"), html)
+        self.assertEqual(rewritten.read_text(encoding="utf-8"), page)
 
 
 @unittest.skipUnless(HAS_FFMPEG and os.environ.get("HYPERFRAMES_TEST_PROJECT"),

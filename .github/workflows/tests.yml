@@ -57,12 +57,12 @@ jobs:
           pnpm run test:jira-ticket
       # The suite checks the FFmpeg filter against real frames and renders the cursor project with the
       # latest HyperFrames, installed by the skill's own installer; without them those cases are skipped.
-      - name: edit-android-demo-recording compiler, installer and cursor render (real FFmpeg and HyperFrames)
+      - name: edit-android-demo-recording compiler, installer, ribbon and cursor render (real FFmpeg and HyperFrames)
         env:
           HYPERFRAMES_TEST_PROJECT: ${{ runner.temp }}/hyperframes-project
         run: |
           command -v ffmpeg >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }
-          python3 skills/edit-android-demo-recording/scripts/ensure_tools.py --project "$HYPERFRAMES_TEST_PROJECT" --install
+          python3 plugins/golfo-android/skills/edit-android-demo-recording/scripts/ensure_tools.py --project "$HYPERFRAMES_TEST_PROJECT" --install
           pnpm run test:edit-android-demo-recording
       - name: Install Chromium for the user-manual, pr-flow-graph and ui-interaction-efficiency browser suites
         run: pnpm exec playwright-core install --with-deps chromium

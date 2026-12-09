@@ -1,0 +1,92 @@
+<!doctype html>
+<!--
+  Demo cursor: one discreet arrow over a screen recording, visible on every frame,
+  moving along a precomputed path and pressing on each click.
+
+  Mount contract: MOUNTABLE SUB-COMPOSITION, used as is (never redesigned per demo).
+  Copy it to compositions/demo-cursor.html and mount it full-frame over the video:
+
+    <div id="demo-cursor" data-composition-id="demo-cursor"
+         data-composition-src="compositions/demo-cursor.html"
+         data-start="0" data-duration="<seconds>" data-track-index="1"
+         data-track-kind="graphics" data-width="<w>" data-height="<h>"
+         data-variable-values='{"track":"<json>","size":32}'></div>
+
+  The host id, the scene root and the timeline key are all "demo-cursor". GSAP must
+  already be loaded by the root composition (assets/vendor/gsap.min.js): the component
+  fetches nothing.
+
+  Variables:
+    - track (string): JSON {"fps", "positions": [[frame, x, y], ...], "presses": [seconds],
+      "pressSeconds", "pressScale"}, written by scripts/hyperframes_project.py from
+      scripts/cursor_path.py. Positions are the arrow tip in source pixels.
+    - size (number, px): arrow box size; the tip sits at 2/24 of it.
+-->
+<html
+  lang="es"
+  data-composition-id="demo-cursor"
+  data-composition-variables='[
+    { "id": "track", "type": "string", "label": "Cursor track", "default": "{\"fps\":30,\"positions\":[[0,0,0]],\"presses\":[],\"pressSeconds\":0.12,\"pressScale\":0.86}" },
+    { "id": "size", "type": "number", "label": "Arrow size", "default": 32, "min": 16, "max": 96, "unit": "px" }
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Demo cursor</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="demo-cursor" data-layout-allow-overflow>
+        <style>
+          #root {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+          }
+          #demo-cursor-arrow {
+            position: absolute;
+            left: 0;
+            top: 0;
+            filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+            will-change: transform;
+          }
+        </style>
+        <svg id="demo-cursor-arrow" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M2 2 L2 19.5 L6.6 15.3 L9.6 22 L12.4 20.8 L9.5 14.3 L15.8 14.3 Z"
+            fill="#1c1c1c"
+            stroke="#ffffff"
+            stroke-width="1.4"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <script>
+          (function () {
+            var vars = window.__hyperframes && window.__hyperframes.getVariables
+              ? window.__hyperframes.getVariables()
+              : {};
+            var track = JSON.parse(vars.track || "{}");
+            var size = Number(vars.size) || 32;
+            var tip = (size * 2) / 24;
+            var arrow = document.getElementById("demo-cursor-arrow");
+            arrow.setAttribute("width", size);
+            arrow.setAttribute("height", size);
+            arrow.style.left = -tip + "px";
+            arrow.style.top = -tip + "px";
+            var tl = gsap.timeline({ paused: true });
+            tl.set(arrow, { transformOrigin: tip + "px " + tip + "px" }, 0);
+            (track.positions || []).forEach(function (position) {
+              tl.set(arrow, { x: position[1], y: position[2] }, position[0] / track.fps);
+            });
+            (track.presses || []).forEach(function (at) {
+              tl.set(arrow, { scale: track.pressScale }, at);
+              tl.set(arrow, { scale: 1 }, at + track.pressSeconds);
+            });
+            window.__timelines = window.__timelines || {};
+            window.__timelines["demo-cursor"] = tl;
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

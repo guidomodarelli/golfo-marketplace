@@ -21,7 +21,9 @@ marcas de tiempo. Abre fotogramas individuales cuando falte detalle. Una
 muestra cada varios segundos puede ocultar el toque inicial, un desplegable
 o una confirmación.
 Corta el centro de las esperas largas y conserva las transiciones a velocidad
-normal. Deja visible el botón de entrada antes del primer toque, el texto
+normal. Las cargas se quitan enteras: corta desde el último fotograma del
+toque, o del estado previo estable, hasta el primero con el contenido ya
+cargado, sin dejar spinners, skeletons, splash ni barras de progreso. Deja visible el botón de entrada antes del primer toque, el texto
 necesario para entender el caso y el estado final. Si un menú emergente,
 desplegable o panel expandido aparece fugazmente, prolonga un fotograma real
 del estado abierto y estable, previo a la selección. Conserva la apertura, el

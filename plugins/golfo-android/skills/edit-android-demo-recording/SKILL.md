@@ -1,12 +1,12 @@
 ---
 name: edit-android-demo-recording
-description: "Edita grabaciones de pantalla de demos Android (MP4 o MOV del emulador o del teléfono): recorta esperas sin perder el primer toque, quita el audio, deja leer cada opción y, si se pide, suma un cursor animado con HyperFrames sincronizado con los clics. Usar cuando pidan recortar, acortar, limpiar o preparar un video o screen recording de una app Android para una demo, un PR o GitHub, sacarle el audio o agregarle un puntero; también para preparar la toma antes de grabar."
+description: "Edita grabaciones de pantalla de demos Android (MP4 o MOV del emulador o del teléfono): recorta esperas y pantallas de carga sin perder el primer toque, quita el audio, deja leer cada opción, marca con una cinta si la demo usa mocks o el flujo E2E real y, si se pide, suma un cursor animado con HyperFrames sincronizado con los clics. Usar cuando pidan recortar, acortar, limpiar o preparar un video o screen recording de una app Android para una demo, un PR o GitHub, sacarle el audio o agregarle un puntero o la cinta mock/E2E; también para preparar la toma antes de grabar."
 license: MIT
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
   author: "Guido Modarelli"
   category: "media"
-  tags: "android, video, screen recording, ffmpeg, hyperframes, cursor"
+  tags: "android, video, screen recording, ffmpeg, hyperframes, cursor, mock, e2e"
 ---
 
 # Editar grabaciones de demos Android
@@ -36,13 +36,27 @@ parte de la edición queda sin hacer.
 1. Ubica el primer toque y la reacción de la pantalla en el video completo,
    incluidos los primeros fotogramas. Identifica el objetivo, los cambios
    visibles y el resultado del caso antes de decidir los cortes.
-2. Recorta esperas, pantallas ajenas y repeticiones. Conserva las interacciones
+2. Recorta esperas, pantallas ajenas y repeticiones, y quita todas las cargas
+   (spinners, skeletons, splash y barras de progreso) para que la demo fluya:
+   del toque pasa directo a la pantalla ya cargada. Conserva las interacciones
    y deja tiempo para leer cada texto. Usa [edición local](references/local-editing.md)
    para inspeccionar fotogramas y quitar audio con FFmpeg.
 3. Si se pide un cursor, genera el proyecto con `compile_timeline.py
    --hyperframes-project` y ajusta solo tiempos, punto de partida y semilla en
    la línea de tiempo. Consulta [cursor con HyperFrames](references/hyperframes-cursor.md).
-4. Reproduce el archivo terminado de principio a fin, a velocidad normal y al
+4. Antes de entregar, pregunta al usuario si la demo usa mocks o el flujo E2E
+   real (o si va sin cinta), salvo que ya lo haya dicho, y estampa la cinta en
+   la esquina superior derecha con `scripts/demo_ribbon.py <entrada> <salida>
+   --mode mock|e2e`, como último paso sobre el video terminado.
+5. Reproduce el archivo terminado de principio a fin, a velocidad normal y al
    tamaño de entrega. Comprueba el primer toque, la lectura de las opciones y
    el resultado final. Verifica duración, dimensiones y pistas con `ffprobe`.
    Entrega el archivo y menciona cualquier acción que falte en la grabación.
+
+## Componentes
+
+La cinta (`scripts/demo_ribbon.py`) y el cursor
+(`assets/hyperframes/demo-cursor.html`, montado por `hyperframes_project.py`) son
+componentes reutilizables: úsalos tal cual, pasándoles solo sus parámetros, y
+no los rediseñes en cada demo. Si una edición necesita otro elemento visual,
+súmalo a la skill como componente con sus pruebas antes de usarlo.
