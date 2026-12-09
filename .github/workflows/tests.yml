@@ -57,7 +57,7 @@ jobs:
           pnpm run test:jira-ticket
       # The suite checks the FFmpeg filter against real frames and renders the cursor project with the
       # latest HyperFrames, installed by the skill's own installer; without them those cases are skipped.
-      - name: edit-android-demo-recording compiler, installer, ribbon and cursor render (real FFmpeg and HyperFrames)
+      - name: edit-android-demo-recording compiler, installer, ribbon, delivery compression and cursor render (real FFmpeg and HyperFrames)
         env:
           HYPERFRAMES_TEST_PROJECT: ${{ runner.temp }}/hyperframes-project
         run: |

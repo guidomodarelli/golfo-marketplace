@@ -1,7 +1,7 @@
 {
   "name": "golfo-android",
   "description": "Skills exclusivas de Android: preparar y editar grabaciones de pantalla de demos de apps Android, con cortes, cinta mock o E2E real y cursor animado.",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "author": {
     "name": "Guido Modarelli"
   },
