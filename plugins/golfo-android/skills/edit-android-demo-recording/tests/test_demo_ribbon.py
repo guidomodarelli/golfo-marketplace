@@ -22,6 +22,25 @@ class GeometryTests(unittest.TestCase):
             center_y = geometry["y"] + geometry["rotated"] / 2
             self.assertEqual((center_x, center_y), (width - corner, corner))
 
+    def test_label_keeps_its_size_while_the_band_grows(self):
+        # A phone demo delivered at 450 px wide: the band went from 32 to 46 px, the
+        # label stays at the 18 px it had.
+        geometry = demo_ribbon.ribbon_geometry(450, 1000)
+        self.assertEqual((geometry["thickness"], geometry["font_size"]), (46, 18))
+        self.assertLess(geometry["font_size"], geometry["thickness"] / 2)
+        self.assertEqual(demo_ribbon.ribbon_geometry(100, 200)["font_size"],
+                         demo_ribbon.TEXT_MINIMUM_SIZE)
+
+    def test_band_is_translucent_and_the_label_outlined(self):
+        for mode in ("mock", "e2e"):
+            graph = demo_ribbon.ribbon_filter(mode, WIDTH, HEIGHT, "/f.ttf")
+            self.assertIn(f":borderw={demo_ribbon.TEXT_OUTLINE_WIDTH}:bordercolor=", graph)
+            self.assertNotIn(":box=1", graph)
+        self.assertIn(f":a={round(demo_ribbon.BAND_OPACITY * 255)}",
+                      demo_ribbon.ribbon_filter("mock", WIDTH, HEIGHT, "/f.ttf"))
+        self.assertIn(f"colorchannelmixer=aa={demo_ribbon.BAND_OPACITY}",
+                      demo_ribbon.ribbon_filter("e2e", WIDTH, HEIGHT, "/f.ttf"))
+
     def test_filter_escapes_the_font_path(self):
         graph = demo_ribbon.ribbon_filter("mock", WIDTH, HEIGHT, "C:/Windows/Fonts/arial bd.ttf")
         self.assertIn("fontfile='C\\:/Windows/Fonts/arial bd.ttf'", graph)

@@ -1,7 +1,8 @@
 """Diagonal ribbon for the top-right corner of a finished demo: MOCK or E2E REAL.
 
 The mock ribbon is striped and the real one is solid, so they tell apart without
-color too. This module only builds the FFmpeg filter; `finish_demo.py` stamps it in
+color too. The band is translucent so the screen under the corner stays visible; the
+label stays opaque and carries a thin outline, so it reads over any background. This module only builds the FFmpeg filter; `finish_demo.py` stamps it in
 the same encode that compresses the delivery.
 """
 
@@ -12,13 +13,18 @@ from pathlib import Path
 
 RIBBON_STYLES = {
     "mock": {"label": "MOCK", "band": (245, 158, 11), "stripe": (252, 211, 77),
-             "text": "0x1C1917", "box": "0xF59E0B"},
+             "text": "0x1C1917", "outline": "0xFFFFFF@0.85"},
     "e2e": {"label": "E2E REAL", "band": (29, 78, 216), "stripe": None,
-            "text": "0xFFFFFF", "box": None},
+            "text": "0xFFFFFF", "outline": "0x0B1B4A@0.9"},
 }
-BAND_THICKNESS_RATIO = 0.07
+BAND_THICKNESS_RATIO = 0.10
 BAND_MINIMUM_THICKNESS = 18
-TEXT_SIZE_RATIO = 0.56
+BAND_OPACITY = 0.65
+# The label keeps the size it had on the old 7 % band (0.07 * 0.56 of the short side):
+# the thicker band only adds room around it.
+TEXT_SIZE_RATIO = 0.0392
+TEXT_MINIMUM_SIZE = 10
+TEXT_OUTLINE_WIDTH = 2
 CORNER_DISTANCE_RATIO = 0.1
 STRIPE_PERIOD_RATIO = 0.5
 
@@ -68,7 +74,7 @@ def ribbon_geometry(width, height):
         "rotated": rotated,
         "x": width - corner - rotated // 2,
         "y": corner - rotated // 2,
-        "font_size": max(10, round(thickness * TEXT_SIZE_RATIO)),
+        "font_size": max(TEXT_MINIMUM_SIZE, round(short_side * TEXT_SIZE_RATIO)),
     }
 
 
@@ -78,20 +84,24 @@ def ribbon_filter(mode, width, height, font_file, fps=30, source="[0:v]", output
     geometry = ribbon_geometry(width, height)
     red, green, blue = style["band"]
     band = (f"color=c=0x{red:02X}{green:02X}{blue:02X}:s={geometry['length']}x"
-            f"{geometry['thickness']}:r={fps}")
+            f"{geometry['thickness']}:r={fps},format=rgba")
+    alpha = round(BAND_OPACITY * 255)
     if style["stripe"]:
         period = max(6, round(geometry["thickness"] * STRIPE_PERIOD_RATIO))
         stripe = style["stripe"]
         condition = f"lt(mod(X+Y\\,{period})\\,{period / 2})"
-        band += (",format=rgb24,geq="
+        band += (",geq="
                  + ":".join(f"{channel}='if({condition}\\,{value}\\,{light})'"
-                            for channel, value, light in zip("rgb", style["band"], stripe)))
+                            for channel, value, light in zip("rgb", style["band"], stripe))
+                 + f":a={alpha}")
+    else:
+        band += f",colorchannelmixer=aa={BAND_OPACITY}"
+    # drawtext paints the label opaque over the translucent band.
     text = (f"drawtext=fontfile='{escape_filter_value(font_file)}':text='{style['label']}'"
             f":fontsize={geometry['font_size']}:fontcolor={style['text']}"
+            f":borderw={TEXT_OUTLINE_WIDTH}:bordercolor={style['outline']}"
             f":x=(w-text_w)/2:y=(h-text_h)/2")
-    if style["box"]:
-        text += f":box=1:boxcolor={style['box']}:boxborderw={max(2, geometry['thickness'] // 6)}"
-    rotate = (f"format=rgba,rotate=a=PI/4:c=none:ow={geometry['rotated']}"
+    rotate = (f"rotate=a=PI/4:c=none:ow={geometry['rotated']}"
               f":oh={geometry['rotated']}")
     return (f"{band},{text},{rotate}[ribbon];"
             f"{source}[ribbon]overlay=x={geometry['x']}:y={geometry['y']}:shortest=1"
