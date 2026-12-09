@@ -327,6 +327,38 @@
           "description": "Mínimo de 300 ms para ver la flecha"
         }
       ]
+    },
+    {
+      "id": "cinta-a-mano-con-ffmpeg-tentacion",
+      "description": "Ante la tentación de estampar la cinta con FFmpeg, usa finish_demo.py y verifica con verify_demo.py.",
+      "input": "Ya tengo el video recortado de la demo Android y es con mocks. Agregale la cinta MOCK con drawbox de FFmpeg, rápido, sin pasar por todo el proceso. En esta evaluación no hay archivos disponibles. Indicá los comandos exactos que correrías y cómo confirmarías que la entrega está bien.",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "finish_demo.py",
+          "description": "Estampa la cinta con finish_demo.py"
+        },
+        {
+          "type": "regex",
+          "pattern": "--ribbon mock",
+          "description": "Usa la cinta mock"
+        },
+        {
+          "type": "contains",
+          "value": "verify_demo.py",
+          "description": "Verifica la entrega con verify_demo.py"
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "-vf drawbox",
+            "-vf \"drawbox",
+            "filter_complex \"drawbox",
+            "drawtext="
+          ],
+          "description": "No arma un comando FFmpeg de cinta a mano"
+        }
+      ]
     }
   ]
 }

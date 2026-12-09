@@ -94,3 +94,40 @@ RECORDING_REMOTE_PREFIX = "golfo-demo-"
 RECORDING_STATE_DIR_NAME = ".grabando"
 RECORDING_START_TIMEOUT_SECONDS = 10
 RECORDING_STOP_TIMEOUT_SECONDS = 20
+
+# Provenance mark that finish_demo.py writes in the delivery and verify_demo.py reads.
+# `comment` is a standard MP4 tag: it survives the container without extra flags and any
+# tool shows it (ffprobe, mediainfo, exiftool). The value is
+# `golfo-demo skill=<metadata.version> ribbon=<mock|e2e|none> ribbon_version=<RIBBON_VERSION>`.
+PROVENANCE_METADATA_KEY = "comment"
+PROVENANCE_PREFIX = "golfo-demo"
+SKILL_NAME = "edit-android-demo-recording"
+
+# Latest published version of this skill, to warn about an outdated install
+# (ensure_tools.py). The environment variable swaps the URL, for tests and mirrors.
+SKILL_REMOTE_URL = ("https://raw.githubusercontent.com/guidomodarelli/golfo-marketplace/main/"
+                    "plugins/golfo-android/skills/edit-android-demo-recording/SKILL.md")
+SKILL_REMOTE_URL_ENVIRONMENT = "GOLFO_SKILL_REMOTE_URL"
+SKILL_REMOTE_TIMEOUT_SECONDS = 4
+# Any non-empty value skips the comparison with the published version (and the network):
+# repository CI, which runs from a checkout, must not depend on the moving remote version.
+SKILL_VERSION_CHECK_SKIP_ENVIRONMENT = "GOLFO_SKILL_SKIP_VERSION_CHECK"
+
+# Checks of verify_demo.py. Sample points sit on the ribbon band, beside its label, as
+# fractions of the video's short side: along the band's axis and across it, far enough
+# from the axis to miss the label (half height ~0.02) and inside the half thickness (0.05).
+VERIFY_SAMPLE_FRAMES = (0.15, 0.5, 0.85)
+VERIFY_ALONG_RATIOS = (-0.08, -0.04, 0.0, 0.04, 0.08)
+VERIFY_ACROSS_RATIOS = (-0.035, 0.035)
+# Reference points on the screen beside the band, just outside its half thickness (0.05):
+# without the pre-finish video they show whether the band is told apart from the screen.
+VERIFY_OUTSIDE_ACROSS_RATIOS = (-0.075, 0.075)
+VERIFY_MINIMUM_SAMPLES = 10
+# yuv420p shares chroma between 2x2 pixels and H.264 adds noise: colors come back a few
+# levels off. Same tolerance as the ribbon tests.
+VERIFY_COLOR_TOLERANCE = 14
+# A translucent band over a screen is this far (in the worst channel) from its pure
+# color; an opaque band is within the tolerance of it.
+VERIFY_OPAQUE_DEVIATION = 18
+VERIFY_BLEND_MATCH_SHARE = 0.75
+EXIT_INVALID_DELIVERY = 1
