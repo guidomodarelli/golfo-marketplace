@@ -111,6 +111,9 @@ SKILL_VERSION_CHECK_SKIP_ENVIRONMENT = "GOLFO_SKILL_SKIP_VERSION_CHECK"
 VERIFY_SAMPLE_FRAMES = (0.15, 0.5, 0.85)
 VERIFY_ALONG_RATIOS = (-0.08, -0.04, 0.0, 0.04, 0.08)
 VERIFY_ACROSS_RATIOS = (-0.035, 0.035)
+# Reference points on the screen beside the band, just outside its half thickness (0.05):
+# without the pre-finish video they show whether the band is told apart from the screen.
+VERIFY_OUTSIDE_ACROSS_RATIOS = (-0.075, 0.075)
 VERIFY_MINIMUM_SAMPLES = 10
 # yuv420p shares chroma between 2x2 pixels and H.264 adds noise: colors come back a few
 # levels off. Same tolerance as the ribbon tests.

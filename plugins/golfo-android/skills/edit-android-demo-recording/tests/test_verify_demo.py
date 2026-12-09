@@ -93,7 +93,7 @@ class VerifyDeliveryTests(unittest.TestCase):
     def test_a_ribbon_drawn_by_hand_has_no_mark_and_is_not_translucent(self):
         by_hand = self.root / "by-hand.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(self.source), "-vf",
-                        "drawbox=x=240:y=0:w=120:h=70:color=0xF59E0B:t=fill",
+                        "drawbox=x=290:y=0:w=70:h=60:color=0xF59E0B:t=fill",
                         "-pix_fmt", "yuv420p", str(by_hand)], check=True)
         checks = verify_demo.verify(by_hand, "mock")
         self.assertEqual(failed_ids(checks), {"provenance", "ribbon_translucent"})
@@ -140,6 +140,77 @@ class VerifyDeliveryTests(unittest.TestCase):
     def test_a_video_over_the_size_limit_fails(self):
         self.assertEqual(failed_ids(verify_demo.verify(self.delivery["mock"], "mock", max_mb=0.00001)),
                          {"size_mb"})
+
+
+@unittest.skipUnless(HAS_FFMPEG, "requires FFmpeg and FFprobe on PATH")
+class ScreenOfTheRibbonColorTests(unittest.TestCase):
+    """Apps whose header is the ribbon's own color: the pixels alone cannot tell them apart."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.directory = tempfile.TemporaryDirectory()
+        cls.root = Path(cls.directory.name)
+        cls.font = demo_ribbon.find_bold_font()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.directory.cleanup()
+
+    def finished(self, name, color, ribbon, opacity=None):
+        source, delivery = self.root / f"{name}-source.mp4", self.root / f"{name}.mp4"
+        make_source(source, 360, 720, pattern=f"color=c={color}:s={{size}}:r=30")
+        original = demo_ribbon.BAND_OPACITY
+        if opacity is not None:
+            demo_ribbon.BAND_OPACITY = opacity
+        try:
+            finish_demo.finish(source, delivery, ribbon, font_file=self.font)
+        finally:
+            demo_ribbon.BAND_OPACITY = original
+        return source, delivery
+
+    def test_no_ribbon_over_a_blue_screen_passes_with_and_without_the_source(self):
+        source, delivery = self.finished("blue-none", "0x2196F3", "none")
+        self.assertEqual(failed_ids(verify_demo.verify(delivery, "none", source=source)), set())
+        checks = verify_demo.verify(delivery, "none")
+        self.assertEqual(failed_ids(checks), set(), checks)
+        self.assertTrue(next(item for item in checks if item["id"] == "no_ribbon")["inconclusive"])
+
+    def test_a_translucent_ribbon_over_a_similar_header_passes_with_the_source(self):
+        source, delivery = self.finished("header-e2e", "0x1E50C8", "e2e")
+        self.assertEqual(failed_ids(verify_demo.verify(delivery, "e2e", source=source)), set())
+
+    def test_the_same_ribbon_is_inconclusive_without_the_source(self):
+        _, delivery = self.finished("header-e2e-alone", "0x1E50C8", "e2e")
+        checks = verify_demo.verify(delivery, "e2e")
+        self.assertEqual(failed_ids(checks), set(), checks)
+        self.assertEqual({item["id"] for item in checks if item.get("inconclusive")},
+                         {"ribbon_corner", "ribbon_translucent"})
+
+    def test_the_source_still_catches_an_opaque_ribbon_and_a_ribbon_on_none(self):
+        source, opaque = self.finished("gray-opaque", "0x808080", "mock", opacity=1.0)
+        self.assertEqual(failed_ids(verify_demo.verify(opaque, "mock", source=source)),
+                         {"ribbon_translucent"})
+        _, translucent = self.finished("gray-mock", "0x808080", "mock")
+        self.assertEqual(failed_ids(verify_demo.verify(translucent, "none", source=source)),
+                         {"ribbon_mark", "no_ribbon"})
+
+    def test_a_ribbon_drawn_by_hand_over_a_distinct_screen_fails_with_the_source(self):
+        source, _ = self.finished("by-hand-base", "0x808080", "none")
+        by_hand = self.root / "by-hand.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(source), "-vf",
+                        "drawbox=x=290:y=0:w=70:h=60:color=0x1D4ED8:t=fill",
+                        "-pix_fmt", "yuv420p", str(by_hand)], check=True)
+        self.assertEqual(failed_ids(verify_demo.verify(by_hand, "e2e", source=source)),
+                         {"provenance", "ribbon_translucent"})
+
+    def test_the_source_option_reaches_the_command_line(self):
+        source, delivery = self.finished("cli", "0x2196F3", "none")
+        completed = subprocess.run(
+            [sys.executable, str(SCRIPTS / "verify_demo.py"), str(delivery), "--ribbon", "none",
+             "--source", str(source)], capture_output=True, text=True,
+            env={**os.environ, "NO_COLOR": "1"})
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertTrue(json.loads(completed.stdout)["ok"])
 
 
 @unittest.skipUnless(HAS_FFMPEG, "requires FFmpeg and FFprobe on PATH")

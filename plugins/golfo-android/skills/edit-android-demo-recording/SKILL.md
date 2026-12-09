@@ -92,13 +92,19 @@ edición queda sin hacer.
    nada entra, informa el motivo y las salidas: acortar la demo o subir
    `--max-mb`. `finish_demo.py` deja en el video una marca de procedencia
    (tag `comment`: skill, cinta y versión de la cinta) que el paso 5 comprueba.
-5. Corre `python3 scripts/verify_demo.py <-FINAL> --ribbon mock|e2e|none`
-   (la misma cinta del paso 4) antes de entregar: comprueba con píxeles reales
+5. Corre `python3 scripts/verify_demo.py <-FINAL> --ribbon mock|e2e|none
+   --source <etapa previa>` (la misma cinta del paso 4 y, como `--source`, el
+   video que le diste a `finish_demo.py`: `-CURSOR` o, sin cursor, `-RECORTE`)
+   antes de entregar: comprueba con píxeles reales
    la marca de procedencia, que la cinta esté en la esquina superior derecha y
    sea translúcida, que no haya audio y que entre en 1760×1000 px y en
    `--max-mb`. Si sale con código 1, rehaz el paso 4 con `finish_demo.py`
    (si la marca habla de una cinta vieja, actualiza antes la skill con
    `ensure_tools.py`); nunca parches el video a mano. No entregues sin código 0.
+   Con `--source` la cinta se compara con los píxeles de origen (también
+   `none`, aunque la app tenga un encabezado del color de la cinta); sin él,
+   si la pantalla junto a la banda es de su color, esos checks salen
+   `inconclusive` con aviso y no fallan.
    Después reproduce el archivo terminado de principio a fin, a velocidad normal y al
    tamaño de entrega. Comprueba el primer toque, la lectura de las opciones y
    el resultado final. Verifica duración, dimensiones y pistas con `ffprobe`.
