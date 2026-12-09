@@ -39,6 +39,14 @@ class TileTests(unittest.TestCase):
             self.assertGreaterEqual(max(x for x, *_ in boxes) + tile_width, width - 1)
             self.assertGreaterEqual(max(y for _, y, *_ in boxes) + tile_height, height - 1)
 
+    def test_view_size_halves_the_frame_and_stays_even(self):
+        self.assertEqual(finish_demo.view_size(1080, 2400), (540, 1200))
+        self.assertEqual(finish_demo.view_size(882, 1762), (440, 880))
+        for width, height in ((7, 5), (2, 2), (1, 1)):
+            view_width, view_height = finish_demo.view_size(width, height)
+            self.assertEqual((view_width % 2, view_height % 2), (0, 0))
+            self.assertGreaterEqual(min(view_width, view_height), 2)
+
     def test_no_ribbon_only_sets_the_pixel_format(self):
         self.assertEqual(finish_demo.delivery_filter("none", WIDTH, HEIGHT, None, 30),
                          "[0:v]format=yuv420p[video]")

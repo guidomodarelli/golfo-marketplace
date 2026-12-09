@@ -64,7 +64,9 @@ parte de la edición queda sin hacer.
    paso sobre el video terminado: estampa la cinta en la esquina superior
    derecha y comprime para GitHub en una sola codificación, para no perder
    calidad dos veces. Elige el archivo más liviano cuyo peor fragmento, del
-   doble del cursor, sigue igual al original (SSIM) y entra en `--max-mb`
+   doble del cursor, se sigue leyendo como el original al tamaño en que
+   GitHub lo muestra (SSIM a media resolución; acepta un borde del cursor
+   apenas suave) y entra en `--max-mb`
    (10 por defecto, el límite de GitHub gratis; 100 en planes pagos). Si
    nada entra, informa el motivo y las salidas: acortar la demo, bajar la
    resolución o subir `--max-mb`.
