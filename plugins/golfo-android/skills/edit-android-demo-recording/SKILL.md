@@ -96,7 +96,8 @@ edición queda sin hacer.
    (tag `comment`: skill, cinta y versión de la cinta) que el paso 5 comprueba.
 5. Corre `python3 scripts/verify_demo.py <-FINAL> --ribbon mock|e2e|none
    --source <etapa previa>` (la misma cinta del paso 4 y, como `--source`, el
-   video que le diste a `finish_demo.py`: `-CURSOR` o, sin cursor, `-RECORTE`)
+   video que le diste a `finish_demo.py`: `-CURSOR` o, sin cursor, `-RECORTE`;
+   si el paso 4 usó `--keep-size` o otro `--max-mb`, pásale los mismos)
    antes de entregar: comprueba con píxeles reales
    la marca de procedencia, que la cinta esté en la esquina superior derecha y
    sea translúcida, que no haya audio y que entre en 1760×1000 px y en
