@@ -1,0 +1,4 @@
+interface:
+  display_name: "Editar grabación de demo Android"
+  short_description: "Recorta videos Android y añade un cursor si hace falta"
+  default_prompt: "Usá $edit-android-demo-recording para recortar esta demo, conservar el primer toque y añadir un cursor si lo pido."

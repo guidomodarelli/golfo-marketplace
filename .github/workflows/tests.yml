@@ -55,6 +55,11 @@ jobs:
         run: |
           python3 -m pip install --user pytest
           pnpm run test:jira-ticket
+      # The compiler suite checks its filter against real FFmpeg output; without FFmpeg that case is skipped.
+      - name: edit-android-demo-recording timeline compiler (real FFmpeg)
+        run: |
+          command -v ffmpeg >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }
+          pnpm run test:edit-android-demo-recording
       - name: Install Chromium for the user-manual, pr-flow-graph and ui-interaction-efficiency browser suites
         run: pnpm exec playwright-core install --with-deps chromium
       - name: User manual suites (validators and real browser)

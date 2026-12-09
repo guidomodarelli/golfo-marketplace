@@ -377,6 +377,7 @@ Durante una tarea, corré solo lo que cubre el cambio y dejá la suite completa 
 | Emojis de `vivid-visual-output` (`scripts/emoji/`) | `pnpm run test:vivid-emoji` |
 | Verificador de `cross-language-parity` (`scripts/check-parity-diff.mjs`) | `pnpm run test:cross-language-parity` |
 | Módulos de prompts de `interactive-cli-design` (`scripts/prompts/`) | `pnpm run test:cli-prompts` (lógica en Node y Python y escenarios en una pseudoconsola real; en Windows, los de PTY necesitan `pip install pywinpty` y si no se saltean) |
+| Compilador de línea de tiempo de `edit-android-demo-recording` (`skills/edit-android-demo-recording/scripts/`) | `pnpm run test:edit-android-demo-recording` (el caso que compara fotogramas necesita `ffmpeg` en el `PATH`; sin él se saltea) |
 | Helper de `jira-ticket` (`scripts/jira-ticket.py`) | `pnpm run test:jira-ticket` (necesita `pytest`: `python3 -m pip install pytest`) |
 | Frontmatter de una skill o `plugin.json` de un plugin | `pnpm validate-portable-plugins` |
 

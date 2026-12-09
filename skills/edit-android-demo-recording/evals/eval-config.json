@@ -1,0 +1,117 @@
+{
+  "schema_version": 2,
+  "skill": "edit-android-demo-recording",
+  "description": "Evalúa decisiones de edición local, preservación de la captura y sincronización del cursor.",
+  "test_cases": [
+    {
+      "id": "preservar-primer-toque",
+      "description": "Usa la captura completa para recuperar el inicio y exporta sin audio.",
+      "input": "El recorte de mi demo Android perdió el botón inicial. Tengo la captura completa y quiero recortar sus esperas y quitarle el audio. En esta evaluación no hay archivos disponibles. Indicá qué versión usarías, qué comprobarías al inicio y cómo verificarías el archivo final.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "captura (completa|original)|grabación (completa|original)",
+          "description": "Parte de la captura completa"
+        },
+        {
+          "type": "regex",
+          "pattern": "primer (toque|clic)|botón inicial",
+          "description": "Verifica el primer toque"
+        },
+        {
+          "type": "regex",
+          "pattern": "ffprobe",
+          "description": "Verifica las pistas del resultado"
+        }
+      ]
+    },
+    {
+      "id": "menu-quinientos-ms-totales",
+      "description": "El intervalo del desplegable incluye movimiento y lectura.",
+      "input": "Armá el cronograma para una demo grabada en Android. El menú termina de abrir en 6,200 s y el recorrido del cursor lleva 330 ms. Quiero el ritmo habitual de la skill para el desplegable. Indicá el tiempo absoluto de llegada y de clic y cuánto queda quieto sobre la opción. No generes archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "6[.,]53",
+          "description": "El cursor llega a los 6,530 s"
+        },
+        {
+          "type": "regex",
+          "pattern": "6[.,]70",
+          "description": "El clic sucede a los 6,700 s"
+        },
+        {
+          "type": "regex",
+          "pattern": "170[ ]*ms",
+          "description": "El cursor queda 170 ms sobre la opción"
+        }
+      ]
+    },
+    {
+      "id": "revision-cursor-sin-duplicar",
+      "description": "Regenera el cursor continuo a partir de una base limpia.",
+      "input": "El MP4 que edité ya trae el cursor incrustado. También tengo la base sin cursor. Quiero que el recorrido parezca menos recto y que los clics mantengan sus puntos y tiempos. Dos renders de la misma composición deben conservar el mismo recorrido. Para esta evaluación describí el enfoque; no generes archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "base sin cursor|grabación (completa|original)",
+          "description": "Usa una base sin cursor"
+        },
+        {
+          "type": "regex",
+          "pattern": "Bézier|Be[zź]ier|senoidal",
+          "description": "Varía la trayectoria de forma suave"
+        },
+        {
+          "type": "regex",
+          "pattern": "semilla.{0,30}fij|fij.{0,30}semilla|determinista|reproducible",
+          "description": "Mantiene el render reproducible"
+        }
+      ]
+    },
+    {
+      "id": "pausa-desplaza-solo-clics-posteriores",
+      "description": "Recompila una pausa desde los fotogramas de origen.",
+      "input": "Mi demo corre a 30 fps. Tengo un clic a los 2,0 s y otro a los 4,0 s. Quiero sumar 9 fotogramas de pausa entre ambos desde la línea de tiempo editable y preparar el nuevo render. Decime los dos tiempos resultantes y cómo regenerás el cursor. Describí el procedimiento sin crear archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "2[.,]0",
+          "description": "Mantiene el tiempo del primer clic"
+        },
+        {
+          "type": "regex",
+          "pattern": "4[.,]3",
+          "description": "Desplaza el segundo clic 300 ms"
+        },
+        {
+          "type": "regex",
+          "pattern": "compile_timeline[.]py",
+          "description": "Recompila desde la línea de tiempo editable"
+        }
+      ]
+    },
+    {
+      "id": "revision-tamano-original",
+      "description": "Valida reproducción a 1× y dimensiones de la fuente para GitHub.",
+      "input": "Terminé de recortar una demo Android de 882 × 1762 píxeles y la voy a adjuntar a GitHub en el tamaño original. ¿Cómo verificarías que se pueda leer la opción seleccionada y que la exportación conserva la resolución? En esta evaluación solo describí el control.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "882.{0,16}1762",
+          "description": "Verifica dimensiones de origen"
+        },
+        {
+          "type": "regex",
+          "pattern": "ffprobe",
+          "description": "Comprueba las dimensiones del MP4 con ffprobe"
+        },
+        {
+          "type": "regex",
+          "pattern": "velocidad normal|1[ ]*[×xX]",
+          "description": "Reproduce a velocidad normal"
+        }
+      ]
+    }
+  ]
+}
