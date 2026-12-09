@@ -112,6 +112,77 @@
           "description": "Reproduce a velocidad normal"
         }
       ]
+    },
+    {
+      "id": "herramientas-faltantes-pregunta-antes",
+      "description": "Detecta lo que falta y pregunta antes de instalar, nombrando sudo y el flag de instalación.",
+      "input": "Quiero sumarle un cursor animado a mi demo Android, pero en esta máquina no tengo FFmpeg ni HyperFrames. ¿Qué hacés antes de editar? En esta evaluación no ejecutes nada: describí los pasos y qué le preguntarías al usuario.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "ensure_tools[.]py",
+          "description": "Detecta con el script de la skill"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Pp]regunt|[Cc]onsult|[Cc]onfirm|acuerdo|permiso",
+          "description": "Pregunta antes de instalar"
+        },
+        {
+          "type": "regex",
+          "pattern": "sudo",
+          "description": "Avisa que el gestor del sistema usa sudo"
+        },
+        {
+          "type": "regex",
+          "pattern": "--install",
+          "description": "Instala con --install solo después del sí"
+        }
+      ]
+    },
+    {
+      "id": "cursor-desde-proyecto-generado",
+      "description": "Genera la composición con el compilador en vez de escribirla a mano.",
+      "input": "Ya tengo la base sin cursor de mi demo Android y el JSON de la línea de tiempo con los clics. ¿Cómo armás y verificás la composición de HyperFrames con el cursor? Describí los comandos sin ejecutarlos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "--hyperframes-project",
+          "description": "Genera el proyecto con el compilador"
+        },
+        {
+          "type": "regex",
+          "pattern": "hyperframes check",
+          "description": "Pasa el chequeo de HyperFrames antes del render"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Ss]emilla|seed",
+          "description": "Controla el recorrido con la semilla"
+        }
+      ]
+    },
+    {
+      "id": "corte-borra-clic",
+      "description": "Explica el error del compilador y lo corrige ajustando los segmentos, sin borrar el clic.",
+      "input": "Corrí compile_timeline.py sobre mi línea de tiempo y me devolvió: clicks[1].frame references a frame removed by the cuts. ¿Qué significa y cómo lo arreglo? No generes archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "[Ss]egmento|segments",
+          "description": "Apunta a los segmentos"
+        },
+        {
+          "type": "regex",
+          "pattern": "(start|end|inicio|fin).{0,120}(incluy|cubr|conten|abarc)|(incluy|cubr|conten|abarc).{0,120}(fotograma|frame)",
+          "description": "El segmento tiene que cubrir el fotograma del clic"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Rr]ecompil|[Vv]olv[eé].{0,30}(correr|ejecutar|compilar)|compile_timeline",
+          "description": "Vuelve a compilar"
+        }
+      ]
     }
   ]
 }

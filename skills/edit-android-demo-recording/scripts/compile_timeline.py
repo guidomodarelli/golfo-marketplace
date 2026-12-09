@@ -4,10 +4,23 @@ import argparse
 import json
 from pathlib import Path
 
+from cursor_path import DEFAULT_SEED
+from hyperframes_project import write_project
+
 
 def require_fields(value, required, optional, label):
-    if not isinstance(value, dict) or required - value.keys() or value.keys() - required - optional:
-        raise ValueError(f"{label} has missing or unsupported fields")
+    """Reject a non-object or an object with missing or unknown fields, naming them."""
+    if not isinstance(value, dict):
+        raise ValueError(f"{label} must be a JSON object")
+    problems = []
+    missing = sorted(required - value.keys())
+    unsupported = sorted(value.keys() - required - optional)
+    if missing:
+        problems.append(f"missing {', '.join(missing)}")
+    if unsupported:
+        problems.append(f"unsupported {', '.join(unsupported)}")
+    if problems:
+        raise ValueError(f"{label} has {'; '.join(problems)}")
 
 
 def integer(value, label, minimum=0):
@@ -18,7 +31,7 @@ def integer(value, label, minimum=0):
 
 def compile_timeline(plan):
     """Compile a timeline using zero-based source frames and exclusive segment ends."""
-    require_fields(plan, {"fps", "source_frames", "segments", "clicks"}, set(), "Timeline")
+    require_fields(plan, {"fps", "source_frames", "segments", "clicks"}, {"cursor"}, "Timeline")
     fps = integer(plan["fps"], "fps", 1)
     source_frames = integer(plan["source_frames"], "source_frames", 1)
     segments = plan["segments"]
@@ -86,7 +99,20 @@ def compile_timeline(plan):
         "duration": output_frames / fps,
         "filter": ";".join(filters),
         "clicks": clicks,
+        "cursor": compile_cursor(plan.get("cursor", {})),
     }
+
+
+def compile_cursor(cursor):
+    """Validate the optional cursor block: a seed and a resting start point in source pixels."""
+    require_fields(cursor, set(), {"seed", "start_x", "start_y"}, "cursor")
+    compiled = {"seed": integer(cursor.get("seed", DEFAULT_SEED), "cursor.seed")}
+    if ("start_x" in cursor) != ("start_y" in cursor):
+        raise ValueError("cursor needs both start_x and start_y, or neither")
+    if "start_x" in cursor:
+        compiled["start"] = [integer(cursor["start_x"], "cursor.start_x"),
+                             integer(cursor["start_y"], "cursor.start_y")]
+    return compiled
 
 
 def project_frame(ranges, frame, label):
@@ -96,35 +122,30 @@ def project_frame(ranges, frame, label):
     raise ValueError(f"{label} references a frame removed by the cuts")
 
 
-def render_template(template, timeline):
-    """Fill the duration and cursor inputs of a local HyperFrames template."""
-    replacements = {
-        "__TIMELINE_DURATION__": f"{timeline['duration']:.9f}",
-        "__TIMELINE_CLICKS__": json.dumps(timeline["clicks"]),
-    }
-    for marker, value in replacements.items():
-        if marker not in template:
-            raise ValueError(f"HyperFrames template is missing {marker}")
-        template = template.replace(marker, value)
-    return template
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("timeline", type=Path, help="JSON timeline for a local recording")
-    parser.add_argument("--hyperframes-template", type=Path, help="emit composition HTML instead of JSON")
+    parser.add_argument("--hyperframes-project", type=Path,
+                        help="write a ready-to-render HyperFrames cursor project in this folder")
+    parser.add_argument("--video", type=Path,
+                        help="base video without cursor, already rendered with the filter")
     args = parser.parse_args()
+    if bool(args.hyperframes_project) != bool(args.video):
+        parser.error("--hyperframes-project and --video go together")
     try:
         plan = json.loads(args.timeline.read_text(encoding="utf-8"))
         result = compile_timeline(plan)
-        output = (
-            render_template(args.hyperframes_template.read_text(encoding="utf-8"), result)
-            if args.hyperframes_template else json.dumps(result, indent=2)
-        )
+        if args.hyperframes_project:
+            index = write_project(result, args.video, args.hyperframes_project,
+                                  seed=result["cursor"]["seed"],
+                                  start=result["cursor"].get("start"))
+            output = f"HyperFrames project written: {index}"
+        else:
+            output = json.dumps(result, indent=2)
     except json.JSONDecodeError as error:
         parser.error(f"Invalid timeline JSON on line {error.lineno}, column {error.colno}")
     except OSError as error:
-        parser.error(f"Cannot read timeline or template: {error.strerror}")
+        parser.error(f"Cannot read or write {error.filename}: {error.strerror}")
     except ValueError as error:
         parser.error(str(error))
     else:

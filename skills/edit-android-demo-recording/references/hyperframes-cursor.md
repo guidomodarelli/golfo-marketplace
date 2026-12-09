@@ -1,46 +1,42 @@
 # Cursor opcional con HyperFrames
 
-Usa el CLI local de [HyperFrames](https://hyperframes.heygen.com/quickstart).
-Comprueba si está disponible antes de instalarlo. Confirma autorización para
-instalar herramientas que falten. Consulta los requisitos de la versión
-instalada para Node.js, Chromium y FFmpeg. Usa `hyperframes doctor` para
-diagnosticar el render. Si FFmpeg no está en el PATH, localiza un binario
-compatible ya instalado y usa las opciones de entorno que documenta esa
-versión. Mantén video, HTML y dependencias de animación en el espacio de
-trabajo local. Las opciones de publicación quedan fuera de una edición local.
+La composición no se escribe a mano: `scripts/compile_timeline.py
+--hyperframes-project <carpeta> --video <base>` la genera desde la
+[línea de tiempo](timeline.md). Las herramientas (Node.js, la última versión
+de `hyperframes` y `gsap` y el Chrome de render) las detecta e instala
+`scripts/ensure_tools.py --project <carpeta>`, con el acuerdo del usuario
+(ver «Herramientas» en `SKILL.md`).
 
-1. Registra cada toque observado en la [línea de tiempo](timeline.md) con su
-   fotograma de origen y el punto en píxeles de la fuente. Incluye los
-   márgenes del emulador. Si la reacción es visible pero el punto exacto no,
-   coloca el cursor sobre el control que produjo esa reacción y conserva esa
-   distinción al reportar.
-2. Crea una composición con las dimensiones y la duración del video.
-   Coloca el clip del video debajo de una capa de gráficos y registra una
-   línea de tiempo pausada que HyperFrames pueda buscar. Usa la
-   [documentación de formato](https://hyperframes.heygen.com/guides/rendering)
-   de la versión disponible. Guarda las dependencias de animación junto al
-   proyecto para evitar cargarlas en cada render.
-3. Mantén una sola flecha discreta visible desde el primer fotograma hasta el
-   último. Déjala quieta entre acciones, fuera del texto cuando repose. Usa
-   trayectorias suaves con aceleración y desaceleración, sin aros ni pulsos
-   salvo que se pidan.
-   - Usa 250–500 ms como referencia para la reacción **antes de empezar a
-     mover** el puntero desde que el control está listo. Un desplazamiento
-     fluido suele durar 250–350 ms. Ajusta cada intervalo a la distancia y al
-     tiempo de lectura de la pantalla.
-   - Para simular movimiento humano, combina una curva Bézier con una
-     variación lateral suave. Puedes usar una oscilación senoidal cuya amplitud
-     caiga a cero en los extremos. Varía la curva y el ritmo con una semilla fija
-     para reproducir cada render. En algunos recorridos largos, deja que la
-     flecha se pase unos píxeles y corrija antes del clic. Termina en el punto
-     exacto y deja el cursor quieto durante la pausa de lectura.
-   - En un desplegable, menú o sección expandible, deja unos 500 ms desde que
-     queda abierto hasta el clic. Dentro de ese intervalo, lleva la flecha a
-     la opción real y déjala un instante quieta encima, con la etiqueta
-     legible. Si hace falta más tiempo de lectura, prolonga el estado abierto
-     en la base y desplaza el clic y los siguientes. Conserva la velocidad
-     del cursor al ajustar ese intervalo.
-4. Previsualiza la composición y usa hojas de contacto con fotogramas
-   etiquetados antes y después de los clics. Comprueba que cada uno apunta
-   al control correcto. En la reproducción final comprueba que el cursor
-   permanece visible y que el texto se lee antes de la selección.
+1. Registra cada toque observado en la línea de tiempo con su fotograma de
+   origen y el punto en píxeles de la fuente. Incluye los márgenes del
+   emulador. Si la reacción es visible pero el punto exacto no, coloca el
+   cursor sobre el control que produjo esa reacción y conserva esa distinción
+   al reportar.
+2. Renderiza la base sin cursor con el filtro compilado y genera el proyecto.
+   El generador escribe `index.html` (una composición con el video silenciado
+   debajo de una flecha discreta y una línea de tiempo GSAP pausada registrada
+   en `window.__timelines`), copia la base a `assets/base.mp4` y GSAP a
+   `assets/vendor/`. La flecha se ve desde el primer fotograma hasta el
+   último y hace una pulsación corta en cada clic, sin aros ni pulsos.
+3. El recorrido lo calcula `scripts/cursor_path.py`: curva Bézier con una
+   oscilación senoidal que cae a cero en los extremos, aceleración y
+   desaceleración, y en algunos recorridos largos una pasada de unos píxeles
+   que se corrige antes del clic. Todo sale de la semilla (`cursor.seed`), así
+   que dos renders de la misma línea de tiempo dibujan el mismo recorrido.
+   Cada movimiento termina exacto en el punto del clic y queda quieto hasta él.
+   - Sin `approach_frame`, el movimiento dura `move_ms` (300 ms por defecto) y
+     llega 150 ms antes del clic.
+   - En un desplegable, menú o sección expandible, marca con `approach_frame`
+     el fotograma en que queda abierto y deja unos 500 ms hasta el clic: el
+     movimiento arranca ahí, dura `move_ms` y el resto es lectura sobre la
+     opción. Si hace falta más lectura, prolonga el estado abierto en la base
+     con `hold_after` y recompila; el compilador desplaza los clics siguientes.
+   - Para variar el recorrido, cambia la semilla; para que la flecha arranque
+     fuera del texto, fija `cursor.start_x` y `cursor.start_y`.
+4. Desde la carpeta del proyecto, con `DO_NOT_TRACK=1
+   HYPERFRAMES_NO_TELEMETRY=1 HYPERFRAMES_NO_UPDATE_CHECK=1`, corre `npx
+   --no-install hyperframes check --json` y corrige cualquier error. Después,
+   `npx --no-install hyperframes render --quality standard -o <salida>.mp4`.
+   Revisa hojas de contacto con fotogramas etiquetados antes y después de los
+   clics: cada uno apunta al control correcto, el cursor sigue visible y el
+   texto se lee antes de la selección.

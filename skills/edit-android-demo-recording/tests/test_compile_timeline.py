@@ -4,10 +4,12 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import unittest
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "compile_timeline.py"
+sys.path.insert(0, str(SCRIPT.parent))
 SPEC = importlib.util.spec_from_file_location("compile_timeline", SCRIPT)
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
@@ -59,12 +61,23 @@ class CompileTimelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must be an integer"):
             MODULE.compile_timeline(updated)
 
-    def test_template_uses_the_compiled_duration_and_clicks(self):
-        compiled = MODULE.compile_timeline(PLAN)
-        rendered = MODULE.render_template("__TIMELINE_DURATION__\n__TIMELINE_CLICKS__", compiled)
-        duration, clicks = rendered.splitlines()
-        self.assertEqual(float(duration), compiled["duration"])
-        self.assertEqual(json.loads(clicks), compiled["clicks"])
+    def test_field_errors_name_the_missing_and_unsupported_fields(self):
+        updated = copy.deepcopy(PLAN)
+        del updated["clicks"][0]["x"]
+        updated["clicks"][0]["colour"] = "red"
+        with self.assertRaisesRegex(ValueError, r"clicks\[0\] has missing x; unsupported colour"):
+            MODULE.compile_timeline(updated)
+        with self.assertRaisesRegex(ValueError, "Timeline must be a JSON object"):
+            MODULE.compile_timeline([])
+
+    def test_cursor_block_defaults_and_validation(self):
+        self.assertEqual(MODULE.compile_timeline(PLAN)["cursor"], {"seed": MODULE.DEFAULT_SEED})
+        updated = copy.deepcopy(PLAN)
+        updated["cursor"] = {"seed": 4, "start_x": 3, "start_y": 6}
+        self.assertEqual(MODULE.compile_timeline(updated)["cursor"], {"seed": 4, "start": [3, 6]})
+        updated["cursor"] = {"start_x": 3}
+        with self.assertRaisesRegex(ValueError, "both start_x and start_y"):
+            MODULE.compile_timeline(updated)
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "requires FFmpeg on PATH")
     def test_filter_cuts_and_repeats_exact_source_frames(self):

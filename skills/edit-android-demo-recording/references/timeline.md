@@ -17,7 +17,8 @@ origen cuando la entrega sea para GitHub en tamaño original.
   "clicks": [
     { "frame": 24, "x": 300, "y": 700, "move_ms": 260 },
     { "frame": 217, "approach_frame": 202, "x": 240, "y": 560, "move_ms": 330 }
-  ]
+  ],
+  "cursor": { "seed": 7, "start_x": 520, "start_y": 980 }
 }
 ```
 
@@ -27,6 +28,9 @@ origen cuando la entrega sea para GitHub en tamaño original.
 - `frame` referencia el toque en la fuente. `x` e `y` se miden en píxeles de
   esa fuente. `approach_frame` puede señalar cuándo queda abierto un menú.
   Usa `move_ms` para fijar la duración del movimiento si importa.
+- `cursor` es opcional: `seed` fija el recorrido (7 por defecto) y
+  `start_x`/`start_y`, juntos, el punto de reposo inicial. Sin ellos, la
+  flecha arranca abajo y a la derecha del primer clic.
 - Para insertar una pausa antes de un clic, corta el segmento al terminar
   un fotograma estable anterior al toque y agrega `hold_after`. El
   compilador desplaza los clics posteriores y rechaza un corte que borra
@@ -35,16 +39,16 @@ origen cuando la entrega sea para GitHub en tamaño original.
 Ejecuta `python3 scripts/compile_timeline.py timeline.json` usando la
 [ruta del compilador](../scripts/compile_timeline.py) de la skill. El JSON
 devuelto contiene el filtro para `ffmpeg -filter_complex`, la duración, el
-recuento de fotogramas y los clics trasladados al tiempo de salida.
+recuento de fotogramas, los clics trasladados al tiempo de salida y el bloque
+`cursor` validado. Un error nombra el campo que falta o sobra, o el clic que
+un corte borra.
 
 1. Renderiza la base sin cursor con el filtro y `-map '[video]'`. El filtro
    genera solo la pista visual. Si se debe mantener el audio, corta sus
    pistas en los mismos rangos e inserta silencios en las pausas.
-2. Conecta los clics compilados a la composición. Si usas una plantilla
-   local, `--hyperframes-template cursor.html.template` emite HTML con
-   `__TIMELINE_DURATION__` reemplazado por la duración en segundos y
-   `__TIMELINE_CLICKS__` por la lista de clics. Usa `at` para el clic y
-   `approach_at` para el inicio de movimiento cuando esté definido.
-3. Guarda el JSON editable, la fuente sin cursor y la plantilla si se
-   necesitan revisiones. Recompila cuando cambie cualquiera de los cortes o
+2. Para el cursor, agrega `--hyperframes-project <carpeta> --video <base>`:
+   escribe el proyecto completo de HyperFrames
+   ([cursor con HyperFrames](hyperframes-cursor.md)).
+3. Guarda el JSON editable y la fuente sin cursor si se necesitan
+   revisiones. Recompila cuando cambie cualquiera de los cortes o
    pausas y verifica que el MP4 resultante conserva la resolución acordada.

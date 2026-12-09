@@ -1,8 +1,8 @@
 # Edición local con FFmpeg
 
 Identifica el archivo exacto. Verifica qué pistas y duración tiene con
-`ffprobe`. Usa FFmpeg y FFprobe ya disponibles en el equipo, si son
-compatibles. Si faltan, sigue la instalación autorizada para ese equipo.
+`ffprobe`. Si FFmpeg o FFprobe faltan, `scripts/ensure_tools.py` los detecta e
+instala con el acuerdo del usuario (ver «Herramientas» en `SKILL.md`).
 
 Para quitar únicamente el audio, copia la pista de video sin recodificar:
 
