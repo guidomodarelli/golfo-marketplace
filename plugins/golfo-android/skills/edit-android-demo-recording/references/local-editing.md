@@ -21,10 +21,9 @@ marcas de tiempo. Abre fotogramas individuales cuando falte detalle. Una
 muestra cada varios segundos puede ocultar el toque inicial, un desplegable
 o una confirmación.
 Corta el centro de las esperas largas y conserva las transiciones a velocidad
-normal. Corta también el tiempo en que nada se mueve antes de cada toque: deja solo
-lo necesario para ver la pantalla y la flecha y que se note su movimiento
-(unos 300 a 800 ms), no 2 o 3 segundos de espera, porque el video parece
-lento. Las cargas se quitan enteras: corta desde el último fotograma del
+normal. Corta también el tiempo en que nada se mueve antes de cada toque, según
+[tiempo quieto antes de moverse](timeline.md#tiempo-quieto-antes-de-moverse),
+porque el video parece lento. Las cargas se quitan enteras: corta desde el último fotograma del
 toque, o del estado previo estable, hasta el primero con el contenido ya
 cargado, sin dejar spinners, skeletons, splash ni barras de progreso. Deja visible el botón de entrada antes del primer toque, el texto
 necesario para entender el caso y el estado final. Si un menú emergente,

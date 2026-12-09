@@ -69,8 +69,9 @@ edición queda sin hacer.
 2. Recorta esperas, pantallas ajenas y repeticiones, y quita todas las cargas
    (spinners, skeletons, splash y barras de progreso) para que la demo fluya:
    del toque pasa directo a la pantalla ya cargada. Conserva las interacciones
-   y deja tiempo para leer cada texto, pero no dejes el cursor quieto
-   antes de moverse más de lo necesario para verlo (el compilador lo exige). Usa [edición local](references/local-editing.md)
+   y deja tiempo para leer cada texto, sin dejar el cursor quieto de más antes
+   de moverse ([tiempo quieto](references/timeline.md#tiempo-quieto-antes-de-moverse)).
+   Usa [edición local](references/local-editing.md)
    para inspeccionar fotogramas y quitar audio con FFmpeg. El resultado es la
    etapa `-RECORTE`.
 3. Si se pide un cursor, genera el proyecto con `compile_timeline.py
