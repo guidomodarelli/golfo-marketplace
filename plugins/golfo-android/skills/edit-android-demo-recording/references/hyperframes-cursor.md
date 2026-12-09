@@ -17,7 +17,8 @@ de `hyperframes` y `gsap` y el Chrome de render) las detecta e instala
    debajo de una flecha discreta y una línea de tiempo GSAP pausada registrada
    en `window.__timelines`), copia la base a `assets/base.mp4` y GSAP a
    `assets/vendor/`. La flecha se ve desde el primer fotograma hasta el
-   último y hace una pulsación corta en cada clic, sin aros ni pulsos.
+   último y conserva su tamaño. Si el usuario pide una pulsación al hacer
+   clic, activa `cursor.click_feedback: true` en el JSON.
 3. El recorrido lo calcula `scripts/cursor_path.py`: curva Bézier con una
    oscilación senoidal que cae a cero en los extremos, aceleración y
    desaceleración, y en algunos recorridos largos una pasada de unos píxeles
@@ -26,6 +27,10 @@ de `hyperframes` y `gsap` y el Chrome de render) las detecta e instala
    Cada movimiento termina exacto en el punto del clic y queda quieto hasta él.
    - Sin `approach_frame`, el movimiento dura `move_ms` (300 ms por defecto) y
      llega 150 ms antes del clic.
+   - Para un control común, toma 250–500 ms desde que está listo hasta que
+     empieza a moverse la flecha como referencia. Si hace falta fijar ese
+     instante, usa `approach_frame` en el fotograma elegido y conserva un
+     breve reposo sobre el control antes del clic.
    - En un desplegable, menú o sección expandible, marca con `approach_frame`
      el fotograma en que queda abierto y deja unos 500 ms hasta el clic: el
      movimiento arranca ahí, dura `move_ms` y el resto es lectura sobre la
