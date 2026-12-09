@@ -28,7 +28,7 @@ PLAN = {
     "source_frames": 60,
     "segments": [{"start": 0, "end": 30, "hold_after": 6}, {"start": 36, "end": 60}],
     "clicks": [
-        {"frame": 18, "x": 60, "y": 90},
+        {"frame": 28, "x": 60, "y": 90},
         {"frame": 50, "approach_frame": 40, "x": 150, "y": 330, "move_ms": 330},
     ],
     "cursor": {"seed": 5},

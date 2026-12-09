@@ -21,6 +21,14 @@ DEFAULT_MOVE_MS = 300
 DEFAULT_DWELL_MS = 150
 PRESS_MS = 120
 
+# Still time of the cursor before each move, checked by compile_timeline.py. A long
+# wait before the arrow moves makes the demo look slow: the first move starts once the
+# arrow has been seen (MIN), and no move waits longer than MAX after the previous press
+# (or the start of the video). A click may raise its own limit with `max_idle_ms` when
+# the user wants reading time before the arrow moves.
+CURSOR_FIRST_IDLE_MIN_MS = 300
+CURSOR_IDLE_MAX_MS = 800
+
 # Cursor arrow side, as a share of the video's short side (minimum in px).
 ARROW_SIZE_RATIO = 0.08
 ARROW_MINIMUM_PX = 24
