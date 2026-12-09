@@ -1,8 +1,7 @@
 """Last stage of a demo: stamp the ribbon and compress for GitHub in a single encode.
 
 Every encode loses a little quality, so the ribbon and the compression share one. The
-script tries H.264 from the smallest file to the largest (`DELIVERY_CRF_LADDER`) and
-keeps the first encode that fits under `--max-mb` and whose worst tile, measured with
+script searches H.264 qualities (`DELIVERY_CRF_LADDER`) and keeps the smallest encode that fits under `--max-mb` and whose worst tile, measured with
 SSIM against the source with the same ribbon, reaches `DELIVERY_MINIMUM_SSIM`. SSIM
 runs on every tile of every frame, each tile twice the cursor: compression smears
 small fast things first (the moving cursor, scrolling text), and a full-frame score
@@ -115,23 +114,37 @@ def finish(source, output, ribbon, max_mb=GITHUB_VIDEO_LIMIT_MB, font_file=None,
     graph = delivery_filter(ribbon, width, height, font, fps)
     reference_graph = delivery_filter(ribbon, width, height, font, fps, "[1:v]", "[reference]")
     limit = max_mb * BYTES_PER_MB
-    attempts = []
+    ladder = sorted(crf_ladder, reverse=True)  # smallest file first
+    attempts = {}
     with tempfile.TemporaryDirectory() as directory:
-        for crf in crf_ladder:
+
+        def measure(crf):
             candidate = Path(directory) / f"crf-{crf}{output.suffix or '.mp4'}"
             encode(source, candidate, graph, crf)
             ssim = worst_tile_ssim(candidate, source, reference_graph, width, height)
-            size = candidate.stat().st_size
-            attempts.append(f"CRF {crf}: SSIM {ssim:.4f}, {size / BYTES_PER_MB:.1f} MB")
-            if size > limit:
-                # Lower CRF only grows the file: nothing further down the ladder fits.
-                break
-            if ssim >= minimum_ssim:
+            attempts[crf] = (candidate, ssim, candidate.stat().st_size)
+            return ssim >= minimum_ssim
+
+        # SSIM rises as CRF falls, so a binary search finds the highest CRF that passes
+        # with about log2(len(ladder)) encodes instead of one per step.
+        low, high = 0, len(ladder) - 1
+        passing = None
+        while low <= high:
+            middle = (low + high) // 2
+            if measure(ladder[middle]):
+                passing, high = middle, middle - 1
+            else:
+                low = middle + 1
+        if passing is not None:
+            candidate, ssim, size = attempts[ladder[passing]]
+            if size <= limit:
                 output.write_bytes(candidate.read_bytes())
-                return {"crf": crf, "ssim": ssim, "megabytes": size / BYTES_PER_MB}
+                return {"crf": ladder[passing], "ssim": ssim, "megabytes": size / BYTES_PER_MB}
+    tried = "; ".join(f"CRF {crf}: SSIM {ssim:.4f}, {size / BYTES_PER_MB:.1f} MB"
+                      for crf, (_, ssim, size) in sorted(attempts.items(), reverse=True))
     raise ValueError(f"No encode of {source} keeps the worst tile at SSIM >= {minimum_ssim} "
-                     f"under {max_mb} MB ({'; '.join(attempts)}). Shorten the demo, lower "
-                     f"its resolution or raise --max-mb (100 on paid GitHub plans).")
+                     f"under {max_mb} MB ({tried}). Shorten the demo, lower its resolution "
+                     f"or raise --max-mb (100 on paid GitHub plans).")
 
 
 def main():

@@ -16,9 +16,20 @@ metadata:
 - Si el usuario va a grabar, anuncia que la pantalla inicial está lista y
   espera su señal antes de ejecutar la primera acción. Si pide una toma por
   caso, avisa al terminar y espera la siguiente señal antes de cambiar de caso.
-- Parte de la grabación manual o automatizada más completa disponible. Conserva
-  el original y entrega la edición con otro nombre, salvo que el usuario pida
-  actualizar una versión. Respeta sus preferencias de audio y formato.
+- Parte de la grabación manual o automatizada más completa disponible y
+  respeta las preferencias de audio y formato del usuario.
+
+## Carpeta de trabajo
+
+Antes de editar, corre `python3 scripts/demo_workspace.py <video>`. Crea la
+carpeta del video en Documentos (`Demos Android/<nombre>/`, en Windows, macOS
+y Linux), copia ahí la grabación como `<nombre>-ORIGINAL` y devuelve en JSON
+la ruta de cada etapa: `-RECORTE` (paso 2), `-CURSOR` (paso 3), `-FINAL`
+(paso 4), la línea de tiempo y el proyecto de HyperFrames. Guarda cada etapa
+en esa ruta y nada en carpetas temporales, así el usuario encuentra todas las
+versiones juntas y puede rehacer una etapa sin repetir las anteriores. Al
+reeditar el mismo video, reutiliza su carpeta; nunca pisa la de otro video
+con el mismo nombre.
 
 ## Herramientas
 
@@ -40,13 +51,16 @@ parte de la edición queda sin hacer.
    (spinners, skeletons, splash y barras de progreso) para que la demo fluya:
    del toque pasa directo a la pantalla ya cargada. Conserva las interacciones
    y deja tiempo para leer cada texto. Usa [edición local](references/local-editing.md)
-   para inspeccionar fotogramas y quitar audio con FFmpeg.
+   para inspeccionar fotogramas y quitar audio con FFmpeg. El resultado es la
+   etapa `-RECORTE`.
 3. Si se pide un cursor, genera el proyecto con `compile_timeline.py
    --hyperframes-project` y ajusta solo tiempos, punto de partida y semilla en
    la línea de tiempo. Consulta [cursor con HyperFrames](references/hyperframes-cursor.md).
+   El render es la etapa `-CURSOR`.
 4. Antes de entregar, pregunta al usuario si la demo usa mocks o el flujo E2E
    real (o si va sin cinta), salvo que ya lo haya dicho. Cierra siempre con
-   `scripts/finish_demo.py <entrada> <salida> --ribbon mock|e2e|none`, el último
+   `scripts/finish_demo.py <entrada> <salida> --ribbon mock|e2e|none`, con
+   `-FINAL` como salida, el último
    paso sobre el video terminado: estampa la cinta en la esquina superior
    derecha y comprime para GitHub en una sola codificación, para no perder
    calidad dos veces. Elige el archivo más liviano cuyo peor fragmento, del

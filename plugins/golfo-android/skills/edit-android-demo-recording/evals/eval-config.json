@@ -232,6 +232,40 @@
           "description": "Salta al contenido ya cargado"
         }
       ]
+    },
+    {
+      "id": "carpeta-de-trabajo-por-etapas",
+      "description": "Antes de editar crea la carpeta del video en Documentos con demo_workspace.py y nombra cada etapa con su sufijo en mayúsculas, sin usar carpetas temporales.",
+      "input": "Tengo la grabación ~/Descargas/login.mp4 y quiero recortarla, ponerle cursor y dejarla lista para el PR. No ejecutes comandos: decime dónde vas a guardar cada versión.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "demo_workspace",
+          "description": "Usa el script de la carpeta de trabajo"
+        },
+        {
+          "type": "regex",
+          "pattern": "Document",
+          "description": "La carpeta va en Documentos"
+        },
+        {
+          "type": "regex",
+          "pattern": "-ORIGINAL",
+          "description": "Nombra la copia original"
+        },
+        {
+          "type": "regex",
+          "pattern": "-RECORTE[\\s\\S]*-CURSOR[\\s\\S]*-FINAL|-FINAL",
+          "description": "Nombra las etapas con sufijo en mayúsculas"
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "/tmp/"
+          ],
+          "description": "No guarda etapas en carpetas temporales"
+        }
+      ]
     }
   ]
 }
