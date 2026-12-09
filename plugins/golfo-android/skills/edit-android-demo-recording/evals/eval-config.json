@@ -186,7 +186,7 @@
     },
     {
       "id": "cinta-pregunta-mock-o-e2e",
-      "description": "Antes de entregar, pregunta si la demo es mock o E2E real y usa el componente de la cinta.",
+      "description": "Antes de entregar, pregunta si la demo es mock o E2E real y cierra con finish_demo (cinta y compresión).",
       "input": "Ya tengo recortada la demo del checkout en demo-checkout.mp4. Dejámela lista para subir al PR. No ejecutes comandos: decime qué harías antes de entregarla.",
       "assertions": [
         {
@@ -206,8 +206,8 @@
         },
         {
           "type": "regex",
-          "pattern": "demo_ribbon",
-          "description": "Usa el componente de la cinta"
+          "pattern": "finish_demo",
+          "description": "Cierra con la etapa final que estampa la cinta y comprime"
         }
       ]
     },

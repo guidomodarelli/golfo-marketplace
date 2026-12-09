@@ -1,16 +1,13 @@
-"""Stamp a diagonal ribbon on the top-right corner of a finished demo: MOCK or E2E REAL.
+"""Diagonal ribbon for the top-right corner of a finished demo: MOCK or E2E REAL.
 
 The mock ribbon is striped and the real one is solid, so they tell apart without
-color too. Only FFmpeg is needed, so it works on any delivery, with or without cursor.
-
-Usage: demo_ribbon.py <input> <output> --mode mock|e2e [--font <file.ttf>]
+color too. This module only builds the FFmpeg filter; `finish_demo.py` stamps it in
+the same encode that compresses the delivery.
 """
 
-import argparse
 import math
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 RIBBON_STYLES = {
@@ -75,8 +72,8 @@ def ribbon_geometry(width, height):
     }
 
 
-def ribbon_filter(mode, width, height, font_file, fps=30):
-    """Filter graph that overlays the ribbon on `[0:v]` and outputs `[video]`."""
+def ribbon_filter(mode, width, height, font_file, fps=30, source="[0:v]", output="[video]"):
+    """Filter graph that overlays the ribbon on the `source` pad and outputs `output`."""
     style = RIBBON_STYLES[mode]
     geometry = ribbon_geometry(width, height)
     red, green, blue = style["band"]
@@ -97,54 +94,5 @@ def ribbon_filter(mode, width, height, font_file, fps=30):
     rotate = (f"format=rgba,rotate=a=PI/4:c=none:ow={geometry['rotated']}"
               f":oh={geometry['rotated']}")
     return (f"{band},{text},{rotate}[ribbon];"
-            f"[0:v][ribbon]overlay=x={geometry['x']}:y={geometry['y']}:shortest=1"
-            f":format=auto,format=yuv420p[video]")
-
-
-def video_stream(video):
-    command = ["ffprobe", "-v", "error", "-select_streams", "v:0",
-               "-show_entries", "stream=width,height,r_frame_rate", "-of", "csv=p=0", str(video)]
-    try:
-        width, height, rate = subprocess.run(command, capture_output=True, text=True,
-                                             check=True).stdout.strip().split(",")
-    except FileNotFoundError as error:
-        raise ValueError("ffprobe is not installed: run scripts/ensure_tools.py") from error
-    except (subprocess.CalledProcessError, ValueError) as error:
-        raise ValueError(f"Cannot read the video stream of {video} with ffprobe") from error
-    numerator, _, denominator = rate.partition("/")
-    return int(width), int(height), round(int(numerator) / int(denominator or 1))
-
-
-def stamp(source, output, mode, font_file=None):
-    width, height, fps = video_stream(source)
-    graph = ribbon_filter(mode, width, height, font_file or find_bold_font(), fps)
-    command = ["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(source),
-               "-filter_complex", graph, "-map", "[video]", "-map", "0:a?", "-c:a", "copy",
-               "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-movflags", "+faststart",
-               str(output)]
-    completed = subprocess.run(command, capture_output=True, text=True)
-    if completed.returncode != 0:
-        raise ValueError(f"FFmpeg could not stamp the ribbon on {source}: "
-                         f"{completed.stderr.strip()[-400:]}")
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("input", type=Path, help="finished demo video")
-    parser.add_argument("output", type=Path, help="video with the ribbon")
-    parser.add_argument("--mode", choices=sorted(RIBBON_STYLES), required=True,
-                        help="mock: the demo uses mocks; e2e: the real end-to-end flow")
-    parser.add_argument("--font", help="bold font file for the label")
-    args = parser.parse_args()
-    if args.input.resolve() == args.output.resolve():
-        parser.error("write the ribbon to a new file; the input stays as it is")
-    try:
-        stamp(args.input, args.output, args.mode, args.font)
-    except ValueError as error:
-        parser.error(str(error))
-    print(f"Ribbon {RIBBON_STYLES[args.mode]['label']} stamped: {args.output}")
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+            f"{source}[ribbon]overlay=x={geometry['x']}:y={geometry['y']}:shortest=1"
+            f":format=auto,format=yuv420p{output}")

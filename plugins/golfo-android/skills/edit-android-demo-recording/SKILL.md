@@ -1,6 +1,6 @@
 ---
 name: edit-android-demo-recording
-description: "Edita grabaciones de pantalla de demos Android (MP4 o MOV del emulador o del teléfono): recorta esperas y pantallas de carga sin perder el primer toque, quita el audio, deja leer cada opción, marca con una cinta si la demo usa mocks o el flujo E2E real y, si se pide, suma un cursor animado con HyperFrames sincronizado con los clics. Usar cuando pidan recortar, acortar, limpiar o preparar un video o screen recording de una app Android para una demo, un PR o GitHub, sacarle el audio o agregarle un puntero o la cinta mock/E2E; también para preparar la toma antes de grabar."
+description: "Edita grabaciones de pantalla de demos Android (MP4 o MOV del emulador o del teléfono): recorta esperas y pantallas de carga sin perder el primer toque, quita el audio, deja leer cada opción, marca con una cinta si la demo usa mocks o el flujo E2E real, la comprime para subirla rápido a GitHub sin pérdida visible y, si se pide, suma un cursor animado con HyperFrames sincronizado con los clics. Usar cuando pidan recortar, acortar, limpiar o preparar un video o screen recording de una app Android para una demo, un PR o GitHub, sacarle el audio o agregarle un puntero o la cinta mock/E2E; también para preparar la toma antes de grabar."
 license: MIT
 metadata:
   version: "1.2.0"
@@ -45,9 +45,15 @@ parte de la edición queda sin hacer.
    --hyperframes-project` y ajusta solo tiempos, punto de partida y semilla en
    la línea de tiempo. Consulta [cursor con HyperFrames](references/hyperframes-cursor.md).
 4. Antes de entregar, pregunta al usuario si la demo usa mocks o el flujo E2E
-   real (o si va sin cinta), salvo que ya lo haya dicho, y estampa la cinta en
-   la esquina superior derecha con `scripts/demo_ribbon.py <entrada> <salida>
-   --mode mock|e2e`, como último paso sobre el video terminado.
+   real (o si va sin cinta), salvo que ya lo haya dicho. Cierra siempre con
+   `scripts/finish_demo.py <entrada> <salida> --ribbon mock|e2e|none`, el último
+   paso sobre el video terminado: estampa la cinta en la esquina superior
+   derecha y comprime para GitHub en una sola codificación, para no perder
+   calidad dos veces. Elige el archivo más liviano cuyo peor fragmento, del
+   doble del cursor, sigue igual al original (SSIM) y entra en `--max-mb`
+   (10 por defecto, el límite de GitHub gratis; 100 en planes pagos). Si
+   nada entra, informa el motivo y las salidas: acortar la demo, bajar la
+   resolución o subir `--max-mb`.
 5. Reproduce el archivo terminado de principio a fin, a velocidad normal y al
    tamaño de entrega. Comprueba el primer toque, la lectura de las opciones y
    el resultado final. Verifica duración, dimensiones y pistas con `ffprobe`.
@@ -55,7 +61,7 @@ parte de la edición queda sin hacer.
 
 ## Componentes
 
-La cinta (`scripts/demo_ribbon.py`) y el cursor
+La cinta (`scripts/demo_ribbon.py`, estampada por `finish_demo.py`) y el cursor
 (`assets/hyperframes/demo-cursor.html`, montado por `hyperframes_project.py`) son
 componentes reutilizables: úsalos tal cual, pasándoles solo sus parámetros, y
 no los rediseñes en cada demo. Si una edición necesita otro elemento visual,

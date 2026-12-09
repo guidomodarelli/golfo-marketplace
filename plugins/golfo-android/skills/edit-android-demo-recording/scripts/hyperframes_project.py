@@ -14,6 +14,8 @@ import subprocess
 from pathlib import Path
 
 from constants import (
+    ARROW_MINIMUM_PX,
+    ARROW_SIZE_RATIO,
     CURSOR_COMPONENT_PATH,
     GSAP_PACKAGE_FILE,
     PRESS_MS,
@@ -25,8 +27,6 @@ from cursor_path import DEFAULT_SEED, cursor_frames
 
 COMPOSITION_ID = "main"
 CURSOR_ID = "demo-cursor"
-ARROW_SIZE_RATIO = 0.036
-ARROW_MINIMUM_PX = 24
 PRESS_SCALE = 0.86
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 
