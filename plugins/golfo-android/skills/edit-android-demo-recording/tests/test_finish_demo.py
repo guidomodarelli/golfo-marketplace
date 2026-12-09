@@ -25,6 +25,17 @@ def pixel(video, frame, x, y):
     return tuple(raw[:3])
 
 
+def blend(color, background=128):
+    """The color a pixel of the translucent band takes over a flat gray background."""
+    return tuple(demo_ribbon.BAND_OPACITY * channel + (1 - demo_ribbon.BAND_OPACITY) * background
+                 for channel in color)
+
+
+def close_to(actual, expected, tolerance=14):
+    # yuv420p shares chroma between 2x2 pixels, so colors come back a few levels off.
+    return all(abs(got - want) <= tolerance for got, want in zip(actual, expected))
+
+
 class TileTests(unittest.TestCase):
     def test_tiles_cover_the_frame_with_even_equal_boxes(self):
         for width, height in ((882, 1762), (1920, 1080), (360, 720), (100, 70)):
@@ -114,10 +125,19 @@ class FinishTests(unittest.TestCase):
         # just inside the right edge, where the frame cuts the band.
         along = corner - 2
         on_band = (WIDTH - corner + along, corner + along)
-        red, green, blue = pixel(self.finish("e2e")[0], 5, *on_band)
-        self.assertTrue(blue > 150 and red < 80, (red, green, blue))
-        red, green, blue = pixel(self.finish("mock")[0], 5, *on_band)
-        self.assertTrue(red > 200 and blue < 120, (red, green, blue))
+        # The band is translucent: the gray background shows through it in a known blend.
+        e2e_pixel = pixel(self.finish("e2e")[0], 5, *on_band)
+        self.assertTrue(close_to(e2e_pixel, blend(demo_ribbon.RIBBON_STYLES["e2e"]["band"])),
+                        e2e_pixel)
+        self.assertFalse(close_to(e2e_pixel, demo_ribbon.RIBBON_STYLES["e2e"]["band"]), e2e_pixel)
+        mock_style = demo_ribbon.RIBBON_STYLES["mock"]
+        mock_pixel = pixel(self.finish("mock")[0], 5, *on_band)
+        # Stripes alternate band and stripe colors, and a pixel near their edge mixes both.
+        band_blend, stripe_blend = blend(mock_style["band"]), blend(mock_style["stripe"])
+        self.assertTrue(all(min(low, high) - 14 <= got <= max(low, high) + 14
+                            for got, low, high in zip(mock_pixel, band_blend, stripe_blend)),
+                        mock_pixel)
+        self.assertFalse(close_to(mock_pixel, mock_style["band"]), mock_pixel)
         plain = self.finish("none")[0]
         for video in (self.root / "mock.mp4", self.root / "e2e.mp4", plain):
             self.assertTrue(all(abs(channel - 128) < 8 for channel in pixel(video, 5, 20, HEIGHT - 20)))
