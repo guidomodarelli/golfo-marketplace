@@ -50,9 +50,10 @@ Antes de grabar o editar, corre `python3 scripts/ensure_tools.py --install`
 cursor), sin pedir permiso: el usuario ya decidió que se instale lo que haga
 falta. La excepción es una máquina de trabajo (existe `~/.work`): ahí corre
 primero sin `--install` y pregunta una vez antes de instalar. El script detecta primero e instala solo lo que falta, así que con todo
-presente no toca nada. FFmpeg y unzip van por el gestor del sistema; adb, sin
-`sudo`, desde las Platform-Tools oficiales del SDK de Android en la carpeta del
-SDK; HyperFrames y GSAP, en su última versión, y el Chrome de HyperFrames
+presente no toca nada. FFmpeg, unzip y adb van por el gestor del sistema
+(Homebrew primero, así se actualizan con `brew upgrade` o el gestor de cada
+sistema); adb, solo si no hay gestor, se baja de las Platform-Tools oficiales
+del SDK de Android a la carpeta del SDK. HyperFrames y GSAP, en su última versión, y el Chrome de HyperFrames
 quedan en el proyecto y en `~/.cache/hyperframes`. Si `sudo` pide una
 contraseña, pásale al usuario el comando para que lo corra con `! <comando>` y
 sigue cuando termine. Si una instalación falla, informa cuál y qué parte de la

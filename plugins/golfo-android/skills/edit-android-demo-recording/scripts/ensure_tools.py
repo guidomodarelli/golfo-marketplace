@@ -1,7 +1,9 @@
 """Detect, and on request install, what editing a demo and rendering its cursor need.
 
 With `--record` it also checks adb, which record_demo.py drives the device with; when it
-is missing it installs the official Android SDK platform-tools into the SDK folder.
+is missing it installs it with the system package manager (Homebrew first), so it updates
+with the rest of the system, and only without a manager downloads the official Android SDK
+Platform-Tools into the SDK folder.
 
 Without `--install` it only reports what is missing and the exact commands that would
 install it. With `--install` (how the skill runs it, without asking) it installs only what
@@ -42,6 +44,10 @@ SYSTEM_PACKAGES = {
                "apt-get": "ffmpeg", "dnf": "ffmpeg", "zypper": "ffmpeg"},
     "unzip": {"brew": "unzip", "pacman": "unzip", "apt-get": "unzip", "dnf": "unzip",
               "zypper": "unzip"},
+    # adb (Android SDK Platform-Tools): through a manager it updates with the rest of the system.
+    "adb": {"brew": "--cask android-platform-tools", "winget": "Google.PlatformTools", "choco": "adb",
+            "pacman": "android-tools", "apt-get": "adb", "dnf": "android-tools",
+            "zypper": "android-tools"},
     "node": {"brew": "node", "winget": "OpenJS.NodeJS.LTS", "choco": "nodejs-lts",
              "pacman": "nodejs npm", "apt-get": "nodejs npm", "dnf": "nodejs npm",
              "zypper": "nodejs npm"},
@@ -153,19 +159,22 @@ def chrome_status(project, run):
     return False, "Chrome de HyperFrames: `hyperframes doctor` no lo reportó"
 
 
-def adb_requirement(which):
+def adb_requirement(which, is_root, system_name):
+    """adb through the package manager when there is one, else the official SDK download."""
     adb = android_sdk.find_adb(which=which)
+    command = system_install_command("adb", which, is_root, system_name) or [
+        sys.executable, str(Path(__file__).with_name("android_sdk.py")), "install",
+        str(android_sdk.default_sdk_root())]
     return {
         "id": "adb", "ok": bool(adb),
         "detail": f"adb ({adb})" if adb else "falta adb (Android SDK Platform-Tools)",
-        "command": [sys.executable, str(Path(__file__).with_name("android_sdk.py")), "install",
-                    str(android_sdk.default_sdk_root())],
+        "command": command,
     }
 
 
 def collect_requirements(project, which, run, is_root, system_name, record=False):
     """Return every requirement with its status and the command that would install it."""
-    requirements = [adb_requirement(which)] if record else []
+    requirements = [adb_requirement(which, is_root, system_name)] if record else []
     missing_ffmpeg = [binary for binary in ("ffmpeg", "ffprobe") if not which(binary)]
     requirements.append({
         "id": "ffmpeg", "ok": not missing_ffmpeg,

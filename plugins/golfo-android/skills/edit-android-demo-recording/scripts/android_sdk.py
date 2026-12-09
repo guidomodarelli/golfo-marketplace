@@ -2,8 +2,10 @@
 
 adb is looked for in `$ADB`, then on the PATH, then in `platform-tools/` of the Android
 SDK (`$ANDROID_HOME`, `$ANDROID_SDK_ROOT` or the folder Android Studio uses on each
-system). The installer downloads Google's `platform-tools-latest-<system>.zip` into that
-SDK folder, so record_demo.py finds it there even when the PATH does not have it.
+system). ensure_tools.py installs adb with the system package manager when there is one
+(so it updates with the system); only without one it runs this installer, which downloads
+Google's `platform-tools-latest-<system>.zip` into that SDK folder, where record_demo.py
+finds it even when the PATH does not have it.
 
 Usage: android_sdk.py install [<sdk folder>]   (ensure_tools.py runs it with --install)
 """

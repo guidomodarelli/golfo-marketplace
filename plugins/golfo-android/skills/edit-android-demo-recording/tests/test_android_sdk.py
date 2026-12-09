@@ -97,7 +97,18 @@ class EnsureToolsAdbTests(unittest.TestCase):
             adb = requirements[0]
             self.assertEqual(adb["id"], "adb")
             self.assertFalse(adb["ok"])
+            # Without a package manager it falls back to the official SDK download.
             self.assertEqual(adb["command"][1:3], [str(SCRIPTS / "android_sdk.py"), "install"])
+            with_brew = lambda name: "/opt/homebrew/bin/brew" if name == "brew" else which(name)  # noqa: E731
+            mac = ensure_tools.collect_requirements(None, with_brew, None, False, "Darwin", record=True)[0]
+            self.assertEqual(mac["command"], ["brew", "install", "--cask", "android-platform-tools"])
+            with_pacman = lambda name: "/usr/bin/pacman" if name == "pacman" else which(name)  # noqa: E731
+            arch = ensure_tools.collect_requirements(None, with_pacman, None, False, "Linux", record=True)[0]
+            self.assertEqual(arch["command"], ["sudo", "pacman", "-S", "--needed", "--noconfirm",
+                                               "android-tools"])
+            with_winget = lambda name: "winget" if name == "winget" else which(name)  # noqa: E731
+            windows = ensure_tools.collect_requirements(None, with_winget, None, False, "Windows", record=True)[0]
+            self.assertIn("Google.PlatformTools", windows["command"])
             without = ensure_tools.collect_requirements(None, which, None, False, "Linux")
             self.assertNotIn("adb", [requirement["id"] for requirement in without])
 
