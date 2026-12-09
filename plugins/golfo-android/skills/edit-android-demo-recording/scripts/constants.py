@@ -77,3 +77,20 @@ STAGE_FINAL = "FINAL"
 STAGES = (STAGE_ORIGINAL, STAGE_CUT, STAGE_CURSOR, STAGE_FINAL)
 TIMELINE_FILE_NAME = "timeline.json"
 HYPERFRAMES_PROJECT_DIR_NAME = "cursor-hyperframes"
+
+# Takes recorded by the agent itself with ADB (scripts/record_demo.py). The take is
+# written on the device, pulled into the work folder of the demo and then deleted from
+# the device. Recent `screenrecord` builds accept `--time-limit 0` (no limit; Android 15
+# says so in its --help); older ones stop on their own at 180 s, their maximum, so a
+# longer demo goes there in one take per case.
+ADB_ENVIRONMENT = "ADB"
+# Official Android SDK Platform-Tools (adb), installed by ensure_tools.py --record.
+PLATFORM_TOOLS_URL = "https://dl.google.com/android/repository/platform-tools-latest-{system}.zip"
+RECORDING_TIME_LIMIT_SECONDS = 180
+RECORDING_NO_LIMIT_HELP_MARK = "Set to 0"
+RECORDING_BIT_RATE = 8_000_000
+RECORDING_REMOTE_DIR = "/sdcard"
+RECORDING_REMOTE_PREFIX = "golfo-demo-"
+RECORDING_STATE_DIR_NAME = ".grabando"
+RECORDING_START_TIMEOUT_SECONDS = 10
+RECORDING_STOP_TIMEOUT_SECONDS = 20
