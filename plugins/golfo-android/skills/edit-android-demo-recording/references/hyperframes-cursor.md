@@ -1,0 +1,42 @@
+# Cursor opcional con HyperFrames
+
+La composición no se escribe a mano: `scripts/compile_timeline.py
+--hyperframes-project <carpeta> --video <base>` la genera desde la
+[línea de tiempo](timeline.md). Las herramientas (Node.js, la última versión
+de `hyperframes` y `gsap` y el Chrome de render) las detecta e instala
+`scripts/ensure_tools.py --project <carpeta>`, con el acuerdo del usuario
+(ver «Herramientas» en `SKILL.md`).
+
+1. Registra cada toque observado en la línea de tiempo con su fotograma de
+   origen y el punto en píxeles de la fuente. Incluye los márgenes del
+   emulador. Si la reacción es visible pero el punto exacto no, coloca el
+   cursor sobre el control que produjo esa reacción y conserva esa distinción
+   al reportar.
+2. Renderiza la base sin cursor con el filtro compilado y genera el proyecto.
+   El generador escribe `index.html` (una composición con el video silenciado
+   debajo de una flecha discreta y una línea de tiempo GSAP pausada registrada
+   en `window.__timelines`), copia la base a `assets/base.mp4` y GSAP a
+   `assets/vendor/`. La flecha se ve desde el primer fotograma hasta el
+   último y hace una pulsación corta en cada clic, sin aros ni pulsos.
+3. El recorrido lo calcula `scripts/cursor_path.py`: curva Bézier con una
+   oscilación senoidal que cae a cero en los extremos, aceleración y
+   desaceleración, y en algunos recorridos largos una pasada de unos píxeles
+   que se corrige antes del clic. Todo sale de la semilla (`cursor.seed`), así
+   que dos renders de la misma línea de tiempo dibujan el mismo recorrido.
+   Cada movimiento termina exacto en el punto del clic y queda quieto hasta él.
+   - Sin `approach_frame`, el movimiento dura `move_ms` (300 ms por defecto) y
+     llega 150 ms antes del clic.
+   - En un desplegable, menú o sección expandible, marca con `approach_frame`
+     el fotograma en que queda abierto y deja unos 500 ms hasta el clic: el
+     movimiento arranca ahí, dura `move_ms` y el resto es lectura sobre la
+     opción. Si hace falta más lectura, prolonga el estado abierto en la base
+     con `hold_after` y recompila; el compilador desplaza los clics siguientes.
+   - Para variar el recorrido, cambia la semilla; para que la flecha arranque
+     fuera del texto, fija `cursor.start_x` y `cursor.start_y`.
+4. Desde la carpeta del proyecto, con `DO_NOT_TRACK=1
+   HYPERFRAMES_NO_TELEMETRY=1 HYPERFRAMES_NO_UPDATE_CHECK=1`, corre `npx
+   --no-install hyperframes check --json` y corrige cualquier error. Después,
+   `npx --no-install hyperframes render --quality standard -o <salida>.mp4`.
+   Revisa hojas de contacto con fotogramas etiquetados antes y después de los
+   clics: cada uno apunta al control correcto, el cursor sigue visible y el
+   texto se lee antes de la selección.

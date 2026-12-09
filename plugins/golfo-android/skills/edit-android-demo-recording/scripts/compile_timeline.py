@@ -1,0 +1,156 @@
+"""Map source-frame edits to an FFmpeg filter and cursor timing."""
+
+import argparse
+import json
+from pathlib import Path
+
+from cursor_path import DEFAULT_SEED
+from hyperframes_project import write_project
+
+
+def require_fields(value, required, optional, label):
+    """Reject a non-object or an object with missing or unknown fields, naming them."""
+    if not isinstance(value, dict):
+        raise ValueError(f"{label} must be a JSON object")
+    problems = []
+    missing = sorted(required - value.keys())
+    unsupported = sorted(value.keys() - required - optional)
+    if missing:
+        problems.append(f"missing {', '.join(missing)}")
+    if unsupported:
+        problems.append(f"unsupported {', '.join(unsupported)}")
+    if problems:
+        raise ValueError(f"{label} has {'; '.join(problems)}")
+
+
+def integer(value, label, minimum=0):
+    if type(value) is not int or value < minimum:
+        raise ValueError(f"{label} must be an integer greater than or equal to {minimum}")
+    return value
+
+
+def compile_timeline(plan):
+    """Compile a timeline using zero-based source frames and exclusive segment ends."""
+    require_fields(plan, {"fps", "source_frames", "segments", "clicks"}, {"cursor"}, "Timeline")
+    fps = integer(plan["fps"], "fps", 1)
+    source_frames = integer(plan["source_frames"], "source_frames", 1)
+    segments = plan["segments"]
+    if not isinstance(segments, list) or not segments:
+        raise ValueError("segments must be a nonempty list")
+    if not isinstance(plan["clicks"], list):
+        raise ValueError("clicks must be a list")
+
+    segment_count = len(segments)
+    inputs = "".join(f"[source{index}]" for index in range(segment_count))
+    normalization = f"[0:v]setpts=PTS-STARTPTS,fps={fps}"
+    filters = [f"{normalization},split={segment_count}{inputs}"] if segment_count > 1 else [
+        f"{normalization}[source0]"
+    ]
+    frame_ranges = []
+    output_frames = 0
+    previous_end = 0
+    for index, segment in enumerate(segments):
+        label = f"segments[{index}]"
+        require_fields(segment, {"start", "end"}, {"hold_before", "hold_after"}, label)
+        start = integer(segment["start"], f"{label}.start")
+        end = integer(segment["end"], f"{label}.end")
+        hold_before = integer(segment.get("hold_before", 0), f"{label}.hold_before")
+        hold_after = integer(segment.get("hold_after", 0), f"{label}.hold_after")
+        if not previous_end <= start < end <= source_frames:
+            raise ValueError(f"{label} must be an ordered, nonoverlapping range within the source")
+        frame_ranges.append((start, end, output_frames + hold_before))
+        filters.append(
+            f"[source{index}]trim=start_frame={start}:end_frame={end},setpts=PTS-STARTPTS,"
+            f"tpad=start_mode=clone:start={hold_before}:stop_mode=clone:stop={hold_after}[cut{index}]"
+        )
+        output_frames += end - start + hold_before + hold_after
+        previous_end = end
+
+    cuts = "".join(f"[cut{index}]" for index in range(segment_count))
+    filters.append(f"{cuts}concat=n={segment_count}:v=1:a=0,settb=1/{fps},setpts=N[video]")
+    clicks = []
+    previous_frame = -1
+    for index, click in enumerate(plan["clicks"]):
+        label = f"clicks[{index}]"
+        require_fields(click, {"frame", "x", "y"}, {"approach_frame", "move_ms"}, label)
+        frame = integer(click["frame"], f"{label}.frame")
+        if frame <= previous_frame:
+            raise ValueError(f"{label}.frame must be later than the previous click")
+        output_frame = project_frame(frame_ranges, frame, f"{label}.frame")
+        mapped = {
+            "frame": output_frame,
+            "at": output_frame / fps,
+            "x": integer(click["x"], f"{label}.x"),
+            "y": integer(click["y"], f"{label}.y"),
+        }
+        if "approach_frame" in click:
+            approach = integer(click["approach_frame"], f"{label}.approach_frame")
+            if not previous_frame < approach < frame:
+                raise ValueError(f"{label}.approach_frame must come between clicks")
+            mapped["approach_at"] = project_frame(frame_ranges, approach, f"{label}.approach_frame") / fps
+        if "move_ms" in click:
+            mapped["move_ms"] = integer(click["move_ms"], f"{label}.move_ms", 1)
+        clicks.append(mapped)
+        previous_frame = frame
+
+    return {
+        "fps": fps,
+        "frames": output_frames,
+        "duration": output_frames / fps,
+        "filter": ";".join(filters),
+        "clicks": clicks,
+        "cursor": compile_cursor(plan.get("cursor", {})),
+    }
+
+
+def compile_cursor(cursor):
+    """Validate the optional cursor block: a seed and a resting start point in source pixels."""
+    require_fields(cursor, set(), {"seed", "start_x", "start_y"}, "cursor")
+    compiled = {"seed": integer(cursor.get("seed", DEFAULT_SEED), "cursor.seed")}
+    if ("start_x" in cursor) != ("start_y" in cursor):
+        raise ValueError("cursor needs both start_x and start_y, or neither")
+    if "start_x" in cursor:
+        compiled["start"] = [integer(cursor["start_x"], "cursor.start_x"),
+                             integer(cursor["start_y"], "cursor.start_y")]
+    return compiled
+
+
+def project_frame(ranges, frame, label):
+    for start, end, offset in ranges:
+        if start <= frame < end:
+            return offset + frame - start
+    raise ValueError(f"{label} references a frame removed by the cuts")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("timeline", type=Path, help="JSON timeline for a local recording")
+    parser.add_argument("--hyperframes-project", type=Path,
+                        help="write a ready-to-render HyperFrames cursor project in this folder")
+    parser.add_argument("--video", type=Path,
+                        help="base video without cursor, already rendered with the filter")
+    args = parser.parse_args()
+    if bool(args.hyperframes_project) != bool(args.video):
+        parser.error("--hyperframes-project and --video go together")
+    try:
+        plan = json.loads(args.timeline.read_text(encoding="utf-8"))
+        result = compile_timeline(plan)
+        if args.hyperframes_project:
+            index = write_project(result, args.video, args.hyperframes_project,
+                                  seed=result["cursor"]["seed"],
+                                  start=result["cursor"].get("start"))
+            output = f"HyperFrames project written: {index}"
+        else:
+            output = json.dumps(result, indent=2)
+    except json.JSONDecodeError as error:
+        parser.error(f"Invalid timeline JSON on line {error.lineno}, column {error.colno}")
+    except OSError as error:
+        parser.error(f"Cannot read or write {error.filename}: {error.strerror}")
+    except ValueError as error:
+        parser.error(str(error))
+    else:
+        print(output)
+
+
+if __name__ == "__main__":
+    main()

@@ -64,6 +64,7 @@ Cada plugin tiene un ámbito: una plataforma o una tecnología. Una skill va al 
 | `golfo-nextjs` | Solo Next.js App Router | nextjs-route-ui-boundaries |
 | `golfo-node-backend` | Solo backend en Node.js | node-runtime-debugging |
 | `golfo-cli` | Solo CLIs, cualquier lenguaje | interactive-cli-design |
+| `golfo-android` | Solo apps Android | edit-android-demo-recording |
 | `golfo-git` | Git con cualquier host | sibling-worktree, generate-commit-messages, fix-in-ephemeral-clone, review-fix-loop, pr-flow-graph |
 | `golfo-github` | Solo GitHub | feature-branch-pr, pr-description-template, pr-inline-comment-template, stacked-pr, codex-autofix-loop, claude-autofix-loop, codex-comment-closeout, inline-thread-autofix, pr-feedback-sweep, parallel-pr-hygiene |
 | `golfo-planning` | Planificación con cualquier herramienta | create-issue, improve-spec, functionality-check |
@@ -377,6 +378,7 @@ Durante una tarea, corré solo lo que cubre el cambio y dejá la suite completa 
 | Emojis de `vivid-visual-output` (`scripts/emoji/`) | `pnpm run test:vivid-emoji` |
 | Verificador de `cross-language-parity` (`scripts/check-parity-diff.mjs`) | `pnpm run test:cross-language-parity` |
 | Módulos de prompts de `interactive-cli-design` (`scripts/prompts/`) | `pnpm run test:cli-prompts` (lógica en Node y Python y escenarios en una pseudoconsola real; en Windows, los de PTY necesitan `pip install pywinpty` y si no se saltean) |
+| Scripts de `edit-android-demo-recording` (`plugins/golfo-android/skills/edit-android-demo-recording/scripts/`: compilador, componente del cursor, proyecto de HyperFrames, cinta mock o E2E e instalador) | `pnpm run test:edit-android-demo-recording` (los casos con fotogramas reales necesitan `ffmpeg` y `ffprobe`; el render del cursor, además, `HYPERFRAMES_TEST_PROJECT` apuntando a una carpeta preparada con `ensure_tools.py --project <carpeta> --install`; sin eso se saltean) |
 | Helper de `jira-ticket` (`scripts/jira-ticket.py`) | `pnpm run test:jira-ticket` (necesita `pytest`: `python3 -m pip install pytest`) |
 | Frontmatter de una skill o `plugin.json` de un plugin | `pnpm validate-portable-plugins` |
 
