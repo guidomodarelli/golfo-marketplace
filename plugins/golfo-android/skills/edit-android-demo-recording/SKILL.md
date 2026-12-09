@@ -1,27 +1,39 @@
 ---
 name: edit-android-demo-recording
-description: "Edita grabaciones de pantalla de demos Android (MP4 o MOV del emulador o del teléfono): recorta esperas y pantallas de carga sin perder el primer toque, quita el audio, deja leer cada opción, marca con una cinta si la demo usa mocks o el flujo E2E real, la comprime para subirla rápido a GitHub sin pérdida visible y, si se pide, suma un cursor animado con HyperFrames sincronizado con los clics. Usar cuando pidan recortar, acortar, limpiar o preparar un video o screen recording de una app Android para una demo, un PR o GitHub, sacarle el audio o agregarle un puntero o la cinta mock/E2E; también para preparar la toma antes de grabar."
+description: "Edita grabaciones de pantalla de demos Android (MP4 o MOV del emulador o del teléfono): recorta esperas y pantallas de carga sin perder el primer toque, quita el audio, deja leer cada opción, marca con una cinta si la demo usa mocks o el flujo E2E real, la comprime para subirla rápido a GitHub sin pérdida visible y, si se pide, suma un cursor animado con HyperFrames sincronizado con los clics; si el agente maneja el dispositivo con ADB, graba él mismo la toma. Usar cuando pidan grabar, recortar, acortar, limpiar o preparar un video o screen recording de una app Android para una demo, un PR o GitHub, sacarle el audio o agregarle un puntero o la cinta mock/E2E; también para preparar y grabar la toma."
 license: MIT
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
   author: "Guido Modarelli"
   category: "media"
-  tags: "android, video, screen recording, ffmpeg, hyperframes, cursor, mock, e2e"
+  tags: "android, adb, video, screen recording, ffmpeg, hyperframes, cursor, mock, e2e"
 ---
 
 # Editar grabaciones de demos Android
 
-## Preparar una toma
+## Grabar una toma
 
-- Si el usuario va a grabar, anuncia que la pantalla inicial está lista y
-  espera su señal antes de ejecutar la primera acción. Si pide una toma por
-  caso, avisa al terminar y espera la siguiente señal antes de cambiar de caso.
+- Si manejas el dispositivo con ADB, graba tú la toma sin esperar a que el
+  usuario la inicie: deja la pantalla inicial lista, corre
+  `python3 scripts/record_demo.py start --name <demo>` (con `--serial` si hay
+  más de un dispositivo) justo antes de la primera acción y, cuando el
+  resultado del caso quedó en pantalla un par de segundos,
+  `python3 scripts/record_demo.py stop`. `stop` deja la toma como
+  `<demo>-ORIGINAL` en la carpeta de la demo y devuelve el mismo JSON que
+  `demo_workspace.py`, así que sigues editando desde ahí. Con una toma por
+  caso, repite start y stop en cada caso con su propio `--name`. Si devuelve
+  `"hit_time_limit": true`, el `screenrecord` del dispositivo cortó a los
+  180 s: graba el resto en otra toma.
+- Espera la señal del usuario solo si él graba o maneja el dispositivo a mano:
+  anuncia que la pantalla inicial está lista y no ejecutes la primera acción
+  hasta que avise.
 - Parte de la grabación manual o automatizada más completa disponible y
   respeta las preferencias de audio y formato del usuario.
 
 ## Carpeta de trabajo
 
-Antes de editar, corre `python3 scripts/demo_workspace.py <video>`. Crea la
+Antes de editar un video que no grabaste con `record_demo.py` (ese ya la
+crea), corre `python3 scripts/demo_workspace.py <video>`. Crea la
 carpeta del video en Documentos (`Demos Android/<nombre>/`, en Windows, macOS
 y Linux), copia ahí la grabación como `<nombre>-ORIGINAL` y devuelve en JSON
 la ruta de cada etapa: `-RECORTE` (paso 2), `-CURSOR` (paso 3), `-FINAL`
@@ -33,14 +45,18 @@ con el mismo nombre.
 
 ## Herramientas
 
-Antes de editar, corre `python3 scripts/ensure_tools.py` (con
-`--project <carpeta>` si se pide cursor). Solo detecta: lista lo que falta y el
-comando exacto que lo instalaría. Si falta algo, pregunta al usuario una sola
-vez si lo instalas, nombrando cada herramienta y si usa `sudo` (FFmpeg y unzip
-van por el gestor del sistema; HyperFrames y GSAP, en su última versión, y el
-Chrome de HyperFrames quedan en el proyecto y en `~/.cache/hyperframes`). Con
-su sí, repite el comando con `--install`; sin él, no instales y explica qué
-parte de la edición queda sin hacer.
+Antes de grabar o editar, corre `python3 scripts/ensure_tools.py --install`
+(más `--record` si vas a grabar con ADB y `--project <carpeta>` si se pide
+cursor), sin pedir permiso: el usuario ya decidió que se instale lo que haga
+falta. La excepción es una máquina de trabajo (existe `~/.work`): ahí corre
+primero sin `--install` y pregunta una vez antes de instalar. El script detecta primero e instala solo lo que falta, así que con todo
+presente no toca nada. FFmpeg y unzip van por el gestor del sistema; adb, sin
+`sudo`, desde las Platform-Tools oficiales del SDK de Android en la carpeta del
+SDK; HyperFrames y GSAP, en su última versión, y el Chrome de HyperFrames
+quedan en el proyecto y en `~/.cache/hyperframes`. Si `sudo` pide una
+contraseña, pásale al usuario el comando para que lo corra con `! <comando>` y
+sigue cuando termine. Si una instalación falla, informa cuál y qué parte de la
+edición queda sin hacer.
 
 ## Editar y verificar
 

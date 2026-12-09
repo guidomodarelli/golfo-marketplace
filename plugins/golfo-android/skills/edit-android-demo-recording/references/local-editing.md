@@ -2,7 +2,7 @@
 
 Identifica el archivo exacto. Verifica qué pistas y duración tiene con
 `ffprobe`. Si FFmpeg o FFprobe faltan, `scripts/ensure_tools.py` los detecta e
-instala con el acuerdo del usuario (ver «Herramientas» en `SKILL.md`).
+instala sin pedir permiso (ver «Herramientas» en `SKILL.md`).
 
 Para quitar únicamente el audio, copia la pista de video sin recodificar:
 

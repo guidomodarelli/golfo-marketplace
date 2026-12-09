@@ -1,7 +1,10 @@
 """Detect, and on request install, what editing a demo and rendering its cursor need.
 
+With `--record` it also checks adb, which record_demo.py drives the device with; when it
+is missing it installs the official Android SDK platform-tools into the SDK folder.
+
 Without `--install` it only reports what is missing and the exact commands that would
-install it, so the agent can ask the user first. With `--install` it installs only what
+install it. With `--install` (how the skill runs it, without asking) it installs only what
 is missing: FFmpeg, FFprobe and unzip with the system package manager, Node.js, the
 latest `hyperframes` and `gsap` inside the project and the Chrome that HyperFrames
 renders with.
@@ -27,6 +30,7 @@ from constants import (
     PROJECT_PACKAGES,
 )
 from terminal_style import StepPrinter
+import android_sdk
 
 EXIT_MISSING = 1
 EXIT_INSTALL_FAILED = 2
@@ -149,9 +153,19 @@ def chrome_status(project, run):
     return False, "Chrome de HyperFrames: `hyperframes doctor` no lo reportó"
 
 
-def collect_requirements(project, which, run, is_root, system_name):
+def adb_requirement(which):
+    adb = android_sdk.find_adb(which=which)
+    return {
+        "id": "adb", "ok": bool(adb),
+        "detail": f"adb ({adb})" if adb else "falta adb (Android SDK Platform-Tools)",
+        "command": [sys.executable, str(Path(__file__).with_name("android_sdk.py")), "install",
+                    str(android_sdk.default_sdk_root())],
+    }
+
+
+def collect_requirements(project, which, run, is_root, system_name, record=False):
     """Return every requirement with its status and the command that would install it."""
-    requirements = []
+    requirements = [adb_requirement(which)] if record else []
     missing_ffmpeg = [binary for binary in ("ffmpeg", "ffprobe") if not which(binary)]
     requirements.append({
         "id": "ffmpeg", "ok": not missing_ffmpeg,
@@ -241,8 +255,10 @@ def main(argv=None):
                          formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--project", type=Path,
                         help="HyperFrames project for the cursor; adds Node.js, packages and Chrome")
+    parser.add_argument("--record", action="store_true",
+                        help="also check adb, to record the demo from the device (record_demo.py)")
     parser.add_argument("--install", action="store_true",
-                        help="install what is missing (the user already agreed)")
+                        help="install only what is missing, without asking")
     parser.add_argument("--no-input", action="store_true",
                         help="never ask; without --install only report")
     args = parser.parse_args(argv)
@@ -253,7 +269,8 @@ def main(argv=None):
     printer = StepPrinter(total_steps=2)
     printer.banner("Herramientas para editar la demo" + (" y renderizar el cursor" if project else ""))
     printer.step(1, "Detectar lo que hace falta")
-    requirements = collect_requirements(project, shutil.which, run_quiet, is_root, system_name)
+    requirements = collect_requirements(project, shutil.which, run_quiet, is_root, system_name,
+                                        args.record)
     for requirement in requirements:
         printer.status("done" if requirement["ok"] else "missing", requirement["detail"])
     missing = [requirement for requirement in requirements if not requirement["ok"]]
@@ -267,14 +284,15 @@ def main(argv=None):
         for requirement in missing:
             command = " ".join(requirement["command"]) if requirement["command"] else "sin gestor compatible"
             printer.status("skipped", f"{requirement['id']}: {command}")
-        printer.summary(False, "Faltan herramientas: con el acuerdo del usuario, volvé a correr con --install")
+        printer.summary(False, "Faltan herramientas: volvé a correr con --install para instalarlas")
         return EXIT_MISSING
     for requirement in missing:
         if not install(requirement, project, printer):
             printer.summary(False, f"No se pudo instalar {requirement['id']}")
             return EXIT_INSTALL_FAILED
     remaining = [requirement for requirement in collect_requirements(
-        project, shutil.which, run_quiet, is_root, system_name) if not requirement["ok"]]
+        project, shutil.which, run_quiet, is_root, system_name, args.record)
+        if not requirement["ok"]]
     if remaining:
         for requirement in remaining:
             printer.status("error", requirement["detail"])
