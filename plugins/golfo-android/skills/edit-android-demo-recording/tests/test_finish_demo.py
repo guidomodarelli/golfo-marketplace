@@ -106,6 +106,21 @@ class FinishTests(unittest.TestCase):
         self.assertGreater(finish_demo.worst_tile_ssim(self.source, self.source, reference,
                                                        WIDTH, HEIGHT), 0.999)
 
+    def test_measures_ssim_when_the_temporary_path_has_a_colon(self):
+        # Windows temp paths carry a drive colon (C:/...), which FFmpeg reads as an
+        # option separator unless it is escaped.
+        colon_root = self.root / "C:drive"
+        colon_root.mkdir()
+        reference = finish_demo.delivery_filter("none", WIDTH, HEIGHT, None, 30,
+                                                "[1:v]", "[reference]")
+        previous = tempfile.tempdir
+        tempfile.tempdir = str(colon_root)
+        try:
+            ssim = finish_demo.worst_tile_ssim(self.source, self.source, reference, WIDTH, HEIGHT)
+        finally:
+            tempfile.tempdir = previous
+        self.assertGreater(ssim, 0.999)
+
     def run_script(self, *arguments):
         return subprocess.run([sys.executable, str(SCRIPTS / "finish_demo.py"), *map(str, arguments)],
                               capture_output=True, text=True)

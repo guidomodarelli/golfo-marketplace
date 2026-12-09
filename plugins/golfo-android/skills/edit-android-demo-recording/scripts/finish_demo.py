@@ -25,7 +25,7 @@ from constants import (
     SSIM_TILE_MINIMUM_PX,
     SSIM_TILE_RATIO,
 )
-from demo_ribbon import RIBBON_STYLES, find_bold_font, ribbon_filter
+from demo_ribbon import RIBBON_STYLES, escape_filter_value, find_bold_font, ribbon_filter
 
 NO_RIBBON = "none"
 BYTES_PER_MB = 1024 * 1024
@@ -92,7 +92,7 @@ def worst_tile_ssim(encoded, source, reference_graph, width, height):
         for index, (x, y, tile_width, tile_height) in enumerate(boxes):
             crop = f"crop={tile_width}:{tile_height}:{x}:{y}"
             graph.append(f"[e{index}]{crop}[ce{index}];[r{index}]{crop}[cr{index}];"
-                         f"[ce{index}][cr{index}]ssim=stats_file='{stats[index].as_posix()}'")
+                         f"[ce{index}][cr{index}]ssim=stats_file='{escape_filter_value(stats[index].as_posix())}'")
         command = ["ffmpeg", "-v", "error", "-nostdin", "-i", str(encoded), "-i", str(source),
                    "-filter_complex", ";".join(graph), "-f", "null", "-"]
         completed = subprocess.run(command, capture_output=True, text=True)
