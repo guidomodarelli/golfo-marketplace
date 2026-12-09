@@ -41,21 +41,20 @@ CURSOR_COMPONENT_PATH = "assets/hyperframes/demo-cursor.html"
 # 10 MB on free plans and 100 MB on paid ones.
 DELIVERY_CRF_LADDER = (28, 26, 24, 22, 20, 18)
 DELIVERY_PRESET = "slow"
-# Measured inside GITHUB_VIEW_BOX against the scaled, uncompressed frames. 0.968
+# Measured inside DELIVERY_BOX against the scaled, uncompressed frames. 0.95
 # accepts a slightly soft cursor edge as long as text and controls stay readable:
-# on a real emulator demo scaled to 576x1280 it picks CRF 24 (worst tile 0.970,
-# about 215 KB, against 766 KB at full size and CRF 18), between CRF 26 (0.966)
-# and CRF 24.
-DELIVERY_MINIMUM_SSIM = 0.968
+# on a real emulator demo scaled to 450x1000 it picks CRF 28 (worst tile 0.956,
+# about 120 KB, against 766 KB at full size and CRF 18), the option the user chose.
+DELIVERY_MINIMUM_SSIM = 0.95
 SSIM_TILE_RATIO = 2 * ARROW_SIZE_RATIO
 # GitHub renders an attached video with `style="max-height:640px"`, no wider than
-# the comment column (about 880 CSS px on a PR). On a retina screen (2 device pixels
-# per CSS pixel) that box is 1760x1280 device pixels: a portrait phone demo shows
-# about 576x1280 and a landscape one up to 1760 wide. The delivery is scaled down to
-# fit the box (like the "mobile" size of Slingsite, which uses a 450 px width), and
-# SSIM is measured at that size: grain nobody sees there does not force a heavier
-# file, a smeared cursor still shows. Nothing is ever scaled up.
-GITHUB_VIEW_BOX = (1760, 1280)
+# the comment column (about 880 CSS px on a PR, 1760 device pixels on a retina
+# screen). The delivery is scaled down to fit DELIVERY_BOX whatever its orientation,
+# and SSIM is measured at that size: grain nobody sees there does not force a
+# heavier file, a smeared cursor still shows. Nothing is ever scaled up. The height
+# (1000) puts a portrait phone demo at 450 px wide, like the "mobile" size of
+# Slingsite, which the user compared and chose; a landscape demo keeps up to 1760.
+DELIVERY_BOX = (1760, 1000)
 SSIM_TILE_MINIMUM_PX = 64
 GITHUB_VIDEO_LIMIT_MB = 10
 

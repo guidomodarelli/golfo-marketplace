@@ -63,10 +63,10 @@ parte de la edición queda sin hacer.
    `-FINAL` como salida, el último
    paso sobre el video terminado: estampa la cinta en la esquina superior
    derecha y comprime para GitHub en una sola codificación, para no perder
-   calidad dos veces. Antes reduce el video al tamaño en que GitHub lo
-   muestra en una pantalla retina (como mucho 1760×1280 px, vertical u
-   horizontal; nunca lo agranda, y `--keep-size` conserva el original si el
-   usuario lo pide). Elige el archivo más liviano cuyo peor
+   calidad dos veces. Antes reduce el video para que entre en 1760×1000 px:
+   una demo vertical de teléfono queda en 450 px de ancho y una horizontal
+   conserva hasta 1760 (nunca lo agranda, y `--keep-size` conserva el
+   original si el usuario lo pide). Elige el archivo más liviano cuyo peor
    fragmento, del doble del cursor, se sigue leyendo como el original a ese
    tamaño (SSIM; acepta un borde del cursor apenas suave) y entra en `--max-mb`
    (10 por defecto, el límite de GitHub gratis; 100 en planes pagos). Si

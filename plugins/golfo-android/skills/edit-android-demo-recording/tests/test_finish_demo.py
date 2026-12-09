@@ -40,7 +40,7 @@ class TileTests(unittest.TestCase):
             self.assertGreaterEqual(max(y for _, y, *_ in boxes) + tile_height, height - 1)
 
     def test_fit_box_scales_down_either_orientation_and_stays_even(self):
-        self.assertEqual(finish_demo.fit_box(1080, 2400), (576, 1280))
+        self.assertEqual(finish_demo.fit_box(1080, 2400), (450, 1000))
         self.assertEqual(finish_demo.fit_box(1920, 1080), (1760, 990))
         self.assertEqual(finish_demo.fit_box(2400, 1080), (1760, 792))
         self.assertEqual(finish_demo.fit_box(1280, 720), (1280, 720))
@@ -52,9 +52,9 @@ class TileTests(unittest.TestCase):
             self.assertLessEqual(fitted_width, max(2, box[0]))
             self.assertGreaterEqual(fitted_height, 2)
 
-    def test_view_size_is_no_larger_than_github_shows_it(self):
-        self.assertEqual(finish_demo.view_size(1080, 2400), (576, 1280))
-        self.assertEqual(finish_demo.view_size(576, 1280), (576, 1280))
+    def test_view_size_is_no_larger_than_the_delivery_box(self):
+        self.assertEqual(finish_demo.view_size(1080, 2400), (450, 1000))
+        self.assertEqual(finish_demo.view_size(450, 1000), (450, 1000))
         self.assertEqual(finish_demo.view_size(360, 720), (360, 720))
 
     def test_scales_before_the_ribbon_when_the_size_changes(self):
@@ -123,7 +123,7 @@ class FinishTests(unittest.TestCase):
             self.assertTrue(all(abs(channel - 128) < 8 for channel in pixel(video, 5, 20, HEIGHT - 20)))
         self.assertTrue(all(abs(channel - 128) < 8 for channel in pixel(plain, 5, *on_band)))
 
-    def test_tall_source_is_scaled_to_the_github_view_box(self):
+    def test_tall_source_is_scaled_to_the_delivery_box(self):
         wide = self.root / "wide.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
                         "testsrc2=s=1080x2400:r=30", "-frames:v", "6", "-pix_fmt", "yuv420p",
@@ -132,8 +132,8 @@ class FinishTests(unittest.TestCase):
         # testsrc2 is busier than any phone screen: this test checks the size, not the
         # quality threshold, so any SSIM passes.
         result = finish_demo.finish(wide, scaled, "e2e", font_file=self.font, minimum_ssim=0)
-        self.assertEqual((result["width"], result["height"]), (576, 1280))
-        self.assertEqual(finish_demo.video_stream(scaled)[:2], (576, 1280))
+        self.assertEqual((result["width"], result["height"]), (450, 1000))
+        self.assertEqual(finish_demo.video_stream(scaled)[:2], (450, 1000))
         finish_demo.finish(wide, kept, "none", minimum_ssim=0, box=None)
         self.assertEqual(finish_demo.video_stream(kept)[:2], (1080, 2400))
         self.assertLess(scaled.stat().st_size, kept.stat().st_size)
