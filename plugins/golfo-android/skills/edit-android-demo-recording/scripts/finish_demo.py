@@ -7,12 +7,12 @@ runs on every tile of every frame, each tile twice the cursor: compression smear
 small fast things first (the moving cursor, scrolling text), and a full-frame score
 would hide them behind the still parts of the screen.
 
-The delivery is first scaled down to `--width` (`DELIVERY_MAX_WIDTH`, about the device
-pixels GitHub uses to show a phone demo; never scaled up) and the ribbon is drawn at
-that size. SSIM is measured at no more than `GITHUB_VIEW_WIDTH`, so grain nobody sees
-there does not force a heavier file.
+The delivery is first scaled down to fit `GITHUB_VIEW_BOX`, the device pixels GitHub
+uses to show a video on a retina screen, whatever its orientation (never scaled up;
+`--keep-size` skips it), and the ribbon is drawn at that size. SSIM is measured inside
+the same box, so grain nobody sees there does not force a heavier file.
 
-Usage: finish_demo.py <input> <output> --ribbon mock|e2e|none [--width 540|0]
+Usage: finish_demo.py <input> <output> --ribbon mock|e2e|none [--keep-size]
        [--max-mb 10] [--font <file.ttf>]
 """
 
@@ -25,12 +25,11 @@ from pathlib import Path
 
 from constants import (
     DELIVERY_CRF_LADDER,
-    DELIVERY_MAX_WIDTH,
     DELIVERY_MINIMUM_SSIM,
     DELIVERY_PRESET,
     GITHUB_VIDEO_LIMIT_MB,
     SSIM_TILE_MINIMUM_PX,
-    GITHUB_VIEW_WIDTH,
+    GITHUB_VIEW_BOX,
     SSIM_TILE_RATIO,
 )
 from demo_ribbon import RIBBON_STYLES, escape_filter_value, find_bold_font, ribbon_filter
@@ -55,13 +54,15 @@ def video_stream(video):
     return int(width), int(height), round(int(numerator) / int(denominator or 1))
 
 
-def fit_width(width, height, max_width):
-    """Even frame size scaled down to `max_width`, keeping the aspect ratio; a frame
-    already narrower (or `max_width` 0 or None) keeps its size."""
-    if not max_width or width <= max_width:
+def fit_box(width, height, box=GITHUB_VIEW_BOX):
+    """Even frame size scaled down to fit `box` (max width, max height), keeping the
+    aspect ratio; a frame that already fits (or `box` None) keeps its size."""
+    if box is None:
         return width, height
-    scaled_width = max(2, max_width & ~1)
-    return scaled_width, max(2, round(height * scaled_width / width) & ~1)
+    scale = min(1, box[0] / width, box[1] / height)
+    if scale == 1:
+        return width, height
+    return max(2, round(width * scale) & ~1), max(2, round(height * scale) & ~1)
 
 
 def delivery_filter(ribbon, width, height, font_file, fps, source="[0:v]", output="[video]",
@@ -105,8 +106,8 @@ def tile_boxes(width, height):
 
 
 def view_size(width, height):
-    """Frame size the SSIM check measures: no wider than GitHub shows it."""
-    return fit_width(width, height, GITHUB_VIEW_WIDTH)
+    """Frame size the SSIM check measures: no larger than GitHub shows it."""
+    return fit_box(width, height, GITHUB_VIEW_BOX)
 
 
 def worst_tile_ssim(encoded, source, reference_graph, width, height):
@@ -141,11 +142,11 @@ def worst_tile_ssim(encoded, source, reference_graph, width, height):
 
 def finish(source, output, ribbon, max_mb=GITHUB_VIDEO_LIMIT_MB, font_file=None,
            crf_ladder=DELIVERY_CRF_LADDER, minimum_ssim=DELIVERY_MINIMUM_SSIM,
-           max_width=DELIVERY_MAX_WIDTH):
+           box=GITHUB_VIEW_BOX):
     """Encode the delivery and return `{crf, ssim, megabytes, width, height}` of the
-    encode kept. `max_width` 0 or None keeps the source size."""
+    encode kept. `box` None keeps the source size."""
     source_width, source_height, fps = video_stream(source)
-    width, height = fit_width(source_width, source_height, max_width)
+    width, height = fit_box(source_width, source_height, box)
     font = None if ribbon == NO_RIBBON else (font_file or find_bold_font())
     source_size = (source_width, source_height)
     graph = delivery_filter(ribbon, width, height, font, fps, source_size=source_size)
@@ -182,7 +183,7 @@ def finish(source, output, ribbon, max_mb=GITHUB_VIDEO_LIMIT_MB, font_file=None,
     tried = "; ".join(f"CRF {crf}: SSIM {ssim:.4f}, {size / BYTES_PER_MB:.1f} MB"
                       for crf, (_, ssim, size) in sorted(attempts.items(), reverse=True))
     raise ValueError(f"No encode of {source} keeps the worst tile at SSIM >= {minimum_ssim} "
-                     f"under {max_mb} MB ({tried}). Shorten the demo, lower --width "
+                     f"under {max_mb} MB ({tried}). Shorten the demo "
                      f"or raise --max-mb (100 on paid GitHub plans).")
 
 
@@ -196,20 +197,18 @@ def main():
                              "none: no ribbon")
     parser.add_argument("--max-mb", type=float, default=GITHUB_VIDEO_LIMIT_MB,
                         help=f"size limit in MB (default {GITHUB_VIDEO_LIMIT_MB}, GitHub free plans)")
-    parser.add_argument("--width", type=int, default=DELIVERY_MAX_WIDTH,
-                        help=f"scale down to this width (default {DELIVERY_MAX_WIDTH}, about "
-                             "what GitHub shows); 0 keeps the source size")
+    parser.add_argument("--keep-size", action="store_true",
+                        help="keep the source size instead of fitting it to the "
+                             f"{GITHUB_VIEW_BOX[0]}x{GITHUB_VIEW_BOX[1]} px GitHub shows")
     parser.add_argument("--font", help="bold font file for the ribbon label")
     args = parser.parse_args()
     if args.input.resolve() == args.output.resolve():
         parser.error("write the delivery to a new file; the input stays as it is")
     if args.max_mb <= 0:
         parser.error("--max-mb must be greater than zero")
-    if args.width < 0 or 0 < args.width < 2:
-        parser.error("--width must be 0 (keep the source size) or at least 2")
     try:
         result = finish(args.input, args.output, args.ribbon, args.max_mb, args.font,
-                        max_width=args.width)
+                        box=None if args.keep_size else GITHUB_VIEW_BOX)
     except ValueError as error:
         print(f"finish_demo: {error}", file=sys.stderr)
         return 1

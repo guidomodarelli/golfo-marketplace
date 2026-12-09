@@ -41,18 +41,21 @@ CURSOR_COMPONENT_PATH = "assets/hyperframes/demo-cursor.html"
 # 10 MB on free plans and 100 MB on paid ones.
 DELIVERY_CRF_LADDER = (28, 26, 24, 22, 20, 18)
 DELIVERY_PRESET = "slow"
-# Measured at GITHUB_VIEW_WIDTH against the scaled, uncompressed frames. 0.97
+# Measured inside GITHUB_VIEW_BOX against the scaled, uncompressed frames. 0.968
 # accepts a slightly soft cursor edge as long as text and controls stay readable:
-# on a real emulator demo scaled to 540 px it picks CRF 24 (about 190 KB, against
-# 766 KB at full size and CRF 18).
-DELIVERY_MINIMUM_SSIM = 0.97
+# on a real emulator demo scaled to 576x1280 it picks CRF 24 (worst tile 0.970,
+# about 215 KB, against 766 KB at full size and CRF 18), between CRF 26 (0.966)
+# and CRF 24.
+DELIVERY_MINIMUM_SSIM = 0.968
 SSIM_TILE_RATIO = 2 * ARROW_SIZE_RATIO
-# GitHub plays a portrait phone demo some 270-290 CSS px wide, about 540 device
-# pixels on a retina screen. The delivery is scaled down to that width (like the
-# "mobile" size of Slingsite, which uses 450), and SSIM is measured at it: grain
-# nobody sees at that size does not force a heavier file, a smeared cursor still shows.
-GITHUB_VIEW_WIDTH = 540
-DELIVERY_MAX_WIDTH = GITHUB_VIEW_WIDTH
+# GitHub renders an attached video with `style="max-height:640px"`, no wider than
+# the comment column (about 880 CSS px on a PR). On a retina screen (2 device pixels
+# per CSS pixel) that box is 1760x1280 device pixels: a portrait phone demo shows
+# about 576x1280 and a landscape one up to 1760 wide. The delivery is scaled down to
+# fit the box (like the "mobile" size of Slingsite, which uses a 450 px width), and
+# SSIM is measured at that size: grain nobody sees there does not force a heavier
+# file, a smeared cursor still shows. Nothing is ever scaled up.
+GITHUB_VIEW_BOX = (1760, 1280)
 SSIM_TILE_MINIMUM_PX = 64
 GITHUB_VIDEO_LIMIT_MB = 10
 
