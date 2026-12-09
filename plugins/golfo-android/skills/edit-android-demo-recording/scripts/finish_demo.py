@@ -5,7 +5,9 @@ script searches H.264 qualities (`DELIVERY_CRF_LADDER`) and keeps the smallest e
 SSIM against the source with the same ribbon, reaches `DELIVERY_MINIMUM_SSIM`. SSIM
 runs on every tile of every frame, each tile twice the cursor: compression smears
 small fast things first (the moving cursor, scrolling text), and a full-frame score
-would hide them behind the still parts of the screen.
+would hide them behind the still parts of the screen. Both videos are first shrunk
+to `SSIM_VIEW_SCALE`, about the size GitHub shows them, so grain that nobody sees
+there does not force a heavier file.
 
 Usage: finish_demo.py <input> <output> --ribbon mock|e2e|none [--max-mb 10] [--font <file.ttf>]
 """
@@ -24,6 +26,7 @@ from constants import (
     GITHUB_VIDEO_LIMIT_MB,
     SSIM_TILE_MINIMUM_PX,
     SSIM_TILE_RATIO,
+    SSIM_VIEW_SCALE,
 )
 from demo_ribbon import RIBBON_STYLES, escape_filter_value, find_bold_font, ribbon_filter
 
@@ -80,15 +83,23 @@ def tile_boxes(width, height):
             for y in starts(height, tile_height) for x in starts(width, tile_width)]
 
 
+def view_size(width, height, scale=SSIM_VIEW_SCALE):
+    """Even frame size at the viewing scale the SSIM check measures."""
+    return max(2, round(width * scale) & ~1), max(2, round(height * scale) & ~1)
+
+
 def worst_tile_ssim(encoded, source, reference_graph, width, height):
-    """Lowest SSIM of any tile in any frame of `encoded` against the reference."""
-    boxes = tile_boxes(width, height)
+    """Lowest SSIM of any tile in any frame of `encoded` against the reference, both
+    shrunk to the viewing scale."""
+    view_width, view_height = view_size(width, height)
+    shrink = f"scale={view_width}:{view_height}:flags=area"
+    boxes = tile_boxes(view_width, view_height)
     count = len(boxes)
     with tempfile.TemporaryDirectory() as directory:
         stats = [Path(directory) / f"tile-{index}.log" for index in range(count)]
         graph = [reference_graph,
-                 f"[0:v]format=yuv420p,split={count}" + "".join(f"[e{i}]" for i in range(count)),
-                 f"[reference]split={count}" + "".join(f"[r{i}]" for i in range(count))]
+                 f"[0:v]format=yuv420p,{shrink},split={count}" + "".join(f"[e{i}]" for i in range(count)),
+                 f"[reference]{shrink},split={count}" + "".join(f"[r{i}]" for i in range(count))]
         for index, (x, y, tile_width, tile_height) in enumerate(boxes):
             crop = f"crop={tile_width}:{tile_height}:{x}:{y}"
             graph.append(f"[e{index}]{crop}[ce{index}];[r{index}]{crop}[cr{index}];"
