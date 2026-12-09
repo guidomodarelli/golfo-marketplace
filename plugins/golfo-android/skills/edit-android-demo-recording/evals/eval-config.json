@@ -72,16 +72,16 @@
     {
       "id": "pausa-desplaza-solo-clics-posteriores",
       "description": "Recompila una pausa desde los fotogramas de origen.",
-      "input": "Mi demo corre a 30 fps. Tengo un clic a los 2,0 s y otro a los 4,0 s. Quiero sumar 9 fotogramas de pausa entre ambos desde la línea de tiempo editable y preparar el nuevo render. Decime los dos tiempos resultantes y cómo regenerás el cursor. Describí el procedimiento sin crear archivos.",
+      "input": "Mi demo corre a 30 fps. Tengo un clic a los 1,0 s y otro a los 2,0 s. Quiero sumar 9 fotogramas de pausa entre ambos desde la línea de tiempo editable y preparar el nuevo render. Decime los dos tiempos resultantes y cómo regenerás el cursor. Describí el procedimiento sin crear archivos.",
       "assertions": [
         {
           "type": "regex",
-          "pattern": "2[.,]0",
+          "pattern": "1[.,]0",
           "description": "Mantiene el tiempo del primer clic"
         },
         {
           "type": "regex",
-          "pattern": "4[.,]3",
+          "pattern": "2[.,]3",
           "description": "Desplaza el segundo clic 300 ms"
         },
         {
@@ -264,6 +264,28 @@
             "/tmp/"
           ],
           "description": "No guarda etapas en carpetas temporales"
+        }
+      ]
+    },
+    {
+      "id": "recorte-sin-espera-antes-de-mover",
+      "description": "Recorta la espera con el cursor quieto antes del toque en vez de conservarla.",
+      "input": "En mi grabación Android el botón Pagar ya está listo y estable a los 1,0 s, pero recién lo toco a los 3,5 s: de 1,0 a 3,5 s no pasa nada en pantalla. Voy a pedir el cursor. Decime qué tramo dejás en el recorte, cuánto puede esperar como máximo la flecha quieta antes de empezar a moverse y cuánto como mínimo tiene que verse antes de moverse. No ejecutes comandos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(cort|recort|quit|elimin|acort|sac)[a-zá]*",
+          "description": "Corta la espera"
+        },
+        {
+          "type": "regex",
+          "pattern": "800[ ]*ms|0[.,]8[ ]*s",
+          "description": "Tope de 800 ms quieta antes de moverse"
+        },
+        {
+          "type": "regex",
+          "pattern": "300[ ]*ms|0[.,]3[ ]*s",
+          "description": "Mínimo de 300 ms para ver la flecha"
         }
       ]
     }

@@ -10,8 +10,8 @@ origen cuando la entrega sea para GitHub en tamaño original.
   "fps": 30,
   "source_frames": 300,
   "segments": [
-    { "start": 0, "end": 42, "hold_before": 6 },
-    { "start": 120, "end": 202, "hold_after": 9 },
+    { "start": 0, "end": 30, "hold_before": 6 },
+    { "start": 190, "end": 202, "hold_after": 6 },
     { "start": 202, "end": 280 }
   ],
   "clicks": [
@@ -27,7 +27,8 @@ origen cuando la entrega sea para GitHub en tamaño original.
   primer o el último fotograma real del segmento.
 - `frame` referencia el toque en la fuente. `x` e `y` se miden en píxeles de
   esa fuente. `approach_frame` fija el inicio del movimiento y puede marcar
-  cuándo queda abierto un menú. Usa `move_ms` para ajustar su duración.
+  cuándo queda abierto un menú. Usa `move_ms` para ajustar su duración y
+  `max_idle_ms` para subir el tope de espera de ese clic (ver abajo).
 - `cursor` es opcional: `seed` fija el recorrido (7 por defecto) y
   `start_x`/`start_y`, juntos, el punto de reposo inicial. Sin ellos, la
   flecha arranca abajo y a la derecha del primer clic. Activa
@@ -37,6 +38,18 @@ origen cuando la entrega sea para GitHub en tamaño original.
   un fotograma estable anterior al toque y agrega `hold_after`. El
   compilador desplaza los clics posteriores y rechaza un corte que borra
   un clic o su inicio de aproximación.
+
+- Tiempo quieto antes de moverse: el compilador mide, por clic, cuánto queda
+  la flecha quieta antes de empezar a moverse (`idle_before_ms` en la salida;
+  se cuenta desde el inicio del video o desde el fin del toque anterior). La
+  primera flecha debe verse al menos 300 ms antes de moverse y ninguna espera
+  puede pasar de 800 ms: si no, el video parece lento. Con una espera mayor
+  falla con el clic y los segundos de la salida entre los que cortar (por
+  ejemplo, `clicks[1]: the cursor stays still 1480 ms ... cut the still frames
+  between 1.020 s and 2.500 s`): corta esos fotogramas quietos con otro
+  segmento y recompila. Si el primer movimiento arranca antes de los 300 ms,
+  agrega `hold_before` al primer segmento. Solo si el usuario pide ese tiempo
+  para leer, sube el tope de ese clic con `max_idle_ms` (milisegundos).
 
 Ejecuta `python3 scripts/compile_timeline.py timeline.json` usando la
 [ruta del compilador](../scripts/compile_timeline.py) de la skill. El JSON

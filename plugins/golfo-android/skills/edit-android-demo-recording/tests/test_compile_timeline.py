@@ -18,7 +18,7 @@ PLAN = {
     "fps": 10,
     "source_frames": 12,
     "segments": [
-        {"start": 1, "end": 4, "hold_before": 1, "hold_after": 2},
+        {"start": 1, "end": 4, "hold_before": 7, "hold_after": 2},
         {"start": 7, "end": 11},
     ],
     "clicks": [
@@ -37,8 +37,52 @@ class CompileTimelineTests(unittest.TestCase):
         self.assertEqual(after["frames"], before["frames"] + 3)
         self.assertEqual(after["clicks"][0], before["clicks"][0])
         self.assertEqual(after["clicks"][1], {
-            "frame": 11, "at": 1.1, "approach_at": 0.9, "x": 9, "y": 8, "move_ms": 170,
+            "frame": 17, "at": 1.7, "approach_at": 1.5, "x": 9, "y": 8, "move_ms": 170,
+            "idle_before_ms": 580,
         })
+
+    def test_records_idle_before_each_cursor_move(self):
+        clicks = MODULE.compile_timeline(PLAN)["clicks"]
+        self.assertEqual([click["idle_before_ms"] for click in clicks], [350, 280])
+
+    def test_rejects_a_long_still_wait_naming_the_click_and_the_seconds(self):
+        updated = copy.deepcopy(PLAN)
+        updated["segments"][0]["hold_before"] = 25
+        with self.assertRaisesRegex(
+                ValueError, r"clicks\[0\].*still 2[0-9]{3} ms.*start of the video.*between 0\.000 s and 2\.1"):
+            MODULE.compile_timeline(updated)
+        updated = copy.deepcopy(PLAN)
+        updated["segments"][0]["hold_after"] += 10
+        with self.assertRaisesRegex(
+                ValueError, r"clicks\[1\].*still 1[0-9]{3} ms.*press of clicks\[0\].*between 0\.920 s"):
+            MODULE.compile_timeline(updated)
+
+    def test_rejects_a_first_move_before_the_arrow_can_be_seen(self):
+        updated = copy.deepcopy(PLAN)
+        updated["segments"][0]["hold_before"] = 1
+        with self.assertRaisesRegex(ValueError, r"clicks\[0\].*0 ms into the video.*hold_before"):
+            MODULE.compile_timeline(updated)
+
+    def test_max_idle_ms_lets_one_click_wait_longer(self):
+        updated = copy.deepcopy(PLAN)
+        updated["segments"][0]["hold_before"] = 25
+        updated["clicks"][0]["max_idle_ms"] = 3000
+        compiled = MODULE.compile_timeline(updated)
+        self.assertEqual(compiled["clicks"][0]["max_idle_ms"], 3000)
+        self.assertGreater(compiled["clicks"][0]["idle_before_ms"], MODULE.CURSOR_IDLE_MAX_MS)
+        updated["clicks"][0]["max_idle_ms"] = 0
+        with self.assertRaisesRegex(ValueError, r"clicks\[0\].max_idle_ms"):
+            MODULE.compile_timeline(updated)
+
+    def test_menu_click_with_approach_frame_passes_and_measures_from_the_opening(self):
+        plan = {
+            "fps": 10, "source_frames": 40,
+            "segments": [{"start": 0, "end": 40}],
+            "clicks": [{"frame": 9, "x": 4, "y": 5},
+                       {"frame": 22, "approach_frame": 17, "x": 9, "y": 8, "move_ms": 330}],
+        }
+        clicks = MODULE.compile_timeline(plan)["clicks"]
+        self.assertEqual(clicks[1]["idle_before_ms"], 680)
 
     def test_rejects_cut_that_removes_click(self):
         updated = copy.deepcopy(PLAN)
@@ -99,7 +143,7 @@ class CompileTimelineTests(unittest.TestCase):
             "-fps_mode", "passthrough", *output,
         ])
         frame_bytes = 16 * 16 * 3
-        expected_frames = (1, 1, 2, 3, 3, 3, 7, 8, 9, 10)
+        expected_frames = (1,) * 8 + (2, 3, 3, 3, 7, 8, 9, 10)
         self.assertEqual(edited_pixels, b"".join(
             source_pixels[frame * frame_bytes:(frame + 1) * frame_bytes]
             for frame in expected_frames
