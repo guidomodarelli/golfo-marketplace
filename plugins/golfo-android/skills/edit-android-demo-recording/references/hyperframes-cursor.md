@@ -36,6 +36,10 @@ de `hyperframes` y `gsap` y el Chrome de render) las detecta e instala
      movimiento arranca ahí, dura `move_ms` y el resto es lectura sobre la
      opción. Si hace falta más lectura, prolonga el estado abierto en la base
      con `hold_after` y recompila; el compilador desplaza los clics siguientes.
+   - No dejes la flecha quieta antes de moverse más de lo necesario: respeta
+     [tiempo quieto antes de moverse](timeline.md#tiempo-quieto-antes-de-moverse),
+     que el compilador exige. El tiempo de lectura de un menú va después de
+     que la flecha llega.
    - Para variar el recorrido, cambia la semilla; para que la flecha arranque
      fuera del texto, fija `cursor.start_x` y `cursor.start_y`.
 4. Desde la carpeta del proyecto, con `DO_NOT_TRACK=1

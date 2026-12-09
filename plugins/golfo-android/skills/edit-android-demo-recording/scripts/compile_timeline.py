@@ -4,7 +4,8 @@ import argparse
 import json
 from pathlib import Path
 
-from cursor_path import DEFAULT_SEED
+from constants import CURSOR_FIRST_IDLE_MIN_MS, CURSOR_IDLE_MAX_MS, PRESS_MS
+from cursor_path import DEFAULT_SEED, plan_moves
 from hyperframes_project import write_project
 
 
@@ -72,7 +73,7 @@ def compile_timeline(plan):
     previous_frame = -1
     for index, click in enumerate(plan["clicks"]):
         label = f"clicks[{index}]"
-        require_fields(click, {"frame", "x", "y"}, {"approach_frame", "move_ms"}, label)
+        require_fields(click, {"frame", "x", "y"}, {"approach_frame", "move_ms", "max_idle_ms"}, label)
         frame = integer(click["frame"], f"{label}.frame")
         if frame <= previous_frame:
             raise ValueError(f"{label}.frame must be later than the previous click")
@@ -90,9 +91,12 @@ def compile_timeline(plan):
             mapped["approach_at"] = project_frame(frame_ranges, approach, f"{label}.approach_frame") / fps
         if "move_ms" in click:
             mapped["move_ms"] = integer(click["move_ms"], f"{label}.move_ms", 1)
+        if "max_idle_ms" in click:
+            mapped["max_idle_ms"] = integer(click["max_idle_ms"], f"{label}.max_idle_ms", 1)
         clicks.append(mapped)
         previous_frame = frame
 
+    check_idle(clicks)
     return {
         "fps": fps,
         "frames": output_frames,
@@ -101,6 +105,33 @@ def compile_timeline(plan):
         "clicks": clicks,
         "cursor": compile_cursor(plan.get("cursor", {})),
     }
+
+
+def check_idle(clicks):
+    """Record how long the cursor stays still before each move and reject a slow wait.
+
+    The arrow is visible from the first frame: before the first move it must be seen for
+    at least CURSOR_FIRST_IDLE_MIN_MS, and no move may wait longer than CURSOR_IDLE_MAX_MS
+    (or the click's own `max_idle_ms`) after the previous press, or the video looks slow.
+    """
+    moves = plan_moves(clicks, (0.0, 0.0))
+    previous_end = 0.0
+    for index, (click, move) in enumerate(zip(clicks, moves)):
+        idle_ms = round((move["start"] - previous_end) * 1000)
+        click["idle_before_ms"] = idle_ms
+        limit = click.get("max_idle_ms", CURSOR_IDLE_MAX_MS)
+        since = "the start of the video" if index == 0 else f"the press of clicks[{index - 1}]"
+        if index == 0 and idle_ms < CURSOR_FIRST_IDLE_MIN_MS:
+            raise ValueError(f"clicks[0]: the cursor starts moving {idle_ms} ms into the video, "
+                             f"before it can be seen (minimum {CURSOR_FIRST_IDLE_MIN_MS} ms): add "
+                             f"hold_before to the first segment")
+        if idle_ms > limit:
+            raise ValueError(f"clicks[{index}]: the cursor stays still {idle_ms} ms after {since} "
+                             f"before moving (maximum {limit} ms), so the demo looks slow: cut "
+                             f"the still frames between {previous_end:.3f} s and {move['start']:.3f} s "
+                             f"of the output, or set max_idle_ms on this click only if the user "
+                             f"wants that time to read")
+        previous_end = click["at"] + PRESS_MS / 1000
 
 
 def compile_cursor(cursor):

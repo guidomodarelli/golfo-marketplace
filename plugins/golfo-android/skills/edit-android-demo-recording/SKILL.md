@@ -3,7 +3,7 @@ name: edit-android-demo-recording
 description: "Edita grabaciones de pantalla de demos Android (MP4 o MOV del emulador o del teléfono): recorta esperas y pantallas de carga sin perder el primer toque, quita el audio, deja leer cada opción, marca con una cinta si la demo usa mocks o el flujo E2E real, la comprime para subirla rápido a GitHub sin pérdida visible y, si se pide, suma un cursor animado con HyperFrames sincronizado con los clics; si el agente maneja el dispositivo con ADB, graba él mismo la toma. Usar cuando pidan grabar, recortar, acortar, limpiar o preparar un video o screen recording de una app Android para una demo, un PR o GitHub, sacarle el audio o agregarle un puntero o la cinta mock/E2E; también para preparar y grabar la toma."
 license: MIT
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
   author: "Guido Modarelli"
   category: "media"
   tags: "android, adb, video, screen recording, ffmpeg, hyperframes, cursor, mock, e2e"
@@ -69,7 +69,9 @@ edición queda sin hacer.
 2. Recorta esperas, pantallas ajenas y repeticiones, y quita todas las cargas
    (spinners, skeletons, splash y barras de progreso) para que la demo fluya:
    del toque pasa directo a la pantalla ya cargada. Conserva las interacciones
-   y deja tiempo para leer cada texto. Usa [edición local](references/local-editing.md)
+   y deja tiempo para leer cada texto, sin dejar el cursor quieto de más antes
+   de moverse ([tiempo quieto](references/timeline.md#tiempo-quieto-antes-de-moverse)).
+   Usa [edición local](references/local-editing.md)
    para inspeccionar fotogramas y quitar audio con FFmpeg. El resultado es la
    etapa `-RECORTE`.
 3. Si se pide un cursor, genera el proyecto con `compile_timeline.py

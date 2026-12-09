@@ -10,8 +10,8 @@ origen cuando la entrega sea para GitHub en tamaño original.
   "fps": 30,
   "source_frames": 300,
   "segments": [
-    { "start": 0, "end": 42, "hold_before": 6 },
-    { "start": 120, "end": 202, "hold_after": 9 },
+    { "start": 0, "end": 30, "hold_before": 6 },
+    { "start": 190, "end": 202, "hold_after": 6 },
     { "start": 202, "end": 280 }
   ],
   "clicks": [
@@ -27,7 +27,9 @@ origen cuando la entrega sea para GitHub en tamaño original.
   primer o el último fotograma real del segmento.
 - `frame` referencia el toque en la fuente. `x` e `y` se miden en píxeles de
   esa fuente. `approach_frame` fija el inicio del movimiento y puede marcar
-  cuándo queda abierto un menú. Usa `move_ms` para ajustar su duración.
+  cuándo queda abierto un menú. Usa `move_ms` para ajustar su duración y
+  `max_idle_ms` para subir el tope de espera de ese clic (ver
+  [tiempo quieto antes de moverse](#tiempo-quieto-antes-de-moverse)).
 - `cursor` es opcional: `seed` fija el recorrido (7 por defecto) y
   `start_x`/`start_y`, juntos, el punto de reposo inicial. Sin ellos, la
   flecha arranca abajo y a la derecha del primer clic. Activa
@@ -37,6 +39,34 @@ origen cuando la entrega sea para GitHub en tamaño original.
   un fotograma estable anterior al toque y agrega `hold_after`. El
   compilador desplaza los clics posteriores y rechaza un corte que borra
   un clic o su inicio de aproximación.
+
+## Tiempo quieto antes de moverse
+
+El compilador mide, por clic, cuánto queda la flecha quieta antes de empezar
+a moverse (`idle_before_ms` en la salida). Se cuenta desde el inicio del video
+o desde el fin del toque anterior (`PRESS_MS`), y no desde el toque. Los
+límites viven en `CURSOR_FIRST_IDLE_MIN_MS` (300 ms) y `CURSOR_IDLE_MAX_MS`
+(800 ms) de [`constants.py`](../scripts/constants.py):
+
+- La primera flecha debe verse al menos 300 ms antes de moverse; si no,
+  falla y pide agregar `hold_before` al primer segmento.
+- Ninguna espera puede pasar de 800 ms: si no, el video parece lento. Falla
+  con el clic y los segundos de la salida entre los que cortar (por ejemplo,
+  `clicks[1]: the cursor stays still 1480 ms ... cut the still frames between
+  1.020 s and 2.500 s`); corta esos fotogramas quietos con otro segmento y
+  recompila.
+- Solo si el usuario pide ese tiempo para leer, sube el tope de ese clic con
+  `max_idle_ms` (milisegundos).
+
+Esa espera no es todo lo que queda antes del toque: tras ella la flecha se
+mueve `move_ms` (300 ms por defecto) y se detiene `DEFAULT_DWELL_MS` (150 ms)
+sobre el objetivo. Entre el fin del toque anterior (o el inicio del video) y
+un clic sin `approach_frame` deja, por tanto, espera + `move_ms` + 150 ms: con
+los valores por defecto, de 750 a 1250 ms para el primer clic y hasta 1250 ms
+para los demás. En el ejemplo, el primer toque (fotograma 24, más 6 de
+`hold_before`) cae en 1,0 s de la salida, la flecha se mueve 260 ms y se
+detiene 150 ms, así que espera 590 ms. Con `approach_frame` el movimiento
+arranca en ese fotograma y la espera se mide hasta él.
 
 Ejecuta `python3 scripts/compile_timeline.py timeline.json` usando la
 [ruta del compilador](../scripts/compile_timeline.py) de la skill. El JSON
