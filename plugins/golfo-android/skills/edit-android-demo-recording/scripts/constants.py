@@ -101,6 +101,9 @@ SKILL_REMOTE_URL = ("https://raw.githubusercontent.com/guidomodarelli/golfo-mark
                     "plugins/golfo-android/skills/edit-android-demo-recording/SKILL.md")
 SKILL_REMOTE_URL_ENVIRONMENT = "GOLFO_SKILL_REMOTE_URL"
 SKILL_REMOTE_TIMEOUT_SECONDS = 4
+# Any non-empty value skips the comparison with the published version (and the network):
+# repository CI, which runs from a checkout, must not depend on the moving remote version.
+SKILL_VERSION_CHECK_SKIP_ENVIRONMENT = "GOLFO_SKILL_SKIP_VERSION_CHECK"
 
 # Checks of verify_demo.py. Sample points sit on the ribbon band, beside its label, as
 # fractions of the video's short side: along the band's axis and across it, far enough

@@ -16,7 +16,10 @@ It also compares the installed `metadata.version` of the skill with the one publ
 requirement: with `--install` the update command of the agent that installed it runs when
 that is certain (the copy lives in its plugin folder and its CLI exists), otherwise the
 commands of every agent are printed. Open sessions must restart to load the new version.
-Without network it only warns that it could not compare.
+Without network it only warns that it could not compare. A copy that no agent installed
+(a repository checkout, CI) only warns that it is behind: it is not a requirement, because
+no agent command could update it. Setting `GOLFO_SKILL_SKIP_VERSION_CHECK` to any
+non-empty value skips the comparison, and the network, altogether (repository CI sets it).
 
 Exit codes: 0 everything present, 1 something missing (nothing installed),
 2 an installation failed, 64 invalid arguments.
@@ -37,6 +40,7 @@ from constants import (
     NODE_MINIMUM_VERSION,
     PACKAGE_TAG,
     PROJECT_PACKAGES,
+    SKILL_VERSION_CHECK_SKIP_ENVIRONMENT,
 )
 from skill_version import (
     AGENT_UPDATES,
@@ -185,14 +189,19 @@ def update_instructions():
                      for update in AGENT_UPDATES.values())
 
 
-def skill_update_requirement(installed, fetch_remote, agent, which):
+def skill_update_requirement(installed, fetch_remote, agent, which, skip_check=False):
     """The skill is current when its `metadata.version` reaches the published one.
 
     Without network (or a readable answer) it still passes, as a warning: the check must
     not stop an edit. A stale skill carries the update commands of the agent that
     installed it; when that agent is not certain, or its CLI is missing, it carries the
-    instructions of all of them for the user to run.
+    instructions of all of them for the user to run. A copy no agent installed
+    (`agent` is None: a checkout, CI) is never a requirement, only a warning, and
+    `skip_check` skips the comparison without reading the remote at all.
     """
+    if skip_check:
+        return {"id": "skill", "ok": True, "level": "warning", "command": None,
+                "detail": f"skill {installed or '?'} (comparación con la publicada omitida)"}
     published, reason = fetch_remote()
     if published is None or installed is None:
         why = reason or "no se pudo leer la versión instalada"
@@ -202,8 +211,12 @@ def skill_update_requirement(installed, fetch_remote, agent, which):
         return {"id": "skill", "ok": True, "command": None,
                 "detail": f"skill {installed} (última publicada)"}
     detail = f"skill {installed} está detrás de la publicada ({published})"
-    update = AGENT_UPDATES.get(agent)
-    if update is None or not which(update["commands"][0][0]):
+    if agent is None:
+        return {"id": "skill", "ok": True, "level": "warning", "command": None,
+                "detail": f"{detail}; esta copia no la instaló un agente: actualizala con el "
+                          f"comando de tu agente ({update_instructions()})"}
+    update = AGENT_UPDATES[agent]
+    if not which(update["commands"][0][0]):
         return {"id": "skill", "ok": False, "command": None, "detail": detail,
                 "manual": f"actualizala con el comando de tu agente ({update_instructions()}) "
                           "y reiniciá las sesiones abiertas"}
@@ -343,7 +356,9 @@ def main(argv=None):
     except ValueError:
         installed_version = None
     skill_requirement = skill_update_requirement(installed_version, fetch_remote_version,
-                                                 detect_agent(), shutil.which)
+                                                 detect_agent(), shutil.which,
+                                                 bool(os.environ.get(
+                                                     SKILL_VERSION_CHECK_SKIP_ENVIRONMENT)))
     requirements = collect_requirements(project, shutil.which, run_quiet, is_root, system_name,
                                         args.record, skill_requirement)
     for requirement in requirements:
