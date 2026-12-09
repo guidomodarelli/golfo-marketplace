@@ -75,9 +75,9 @@ class StampTests(unittest.TestCase):
 
     def test_band_color_on_the_corner_and_the_rest_untouched(self):
         corner = round(min(WIDTH, HEIGHT) * demo_ribbon.CORNER_DISTANCE_RATIO)
-        geometry = demo_ribbon.ribbon_geometry(WIDTH, HEIGHT)
-        # A point on the band's axis (it runs down and to the right), past the label.
-        along = 2 * geometry["thickness"]
+        # A point on the band's axis (it runs down and to the right), past the label and
+        # just inside the right edge, where the frame cuts the band.
+        along = corner - 2
         on_band = (WIDTH - corner + along, corner + along)
         red, green, blue = pixel(self.stamp("e2e"), 5, *on_band)
         self.assertTrue(blue > 150 and red < 80, (red, green, blue))
