@@ -41,14 +41,18 @@ CURSOR_COMPONENT_PATH = "assets/hyperframes/demo-cursor.html"
 # 10 MB on free plans and 100 MB on paid ones.
 DELIVERY_CRF_LADDER = (28, 26, 24, 22, 20, 18)
 DELIVERY_PRESET = "slow"
-# 0.975 accepts a slightly soft cursor edge as long as text and controls stay
-# readable: on a real emulator demo it picks CRF 28 (-56% against CRF 18).
-DELIVERY_MINIMUM_SSIM = 0.975
+# Measured at GITHUB_VIEW_WIDTH against the scaled, uncompressed frames. 0.97
+# accepts a slightly soft cursor edge as long as text and controls stay readable:
+# on a real emulator demo scaled to 540 px it picks CRF 24 (about 190 KB, against
+# 766 KB at full size and CRF 18).
+DELIVERY_MINIMUM_SSIM = 0.97
 SSIM_TILE_RATIO = 2 * ARROW_SIZE_RATIO
-# SSIM is measured on frames shrunk to about the size GitHub shows them (a phone
-# demo plays some 400-540 px wide in a PR). At that size compression grain nobody
-# sees stops failing the check, while a smeared cursor still shows.
-SSIM_VIEW_SCALE = 0.5
+# GitHub plays a portrait phone demo some 270-290 CSS px wide, about 540 device
+# pixels on a retina screen. The delivery is scaled down to that width (like the
+# "mobile" size of Slingsite, which uses 450), and SSIM is measured at it: grain
+# nobody sees at that size does not force a heavier file, a smeared cursor still shows.
+GITHUB_VIEW_WIDTH = 540
+DELIVERY_MAX_WIDTH = GITHUB_VIEW_WIDTH
 SSIM_TILE_MINIMUM_PX = 64
 GITHUB_VIDEO_LIMIT_MB = 10
 
