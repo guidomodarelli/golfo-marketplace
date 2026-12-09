@@ -5,11 +5,15 @@ script searches H.264 qualities (`DELIVERY_CRF_LADDER`) and keeps the smallest e
 SSIM against the source with the same ribbon, reaches `DELIVERY_MINIMUM_SSIM`. SSIM
 runs on every tile of every frame, each tile twice the cursor: compression smears
 small fast things first (the moving cursor, scrolling text), and a full-frame score
-would hide them behind the still parts of the screen. Both videos are first shrunk
-to `SSIM_VIEW_SCALE`, about the size GitHub shows them, so grain that nobody sees
-there does not force a heavier file.
+would hide them behind the still parts of the screen.
 
-Usage: finish_demo.py <input> <output> --ribbon mock|e2e|none [--max-mb 10] [--font <file.ttf>]
+The delivery is first scaled down to fit `DELIVERY_BOX` (450 px wide for a portrait
+phone demo, up to 1760 for a landscape one), whatever its orientation (never scaled up;
+`--keep-size` skips it), and the ribbon is drawn at that size. SSIM is measured inside
+the same box, so grain nobody sees there does not force a heavier file.
+
+Usage: finish_demo.py <input> <output> --ribbon mock|e2e|none [--keep-size]
+       [--max-mb 10] [--font <file.ttf>]
 """
 
 import argparse
@@ -25,8 +29,8 @@ from constants import (
     DELIVERY_PRESET,
     GITHUB_VIDEO_LIMIT_MB,
     SSIM_TILE_MINIMUM_PX,
+    DELIVERY_BOX,
     SSIM_TILE_RATIO,
-    SSIM_VIEW_SCALE,
 )
 from demo_ribbon import RIBBON_STYLES, escape_filter_value, find_bold_font, ribbon_filter
 
@@ -50,11 +54,29 @@ def video_stream(video):
     return int(width), int(height), round(int(numerator) / int(denominator or 1))
 
 
-def delivery_filter(ribbon, width, height, font_file, fps, source="[0:v]", output="[video]"):
-    """Filter graph from `source` to `output`: the ribbon, or only the pixel format."""
+def fit_box(width, height, box=DELIVERY_BOX):
+    """Even frame size scaled down to fit `box` (max width, max height), keeping the
+    aspect ratio; a frame that already fits (or `box` None) keeps its size."""
+    if box is None:
+        return width, height
+    scale = min(1, box[0] / width, box[1] / height)
+    if scale == 1:
+        return width, height
+    return max(2, round(width * scale) & ~1), max(2, round(height * scale) & ~1)
+
+
+def delivery_filter(ribbon, width, height, font_file, fps, source="[0:v]", output="[video]",
+                    source_size=None):
+    """Filter graph from `source` to `output` at `width`x`height`: scaled down from
+    `source_size` when it differs, then the ribbon or only the pixel format."""
+    prefix = ""
+    if source_size and tuple(source_size) != (width, height):
+        scaled = f"[scaled{output.strip('[]')}]"
+        prefix = f"{source}scale={width}:{height}:flags=lanczos{scaled};"
+        source = scaled
     if ribbon == NO_RIBBON:
-        return f"{source}format=yuv420p{output}"
-    return ribbon_filter(ribbon, width, height, font_file, fps, source, output)
+        return f"{prefix}{source}format=yuv420p{output}"
+    return prefix + ribbon_filter(ribbon, width, height, font_file, fps, source, output)
 
 
 def encode(source, output, graph, crf):
@@ -83,16 +105,17 @@ def tile_boxes(width, height):
             for y in starts(height, tile_height) for x in starts(width, tile_width)]
 
 
-def view_size(width, height, scale=SSIM_VIEW_SCALE):
-    """Even frame size at the viewing scale the SSIM check measures."""
-    return max(2, round(width * scale) & ~1), max(2, round(height * scale) & ~1)
+def view_size(width, height):
+    """Frame size the SSIM check measures: no larger than the delivery box."""
+    return fit_box(width, height, DELIVERY_BOX)
 
 
 def worst_tile_ssim(encoded, source, reference_graph, width, height):
-    """Lowest SSIM of any tile in any frame of `encoded` against the reference, both
-    shrunk to the viewing scale."""
+    """Lowest SSIM of any tile in any frame of `encoded` (`width`x`height`) against the
+    reference, both shrunk to the viewing size when they are wider."""
     view_width, view_height = view_size(width, height)
-    shrink = f"scale={view_width}:{view_height}:flags=area"
+    shrink = ("null" if (view_width, view_height) == (width, height)
+              else f"scale={view_width}:{view_height}:flags=area")
     boxes = tile_boxes(view_width, view_height)
     count = len(boxes)
     with tempfile.TemporaryDirectory() as directory:
@@ -118,12 +141,17 @@ def worst_tile_ssim(encoded, source, reference_graph, width, height):
 
 
 def finish(source, output, ribbon, max_mb=GITHUB_VIDEO_LIMIT_MB, font_file=None,
-           crf_ladder=DELIVERY_CRF_LADDER, minimum_ssim=DELIVERY_MINIMUM_SSIM):
-    """Encode the delivery and return `{crf, ssim, megabytes}` of the encode kept."""
-    width, height, fps = video_stream(source)
+           crf_ladder=DELIVERY_CRF_LADDER, minimum_ssim=DELIVERY_MINIMUM_SSIM,
+           box=DELIVERY_BOX):
+    """Encode the delivery and return `{crf, ssim, megabytes, width, height}` of the
+    encode kept. `box` None keeps the source size."""
+    source_width, source_height, fps = video_stream(source)
+    width, height = fit_box(source_width, source_height, box)
     font = None if ribbon == NO_RIBBON else (font_file or find_bold_font())
-    graph = delivery_filter(ribbon, width, height, font, fps)
-    reference_graph = delivery_filter(ribbon, width, height, font, fps, "[1:v]", "[reference]")
+    source_size = (source_width, source_height)
+    graph = delivery_filter(ribbon, width, height, font, fps, source_size=source_size)
+    reference_graph = delivery_filter(ribbon, width, height, font, fps, "[1:v]", "[reference]",
+                                      source_size=source_size)
     limit = max_mb * BYTES_PER_MB
     ladder = sorted(crf_ladder, reverse=True)  # smallest file first
     attempts = {}
@@ -150,11 +178,12 @@ def finish(source, output, ribbon, max_mb=GITHUB_VIDEO_LIMIT_MB, font_file=None,
             candidate, ssim, size = attempts[ladder[passing]]
             if size <= limit:
                 output.write_bytes(candidate.read_bytes())
-                return {"crf": ladder[passing], "ssim": ssim, "megabytes": size / BYTES_PER_MB}
+                return {"crf": ladder[passing], "ssim": ssim, "megabytes": size / BYTES_PER_MB,
+                        "width": width, "height": height}
     tried = "; ".join(f"CRF {crf}: SSIM {ssim:.4f}, {size / BYTES_PER_MB:.1f} MB"
                       for crf, (_, ssim, size) in sorted(attempts.items(), reverse=True))
     raise ValueError(f"No encode of {source} keeps the worst tile at SSIM >= {minimum_ssim} "
-                     f"under {max_mb} MB ({tried}). Shorten the demo, lower its resolution "
+                     f"under {max_mb} MB ({tried}). Shorten the demo "
                      f"or raise --max-mb (100 on paid GitHub plans).")
 
 
@@ -168,6 +197,9 @@ def main():
                              "none: no ribbon")
     parser.add_argument("--max-mb", type=float, default=GITHUB_VIDEO_LIMIT_MB,
                         help=f"size limit in MB (default {GITHUB_VIDEO_LIMIT_MB}, GitHub free plans)")
+    parser.add_argument("--keep-size", action="store_true",
+                        help="keep the source size instead of fitting it to the "
+                             f"{DELIVERY_BOX[0]}x{DELIVERY_BOX[1]} px delivery box")
     parser.add_argument("--font", help="bold font file for the ribbon label")
     args = parser.parse_args()
     if args.input.resolve() == args.output.resolve():
@@ -175,11 +207,13 @@ def main():
     if args.max_mb <= 0:
         parser.error("--max-mb must be greater than zero")
     try:
-        result = finish(args.input, args.output, args.ribbon, args.max_mb, args.font)
+        result = finish(args.input, args.output, args.ribbon, args.max_mb, args.font,
+                        box=None if args.keep_size else DELIVERY_BOX)
     except ValueError as error:
         print(f"finish_demo: {error}", file=sys.stderr)
         return 1
-    print(f"Delivery ready: {args.output} (ribbon {args.ribbon}, CRF {result['crf']}, "
+    print(f"Delivery ready: {args.output} ({result['width']}x{result['height']}, "
+          f"ribbon {args.ribbon}, CRF {result['crf']}, "
           f"worst-tile SSIM {result['ssim']:.4f}, {result['megabytes']:.1f} MB)")
     return 0
 

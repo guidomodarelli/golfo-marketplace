@@ -39,13 +39,36 @@ class TileTests(unittest.TestCase):
             self.assertGreaterEqual(max(x for x, *_ in boxes) + tile_width, width - 1)
             self.assertGreaterEqual(max(y for _, y, *_ in boxes) + tile_height, height - 1)
 
-    def test_view_size_halves_the_frame_and_stays_even(self):
-        self.assertEqual(finish_demo.view_size(1080, 2400), (540, 1200))
-        self.assertEqual(finish_demo.view_size(882, 1762), (440, 880))
-        for width, height in ((7, 5), (2, 2), (1, 1)):
-            view_width, view_height = finish_demo.view_size(width, height)
-            self.assertEqual((view_width % 2, view_height % 2), (0, 0))
-            self.assertGreaterEqual(min(view_width, view_height), 2)
+    def test_fit_box_scales_down_either_orientation_and_stays_even(self):
+        self.assertEqual(finish_demo.fit_box(1080, 2400), (450, 1000))
+        self.assertEqual(finish_demo.fit_box(1920, 1080), (1760, 990))
+        self.assertEqual(finish_demo.fit_box(2400, 1080), (1760, 792))
+        self.assertEqual(finish_demo.fit_box(1280, 720), (1280, 720))
+        self.assertEqual(finish_demo.fit_box(360, 720), (360, 720))
+        self.assertEqual(finish_demo.fit_box(1080, 2400, None), (1080, 2400))
+        for width, height, box in ((1081, 2401, (541, 999)), (7, 5, (3, 3)), (100, 1, (50, 50))):
+            fitted_width, fitted_height = finish_demo.fit_box(width, height, box)
+            self.assertEqual((fitted_width % 2, fitted_height % 2), (0, 0))
+            self.assertLessEqual(fitted_width, max(2, box[0]))
+            self.assertGreaterEqual(fitted_height, 2)
+
+    def test_view_size_is_no_larger_than_the_delivery_box(self):
+        self.assertEqual(finish_demo.view_size(1080, 2400), (450, 1000))
+        self.assertEqual(finish_demo.view_size(450, 1000), (450, 1000))
+        self.assertEqual(finish_demo.view_size(360, 720), (360, 720))
+
+    def test_scales_before_the_ribbon_when_the_size_changes(self):
+        graph = finish_demo.delivery_filter("mock", 540, 1200, "/f.ttf", 30,
+                                            source_size=(1080, 2400))
+        self.assertTrue(graph.startswith("[0:v]scale=540:1200:flags=lanczos[scaledvideo];"))
+        self.assertIn("[scaledvideo][ribbon]overlay", graph)
+        self.assertEqual(finish_demo.delivery_filter("none", 540, 1200, None, 30, "[1:v]",
+                                                     "[reference]", source_size=(1080, 2400)),
+                         "[1:v]scale=540:1200:flags=lanczos[scaledreference];"
+                         "[scaledreference]format=yuv420p[reference]")
+        self.assertEqual(finish_demo.delivery_filter("none", WIDTH, HEIGHT, None, 30,
+                                                     source_size=(WIDTH, HEIGHT)),
+                         "[0:v]format=yuv420p[video]")
 
     def test_no_ribbon_only_sets_the_pixel_format(self):
         self.assertEqual(finish_demo.delivery_filter("none", WIDTH, HEIGHT, None, 30),
@@ -99,6 +122,21 @@ class FinishTests(unittest.TestCase):
         for video in (self.root / "mock.mp4", self.root / "e2e.mp4", plain):
             self.assertTrue(all(abs(channel - 128) < 8 for channel in pixel(video, 5, 20, HEIGHT - 20)))
         self.assertTrue(all(abs(channel - 128) < 8 for channel in pixel(plain, 5, *on_band)))
+
+    def test_tall_source_is_scaled_to_the_delivery_box(self):
+        wide = self.root / "wide.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                        "testsrc2=s=1080x2400:r=30", "-frames:v", "6", "-pix_fmt", "yuv420p",
+                        "-c:v", "libx264", "-crf", "10", str(wide)], check=True)
+        scaled, kept = self.root / "scaled.mp4", self.root / "kept.mp4"
+        # testsrc2 is busier than any phone screen: this test checks the size, not the
+        # quality threshold, so any SSIM passes.
+        result = finish_demo.finish(wide, scaled, "e2e", font_file=self.font, minimum_ssim=0)
+        self.assertEqual((result["width"], result["height"]), (450, 1000))
+        self.assertEqual(finish_demo.video_stream(scaled)[:2], (450, 1000))
+        finish_demo.finish(wide, kept, "none", minimum_ssim=0, box=None)
+        self.assertEqual(finish_demo.video_stream(kept)[:2], (1080, 2400))
+        self.assertLess(scaled.stat().st_size, kept.stat().st_size)
 
     def test_small_local_damage_fails_the_tile_check(self):
         # A cursor-sized smudge barely moves a full-frame score; its tile must catch it.

@@ -63,13 +63,15 @@ parte de la edición queda sin hacer.
    `-FINAL` como salida, el último
    paso sobre el video terminado: estampa la cinta en la esquina superior
    derecha y comprime para GitHub en una sola codificación, para no perder
-   calidad dos veces. Elige el archivo más liviano cuyo peor fragmento, del
-   doble del cursor, se sigue leyendo como el original al tamaño en que
-   GitHub lo muestra (SSIM a media resolución; acepta un borde del cursor
-   apenas suave) y entra en `--max-mb`
+   calidad dos veces. Antes reduce el video para que entre en 1760×1000 px:
+   una demo vertical de teléfono queda en 450 px de ancho y una horizontal
+   conserva hasta 1760 (nunca lo agranda, y `--keep-size` conserva el
+   original si el usuario lo pide). Elige el archivo más liviano cuyo peor
+   fragmento, del doble del cursor, se sigue leyendo como el original a ese
+   tamaño (SSIM; acepta un borde del cursor apenas suave) y entra en `--max-mb`
    (10 por defecto, el límite de GitHub gratis; 100 en planes pagos). Si
-   nada entra, informa el motivo y las salidas: acortar la demo, bajar la
-   resolución o subir `--max-mb`.
+   nada entra, informa el motivo y las salidas: acortar la demo o subir
+   `--max-mb`.
 5. Reproduce el archivo terminado de principio a fin, a velocidad normal y al
    tamaño de entrega. Comprueba el primer toque, la lectura de las opciones y
    el resultado final. Verifica duración, dimensiones y pistas con `ffprobe`.
