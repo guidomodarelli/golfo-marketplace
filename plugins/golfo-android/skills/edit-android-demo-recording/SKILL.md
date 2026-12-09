@@ -23,7 +23,9 @@ metadata:
   `demo_workspace.py`, así que sigues editando desde ahí. Con una toma por
   caso, repite start y stop en cada caso con su propio `--name`. Si devuelve
   `"hit_time_limit": true`, el `screenrecord` del dispositivo cortó a los
-  180 s: graba el resto en otra toma.
+  180 s: graba el resto en otra toma. Si `start` avisa que hay una toma
+  pendiente, recupérala con `stop` (o, si no sirve, bórrala con `discard`)
+  antes de grabar otra.
 - Espera la señal del usuario solo si él graba o maneja el dispositivo a mano:
   anuncia que la pantalla inicial está lista y no ejecutes la primera acción
   hasta que avise.

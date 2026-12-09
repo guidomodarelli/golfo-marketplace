@@ -143,11 +143,41 @@ class RecordDemoTests(unittest.TestCase):
         self.assertTrue(json.loads(stopped.stdout)["hit_time_limit"])
         self.assertIn("ya había terminado", stopped.stderr)
 
+    def test_a_pending_take_blocks_start_until_it_is_collected_or_discarded(self):
+        self.assertEqual(self.run_script("start", "--name", "primera").returncode, 0)
+        # The recorder ends on its own (time limit) before anyone calls stop.
+        (self.device / "stop").write_text("")
+        deadline = time.monotonic() + 10
+        while (self.device / "recorder.pid").exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        blocked = self.run_script("start", "--name", "segunda")
+        self.assertEqual(blocked.returncode, record_demo.EXIT_ADB_FAILED)
+        self.assertIn("pending take", blocked.stderr)
+        self.assertIn("discard", blocked.stderr)
+        collected = self.run_script("stop")
+        self.assertEqual(collected.returncode, 0, collected.stderr)
+        self.assertEqual(Path(json.loads(collected.stdout)["stages"]["ORIGINAL"]).read_bytes(), b"mp4 take")
+
+        self.assertEqual(self.run_script("start", "--name", "tercera").returncode, 0)
+        discarded = self.run_script("discard")
+        self.assertEqual(discarded.returncode, 0, discarded.stderr)
+        self.assertFalse((self.device / "recorder.pid").exists())
+        self.assertEqual(list((self.device / "sdcard").iterdir()), [])
+        self.assertFalse((self.parent / "tercera").exists())
+        self.assertEqual(self.run_script("start", "--name", "cuarta").returncode, 0)
+
     def test_refuses_a_second_take_while_the_device_records(self):
         self.assertEqual(self.run_script("start").returncode, 0)
         second = self.run_script("start")
         self.assertEqual(second.returncode, record_demo.EXIT_ADB_FAILED)
-        self.assertIn("already recording", second.stderr)
+        self.assertIn("pending take", second.stderr)
+        # A recording started outside record_demo.py (no state of ours) is not overwritten either.
+        state_dir = self.parent / RECORDING_STATE_DIR_NAME
+        for path in state_dir.iterdir():
+            path.unlink()
+        foreign = self.run_script("start")
+        self.assertEqual(foreign.returncode, record_demo.EXIT_ADB_FAILED)
+        self.assertIn("already recording", foreign.stderr)
 
     def test_device_errors_name_the_problem_and_exit_with_one(self):
         nothing = self.run_script("start", FAKE_DEVICES="")

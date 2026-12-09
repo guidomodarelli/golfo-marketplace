@@ -5,11 +5,14 @@ action and stops it after the result of the case is on screen:
 
     record_demo.py start [--serial <device>] [--name <name>]
     record_demo.py stop  [--serial <device>]
+    record_demo.py discard [--serial <device>]
 
 `start` launches `adb shell screenrecord` in the background and returns once the device
 is recording. `stop` ends it with SIGINT (so the MP4 is finalized), pulls the take into
 the work folder of the demo (the same one `demo_workspace.py` creates, as
-`<name>-ORIGINAL.mp4`) and deletes it from the device. Both print JSON on stdout and
+`<name>-ORIGINAL.mp4`) and deletes it from the device. A take that was not collected
+(it hit the time limit, or its pull failed) blocks the next `start` until `stop` collects
+it or `discard` deletes it, so no take is left behind on the device. Both print JSON on stdout and
 their progress on stderr. When the device's `screenrecord` accepts `--time-limit 0` the
 take has no limit; on older builds it stops on its own at 180 s, `stop` reports it with
 `"hit_time_limit": true` and a longer demo goes in one take per case.
@@ -154,6 +157,14 @@ def start_recording(adb, name=None, parent=None, printer=None, now=time.time):
     """Start `screenrecord` on the device and return the state of the take."""
     printer = printer or StepPrinter(2, stream=sys.stderr)
     state_path = state_file(adb.serial, parent)
+    if state_path.is_file():
+        # A take that hit the time limit, or whose pull failed, is still on the device: a new
+        # start would overwrite its state and leave it there with no way to collect it.
+        pending = json.loads(state_path.read_text(encoding="utf-8"))
+        raise RecordingError(f"{adb.serial} has a pending take ({pending.get('remote_path')}, "
+                             f"\"{pending.get('name')}\"): collect it with `record_demo.py stop "
+                             f"--serial {adb.serial}` or delete it with `record_demo.py discard "
+                             f"--serial {adb.serial}` before starting another")
     if recorder_running(adb):
         raise RecordingError(f"{adb.serial} is already recording: stop that take first with "
                              f"`record_demo.py stop --serial {adb.serial}`")
@@ -223,6 +234,27 @@ def stop_recording(adb, parent=None, printer=None, now=time.time):
             "hit_time_limit": hit_limit}
 
 
+def discard_recording(adb, parent=None, printer=None):
+    """Stop the pending take of the device, if it still records, and delete it unsaved."""
+    printer = printer or StepPrinter(1, stream=sys.stderr)
+    state_path = state_file(adb.serial, parent)
+    if not state_path.is_file():
+        raise RecordingError(f"there is no take started with record_demo.py on {adb.serial}",
+                             EXIT_NO_DEVICE)
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    printer.step(1, "Descartando la toma pendiente")
+    if recorder_running(adb):
+        adb.run("shell", STOP_COMMAND, check=False)
+        if not wait_until(lambda: not recorder_running(adb), RECORDING_STOP_TIMEOUT_SECONDS):
+            raise RecordingError(f"screenrecord did not stop on {adb.serial} after "
+                                 f"{RECORDING_STOP_TIMEOUT_SECONDS} s")
+    adb.run("shell", "rm", "-f", state["remote_path"])
+    state_path.unlink()
+    state_path.with_suffix(".log").unlink(missing_ok=True)
+    printer.status("done", f"borrada {state['remote_path']}")
+    return {"serial": adb.serial, "discarded": state["remote_path"], "name": state["name"]}
+
+
 class UsageParser(argparse.ArgumentParser):
     """argparse with exit code 64 for invalid arguments, apart from adb failures (2)."""
 
@@ -233,11 +265,12 @@ class UsageParser(argparse.ArgumentParser):
 
 def main(argv=None):
     parser = UsageParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("action", choices=("start", "stop"), help="start or stop the take")
+    parser.add_argument("action", choices=("start", "stop", "discard"),
+                        help="start the take, stop and save it, or discard a pending one")
     parser.add_argument("--serial", help="device to record (adb devices); required with several")
     parser.add_argument("--name", help="name of the demo folder (start only); default demo-<date>")
     args = parser.parse_args(argv)
-    printer = StepPrinter(2 if args.action == "start" else 3, stream=sys.stderr)
+    printer = StepPrinter({"start": 2, "stop": 3, "discard": 1}[args.action], stream=sys.stderr)
     printer.banner(f"Grabación de demo Android · {args.action}")
     try:
         adb = Adb(find_adb())
@@ -246,13 +279,16 @@ def main(argv=None):
             result = start_recording(adb, args.name, printer=printer)
             printer.step(2, "Lista para la primera acción")
             printer.status("done", f"al terminar el caso: record_demo.py stop --serial {adb.serial}")
-        else:
+        elif args.action == "stop":
             result = stop_recording(adb, printer=printer)
+        else:
+            result = discard_recording(adb, printer=printer)
     except (RecordingError, OSError, ValueError) as error:
         exit_code = getattr(error, "exit_code", EXIT_ADB_FAILED)
         printer.summary(False, f"record_demo {args.action} failed: {error}")
         return exit_code
-    printer.summary(True, "grabación en curso" if args.action == "start" else "toma guardada")
+    printer.summary(True, {"start": "grabación en curso", "stop": "toma guardada",
+                           "discard": "toma descartada"}[args.action])
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 
