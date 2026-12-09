@@ -104,9 +104,13 @@ def compile_timeline(plan):
 
 
 def compile_cursor(cursor):
-    """Validate the optional cursor block: a seed and a resting start point in source pixels."""
-    require_fields(cursor, set(), {"seed", "start_x", "start_y"}, "cursor")
+    """Validate cursor settings for trajectory, start point and click feedback."""
+    require_fields(cursor, set(), {"seed", "start_x", "start_y", "click_feedback"}, "cursor")
     compiled = {"seed": integer(cursor.get("seed", DEFAULT_SEED), "cursor.seed")}
+    if "click_feedback" in cursor:
+        if not isinstance(cursor["click_feedback"], bool):
+            raise ValueError("cursor.click_feedback must be a boolean")
+        compiled["click_feedback"] = cursor["click_feedback"]
     if ("start_x" in cursor) != ("start_y" in cursor):
         raise ValueError("cursor needs both start_x and start_y, or neither")
     if "start_x" in cursor:

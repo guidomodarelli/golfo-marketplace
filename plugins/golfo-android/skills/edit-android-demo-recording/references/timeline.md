@@ -26,11 +26,13 @@ origen cuando la entrega sea para GitHub en tamaño original.
   corte. Las pausas opcionales `hold_before` y `hold_after` repiten el
   primer o el último fotograma real del segmento.
 - `frame` referencia el toque en la fuente. `x` e `y` se miden en píxeles de
-  esa fuente. `approach_frame` puede señalar cuándo queda abierto un menú.
-  Usa `move_ms` para fijar la duración del movimiento si importa.
+  esa fuente. `approach_frame` fija el inicio del movimiento y puede marcar
+  cuándo queda abierto un menú. Usa `move_ms` para ajustar su duración.
 - `cursor` es opcional: `seed` fija el recorrido (7 por defecto) y
   `start_x`/`start_y`, juntos, el punto de reposo inicial. Sin ellos, la
-  flecha arranca abajo y a la derecha del primer clic.
+  flecha arranca abajo y a la derecha del primer clic. Activa
+  `click_feedback` (booleano) solo si el usuario pide que la flecha pulse
+  al hacer clic.
 - Para insertar una pausa antes de un clic, corta el segmento al terminar
   un fotograma estable anterior al toque y agrega `hold_after`. El
   compilador desplaza los clics posteriores y rechaza un corte que borra

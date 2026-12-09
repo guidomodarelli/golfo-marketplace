@@ -79,6 +79,15 @@ class CompileTimelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "both start_x and start_y"):
             MODULE.compile_timeline(updated)
 
+    def test_cursor_accepts_boolean_click_feedback(self):
+        updated = copy.deepcopy(PLAN)
+        for enabled in (True, False):
+            updated["cursor"] = {"click_feedback": enabled}
+            self.assertIs(MODULE.compile_timeline(updated)["cursor"]["click_feedback"], enabled)
+        updated["cursor"]["click_feedback"] = "true"
+        with self.assertRaisesRegex(ValueError, "cursor.click_feedback must be a boolean"):
+            MODULE.compile_timeline(updated)
+
     @unittest.skipUnless(shutil.which("ffmpeg"), "requires FFmpeg on PATH")
     def test_filter_cuts_and_repeats_exact_source_frames(self):
         plan = MODULE.compile_timeline(PLAN)

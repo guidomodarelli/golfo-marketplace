@@ -98,7 +98,14 @@ class WriteProjectTests(unittest.TestCase):
         attribute = page.split('data-variable-values="')[1].split('"')[0]
         variables = json.loads(html.unescape(attribute))
         track = json.loads(variables["track"])
-        self.assertEqual(track["presses"], [round(click["at"], 6) for click in self.timeline["clicks"]])
+        self.assertEqual(track["presses"], [])
+        with_feedback = compile_timeline({**PLAN, "cursor": {"seed": 5, "click_feedback": True}})
+        feedback_index = hyperframes_project.write_project(with_feedback, self.video, project, seed=5)
+        feedback_page = feedback_index.read_text(encoding="utf-8")
+        feedback_attribute = feedback_page.split('data-variable-values="')[1].split('"')[0]
+        feedback_track = json.loads(json.loads(html.unescape(feedback_attribute))["track"])
+        self.assertEqual(feedback_track["presses"], [round(click["at"], 6) for click in self.timeline["clicks"]])
+        self.assertEqual(feedback_track["positions"], track["positions"])
         positions = {frame: [x, y] for frame, x, y in track["positions"]}
         for click in self.timeline["clicks"]:
             last_change = max(frame for frame in positions if frame <= click["frame"])

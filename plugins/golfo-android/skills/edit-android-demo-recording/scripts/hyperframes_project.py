@@ -58,10 +58,13 @@ def changed_frames(frames):
 
 def cursor_variables(timeline, frames, width, height):
     """Values for the component's variables: the track and the arrow size."""
+    presses = []
+    if timeline.get("cursor", {}).get("click_feedback", False):
+        presses = [round(click["at"], 6) for click in timeline["clicks"]]
     track = {
         "fps": timeline["fps"],
         "positions": changed_frames(frames),
-        "presses": [round(click["at"], 6) for click in timeline["clicks"]],
+        "presses": presses,
         "pressSeconds": PRESS_MS / 1000,
         "pressScale": PRESS_SCALE,
     }
