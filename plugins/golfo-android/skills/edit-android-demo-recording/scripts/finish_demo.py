@@ -12,6 +12,9 @@ phone demo, up to 1760 for a landscape one), whatever its orientation (never sca
 `--keep-size` skips it), and the ribbon is drawn at that size. SSIM is measured inside
 the same box, so grain nobody sees there does not force a heavier file.
 
+The delivery carries a provenance mark in its `comment` tag (skill version, ribbon and
+ribbon version) that `verify_demo.py` checks before the demo is handed over.
+
 Usage: finish_demo.py <input> <output> --ribbon mock|e2e|none [--keep-size]
        [--max-mb 10] [--font <file.ttf>]
 """
@@ -28,11 +31,19 @@ from constants import (
     DELIVERY_MINIMUM_SSIM,
     DELIVERY_PRESET,
     GITHUB_VIDEO_LIMIT_MB,
+    PROVENANCE_METADATA_KEY,
     SSIM_TILE_MINIMUM_PX,
     DELIVERY_BOX,
     SSIM_TILE_RATIO,
 )
-from demo_ribbon import RIBBON_STYLES, escape_filter_value, find_bold_font, ribbon_filter
+from demo_ribbon import (
+    RIBBON_STYLES,
+    RIBBON_VERSION,
+    escape_filter_value,
+    find_bold_font,
+    ribbon_filter,
+)
+from skill_version import installed_skill_version, provenance_mark
 
 NO_RIBBON = "none"
 BYTES_PER_MB = 1024 * 1024
@@ -79,11 +90,14 @@ def delivery_filter(ribbon, width, height, font_file, fps, source="[0:v]", outpu
     return prefix + ribbon_filter(ribbon, width, height, font_file, fps, source, output)
 
 
-def encode(source, output, graph, crf):
+def encode(source, output, graph, crf, provenance=None):
     command = ["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(source),
                "-filter_complex", graph, "-map", "[video]", "-map", "0:a?", "-c:a", "copy",
                "-c:v", "libx264", "-crf", str(crf), "-preset", DELIVERY_PRESET,
-               "-movflags", "+faststart", str(output)]
+               "-movflags", "+faststart"]
+    if provenance:
+        command += ["-metadata", f"{PROVENANCE_METADATA_KEY}={provenance}"]
+    command.append(str(output))
     completed = subprocess.run(command, capture_output=True, text=True)
     if completed.returncode != 0:
         raise ValueError(f"FFmpeg could not encode {source} at CRF {crf}: "
@@ -152,6 +166,7 @@ def finish(source, output, ribbon, max_mb=GITHUB_VIDEO_LIMIT_MB, font_file=None,
     graph = delivery_filter(ribbon, width, height, font, fps, source_size=source_size)
     reference_graph = delivery_filter(ribbon, width, height, font, fps, "[1:v]", "[reference]",
                                       source_size=source_size)
+    provenance = provenance_mark(ribbon, RIBBON_VERSION, installed_skill_version())
     limit = max_mb * BYTES_PER_MB
     ladder = sorted(crf_ladder, reverse=True)  # smallest file first
     attempts = {}
@@ -159,7 +174,7 @@ def finish(source, output, ribbon, max_mb=GITHUB_VIDEO_LIMIT_MB, font_file=None,
 
         def measure(crf):
             candidate = Path(directory) / f"crf-{crf}{output.suffix or '.mp4'}"
-            encode(source, candidate, graph, crf)
+            encode(source, candidate, graph, crf, provenance)
             ssim = worst_tile_ssim(candidate, source, reference_graph, width, height)
             attempts[crf] = (candidate, ssim, candidate.stat().st_size)
             return ssim >= minimum_ssim

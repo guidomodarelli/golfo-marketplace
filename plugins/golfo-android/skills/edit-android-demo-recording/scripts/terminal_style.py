@@ -4,8 +4,11 @@ Color is used only on a TTY without `NO_COLOR` and with a terminal other than `d
 otherwise every line is plain text with the same symbols.
 """
 
+import argparse
 import os
 import sys
+
+EXIT_USAGE = 64
 
 STATUS_STYLES = {
     "done": ("✔", "32"),
@@ -52,3 +55,12 @@ class StepPrinter:
     def summary(self, ok, text):
         symbol, code = ("✔", "1;32") if ok else ("✖", "1;31")
         self.write(self.paint(f"{symbol} {text}", code))
+
+
+class UsageParser(argparse.ArgumentParser):
+    """argparse that exits with 64 on invalid arguments, so a script can keep 1 and 2 for
+    its own outcomes."""
+
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(EXIT_USAGE, f"{self.prog}: error: {message}\n")

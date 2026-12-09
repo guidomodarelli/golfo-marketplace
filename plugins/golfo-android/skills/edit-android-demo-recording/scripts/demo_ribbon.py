@@ -11,6 +11,11 @@ import shutil
 import subprocess
 from pathlib import Path
 
+# Raise it by one every time the ribbon's look changes (colors, opacity, thickness,
+# label). finish_demo.py writes it in the delivery and verify_demo.py rejects a delivery
+# stamped by an older one. 1: opaque band; 2: translucent band (BAND_OPACITY).
+RIBBON_VERSION = 2
+
 RIBBON_STYLES = {
     "mock": {"label": "MOCK", "band": (245, 158, 11), "stripe": (252, 211, 77),
              "text": "0x1C1917", "outline": "0xFFFFFF@0.85"},

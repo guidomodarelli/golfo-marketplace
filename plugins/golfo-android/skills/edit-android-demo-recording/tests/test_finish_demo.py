@@ -11,6 +11,7 @@ sys.path.insert(0, str(SCRIPTS))
 from constants import DELIVERY_MINIMUM_SSIM  # noqa: E402
 import demo_ribbon  # noqa: E402
 import finish_demo  # noqa: E402
+import skill_version  # noqa: E402
 
 WIDTH, HEIGHT, FRAMES = 360, 720, 12
 HAS_FFMPEG = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
@@ -118,6 +119,16 @@ class FinishTests(unittest.TestCase):
         self.assertIn(f"video,{WIDTH},{HEIGHT},{FRAMES}", streams)
         self.assertTrue(any(line.startswith("audio") for line in streams))
         self.assertGreaterEqual(result["ssim"], DELIVERY_MINIMUM_SSIM)
+
+    def test_delivery_carries_the_provenance_mark_with_skill_and_ribbon_versions(self):
+        for ribbon in ("mock", "none"):
+            output, _ = self.finish(ribbon)
+            comment = subprocess.check_output(
+                ["ffprobe", "-v", "error", "-show_entries", "format_tags=comment", "-of",
+                 "default=nw=1:nk=1", str(output)], text=True).strip()
+            self.assertEqual(skill_version.parse_provenance(comment), {
+                "skill": skill_version.installed_skill_version(), "ribbon": ribbon,
+                "ribbon_version": str(demo_ribbon.RIBBON_VERSION)})
 
     def test_band_color_on_the_corner_and_the_rest_untouched(self):
         corner = round(min(WIDTH, HEIGHT) * demo_ribbon.CORNER_DISTANCE_RATIO)

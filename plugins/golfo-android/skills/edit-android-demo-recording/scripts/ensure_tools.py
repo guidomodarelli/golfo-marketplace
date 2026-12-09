@@ -11,6 +11,13 @@ is missing: FFmpeg, FFprobe and unzip with the system package manager, Node.js, 
 latest `hyperframes` and `gsap` inside the project and the Chrome that HyperFrames
 renders with.
 
+It also compares the installed `metadata.version` of the skill with the one published on
+`main` (the URL can be swapped with `GOLFO_SKILL_REMOTE_URL`). A stale skill is a missing
+requirement: with `--install` the update command of the agent that installed it runs when
+that is certain (the copy lives in its plugin folder and its CLI exists), otherwise the
+commands of every agent are printed. Open sessions must restart to load the new version.
+Without network it only warns that it could not compare.
+
 Exit codes: 0 everything present, 1 something missing (nothing installed),
 2 an installation failed, 64 invalid arguments.
 """
@@ -30,6 +37,13 @@ from constants import (
     NODE_MINIMUM_VERSION,
     PACKAGE_TAG,
     PROJECT_PACKAGES,
+)
+from skill_version import (
+    AGENT_UPDATES,
+    detect_agent,
+    fetch_remote_version,
+    installed_skill_version,
+    parse_version,
 )
 from terminal_style import StepPrinter
 import android_sdk
@@ -54,14 +68,6 @@ SYSTEM_PACKAGES = {
 }
 MANAGER_ORDER = ("brew", "winget", "choco", "pacman", "apt-get", "dnf", "zypper")
 NEEDS_ROOT = {"pacman", "apt-get", "dnf", "zypper"}
-
-
-def parse_version(text):
-    digits = text.strip().lstrip("v").split("-")[0].split(".")
-    try:
-        return tuple(int(part) for part in digits[:3])
-    except ValueError:
-        return None
 
 
 def run_quiet(command, cwd=None):
@@ -172,9 +178,45 @@ def adb_requirement(which, is_root, system_name):
     }
 
 
-def collect_requirements(project, which, run, is_root, system_name, record=False):
+def update_instructions():
+    """Every agent's update commands, one line each, for when the agent is not certain."""
+    return "; ".join(f"{update['label']}: " + " && ".join(" ".join(command)
+                                                          for command in update["commands"])
+                     for update in AGENT_UPDATES.values())
+
+
+def skill_update_requirement(installed, fetch_remote, agent, which):
+    """The skill is current when its `metadata.version` reaches the published one.
+
+    Without network (or a readable answer) it still passes, as a warning: the check must
+    not stop an edit. A stale skill carries the update commands of the agent that
+    installed it; when that agent is not certain, or its CLI is missing, it carries the
+    instructions of all of them for the user to run.
+    """
+    published, reason = fetch_remote()
+    if published is None or installed is None:
+        why = reason or "no se pudo leer la versión instalada"
+        return {"id": "skill", "ok": True, "level": "warning", "command": None,
+                "detail": f"skill {installed or '?'} (no pude compararla con la publicada: {why})"}
+    if (parse_version(installed) or ()) >= (parse_version(published) or ()):
+        return {"id": "skill", "ok": True, "command": None,
+                "detail": f"skill {installed} (última publicada)"}
+    detail = f"skill {installed} está detrás de la publicada ({published})"
+    update = AGENT_UPDATES.get(agent)
+    if update is None or not which(update["commands"][0][0]):
+        return {"id": "skill", "ok": False, "command": None, "detail": detail,
+                "manual": f"actualizala con el comando de tu agente ({update_instructions()}) "
+                          "y reiniciá las sesiones abiertas"}
+    return {"id": "skill", "ok": False, "detail": detail, "agent": update["label"],
+            "commands": update["commands"], "command": update["commands"][0]}
+
+
+def collect_requirements(project, which, run, is_root, system_name, record=False,
+                         skill_requirement=None):
     """Return every requirement with its status and the command that would install it."""
-    requirements = [adb_requirement(which, is_root, system_name)] if record else []
+    requirements = [skill_requirement] if skill_requirement else []
+    if record:
+        requirements.append(adb_requirement(which, is_root, system_name))
     missing_ffmpeg = [binary for binary in ("ffmpeg", "ffprobe") if not which(binary)]
     requirements.append({
         "id": "ffmpeg", "ok": not missing_ffmpeg,
@@ -218,7 +260,8 @@ def ensure_package_json(project):
 
 
 def install(requirement, project, printer):
-    command = requirement["command"]
+    commands = requirement.get("commands") or [requirement["command"]]
+    command = commands[0]
     if command is None:
         printer.status("error", f"{requirement['id']}: no encontré un gestor de paquetes "
                                 f"compatible; instalalo a mano y volvé a correr el script")
@@ -228,18 +271,35 @@ def install(requirement, project, printer):
         project.mkdir(parents=True, exist_ok=True)
         ensure_package_json(project)
         cwd = project
-    printer.status("changed", f"{requirement['id']}: {' '.join(command)}")
-    try:
-        completed = subprocess.run(command, cwd=cwd,
-                                   env={**os.environ, **HYPERFRAMES_PRIVATE_ENVIRONMENT})
-    except OSError as error:
-        printer.status("error", f"{requirement['id']}: no se pudo ejecutar {command[0]} ({error})")
-        return False
-    if completed.returncode != 0:
-        printer.status("error", f"{requirement['id']}: `{' '.join(command)}` terminó con "
-                                f"código {completed.returncode}")
-        return False
+    for command in commands:
+        printer.status("changed", f"{requirement['id']}: {' '.join(command)}")
+        try:
+            completed = subprocess.run(command, cwd=cwd,
+                                       env={**os.environ, **HYPERFRAMES_PRIVATE_ENVIRONMENT})
+        except OSError as error:
+            printer.status("error", f"{requirement['id']}: no se pudo ejecutar {command[0]} ({error})")
+            return False
+        if completed.returncode != 0:
+            printer.status("error", f"{requirement['id']}: `{' '.join(command)}` terminó con "
+                                    f"código {completed.returncode}")
+            return False
     return True
+
+
+def describe_pending(requirement):
+    """What the user would run (or do) to satisfy a missing requirement."""
+    if requirement.get("manual"):
+        return requirement["manual"]
+    commands = requirement.get("commands") or [requirement["command"]]
+    if commands[0] is None:
+        return "sin gestor compatible"
+    return " && ".join(" ".join(command) for command in commands)
+
+
+def report_status(printer, requirement):
+    kind = ("done" if requirement["ok"] and not requirement.get("level")
+            else requirement.get("level") or "missing")
+    printer.status(kind, requirement["detail"])
 
 
 def ask_confirmation(missing, stream_in=None):
@@ -278,10 +338,16 @@ def main(argv=None):
     printer = StepPrinter(total_steps=2)
     printer.banner("Herramientas para editar la demo" + (" y renderizar el cursor" if project else ""))
     printer.step(1, "Detectar lo que hace falta")
+    try:
+        installed_version = installed_skill_version()
+    except ValueError:
+        installed_version = None
+    skill_requirement = skill_update_requirement(installed_version, fetch_remote_version,
+                                                 detect_agent(), shutil.which)
     requirements = collect_requirements(project, shutil.which, run_quiet, is_root, system_name,
-                                        args.record)
+                                        args.record, skill_requirement)
     for requirement in requirements:
-        printer.status("done" if requirement["ok"] else "missing", requirement["detail"])
+        report_status(printer, requirement)
     missing = [requirement for requirement in requirements if not requirement["ok"]]
 
     printer.step(2, "Instalar lo que falta")
@@ -291,14 +357,22 @@ def main(argv=None):
         return 0
     if not args.install and not (not args.no_input and ask_confirmation(missing)):
         for requirement in missing:
-            command = " ".join(requirement["command"]) if requirement["command"] else "sin gestor compatible"
-            printer.status("skipped", f"{requirement['id']}: {command}")
-        printer.summary(False, "Faltan herramientas: volvé a correr con --install para instalarlas")
+            printer.status("skipped", f"{requirement['id']}: {describe_pending(requirement)}")
+        printer.summary(False, "Faltan herramientas: volvé a correr con --install para instalarlas"
+                               + (" (la skill se actualiza con su comando y se reinicia la sesión)"
+                                  if any(item["id"] == "skill" for item in missing) else ""))
         return EXIT_MISSING
+    manual = [requirement for requirement in missing if requirement.get("manual")]
     for requirement in missing:
+        if requirement in manual:
+            continue
         if not install(requirement, project, printer):
             printer.summary(False, f"No se pudo instalar {requirement['id']}")
             return EXIT_INSTALL_FAILED
+        if requirement["id"] == "skill":
+            printer.status("warning", f"Reiniciá las sesiones abiertas de {requirement['agent']} "
+                                      "para que carguen la versión nueva de la skill")
+    # The skill update lands in a new folder: this running copy stays at its old version.
     remaining = [requirement for requirement in collect_requirements(
         project, shutil.which, run_quiet, is_root, system_name, args.record)
         if not requirement["ok"]]
@@ -308,6 +382,12 @@ def main(argv=None):
         printer.summary(False, "Algo sigue faltando después de instalar (por ejemplo, una "
                                "terminal nueva para ver el PATH actualizado)")
         return EXIT_INSTALL_FAILED
+    if manual:
+        for requirement in manual:
+            printer.status("warning", f"{requirement['id']}: {describe_pending(requirement)}")
+        printer.summary(False, "Instalé lo que faltaba, pero la skill sigue desactualizada: "
+                               "actualizala a mano")
+        return EXIT_MISSING
     printer.summary(True, "Instalación completa")
     return 0
 

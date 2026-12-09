@@ -3,7 +3,7 @@ name: edit-android-demo-recording
 description: "Edita grabaciones de pantalla de demos Android (MP4 o MOV del emulador o del teléfono): recorta esperas y pantallas de carga sin perder el primer toque, quita el audio, deja leer cada opción, marca con una cinta si la demo usa mocks o el flujo E2E real, la comprime para subirla rápido a GitHub sin pérdida visible y, si se pide, suma un cursor animado con HyperFrames sincronizado con los clics; si el agente maneja el dispositivo con ADB, graba él mismo la toma. Usar cuando pidan grabar, recortar, acortar, limpiar o preparar un video o screen recording de una app Android para una demo, un PR o GitHub, sacarle el audio o agregarle un puntero o la cinta mock/E2E; también para preparar y grabar la toma."
 license: MIT
 metadata:
-  version: "1.3.0"
+  version: "1.5.0"
   author: "Guido Modarelli"
   category: "media"
   tags: "android, adb, video, screen recording, ffmpeg, hyperframes, cursor, mock, e2e"
@@ -90,16 +90,25 @@ edición queda sin hacer.
    tamaño (SSIM; acepta un borde del cursor apenas suave) y entra en `--max-mb`
    (10 por defecto, el límite de GitHub gratis; 100 en planes pagos). Si
    nada entra, informa el motivo y las salidas: acortar la demo o subir
-   `--max-mb`.
-5. Reproduce el archivo terminado de principio a fin, a velocidad normal y al
+   `--max-mb`. `finish_demo.py` deja en el video una marca de procedencia
+   (tag `comment`: skill, cinta y versión de la cinta) que el paso 5 comprueba.
+5. Corre `python3 scripts/verify_demo.py <-FINAL> --ribbon mock|e2e|none`
+   (la misma cinta del paso 4) antes de entregar: comprueba con píxeles reales
+   la marca de procedencia, que la cinta esté en la esquina superior derecha y
+   sea translúcida, que no haya audio y que entre en 1760×1000 px y en
+   `--max-mb`. Si sale con código 1, rehaz el paso 4 con `finish_demo.py`
+   (si la marca habla de una cinta vieja, actualiza antes la skill con
+   `ensure_tools.py`); nunca parches el video a mano. No entregues sin código 0.
+   Después reproduce el archivo terminado de principio a fin, a velocidad normal y al
    tamaño de entrega. Comprueba el primer toque, la lectura de las opciones y
    el resultado final. Verifica duración, dimensiones y pistas con `ffprobe`.
    Entrega el archivo y menciona cualquier acción que falte en la grabación.
 
 ## Componentes
 
-La cinta (`scripts/demo_ribbon.py`, estampada por `finish_demo.py`) y el cursor
-(`assets/hyperframes/demo-cursor.html`, montado por `hyperframes_project.py`) son
-componentes reutilizables: úsalos tal cual, pasándoles solo sus parámetros, y
-no los rediseñes en cada demo. Si una edición necesita otro elemento visual,
-súmalo a la skill como componente con sus pruebas antes de usarlo.
+La cinta, la compresión y el cursor se usan solo a través de
+`scripts/finish_demo.py` y `scripts/compile_timeline.py`, una línea de CLI con
+sus parámetros; no los recrees con FFmpeg (`drawbox`, `drawtext`, `overlay`) ni
+los rediseñes por demo. `verify_demo.py` lo comprueba. Si una edición necesita
+otro elemento visual, súmalo a la skill como componente con sus pruebas antes
+de usarlo.

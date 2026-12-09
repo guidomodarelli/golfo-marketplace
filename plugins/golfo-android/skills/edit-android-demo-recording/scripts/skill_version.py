@@ -1,0 +1,119 @@
+"""Version and provenance of this skill: one source of truth, the `SKILL.md` frontmatter.
+
+The delivered video carries a provenance mark (skill version and ribbon version) that
+`verify_demo.py` reads back; `ensure_tools.py` compares the installed version with the
+published one and knows which agent the skill was installed by.
+"""
+
+import os
+import re
+import urllib.request
+from pathlib import Path
+
+from constants import (
+    PROVENANCE_PREFIX,
+    SKILL_REMOTE_TIMEOUT_SECONDS,
+    SKILL_REMOTE_URL,
+    SKILL_REMOTE_URL_ENVIRONMENT,
+)
+
+SKILL_DIRECTORY = Path(__file__).resolve().parents[1]
+FRONTMATTER_PATTERN = re.compile(r"\A---\r?\n(.*?)\r?\n---", re.DOTALL)
+VERSION_PATTERN = re.compile(r"^[ \t]+version:[ \t]*[\"']?([0-9][0-9A-Za-z.+-]*)[\"']?[ \t]*$",
+                             re.MULTILINE)
+PROVENANCE_FIELD_PATTERN = re.compile(r"(\w+)=(\S+)")
+
+# Update command of each agent, as argument lists run one after another, and the folder
+# under the user's home where that agent keeps the plugins it installs.
+AGENT_UPDATES = {
+    "claude": {
+        "label": "Claude Code",
+        "folder": (".claude", "plugins"),
+        "commands": (["claude", "plugin", "marketplace", "update", "golfo-marketplace"],
+                     ["claude", "plugin", "update", "golfo-android@golfo-marketplace"]),
+    },
+    "codex": {
+        "label": "Codex",
+        "folder": (".codex", "plugins"),
+        "commands": (["codex", "plugin", "marketplace", "upgrade", "golfo-marketplace"],),
+    },
+    "hermes": {
+        "label": "Hermes",
+        "folder": (".hermes", "plugins"),
+        "commands": (["hermes", "plugins", "update", "golfo-android"],),
+    },
+}
+
+
+def parse_version(text):
+    """`(1, 5, 0)` from `v1.5.0` or `1.5.0-rc1`; None when it is not a number."""
+    digits = text.strip().lstrip("v").split("-")[0].split(".")
+    try:
+        return tuple(int(part) for part in digits[:3])
+    except ValueError:
+        return None
+
+
+def frontmatter_version(skill_text):
+    """The `metadata.version` of a `SKILL.md` text, or None."""
+    frontmatter = FRONTMATTER_PATTERN.match(skill_text)
+    found = VERSION_PATTERN.search(frontmatter.group(1)) if frontmatter else None
+    return found.group(1) if found else None
+
+
+def installed_skill_version(skill_directory=SKILL_DIRECTORY):
+    """`metadata.version` of the `SKILL.md` that ships next to these scripts."""
+    manifest = Path(skill_directory) / "SKILL.md"
+    try:
+        version = frontmatter_version(manifest.read_text(encoding="utf-8"))
+    except OSError as error:
+        raise ValueError(f"Cannot read {manifest} to get the skill version: {error}") from error
+    if version is None:
+        raise ValueError(f"{manifest} has no metadata.version in its frontmatter")
+    return version
+
+
+def provenance_mark(ribbon, ribbon_version, skill_version):
+    """Value of the provenance tag a delivery carries."""
+    return f"{PROVENANCE_PREFIX} skill={skill_version} ribbon={ribbon} ribbon_version={ribbon_version}"
+
+
+def parse_provenance(comment):
+    """Fields of a provenance mark as a dict, or None when `comment` is not one."""
+    if not comment or not comment.strip().startswith(PROVENANCE_PREFIX + " "):
+        return None
+    return dict(PROVENANCE_FIELD_PATTERN.findall(comment))
+
+
+def remote_skill_url(environment=None):
+    environment = os.environ if environment is None else environment
+    return environment.get(SKILL_REMOTE_URL_ENVIRONMENT) or SKILL_REMOTE_URL
+
+
+def fetch_remote_version(url=None, timeout=SKILL_REMOTE_TIMEOUT_SECONDS):
+    """`(version, None)` of the published `SKILL.md`, or `(None, reason)` when it cannot be
+    read: no network, a slow answer or an unexpected page never raise."""
+    url = url or remote_skill_url()
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as response:
+            text = response.read(200_000).decode("utf-8", errors="replace")
+    except (OSError, ValueError) as error:
+        return None, f"{type(error).__name__}: {error}"
+    version = frontmatter_version(text)
+    if version is None:
+        return None, f"{url} has no metadata.version in its frontmatter"
+    return version, None
+
+
+def detect_agent(skill_directory=SKILL_DIRECTORY, home=None):
+    """The agent that installed this copy of the skill, or None when it is not certain.
+
+    Only a copy that sits inside an agent's own plugin folder counts. A symlinked
+    development checkout resolves outside it, so no command could update it.
+    """
+    home = (Path(home) if home else Path.home()).resolve()
+    location = Path(skill_directory).resolve()
+    for agent, update in AGENT_UPDATES.items():
+        if location.is_relative_to(home.joinpath(*update["folder"])):
+            return agent
+    return None
