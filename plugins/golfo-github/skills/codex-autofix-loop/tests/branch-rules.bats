@@ -71,3 +71,45 @@ teardown() {
   run "$helper" --repo owner/repo
   [ "$status" -eq 2 ]
 }
+
+@test "--jq filters the rules on success" {
+  export FAKE_GH_STDOUT='[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"b"},{"context":"a"}]}}]'
+  run --separate-stderr "$helper" --repo owner/repo --base main --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | unique'
+  [ "$status" -eq 0 ]
+  [ "$(jq -c . <<<"$output")" = '["a","b"]' ]
+  [ "$(cat "$FAKE_GH_CALL_FILE")" = "api repos/owner/repo/rules/branches/main" ]
+}
+
+@test "--jq runs on the empty array of the upgrade-required 403" {
+  export FAKE_GH_STDERR='gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)'
+  run --separate-stderr "$helper" --repo owner/repo --base main --jq '{restricted: (length > 0), linear: any(.[]; .type == "required_linear_history")}'
+  [ "$status" -eq 0 ]
+  [ "$(jq -c . <<<"$output")" = '{"restricted":false,"linear":false}' ]
+}
+
+@test "--jq keeps exit 1 and prints nothing on a permissions 403, even when piped without pipefail" {
+  export FAKE_GH_STDERR='gh: Resource not accessible by personal access token (HTTP 403)'
+  run --separate-stderr "$helper" --repo owner/repo --base main --jq '[.[] | .type]'
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+  [[ "$stderr" == *"Resource not accessible"* ]]
+}
+
+@test "--jq keeps exit 1 and prints nothing on 404 and network errors" {
+  export FAKE_GH_STDERR='gh: Not Found (HTTP 404)'
+  run --separate-stderr "$helper" --repo owner/repo --base main --jq '.'
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+  export FAKE_GH_STDERR='error connecting to api.github.com'
+  run --separate-stderr "$helper" --repo owner/repo --base main --jq '.'
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+}
+
+@test "a failing --jq filter exits 1 with a message and no stdout" {
+  export FAKE_GH_STDOUT='[]'
+  run --separate-stderr "$helper" --repo owner/repo --base main --jq '.[ | bad'
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+  [[ "$stderr" == *"--jq filter failed"* ]]
+}
