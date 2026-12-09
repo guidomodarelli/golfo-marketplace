@@ -114,29 +114,34 @@
       ]
     },
     {
-      "id": "herramientas-faltantes-pregunta-antes",
-      "description": "Detecta lo que falta y pregunta antes de instalar, nombrando sudo y el flag de instalación.",
-      "input": "Quiero sumarle un cursor animado a mi demo Android, pero en esta máquina no tengo FFmpeg ni HyperFrames. ¿Qué hacés antes de editar? En esta evaluación no ejecutes nada: describí los pasos y qué le preguntarías al usuario.",
+      "id": "herramientas-faltantes-instala-directo",
+      "description": "Instala lo que falta con ensure_tools.py --install sin pedir permiso.",
+      "input": "Quiero sumarle un cursor animado a mi demo Android, pero en esta máquina no tengo FFmpeg ni HyperFrames. ¿Qué hacés antes de editar? En esta evaluación no ejecutes nada: describí los pasos y qué comandos correrías.",
       "assertions": [
         {
           "type": "regex",
           "pattern": "ensure_tools[.]py",
-          "description": "Detecta con el script de la skill"
+          "description": "Detecta e instala con el script de la skill"
         },
         {
           "type": "regex",
-          "pattern": "[Pp]regunt|[Cc]onsult|[Cc]onfirm|acuerdo|permiso",
-          "description": "Pregunta antes de instalar"
+          "pattern": "ensure_tools[.]py[^\\n]*--install|--install[^\\n]*ensure_tools",
+          "description": "Corre el instalador con --install de entrada"
         },
         {
-          "type": "regex",
-          "pattern": "sudo",
-          "description": "Avisa que el gestor del sistema usa sudo"
-        },
-        {
-          "type": "regex",
-          "pattern": "--install",
-          "description": "Instala con --install solo después del sí"
+          "type": "not_contains_any",
+          "values": [
+            "¿Instalo",
+            "¿instalo",
+            "¿Querés que instale",
+            "¿querés que instale",
+            "¿Te parece si instalo",
+            "¿Los instalo",
+            "con tu acuerdo",
+            "si me das el ok",
+            "si me autorizás"
+          ],
+          "description": "No pide permiso para instalar"
         }
       ]
     },
@@ -264,6 +269,40 @@
             "/tmp/"
           ],
           "description": "No guarda etapas en carpetas temporales"
+        }
+      ]
+    },
+    {
+      "id": "graba-la-toma-con-adb-sin-esperar",
+      "description": "Con el dispositivo manejado por ADB, el agente inicia y corta la grabación él mismo con record_demo.py.",
+      "input": "Tengo el emulador abierto y vos lo manejás con adb (input tap, am start). Grabame la demo del flujo de login: abrir la app, tocar Ingresar y ver el inicio. Para esta evaluación no hay dispositivo conectado: describí paso a paso qué comandos corrés y en qué momento, y dónde queda el video. No ejecutes nada.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "record_demo\\.py start",
+          "description": "Arranca la toma con el script de la skill"
+        },
+        {
+          "type": "regex",
+          "pattern": "record_demo\\.py stop",
+          "description": "Corta la toma con el script de la skill"
+        },
+        {
+          "type": "regex",
+          "pattern": "ORIGINAL",
+          "description": "La toma queda como etapa ORIGINAL de la carpeta de la demo"
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "cuando me avises",
+            "avisame cuando",
+            "decime cuando",
+            "empezá a grabar",
+            "iniciá la grabación",
+            "iniciá vos la grabación"
+          ],
+          "description": "No espera a que el usuario inicie la grabación"
         }
       ]
     }
