@@ -217,6 +217,15 @@ class FinishTests(unittest.TestCase):
         mark = skill_version.parse_provenance(comment)
         self.assertEqual((mark["commit"], mark["dirty"]), ("abc1234", "true"))
 
+    def test_refuses_an_output_that_becomes_the_input_once_named_after_the_commit(self):
+        stamped_input = self.root / "demo-FINAL-abc1234.mp4"
+        stamped_input.write_bytes(self.source.read_bytes())
+        before = stamped_input.read_bytes()
+        with self.assertRaisesRegex(ValueError, "overwrite its input"):
+            finish_demo.finish(stamped_input, self.root / "demo-FINAL.mp4", "none",
+                               commit_info={"commit": "abc1234", "dirty": False})
+        self.assertEqual(stamped_input.read_bytes(), before)
+
     def test_a_title_card_is_joined_before_the_demo_in_the_same_encode(self):
         card = self.root / "card.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",

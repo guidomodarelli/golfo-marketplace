@@ -50,9 +50,10 @@ con el mismo nombre.
 ## Herramientas
 
 Antes de grabar o editar, corre `python3 scripts/ensure_tools.py --install`
-(más `--record` si vas a grabar con ADB, y `--project <title_project>` para
-la placa de título, más `--project <carpeta del cursor>` si se pide cursor),
-sin pedir permiso: el usuario ya decidió que se instale lo que haga
+(más `--record` si vas a grabar con ADB y `--project <title_project>` para la
+placa de título) y, si se pide cursor, córrelo otra vez con `--project
+<carpeta del cursor>`: cada corrida prepara un solo proyecto. Hazlo sin pedir
+permiso: el usuario ya decidió que se instale lo que haga
 falta. La excepción es una máquina de trabajo (existe `~/.work`): ahí corre
 primero sin `--install` y pregunta una vez antes de instalar. El script detecta primero e instala solo lo que falta, así que con todo
 presente no toca nada. FFmpeg, unzip y adb van por el gestor del sistema

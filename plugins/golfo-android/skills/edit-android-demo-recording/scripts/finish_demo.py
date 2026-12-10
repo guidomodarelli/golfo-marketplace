@@ -196,6 +196,9 @@ def finish(source, output, ribbon, max_mb=GITHUB_VIDEO_LIMIT_MB, font_file=None,
     source_size = (source_width, source_height)
     commit = commit_label(commit_info)
     output = stamped_path(output, commit_info)
+    if Path(output).resolve() == Path(source).resolve():
+        raise ValueError(f"The delivery would overwrite its input {source} once named after "
+                         f"the commit: write it to another file")
     title = " ".join(title.split()) if title else None
     with tempfile.TemporaryDirectory() as directory:
         title_card, title_seconds = None, 0.0

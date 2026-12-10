@@ -208,6 +208,13 @@ class CommandLineTests(unittest.TestCase):
                                    capture_output=True, text=True)
         self.assertEqual(completed.returncode, ensure_tools.EXIT_USAGE)
 
+    def test_a_repeated_project_is_rejected_instead_of_dropping_one(self):
+        completed = subprocess.run([sys.executable, str(SCRIPTS / "ensure_tools.py"),
+                                    "--project", "titulo", "--project", "cursor"],
+                                   capture_output=True, text=True)
+        self.assertEqual(completed.returncode, ensure_tools.EXIT_USAGE)
+        self.assertIn("once for each project", completed.stderr)
+
     def test_plain_output_has_no_escape_codes_and_color_output_does(self):
         plain, colored = io.StringIO(), io.StringIO()
         for stream, use_color in ((plain, False), (colored, True)):
