@@ -39,8 +39,29 @@ PROJECT_GSAP_PATH = "assets/vendor/gsap.min.js"
 GSAP_PACKAGE_FILE = "node_modules/gsap/dist/gsap.min.js"
 PROJECT_CURSOR_PATH = "compositions/demo-cursor.html"
 
-# Reusable component shipped by the skill, relative to the skill folder.
+# Reusable components shipped by the skill, relative to the skill folder.
 CURSOR_COMPONENT_PATH = "assets/hyperframes/demo-cursor.html"
+TITLE_COMPONENT_PATH = "assets/hyperframes/demo-title.html"
+PROJECT_TITLE_PATH = "compositions/demo-title.html"
+
+# Title card rendered with HyperFrames and joined before the demo by finish_demo.py
+# (scripts/title_card.py). It stays on screen long enough to read the title at about
+# TITLE_READING_WORDS_PER_SECOND after a short entrance, never shorter than MIN nor
+# longer than MAX, so it presents the demo without delaying it.
+TITLE_MIN_SECONDS = 2.5
+TITLE_MAX_SECONDS = 5.0
+TITLE_BASE_SECONDS = 1.2
+TITLE_READING_WORDS_PER_SECOND = 4
+TITLE_MAX_CHARACTERS = 90
+SUBTITLE_MAX_CHARACTERS = 120
+TITLE_RENDER_QUALITY = "delivery"
+
+# Commit of the app the demo shows (scripts/demo_commit.py): on the ribbon, in the
+# provenance mark, in the title card and in the delivery's file name.
+COMMIT_SHORT_LENGTH = 7
+COMMIT_DIRTY_LABEL_SUFFIX = "*"
+COMMIT_DIRTY_FILE_SUFFIX = "-dirty"
+NO_COMMIT = "none"
 
 # Final delivery encode (scripts/finish_demo.py): H.264 tried from the smallest file
 # (highest CRF) to the largest, keeping the first one whose worst tile still matches
@@ -77,6 +98,7 @@ STAGE_FINAL = "FINAL"
 STAGES = (STAGE_ORIGINAL, STAGE_CUT, STAGE_CURSOR, STAGE_FINAL)
 TIMELINE_FILE_NAME = "timeline.json"
 HYPERFRAMES_PROJECT_DIR_NAME = "cursor-hyperframes"
+TITLE_PROJECT_DIR_NAME = "titulo-hyperframes"
 
 # Takes recorded by the agent itself with ADB (scripts/record_demo.py). The take is
 # written on the device, pulled into the work folder of the demo and then deleted from
@@ -98,7 +120,9 @@ RECORDING_STOP_TIMEOUT_SECONDS = 20
 # Provenance mark that finish_demo.py writes in the delivery and verify_demo.py reads.
 # `comment` is a standard MP4 tag: it survives the container without extra flags and any
 # tool shows it (ffprobe, mediainfo, exiftool). The value is
-# `golfo-demo skill=<metadata.version> ribbon=<mock|e2e|none> ribbon_version=<RIBBON_VERSION>`.
+# `golfo-demo skill=<metadata.version> ribbon=<mock|e2e|none> ribbon_version=<RIBBON_VERSION>
+# commit=<short hash|none> dirty=<true|false> title_seconds=<seconds, 0 without a title card>
+# title=<percent-encoded title>`.
 PROVENANCE_METADATA_KEY = "comment"
 PROVENANCE_PREFIX = "golfo-demo"
 SKILL_NAME = "edit-android-demo-recording"
@@ -115,10 +139,12 @@ SKILL_VERSION_CHECK_SKIP_ENVIRONMENT = "GOLFO_SKILL_SKIP_VERSION_CHECK"
 
 # Checks of verify_demo.py. Sample points sit on the ribbon band, beside its label, as
 # fractions of the video's short side: along the band's axis and across it, far enough
-# from the axis to miss the label (half height ~0.02) and inside the half thickness (0.05).
+# from the axis to miss the label and the commit line, inside the half thickness (0.05).
 VERIFY_SAMPLE_FRAMES = (0.15, 0.5, 0.85)
 VERIFY_ALONG_RATIOS = (-0.08, -0.04, 0.0, 0.04, 0.08)
-VERIFY_ACROSS_RATIOS = (-0.035, 0.035)
+# The label sits away from the corner and the commit line toward it, together within
+# about +-0.03 across the axis, so the samples sit at +-0.04 (half thickness 0.05).
+VERIFY_ACROSS_RATIOS = (-0.04, 0.04)
 # Reference points on the screen beside the band, just outside its half thickness (0.05):
 # without the pre-finish video they show whether the band is told apart from the screen.
 VERIFY_OUTSIDE_ACROSS_RATIOS = (-0.075, 0.075)
@@ -130,4 +156,6 @@ VERIFY_COLOR_TOLERANCE = 14
 # color; an opaque band is within the tolerance of it.
 VERIFY_OPAQUE_DEVIATION = 18
 VERIFY_BLEND_MATCH_SHARE = 0.75
+# A delivery with a title card lasts the source plus the card: one frame of slack.
+VERIFY_DURATION_TOLERANCE_SECONDS = 0.1
 EXIT_INVALID_DELIVERY = 1

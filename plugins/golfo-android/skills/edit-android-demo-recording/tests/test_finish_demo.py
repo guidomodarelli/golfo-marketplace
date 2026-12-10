@@ -128,7 +128,8 @@ class FinishTests(unittest.TestCase):
                  "default=nw=1:nk=1", str(output)], text=True).strip()
             self.assertEqual(skill_version.parse_provenance(comment), {
                 "skill": skill_version.installed_skill_version(), "ribbon": ribbon,
-                "ribbon_version": str(demo_ribbon.RIBBON_VERSION)})
+                "ribbon_version": str(demo_ribbon.RIBBON_VERSION), "commit": "none",
+                "dirty": "false", "title_seconds": "0.000"})
 
     def test_band_color_on_the_corner_and_the_rest_untouched(self):
         corner = round(min(WIDTH, HEIGHT) * demo_ribbon.CORNER_DISTANCE_RATIO)
@@ -198,9 +199,71 @@ class FinishTests(unittest.TestCase):
             tempfile.tempdir = previous
         self.assertGreater(ssim, 0.999)
 
-    def run_script(self, *arguments):
-        return subprocess.run([sys.executable, str(SCRIPTS / "finish_demo.py"), *map(str, arguments)],
-                              capture_output=True, text=True)
+    def run_script(self, *arguments, extra=("--no-title", "--no-commit")):
+        return subprocess.run([sys.executable, str(SCRIPTS / "finish_demo.py"), *map(str, arguments),
+                               *extra], capture_output=True, text=True)
+
+    def test_commit_goes_on_the_ribbon_the_mark_and_the_file_name(self):
+        commit_info = {"commit": "abc1234", "dirty": True}
+        result = finish_demo.finish(self.source, self.root / "demo-FINAL.mp4", "mock",
+                                    font_file=self.font, commit_info=commit_info)
+        self.assertEqual(result["output"], self.root / "demo-FINAL-abc1234-dirty.mp4")
+        self.assertTrue(result["output"].is_file())
+        self.assertFalse((self.root / "demo-FINAL.mp4").exists())
+        self.assertEqual(result["commit"], "abc1234*")
+        comment = subprocess.check_output(
+            ["ffprobe", "-v", "error", "-show_entries", "format_tags=comment", "-of",
+             "default=nw=1:nk=1", str(result["output"])], text=True).strip()
+        mark = skill_version.parse_provenance(comment)
+        self.assertEqual((mark["commit"], mark["dirty"]), ("abc1234", "true"))
+
+    def test_a_title_card_is_joined_before_the_demo_in_the_same_encode(self):
+        card = self.root / "card.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                        f"color=c=0x0B1120:s={WIDTH}x{HEIGHT}:r=30", "-frames:v", "9",
+                        "-pix_fmt", "yuv420p", str(card)], check=True)
+        output = self.root / "titled.mp4"
+        graph = finish_demo.delivery_filter("none", WIDTH, HEIGHT, None, 30, title="[1:v]")
+        self.assertIn("concat=n=2:v=1:a=0", graph)
+        mark = skill_version.provenance_mark("none", demo_ribbon.RIBBON_VERSION, "1.0.0",
+                                             title_seconds=0.3, title="Probar el login")
+        finish_demo.encode_delivery(self.source, output, "none", WIDTH, HEIGHT, 30, None,
+                                    (WIDTH, HEIGHT), 10, (18,), 0.9, None, mark, card)
+        frames = subprocess.check_output(
+            ["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
+             "stream=nb_read_frames", "-of", "csv=p=0", str(output)], text=True).strip()
+        self.assertEqual(int(frames), FRAMES + 9)
+        self.assertTrue(all(channel < 40 for channel in pixel(output, 2, WIDTH // 2, HEIGHT // 2)))
+        self.assertTrue(all(abs(channel - 128) < 8 for channel in pixel(output, 12, WIDTH // 2, HEIGHT // 2)))
+
+    def test_the_command_line_needs_a_title_decision_and_a_title_project(self):
+        output = self.root / "cli.mp4"
+        missing = self.run_script(self.source, output, "--ribbon", "none", extra=("--no-commit",))
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("--title", missing.stderr)
+        no_project = self.run_script(self.source, output, "--ribbon", "none",
+                                     extra=("--no-commit", "--title", "Probar el login"))
+        self.assertNotEqual(no_project.returncode, 0)
+        self.assertIn("--title-project", no_project.stderr)
+
+    def test_the_command_line_stamps_the_commit_of_the_repository(self):
+        repo = self.root / "app"
+        repo.mkdir()
+        git = ["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.com"]
+        subprocess.run([*git, "init", "-q"], check=True)
+        (repo / "README.md").write_text("app\n")
+        subprocess.run([*git, "add", "README.md"], check=True)
+        subprocess.run([*git, "commit", "-q", "-m", "first"], check=True)
+        commit = subprocess.check_output([*git, "rev-parse", "--short=7", "HEAD"], text=True).strip()
+        completed = self.run_script(self.source, self.root / "app-FINAL.mp4", "--ribbon", "e2e",
+                                    "--font", self.font, extra=("--no-title", "--repo", repo))
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertTrue((self.root / f"app-FINAL-{commit}.mp4").is_file())
+        self.assertIn(f"commit {commit}", completed.stdout)
+        not_a_repo = self.run_script(self.source, self.root / "x.mp4", "--ribbon", "e2e",
+                                     extra=("--no-title", "--repo", self.root))
+        self.assertEqual(not_a_repo.returncode, 1)
+        self.assertIn("--no-commit", not_a_repo.stderr)
 
     def test_refuses_to_overwrite_the_input(self):
         completed = self.run_script(self.source, self.source, "--ribbon", "mock")

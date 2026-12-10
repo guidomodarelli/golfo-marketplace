@@ -7,8 +7,9 @@ left in a temporary folder:
         <name>-ORIGINAL.mp4   copy of the recording, never edited
         <name>-RECORTE.mp4    cuts, no loading screens, no audio
         <name>-CURSOR.mp4     the cut with the HyperFrames cursor (optional)
-        <name>-FINAL.mp4      ribbon and GitHub compression (finish_demo.py)
-        timeline.json, cursor-hyperframes/
+        <name>-FINAL-<commit>.mp4  title card, ribbon and GitHub compression
+                                   (finish_demo.py names it after the app's commit)
+        timeline.json, cursor-hyperframes/, titulo-hyperframes/
 
 Documents is the real one on each system: the Known Folder on Windows (also when
 OneDrive moves it), XDG_DOCUMENTS_DIR on Linux, ~/Documents on macOS. The
@@ -28,6 +29,7 @@ from pathlib import Path
 
 from constants import (
     HYPERFRAMES_PROJECT_DIR_NAME,
+    TITLE_PROJECT_DIR_NAME,
     STAGE_ORIGINAL,
     STAGES,
     TIMELINE_FILE_NAME,
@@ -134,6 +136,7 @@ def create_workspace(video, parent=None):
         "stages": {stage: str(path) for stage, path in paths.items()},
         "timeline": str(folder / TIMELINE_FILE_NAME),
         "hyperframes_project": str(folder / HYPERFRAMES_PROJECT_DIR_NAME),
+        "title_project": str(folder / TITLE_PROJECT_DIR_NAME),
     }
 
 

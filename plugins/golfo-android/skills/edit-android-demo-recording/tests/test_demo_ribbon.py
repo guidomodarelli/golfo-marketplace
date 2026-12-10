@@ -49,5 +49,22 @@ class GeometryTests(unittest.TestCase):
         self.assertNotIn("geq=", demo_ribbon.ribbon_filter("e2e", WIDTH, HEIGHT, "/f.ttf"))
 
 
+    def test_commit_line_sits_toward_the_corner_and_inside_the_band(self):
+        graph = demo_ribbon.ribbon_filter("e2e", 450, 1000, "/f.ttf", commit="abc1234*")
+        self.assertIn("text='abc1234*'", graph)
+        self.assertEqual(graph.count("drawtext="), 2)
+        geometry = demo_ribbon.ribbon_geometry(450, 1000)
+        offsets = demo_ribbon.line_offsets(geometry)
+        # Negative is the band's top edge, which faces the corner once rotated.
+        self.assertLess(offsets["commit"], 0)
+        self.assertGreater(offsets["label"], 0)
+        self.assertLess(geometry["commit_font_size"], geometry["font_size"])
+        half = geometry["thickness"] / 2
+        label_edge = offsets["label"] + geometry["font_size"] * demo_ribbon.CAP_HEIGHT_RATIO / 2
+        commit_edge = -offsets["commit"] + geometry["commit_font_size"] * demo_ribbon.CAP_HEIGHT_RATIO / 2
+        self.assertLess(max(label_edge, commit_edge) + demo_ribbon.TEXT_OUTLINE_WIDTH, half)
+        self.assertNotIn("abc1234", demo_ribbon.ribbon_filter("e2e", 450, 1000, "/f.ttf"))
+
+
 if __name__ == "__main__":
     unittest.main()

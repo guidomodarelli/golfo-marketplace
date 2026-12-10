@@ -1,16 +1,18 @@
 """Version and provenance of this skill: one source of truth, the `SKILL.md` frontmatter.
 
-The delivered video carries a provenance mark (skill version and ribbon version) that
-`verify_demo.py` reads back; `ensure_tools.py` compares the installed version with the
+The delivered video carries a provenance mark (skill version, ribbon version, the app's
+commit and the title card) that `verify_demo.py` and `demo_provenance.py` read back; `ensure_tools.py` compares the installed version with the
 published one and knows which agent the skill was installed by.
 """
 
 import os
 import re
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
 from constants import (
+    NO_COMMIT,
     PROVENANCE_PREFIX,
     SKILL_REMOTE_TIMEOUT_SECONDS,
     SKILL_REMOTE_URL,
@@ -73,16 +75,29 @@ def installed_skill_version(skill_directory=SKILL_DIRECTORY):
     return version
 
 
-def provenance_mark(ribbon, ribbon_version, skill_version):
-    """Value of the provenance tag a delivery carries."""
-    return f"{PROVENANCE_PREFIX} skill={skill_version} ribbon={ribbon} ribbon_version={ribbon_version}"
+def provenance_mark(ribbon, ribbon_version, skill_version, commit_info=None, title_seconds=0.0,
+                    title=None):
+    """Value of the provenance tag a delivery carries: skill, ribbon, the app's commit
+    (`none` without one) and the title card (its seconds and its percent-encoded title)."""
+    commit = commit_info["commit"] if commit_info else NO_COMMIT
+    dirty = "true" if commit_info and commit_info["dirty"] else "false"
+    mark = (f"{PROVENANCE_PREFIX} skill={skill_version} ribbon={ribbon} "
+            f"ribbon_version={ribbon_version} commit={commit} dirty={dirty} "
+            f"title_seconds={title_seconds:.3f}")
+    if title:
+        mark += f" title={urllib.parse.quote(title, safe='')}"
+    return mark
 
 
 def parse_provenance(comment):
-    """Fields of a provenance mark as a dict, or None when `comment` is not one."""
+    """Fields of a provenance mark as a dict (the title decoded), or None when `comment`
+    is not one."""
     if not comment or not comment.strip().startswith(PROVENANCE_PREFIX + " "):
         return None
-    return dict(PROVENANCE_FIELD_PATTERN.findall(comment))
+    fields = dict(PROVENANCE_FIELD_PATTERN.findall(comment))
+    if "title" in fields:
+        fields["title"] = urllib.parse.unquote(fields["title"])
+    return fields
 
 
 def remote_skill_url(environment=None):
