@@ -1,0 +1,197 @@
+<!doctype html>
+<!--
+  Demo title card: what the demo shows, its ribbon and the commit it was verified
+  against, on screen for a few seconds before the recording starts.
+
+  Mount contract: MOUNTABLE SUB-COMPOSITION, used as is (never redesigned per demo).
+  scripts/title_card.py copies it to compositions/demo-title.html and mounts it
+  full-frame at the size and frame rate of the demo it presents:
+
+    <div id="demo-title" data-composition-id="demo-title"
+         data-composition-src="compositions/demo-title.html"
+         data-start="0" data-duration="<seconds>" data-track-index="0"
+         data-width="<w>" data-height="<h>"
+         data-variable-values='{"title":"...","subtitle":"","ribbon":"mock",
+                                "commit":"a1b2c3d","dirty":false,"date":"2026-12-10",
+                                "width":1080,"height":2400,"duration":3.2}'></div>
+
+  The host id, the scene root and the timeline key are all "demo-title". GSAP must
+  already be loaded by the root composition (assets/vendor/gsap.min.js): the component
+  fetches nothing, and uses the system sans-serif and monospace fonts.
+
+  Variables:
+    - title (string): what the demo shows, one sentence.
+    - subtitle (string, optional): the case or the PR, one line.
+    - ribbon (string): mock, e2e or none; mock and e2e add a chip with the ribbon's colors.
+    - commit (string, optional): short hash of the app; dirty (boolean) adds a note.
+    - date (string): day of the delivery, YYYY-MM-DD.
+    - width, height (number, px): frame size; every size scales with the short side.
+    - duration (number, s): the card fades in, holds and fades out within it.
+-->
+<html
+  lang="es"
+  data-composition-id="demo-title"
+  data-composition-variables='[
+    { "id": "title", "type": "string", "label": "Title", "default": "Demo" },
+    { "id": "subtitle", "type": "string", "label": "Subtitle", "default": "" },
+    { "id": "ribbon", "type": "string", "label": "Ribbon", "default": "none" },
+    { "id": "commit", "type": "string", "label": "Commit", "default": "" },
+    { "id": "dirty", "type": "boolean", "label": "Uncommitted changes", "default": false },
+    { "id": "date", "type": "string", "label": "Date", "default": "" },
+    { "id": "width", "type": "number", "label": "Width", "default": 1080, "min": 64, "max": 8192, "unit": "px" },
+    { "id": "height", "type": "number", "label": "Height", "default": 1920, "min": 64, "max": 8192, "unit": "px" },
+    { "id": "duration", "type": "number", "label": "Duration", "default": 3, "min": 1, "max": 10, "unit": "s" }
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Demo title</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="demo-title">
+        <style>
+          #root {
+            position: absolute;
+            inset: 0;
+            overflow: hidden;
+            background: radial-gradient(120% 80% at 50% 0%, #1e293b 0%, #0b1120 70%);
+            color: #f8fafc;
+            font-family: system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+          }
+          #demo-title-card {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            box-sizing: border-box;
+          }
+          #demo-title-eyebrow {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            font-weight: 700;
+            color: #94a3b8;
+          }
+          #demo-title-chip {
+            display: none;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+          }
+          #demo-title-chip.mock {
+            display: inline-block;
+            color: #1c1917;
+            background: repeating-linear-gradient(135deg, #f59e0b 0 12%, #fcd34d 12% 24%);
+          }
+          #demo-title-chip.e2e {
+            display: inline-block;
+            color: #ffffff;
+            background: #1d4ed8;
+          }
+          #demo-title-heading {
+            margin: 0;
+            font-weight: 800;
+            line-height: 1.12;
+            overflow-wrap: anywhere;
+          }
+          #demo-title-subtitle {
+            margin: 0;
+            color: #cbd5e1;
+            line-height: 1.3;
+            overflow-wrap: anywhere;
+          }
+          #demo-title-rule {
+            background: #38bdf8;
+            border-radius: 999px;
+          }
+          #demo-title-meta {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            color: #94a3b8;
+          }
+          #demo-title-commit {
+            font-family: ui-monospace, "SFMono-Regular", "DejaVu Sans Mono", Menlo, Consolas, monospace;
+            color: #e2e8f0;
+            background: rgba(148, 163, 184, 0.16);
+            border: 1px solid rgba(148, 163, 184, 0.35);
+          }
+          #demo-title-dirty {
+            color: #fbbf24;
+          }
+        </style>
+        <div id="demo-title-card">
+          <div id="demo-title-eyebrow"><span>Demo</span><span id="demo-title-chip"></span></div>
+          <h1 id="demo-title-heading"></h1>
+          <p id="demo-title-subtitle"></p>
+          <div id="demo-title-rule"></div>
+          <div id="demo-title-meta">
+            <span id="demo-title-commit"></span>
+            <span id="demo-title-dirty"></span>
+            <span id="demo-title-date"></span>
+          </div>
+        </div>
+        <script>
+          (function () {
+            var vars = window.__hyperframes && window.__hyperframes.getVariables
+              ? window.__hyperframes.getVariables()
+              : {};
+            var width = Number(vars.width) || 1080;
+            var height = Number(vars.height) || 1920;
+            var duration = Number(vars.duration) || 3;
+            var unit = Math.min(width, height) / 100;
+            var portrait = height > width;
+            var byId = function (id) { return document.getElementById(id); };
+            var card = byId("demo-title-card");
+            var chip = byId("demo-title-chip");
+            var heading = byId("demo-title-heading");
+            var subtitle = byId("demo-title-subtitle");
+            var rule = byId("demo-title-rule");
+            var meta = byId("demo-title-meta");
+            var commit = byId("demo-title-commit");
+            var dirty = byId("demo-title-dirty");
+            var date = byId("demo-title-date");
+
+            card.style.padding = "0 " + 8 * unit + "px";
+            card.style.gap = 3.2 * unit + "px";
+            byId("demo-title-eyebrow").style.fontSize = 3.4 * unit + "px";
+            byId("demo-title-eyebrow").style.gap = 2.4 * unit + "px";
+            heading.style.fontSize = (portrait ? 8.4 : 7.2) * unit + "px";
+            subtitle.style.fontSize = 4.2 * unit + "px";
+            rule.style.width = 14 * unit + "px";
+            rule.style.height = 0.9 * unit + "px";
+            meta.style.fontSize = 3.4 * unit + "px";
+            meta.style.gap = 2.4 * unit + "px";
+            [chip, commit].forEach(function (element) {
+              element.style.padding = 0.8 * unit + "px " + 1.8 * unit + "px";
+              element.style.borderRadius = 1.2 * unit + "px";
+            });
+
+            heading.textContent = vars.title || "Demo";
+            subtitle.textContent = vars.subtitle || "";
+            subtitle.style.display = vars.subtitle ? "block" : "none";
+            if (vars.ribbon === "mock" || vars.ribbon === "e2e") {
+              chip.className = vars.ribbon;
+              chip.textContent = vars.ribbon === "mock" ? "Mock" : "E2E real";
+            }
+            commit.textContent = vars.commit ? "commit " + vars.commit : "";
+            commit.style.display = vars.commit ? "inline-block" : "none";
+            dirty.textContent = vars.commit && vars.dirty ? "+ cambios sin commitear" : "";
+            date.textContent = vars.date || "";
+
+            var parts = [byId("demo-title-eyebrow"), heading, subtitle, rule, meta];
+            var tl = gsap.timeline({ paused: true });
+            tl.set(parts, { opacity: 0, y: 2.4 * unit }, 0);
+            tl.to(parts, { opacity: 1, y: 0, duration: 0.45, stagger: 0.08, ease: "power2.out" }, 0.1);
+            tl.to(card, { opacity: 0, duration: 0.3, ease: "power1.in" }, Math.max(1, duration - 0.3));
+            window.__timelines = window.__timelines || {};
+            window.__timelines["demo-title"] = tl;
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

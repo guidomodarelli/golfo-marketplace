@@ -1,5 +1,8 @@
 """Diagonal ribbon for the top-right corner of a finished demo: MOCK or E2E REAL.
 
+Under the label, toward the corner, a smaller line carries the short commit of the app
+the demo shows (`demo_commit.py`), so the video itself says what it was verified against.
+
 The mock ribbon is striped and the real one is solid, so they tell apart without
 color too. The band is translucent so the screen under the corner stays visible; the
 label stays opaque and carries a thin outline, so it reads over any background. This module only builds the FFmpeg filter; `finish_demo.py` stamps it in
@@ -13,8 +16,9 @@ from pathlib import Path
 
 # Raise it by one every time the ribbon's look changes (colors, opacity, thickness,
 # label). finish_demo.py writes it in the delivery and verify_demo.py rejects a delivery
-# stamped by an older one. 1: opaque band; 2: translucent band (BAND_OPACITY).
-RIBBON_VERSION = 2
+# stamped by an older one. 1: opaque band; 2: translucent band (BAND_OPACITY);
+# 3: commit line beside the label.
+RIBBON_VERSION = 3
 
 RIBBON_STYLES = {
     "mock": {"label": "MOCK", "band": (245, 158, 11), "stripe": (252, 211, 77),
@@ -29,6 +33,13 @@ BAND_OPACITY = 0.65
 # the thicker band only adds room around it.
 TEXT_SIZE_RATIO = 0.0392
 TEXT_MINIMUM_SIZE = 10
+# The commit line is smaller than the label and sits toward the corner, where the band
+# is shorter: a 7-character hash fits there. The gap separates both lines.
+COMMIT_TEXT_SIZE_RATIO = 0.025
+COMMIT_TEXT_MINIMUM_SIZE = 8
+LINE_GAP_RATIO = 0.006
+# Share of the font size that capitals and digits take, to center the two lines.
+CAP_HEIGHT_RATIO = 0.74
 TEXT_OUTLINE_WIDTH = 2
 CORNER_DISTANCE_RATIO = 0.1
 STRIPE_PERIOD_RATIO = 0.5
@@ -80,11 +91,32 @@ def ribbon_geometry(width, height):
         "x": width - corner - rotated // 2,
         "y": corner - rotated // 2,
         "font_size": max(TEXT_MINIMUM_SIZE, round(short_side * TEXT_SIZE_RATIO)),
+        "commit_font_size": max(COMMIT_TEXT_MINIMUM_SIZE, round(short_side * COMMIT_TEXT_SIZE_RATIO)),
+        "line_gap": max(1, round(short_side * LINE_GAP_RATIO)),
     }
 
 
-def ribbon_filter(mode, width, height, font_file, fps=30, source="[0:v]", output="[video]"):
-    """Filter graph that overlays the ribbon on the `source` pad and outputs `output`."""
+def line_offsets(geometry):
+    """Vertical shift, in band pixels, of the label and the commit line from the band's
+    center when both are drawn: the pair stays centered, commit on top (the band's top
+    edge faces the corner once rotated)."""
+    label = geometry["font_size"] * CAP_HEIGHT_RATIO
+    commit = geometry["commit_font_size"] * CAP_HEIGHT_RATIO
+    gap = geometry["line_gap"]
+    return {"label": round((commit + gap) / 2), "commit": -round((label + gap) / 2)}
+
+
+def drawtext(font_file, text, size, color, outline, shift):
+    return (f"drawtext=fontfile='{escape_filter_value(font_file)}':text='{escape_filter_value(text)}'"
+            f":fontsize={size}:fontcolor={color}"
+            f":borderw={TEXT_OUTLINE_WIDTH}:bordercolor={outline}"
+            f":x=(w-text_w)/2:y=(h-text_h)/2{shift:+d}")
+
+
+def ribbon_filter(mode, width, height, font_file, fps=30, source="[0:v]", output="[video]",
+                  commit=None):
+    """Filter graph that overlays the ribbon on the `source` pad and outputs `output`.
+    `commit` (the visible commit label) adds its line beside the mode's label."""
     style = RIBBON_STYLES[mode]
     geometry = ribbon_geometry(width, height)
     red, green, blue = style["band"]
@@ -102,10 +134,12 @@ def ribbon_filter(mode, width, height, font_file, fps=30, source="[0:v]", output
     else:
         band += f",colorchannelmixer=aa={BAND_OPACITY}"
     # drawtext paints the label opaque over the translucent band.
-    text = (f"drawtext=fontfile='{escape_filter_value(font_file)}':text='{style['label']}'"
-            f":fontsize={geometry['font_size']}:fontcolor={style['text']}"
-            f":borderw={TEXT_OUTLINE_WIDTH}:bordercolor={style['outline']}"
-            f":x=(w-text_w)/2:y=(h-text_h)/2")
+    offsets = line_offsets(geometry) if commit else {"label": 0}
+    text = drawtext(font_file, style["label"], geometry["font_size"], style["text"],
+                    style["outline"], offsets["label"])
+    if commit:
+        text += "," + drawtext(font_file, commit, geometry["commit_font_size"], style["text"],
+                               style["outline"], offsets["commit"])
     rotate = (f"rotate=a=PI/4:c=none:ow={geometry['rotated']}"
               f":oh={geometry['rotated']}")
     return (f"{band},{text},{rotate}[ribbon];"

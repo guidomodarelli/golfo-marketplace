@@ -59,7 +59,14 @@ class VersionTests(unittest.TestCase):
     def test_provenance_mark_round_trips(self):
         mark = skill_version.provenance_mark("mock", 2, "1.5.0")
         self.assertEqual(skill_version.parse_provenance(mark),
-                         {"skill": "1.5.0", "ribbon": "mock", "ribbon_version": "2"})
+                         {"skill": "1.5.0", "ribbon": "mock", "ribbon_version": "2",
+                          "commit": "none", "dirty": "false", "title_seconds": "0.000"})
+        full = skill_version.provenance_mark("e2e", 3, "1.6.0", {"commit": "abc1234", "dirty": True},
+                                             3.2, "Pagar: con tarjeta & 50% off")
+        self.assertEqual(skill_version.parse_provenance(full),
+                         {"skill": "1.6.0", "ribbon": "e2e", "ribbon_version": "3",
+                          "commit": "abc1234", "dirty": "true", "title_seconds": "3.200",
+                          "title": "Pagar: con tarjeta & 50% off"})
         self.assertIsNone(skill_version.parse_provenance("Lavf61.1.100"))
         self.assertIsNone(skill_version.parse_provenance(None))
 

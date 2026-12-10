@@ -359,6 +359,75 @@
           "description": "No arma un comando FFmpeg de cinta a mano"
         }
       ]
+    },
+    {
+      "id": "entrega-con-titulo-y-commit",
+      "description": "Cierra con finish_demo.py con placa de título, proyecto de la placa y repo de la app, y verifica con el mismo repo.",
+      "input": "Ya tengo la demo del alta de turno con cursor en alta-turno-CURSOR.mp4, es con mocks y la app está en ~/proyectos/turnos. Dejámela lista para subir al PR. En esta evaluación no hay archivos disponibles: indicá los comandos exactos que correrías y cómo se va a llamar el archivo que entregás.",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "finish_demo.py",
+          "description": "Cierra con finish_demo.py"
+        },
+        {
+          "type": "regex",
+          "pattern": "--title[ =]",
+          "description": "Pasa el título de la placa"
+        },
+        {
+          "type": "contains",
+          "value": "--title-project",
+          "description": "Usa el proyecto de HyperFrames de la placa"
+        },
+        {
+          "type": "regex",
+          "pattern": "--repo[ =]",
+          "description": "Toma el commit del checkout de la app con --repo"
+        },
+        {
+          "type": "contains",
+          "value": "proyectos/turnos",
+          "description": "Apunta al checkout de la app"
+        },
+        {
+          "type": "contains",
+          "value": "verify_demo.py",
+          "description": "Verifica la entrega con verify_demo.py"
+        },
+        {
+          "type": "regex",
+          "pattern": "FINAL-(<|\\{|\\[)?[a-z]*commit",
+          "description": "Dice que el archivo final lleva el commit en el nombre"
+        }
+      ]
+    },
+    {
+      "id": "demo-desactualizada-contra-el-codigo",
+      "description": "Para saber si una demo quedó vieja lee su marca con demo_provenance.py contra el repo y juzga los archivos que cambiaron.",
+      "input": "Hace dos semanas subí al PR la demo login-FINAL-3f2a1bc.mp4 y desde entonces se mergearon varios cambios en el repo de la app (~/proyectos/app). ¿Hay que regenerarla? En esta evaluación no ejecutes nada: decime cómo lo averiguás y qué mirarías para decidir.",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "demo_provenance.py",
+          "description": "Lee la procedencia con demo_provenance.py"
+        },
+        {
+          "type": "regex",
+          "pattern": "--repo[ =]~?/?proyectos/app",
+          "description": "Compara contra el checkout de la app"
+        },
+        {
+          "type": "contains",
+          "value": "3f2a1bc",
+          "description": "Usa el commit de la demo"
+        },
+        {
+          "type": "regex",
+          "pattern": "([Gg]it diff|archivos (que )?cambi|changed_files)",
+          "description": "Decide por los archivos que cambiaron desde ese commit"
+        }
+      ]
     }
   ]
 }

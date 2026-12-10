@@ -1,12 +1,12 @@
 ---
 name: edit-android-demo-recording
-description: "Edita grabaciones de pantalla de demos Android (MP4 o MOV del emulador o del teléfono): recorta esperas y pantallas de carga sin perder el primer toque, quita el audio, deja leer cada opción, marca con una cinta si la demo usa mocks o el flujo E2E real, la comprime para subirla rápido a GitHub sin pérdida visible y, si se pide, suma un cursor animado con HyperFrames sincronizado con los clics; si el agente maneja el dispositivo con ADB, graba él mismo la toma. Usar cuando pidan grabar, recortar, acortar, limpiar o preparar un video o screen recording de una app Android para una demo, un PR o GitHub, sacarle el audio o agregarle un puntero o la cinta mock/E2E; también para preparar y grabar la toma."
+description: "Edita grabaciones de pantalla de demos Android (MP4 o MOV del emulador o del teléfono): recorta esperas y pantallas de carga sin perder el primer toque, quita el audio, deja leer cada opción, marca con una cinta si la demo usa mocks o el flujo E2E real y con el commit de la app, abre con una placa de título de HyperFrames que dice qué prueba, la comprime para subirla rápido a GitHub sin pérdida visible y, si se pide, suma un cursor animado con HyperFrames sincronizado con los clics; si el agente maneja el dispositivo con ADB, graba él mismo la toma. Usar cuando pidan grabar, recortar, acortar, limpiar o preparar un video o screen recording de una app Android para una demo, un PR o GitHub, sacarle el audio o agregarle un puntero, la cinta mock/E2E o un título; también para preparar y grabar la toma y para decir si una demo ya entregada quedó desactualizada contra el código."
 license: MIT
 metadata:
-  version: "1.5.0"
+  version: "1.6.0"
   author: "Guido Modarelli"
   category: "media"
-  tags: "android, adb, video, screen recording, ffmpeg, hyperframes, cursor, mock, e2e"
+  tags: "android, adb, video, screen recording, ffmpeg, hyperframes, cursor, mock, e2e, title card, commit, provenance"
 ---
 
 # Editar grabaciones de demos Android
@@ -39,7 +39,9 @@ crea), corre `python3 scripts/demo_workspace.py <video>`. Crea la
 carpeta del video en Documentos (`Demos Android/<nombre>/`, en Windows, macOS
 y Linux), copia ahí la grabación como `<nombre>-ORIGINAL` y devuelve en JSON
 la ruta de cada etapa: `-RECORTE` (paso 2), `-CURSOR` (paso 3), `-FINAL`
-(paso 4), la línea de tiempo y el proyecto de HyperFrames. Guarda cada etapa
+(paso 4, que `finish_demo.py` guarda como `-FINAL-<commit>`), la línea de
+tiempo, el proyecto de HyperFrames del cursor y el de la placa de título
+(`title_project`). Guarda cada etapa
 en esa ruta y nada en carpetas temporales, así el usuario encuentra todas las
 versiones juntas y puede rehacer una etapa sin repetir las anteriores. Al
 reeditar el mismo video, reutiliza su carpeta; nunca pisa la de otro video
@@ -48,8 +50,10 @@ con el mismo nombre.
 ## Herramientas
 
 Antes de grabar o editar, corre `python3 scripts/ensure_tools.py --install`
-(más `--record` si vas a grabar con ADB y `--project <carpeta>` si se pide
-cursor), sin pedir permiso: el usuario ya decidió que se instale lo que haga
+(más `--record` si vas a grabar con ADB y `--project <title_project>` para la
+placa de título) y, si se pide cursor, córrelo otra vez con `--project
+<carpeta del cursor>`: cada corrida prepara un solo proyecto. Hazlo sin pedir
+permiso: el usuario ya decidió que se instale lo que haga
 falta. La excepción es una máquina de trabajo (existe `~/.work`): ahí corre
 primero sin `--install` y pregunta una vez antes de instalar. El script detecta primero e instala solo lo que falta, así que con todo
 presente no toca nada. FFmpeg, unzip y adb van por el gestor del sistema
@@ -80,11 +84,25 @@ edición queda sin hacer.
    El render es la etapa `-CURSOR`.
 4. Antes de entregar, pregunta al usuario si la demo usa mocks o el flujo E2E
    real (o si va sin cinta), salvo que ya lo haya dicho. Cierra siempre con
-   `scripts/finish_demo.py <entrada> <salida> --ribbon mock|e2e|none`, con
-   `-FINAL` como salida, el último
-   paso sobre el video terminado: estampa la cinta en la esquina superior
-   derecha y comprime para GitHub en una sola codificación, para no perder
-   calidad dos veces. Antes reduce el video para que entre en 1760×1000 px:
+   `scripts/finish_demo.py <entrada> <-FINAL> --ribbon mock|e2e|none
+   --title "<qué muestra la demo>" --title-project <title_project>
+   --repo <checkout de la app>`, el último paso sobre el video terminado:
+   renderiza con HyperFrames la placa de título y la pone delante de la demo,
+   estampa la cinta en la esquina superior derecha y comprime para GitHub en
+   una sola codificación, para no perder calidad dos veces.
+   - El título dice en una frase, en el idioma del usuario, qué prueba la
+     demo (el caso, la historia o el PR: «Alta de turno con pago parcial»),
+     no el nombre del archivo; `--subtitle` suma una línea opcional, como el
+     caso o el número de PR. Sin placa solo si el usuario la descarta:
+     `--no-title`.
+   - `--repo` es el checkout de la app que se grabó, en el commit que se
+     instaló en el dispositivo. Su commit corto va en la cinta, en la placa,
+     en la marca y en el nombre del archivo (`-FINAL-<commit>.mp4`), para que
+     la demo diga contra qué commit se verificó. Con cambios sin commitear el
+     nombre termina en `-dirty` y la cinta en `*`: avísale al usuario que esa
+     demo no corresponde a un commit exacto. `--no-commit` solo si la demo no
+     sale de un repositorio git.
+   - Entrega el archivo que nombra `finish_demo.py`, sin renombrarlo. Antes reduce el video para que entre en 1760×1000 px:
    una demo vertical de teléfono queda en 450 px de ancho y una horizontal
    conserva hasta 1760 (nunca lo agranda, y `--keep-size` conserva el
    original si el usuario lo pide). Elige el archivo más liviano cuyo peor
@@ -93,15 +111,18 @@ edición queda sin hacer.
    (10 por defecto, el límite de GitHub gratis; 100 en planes pagos). Si
    nada entra, informa el motivo y las salidas: acortar la demo o subir
    `--max-mb`. `finish_demo.py` deja en el video una marca de procedencia
-   (tag `comment`: skill, cinta y versión de la cinta) que el paso 5 comprueba.
-5. Corre `python3 scripts/verify_demo.py <-FINAL> --ribbon mock|e2e|none
-   --source <etapa previa>` (la misma cinta del paso 4 y, como `--source`, el
-   video que le diste a `finish_demo.py`: `-CURSOR` o, sin cursor, `-RECORTE`;
-   si el paso 4 usó `--keep-size` o otro `--max-mb`, pásale los mismos)
-   antes de entregar: comprueba con píxeles reales
-   la marca de procedencia, que la cinta esté en la esquina superior derecha y
-   sea translúcida, que no haya audio y que entre en 1760×1000 px y en
-   `--max-mb`. Si sale con código 1, rehaz el paso 4 con `finish_demo.py`
+   (tag `comment`: skill, cinta, versión de la cinta, commit y placa de
+   título) que el paso 5 comprueba.
+5. Corre `python3 scripts/verify_demo.py <-FINAL-commit> --ribbon mock|e2e|none
+   --source <etapa previa> --repo <checkout de la app>` (la misma cinta y el
+   mismo `--repo` del paso 4 y, como `--source`, el video que le diste a
+   `finish_demo.py`: `-CURSOR` o, sin cursor, `-RECORTE`; si el paso 4 usó
+   `--keep-size`, otro `--max-mb`, `--no-title` o `--no-commit`, pásale los
+   mismos) antes de entregar: comprueba con píxeles reales
+   la marca de procedencia, que el commit de la marca y del nombre sea el del
+   repo, que la placa esté delante de la demo, que la cinta esté en la esquina
+   superior derecha y sea translúcida, que no haya audio y que entre en
+   1760×1000 px y en `--max-mb`. Si sale con código 1, rehaz el paso 4 con `finish_demo.py`
    (si la marca habla de una cinta vieja, actualiza antes la skill con
    `ensure_tools.py`); nunca parches el video a mano. No entregues sin código 0.
    Con `--source` la cinta se compara con los píxeles de origen (también
@@ -109,15 +130,29 @@ edición queda sin hacer.
    si la pantalla junto a la banda es de su color, esos checks salen
    `inconclusive` con aviso y no fallan.
    Después reproduce el archivo terminado de principio a fin, a velocidad normal y al
-   tamaño de entrega. Comprueba el primer toque, la lectura de las opciones y
-   el resultado final. Verifica duración, dimensiones y pistas con `ffprobe`.
+   tamaño de entrega. Comprueba que la placa se lea, el primer toque, la
+   lectura de las opciones y el resultado final. Verifica duración, dimensiones y pistas con `ffprobe`.
    Entrega el archivo y menciona cualquier acción que falte en la grabación.
+
+## ¿La demo quedó desactualizada?
+
+Cuando pregunten si una demo ya entregada sigue valiendo o hay que
+regenerarla, corre `python3 scripts/demo_provenance.py <video> --repo
+<checkout de la app>`. Devuelve en JSON qué muestra la demo (título, cinta,
+commit y si se grabó con cambios sin commitear) y, contra el checkout, los
+commits y los archivos que cambiaron desde ese commit. Decide tú si quedó
+vieja: lo está si cambiaron las pantallas, el flujo o los datos que la demo
+muestra (compáralo con el título y, si hace falta, con `git diff
+<commit>..HEAD -- <archivos>`); un cambio en otra parte de la app no la
+invalida. Responde con el commit de la demo, el de `HEAD`, los archivos que
+la afectan y tu veredicto. Si el video no tiene marca, la skill no sabe
+contra qué commit se hizo: dilo y ofrece regenerarla.
 
 ## Componentes
 
-La cinta, la compresión y el cursor se usan solo a través de
-`scripts/finish_demo.py` y `scripts/compile_timeline.py`, una línea de CLI con
-sus parámetros; no los recrees con FFmpeg (`drawbox`, `drawtext`, `overlay`) ni
-los rediseñes por demo. `verify_demo.py` lo comprueba. Si una edición necesita
+La cinta, la placa de título, la compresión y el cursor se usan solo a través
+de `scripts/finish_demo.py` y `scripts/compile_timeline.py`, una línea de CLI
+con sus parámetros; no los recrees con FFmpeg (`drawbox`, `drawtext`,
+`overlay`, `concat`) ni los rediseñes por demo. `verify_demo.py` lo comprueba. Si una edición necesita
 otro elemento visual, súmalo a la skill como componente con sus pruebas antes
 de usarlo.

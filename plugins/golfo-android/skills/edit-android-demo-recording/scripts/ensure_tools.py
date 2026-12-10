@@ -332,11 +332,23 @@ class UsageParser(argparse.ArgumentParser):
         self.exit(EXIT_USAGE, f"{self.prog}: error: {message}\n")
 
 
+class SingleValueAction(argparse.Action):
+    """Store an option that may appear once: a repeated `--project` would silently keep
+    only the last folder and leave the other one without its packages."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest) is not None:
+            parser.error(f"{option_string} prepares one project per run: run the installer "
+                         "once for each project (title card, cursor)")
+        setattr(namespace, self.dest, values)
+
+
 def main(argv=None):
     parser = UsageParser(description=__doc__,
                          formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--project", type=Path,
-                        help="HyperFrames project for the cursor; adds Node.js, packages and Chrome")
+    parser.add_argument("--project", type=Path, action=SingleValueAction,
+                        help="HyperFrames project (title card or cursor); adds Node.js, "
+                             "packages and Chrome. One per run")
     parser.add_argument("--record", action="store_true",
                         help="also check adb, to record the demo from the device (record_demo.py)")
     parser.add_argument("--install", action="store_true",

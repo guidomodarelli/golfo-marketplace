@@ -12,11 +12,21 @@ phone demo, up to 1760 for a landscape one), whatever its orientation (never sca
 `--keep-size` skips it), and the ribbon is drawn at that size. SSIM is measured inside
 the same box, so grain nobody sees there does not force a heavier file.
 
-The delivery carries a provenance mark in its `comment` tag (skill version, ribbon and
-ribbon version) that `verify_demo.py` checks before the demo is handed over.
+The commit of the app (`--repo`, the current folder by default; `--no-commit` when the
+demo has none) goes on the ribbon, in the provenance mark and in the file name: the
+delivery is written as `<output stem>-<commit>` (`-<commit>-dirty` with uncommitted
+changes), so the demo says which commit it was verified against.
 
-Usage: finish_demo.py <input> <output> --ribbon mock|e2e|none [--keep-size]
-       [--max-mb 10] [--font <file.ttf>]
+`--title` renders the title card with HyperFrames (`title_card.py`, in `--title-project`)
+and joins it before the demo in this same encode; `--no-title` delivers without one.
+
+The delivery carries a provenance mark in its `comment` tag (skill version, ribbon,
+ribbon version, commit and title card) that `verify_demo.py` checks before the demo is
+handed over and `demo_provenance.py` reads to tell whether it went stale.
+
+Usage: finish_demo.py <input> <output> --ribbon mock|e2e|none
+       (--title "..." [--subtitle "..."] --title-project <folder> | --no-title)
+       [--repo <app checkout> | --no-commit] [--keep-size] [--max-mb 10] [--font <file.ttf>]
 """
 
 import argparse
@@ -27,6 +37,7 @@ import tempfile
 from pathlib import Path
 
 from constants import (
+    NO_COMMIT,
     DELIVERY_CRF_LADDER,
     DELIVERY_MINIMUM_SSIM,
     DELIVERY_PRESET,
@@ -43,6 +54,7 @@ from demo_ribbon import (
     find_bold_font,
     ribbon_filter,
 )
+from demo_commit import commit_label, resolve_commit, stamped_path
 from skill_version import installed_skill_version, provenance_mark
 
 NO_RIBBON = "none"
@@ -77,21 +89,36 @@ def fit_box(width, height, box=DELIVERY_BOX):
 
 
 def delivery_filter(ribbon, width, height, font_file, fps, source="[0:v]", output="[video]",
-                    source_size=None):
-    """Filter graph from `source` to `output` at `width`x`height`: scaled down from
-    `source_size` when it differs, then the ribbon or only the pixel format."""
+                    source_size=None, commit=None, title=None):
+    """Filter graph from `source` to `output` at `width`x`height`: the `title` pad (a card
+    of `source_size`) joined before it, scaled down from `source_size` when it differs,
+    then the ribbon (with the `commit` label) or only the pixel format."""
     prefix = ""
+    if title:
+        name = output.strip("[]")
+        prefix = (f"{title}fps={fps},setsar=1,format=yuv420p[title{name}];"
+                  f"{source}setsar=1,format=yuv420p[demo{name}];"
+                  f"[title{name}][demo{name}]concat=n=2:v=1:a=0[joined{name}];")
+        source = f"[joined{name}]"
     if source_size and tuple(source_size) != (width, height):
         scaled = f"[scaled{output.strip('[]')}]"
-        prefix = f"{source}scale={width}:{height}:flags=lanczos{scaled};"
+        prefix += f"{source}scale={width}:{height}:flags=lanczos{scaled};"
         source = scaled
     if ribbon == NO_RIBBON:
         return f"{prefix}{source}format=yuv420p{output}"
-    return prefix + ribbon_filter(ribbon, width, height, font_file, fps, source, output)
+    return prefix + ribbon_filter(ribbon, width, height, font_file, fps, source, output, commit)
 
 
-def encode(source, output, graph, crf, provenance=None):
-    command = ["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(source),
+def input_arguments(videos):
+    return [argument for video in videos for argument in ("-i", str(video))]
+
+
+def encode(source, output, graph, crf, provenance=None, title_card=None):
+    """Encode `source` (input 0) and the optional `title_card` (input 1) through `graph`.
+    The source's audio is copied on purpose: a demo must reach this step without it,
+    and `verify_demo.py` fails the delivery that still has it."""
+    inputs = [source, *([title_card] if title_card else [])]
+    command = ["ffmpeg", "-v", "error", "-nostdin", "-y", *input_arguments(inputs),
                "-filter_complex", graph, "-map", "[video]", "-map", "0:a?", "-c:a", "copy",
                "-c:v", "libx264", "-crf", str(crf), "-preset", DELIVERY_PRESET,
                "-movflags", "+faststart"]
@@ -124,9 +151,10 @@ def view_size(width, height):
     return fit_box(width, height, DELIVERY_BOX)
 
 
-def worst_tile_ssim(encoded, source, reference_graph, width, height):
+def worst_tile_ssim(encoded, source, reference_graph, width, height, title_card=None):
     """Lowest SSIM of any tile in any frame of `encoded` (`width`x`height`) against the
-    reference, both shrunk to the viewing size when they are wider."""
+    reference built from `source` (input 1) and `title_card` (input 2), both shrunk to the
+    viewing size when they are wider."""
     view_width, view_height = view_size(width, height)
     shrink = ("null" if (view_width, view_height) == (width, height)
               else f"scale={view_width}:{view_height}:flags=area")
@@ -141,7 +169,8 @@ def worst_tile_ssim(encoded, source, reference_graph, width, height):
             crop = f"crop={tile_width}:{tile_height}:{x}:{y}"
             graph.append(f"[e{index}]{crop}[ce{index}];[r{index}]{crop}[cr{index}];"
                          f"[ce{index}][cr{index}]ssim=stats_file='{escape_filter_value(stats[index].as_posix())}'")
-        command = ["ffmpeg", "-v", "error", "-nostdin", "-i", str(encoded), "-i", str(source),
+        inputs = [encoded, source, *([title_card] if title_card else [])]
+        command = ["ffmpeg", "-v", "error", "-nostdin", *input_arguments(inputs),
                    "-filter_complex", ";".join(graph), "-f", "null", "-"]
         completed = subprocess.run(command, capture_output=True, text=True)
         if completed.returncode != 0:
@@ -156,17 +185,49 @@ def worst_tile_ssim(encoded, source, reference_graph, width, height):
 
 def finish(source, output, ribbon, max_mb=GITHUB_VIDEO_LIMIT_MB, font_file=None,
            crf_ladder=DELIVERY_CRF_LADDER, minimum_ssim=DELIVERY_MINIMUM_SSIM,
-           box=DELIVERY_BOX):
-    """Encode the delivery and return `{crf, ssim, megabytes, width, height}` of the
-    encode kept. `box` None keeps the source size."""
+           box=DELIVERY_BOX, commit_info=None, title=None, subtitle="", title_project=None):
+    """Encode the delivery and return `{output, crf, ssim, megabytes, width, height,
+    commit, title_seconds}` of the encode kept. `box` None keeps the source size;
+    `commit_info` (from `demo_commit.resolve_commit`) stamps the commit and renames the
+    output; `title` renders the title card in `title_project` and joins it first."""
     source_width, source_height, fps = video_stream(source)
     width, height = fit_box(source_width, source_height, box)
     font = None if ribbon == NO_RIBBON else (font_file or find_bold_font())
     source_size = (source_width, source_height)
-    graph = delivery_filter(ribbon, width, height, font, fps, source_size=source_size)
+    commit = commit_label(commit_info)
+    output = stamped_path(output, commit_info)
+    if Path(output).resolve() == Path(source).resolve():
+        raise ValueError(f"The delivery would overwrite its input {source} once named after "
+                         f"the commit: write it to another file")
+    title = " ".join(title.split()) if title else None
+    with tempfile.TemporaryDirectory() as directory:
+        title_card, title_seconds = None, 0.0
+        if title:
+            if title_project is None:
+                raise ValueError("--title needs --title-project: the HyperFrames project "
+                                 "prepared by ensure_tools.py --project")
+            from title_card import make_title_card
+
+            title_card = Path(directory) / "title.mp4"
+            title_seconds = make_title_card(title_card, title_project, title, source_width,
+                                            source_height, fps, subtitle, ribbon, commit_info)
+        result = encode_delivery(source, output, ribbon, width, height, fps, font, source_size,
+                                 max_mb, crf_ladder, minimum_ssim, commit,
+                                 provenance_mark(ribbon, RIBBON_VERSION, installed_skill_version(),
+                                                 commit_info, title_seconds, title),
+                                 title_card)
+    return {**result, "output": output, "commit": commit, "title_seconds": title_seconds}
+
+
+def encode_delivery(source, output, ribbon, width, height, fps, font, source_size, max_mb,
+                    crf_ladder, minimum_ssim, commit, provenance, title_card):
+    """The CRF search of `finish`: the smallest encode that keeps the worst tile."""
+    title_pad = "[1:v]" if title_card else None
+    graph = delivery_filter(ribbon, width, height, font, fps, source_size=source_size,
+                            commit=commit, title=title_pad)
     reference_graph = delivery_filter(ribbon, width, height, font, fps, "[1:v]", "[reference]",
-                                      source_size=source_size)
-    provenance = provenance_mark(ribbon, RIBBON_VERSION, installed_skill_version())
+                                      source_size=source_size, commit=commit,
+                                      title="[2:v]" if title_card else None)
     limit = max_mb * BYTES_PER_MB
     ladder = sorted(crf_ladder, reverse=True)  # smallest file first
     attempts = {}
@@ -174,8 +235,8 @@ def finish(source, output, ribbon, max_mb=GITHUB_VIDEO_LIMIT_MB, font_file=None,
 
         def measure(crf):
             candidate = Path(directory) / f"crf-{crf}{output.suffix or '.mp4'}"
-            encode(source, candidate, graph, crf, provenance)
-            ssim = worst_tile_ssim(candidate, source, reference_graph, width, height)
+            encode(source, candidate, graph, crf, provenance, title_card)
+            ssim = worst_tile_ssim(candidate, source, reference_graph, width, height, title_card)
             attempts[crf] = (candidate, ssim, candidate.stat().st_size)
             return ssim >= minimum_ssim
 
@@ -216,19 +277,44 @@ def main():
                         help="keep the source size instead of fitting it to the "
                              f"{DELIVERY_BOX[0]}x{DELIVERY_BOX[1]} px delivery box")
     parser.add_argument("--font", help="bold font file for the ribbon label")
+    commit_source = parser.add_mutually_exclusive_group()
+    commit_source.add_argument("--repo", type=Path, default=Path.cwd(),
+                               help="git checkout of the app the demo shows; its short commit "
+                                    "goes on the ribbon, the mark and the file name "
+                                    "(default: the current folder)")
+    commit_source.add_argument("--no-commit", action="store_true",
+                               help="the demo comes from no git checkout")
+    title_choice = parser.add_mutually_exclusive_group(required=True)
+    title_choice.add_argument("--title", help="what the demo shows: rendered as the opening "
+                                              "title card with HyperFrames")
+    title_choice.add_argument("--no-title", action="store_true",
+                              help="deliver without a title card (only if the user asks)")
+    parser.add_argument("--subtitle", default="", help="second line of the title card")
+    parser.add_argument("--title-project", type=Path,
+                        help="HyperFrames project of the title card, prepared by "
+                             "ensure_tools.py --install --project <folder>")
     args = parser.parse_args()
     if args.input.resolve() == args.output.resolve():
         parser.error("write the delivery to a new file; the input stays as it is")
     if args.max_mb <= 0:
         parser.error("--max-mb must be greater than zero")
+    if args.title and args.title_project is None:
+        parser.error("--title needs --title-project <folder> (the title_project path of "
+                     "demo_workspace.py, prepared by ensure_tools.py --install --project)")
+    if args.no_title and args.subtitle:
+        parser.error("--subtitle goes with --title")
     try:
+        commit_info = None if args.no_commit else resolve_commit(args.repo)
         result = finish(args.input, args.output, args.ribbon, args.max_mb, args.font,
-                        box=None if args.keep_size else DELIVERY_BOX)
+                        box=None if args.keep_size else DELIVERY_BOX, commit_info=commit_info,
+                        title=args.title, subtitle=args.subtitle,
+                        title_project=args.title_project)
     except ValueError as error:
         print(f"finish_demo: {error}", file=sys.stderr)
         return 1
-    print(f"Delivery ready: {args.output} ({result['width']}x{result['height']}, "
-          f"ribbon {args.ribbon}, CRF {result['crf']}, "
+    print(f"Delivery ready: {result['output']} ({result['width']}x{result['height']}, "
+          f"ribbon {args.ribbon}, commit {result['commit'] or NO_COMMIT}, "
+          f"title card {result['title_seconds']:.2f} s, CRF {result['crf']}, "
           f"worst-tile SSIM {result['ssim']:.4f}, {result['megabytes']:.1f} MB)")
     return 0
 

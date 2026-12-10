@@ -5,6 +5,11 @@ what the delivery promises:
 
 - provenance: the `comment` tag names the skill, the ribbon and a ribbon version no
   older than the current one (`RIBBON_VERSION`), and the ribbon matches `--ribbon`;
+- commit: the mark carries the commit of the app checkout (`--repo`, the current folder
+  by default), dirty or not, and the file name ends with it; `--no-commit` expects none;
+- title card: the mark says how long the card lasts (`--no-title` expects none) and,
+  with `--source`, the delivery lasts the source plus the card. The ribbon is sampled
+  on the demo after the card;
 - ribbon (`mock` or `e2e`): sampled with real pixels on the top-right corner, the band
   blends its color with the screen under it according to `BAND_OPACITY`; a pure color is
   an opaque band, a color that is not in the blend range is another ribbon or none;
@@ -20,7 +25,7 @@ stdout is a JSON report with every check; progress goes to stderr. If it fails, 
 the finishing with `finish_demo.py`: never patch the video by hand.
 
 Usage: verify_demo.py <final> --ribbon mock|e2e|none [--source <video>] [--keep-size]
-                      [--max-mb 10]
+                      [--max-mb 10] [--repo <app checkout> | --no-commit] [--no-title]
 Exit codes: 0 valid, 1 invalid delivery, 64 invalid arguments.
 """
 
@@ -41,12 +46,15 @@ from constants import (
     VERIFY_ALONG_RATIOS,
     VERIFY_BLEND_MATCH_SHARE,
     VERIFY_COLOR_TOLERANCE,
+    VERIFY_DURATION_TOLERANCE_SECONDS,
     VERIFY_MINIMUM_SAMPLES,
     VERIFY_OUTSIDE_ACROSS_RATIOS,
     VERIFY_OPAQUE_DEVIATION,
     VERIFY_SAMPLE_FRAMES,
 )
 from demo_ribbon import BAND_OPACITY, RIBBON_STYLES, RIBBON_VERSION, ribbon_geometry
+from constants import NO_COMMIT
+from demo_commit import commit_file_tag, resolve_commit
 from finish_demo import BYTES_PER_MB, NO_RIBBON, fit_box
 from skill_version import installed_skill_version, parse_provenance
 from terminal_style import StepPrinter, UsageParser
@@ -144,13 +152,14 @@ def judge_corner(samples, mode):
             "deviation": statistics.median(deviation(pixel, colors) for pixel in samples)}
 
 
-def corner_samples(video, info, across_ratios=VERIFY_ACROSS_RATIOS, scale=False):
-    """Pixels of the sample points on a few frames spread over the video. `info` gives the
-    size to read at (`scale` resizes `video` to it) and the duration the frames spread over."""
+def corner_samples(video, info, across_ratios=VERIFY_ACROSS_RATIOS, scale=False, start=0.0):
+    """Pixels of the sample points on a few frames spread over the video after `start`
+    (the title card). `info` gives the size to read at (`scale` resizes `video` to it) and
+    the duration the frames spread over."""
     points = sample_points(info["width"], info["height"], across_ratios)
     samples = []
     for fraction in VERIFY_SAMPLE_FRAMES:
-        seconds = max(0.0, info["duration"] * fraction - 0.02)
+        seconds = max(0.0, start + (info["duration"] - start) * fraction - 0.02)
         frame = read_frame(video, seconds, info["width"], info["height"], scale)
         samples += [average_pixel(frame, info["width"], x, y) for x, y in points]
     return samples
@@ -220,9 +229,18 @@ def provenance_checks(info, ribbon):
     return results
 
 
+def title_seconds_of(info):
+    """Seconds of the title card the mark declares (0 without one or without a mark)."""
+    try:
+        return max(0.0, float((parse_provenance(info["comment"]) or {}).get("title_seconds", 0)))
+    except ValueError:
+        return 0.0
+
+
 def ribbon_checks(video, info, ribbon, source=None):
     redo = "rehacé el paso 4 con finish_demo.py"
-    samples = corner_samples(video, info)
+    start = title_seconds_of(info)
+    samples = corner_samples(video, info, start=start)
     if len(samples) < VERIFY_MINIMUM_SAMPLES:
         return [check("ribbon_corner", False,
                       f"el video de {info['width']}x{info['height']} es muy chico para medir la cinta")]
@@ -243,7 +261,7 @@ def ribbon_checks(video, info, ribbon, source=None):
                           f"la esquina superior derecha no es la del video de origen y se pidió "
                           f"none: {redo}")]
         if found and screen_matches_band(samples, corner_samples(
-                video, info, VERIFY_OUTSIDE_ACROSS_RATIOS)):
+                video, info, VERIFY_OUTSIDE_ACROSS_RATIOS, start=start)):
             return [check("no_ribbon", True, inconclusive_detail, inconclusive=True)]
         return [check("no_ribbon", not found,
                       "sin cinta en la esquina" if not found else
@@ -264,7 +282,8 @@ def ribbon_checks(video, info, ribbon, source=None):
                       f"la banda es su color al {BAND_OPACITY:.0%} sobre el video de origen" if blended
                       else f"la banda no es su color al {BAND_OPACITY:.0%} sobre el video de origen "
                            f"(opaca u otra opacidad): {redo}")]
-    if screen_matches_band(samples, corner_samples(video, info, VERIFY_OUTSIDE_ACROSS_RATIOS)):
+    if screen_matches_band(samples, corner_samples(video, info, VERIFY_OUTSIDE_ACROSS_RATIOS,
+                                                            start=start)):
         return [check("ribbon_corner", True, inconclusive_detail, inconclusive=True),
                 check("ribbon_translucent", True, inconclusive_detail, inconclusive=True)]
     translucent = verdict["deviation"] > VERIFY_OPAQUE_DEVIATION
@@ -274,6 +293,56 @@ def ribbon_checks(video, info, ribbon, source=None):
                   f"del color puro, opacidad {BAND_OPACITY})" if translucent else
                   f"la banda es opaca (desvío {verdict['deviation']:.0f} del color puro, "
                   f"se espera translúcida al {BAND_OPACITY:.0%}): {redo}")]
+
+
+def commit_checks(video, info, expected):
+    """The mark's commit against `expected` (`resolve_commit` of the app, None for
+    --no-commit), and the file name against the mark."""
+    mark = parse_provenance(info["comment"])
+    if mark is None:
+        return []
+    redo = "rehacé el paso 4 con finish_demo.py"
+    found = {"commit": mark.get("commit", NO_COMMIT), "dirty": mark.get("dirty") == "true"}
+    if expected is None:
+        ok = found["commit"] == NO_COMMIT
+        return [check("commit_mark", ok, "sin commit, como se pidió (--no-commit)" if ok else
+                      f"la marca dice commit={found['commit']} y se pidió --no-commit: {redo}")]
+    want = commit_file_tag(expected)
+    got = commit_file_tag(found) if found["commit"] != NO_COMMIT else None
+    results = [check("commit_mark", got == want,
+                     f"commit {got} en la marca" + ("" if got == want else
+                     f", el repo de la app está en {want}: {redo} desde ese checkout "
+                     "(--repo <checkout de la app>)"))]
+    named = got is not None and video.stem.endswith(f"-{got}")
+    results.append(check("commit_file_name", named,
+                         f"{video.name} lleva el commit" if named else
+                         f"{video.name} no termina en -{got}: entregá el archivo que nombró "
+                         f"finish_demo.py, sin renombrarlo"))
+    return results
+
+
+def title_checks(info, expect_title, source_duration=None):
+    """The title card the mark declares, and the length it adds to the source."""
+    if parse_provenance(info["comment"]) is None:
+        return []
+    seconds = title_seconds_of(info)
+    redo = "rehacé el paso 4 con finish_demo.py"
+    if not expect_title:
+        return [check("title_card", seconds == 0,
+                      "sin placa de título (--no-title)" if seconds == 0 else
+                      f"tiene una placa de {seconds:.2f} s y se pidió --no-title")]
+    results = [check("title_card", seconds > 0,
+                     f"placa de título de {seconds:.2f} s" if seconds > 0 else
+                     f"sin placa de título: {redo} con --title \"<qué muestra la demo>\"")]
+    if seconds > 0 and source_duration is not None:
+        expected = source_duration + seconds
+        ok = abs(info["duration"] - expected) <= VERIFY_DURATION_TOLERANCE_SECONDS
+        results.append(check("title_duration", ok,
+                             f"{info['duration']:.2f} s = demo {source_duration:.2f} s + placa "
+                             f"{seconds:.2f} s" + ("" if ok else
+                             f": se esperaban {expected:.2f} s, el video no es el de --source "
+                             f"con la placa adelante; {redo}")))
+    return results
 
 
 def delivery_checks(video, info, keep_size, max_mb):
@@ -294,11 +363,17 @@ def delivery_checks(video, info, keep_size, max_mb):
     return results
 
 
-def verify(video, ribbon, keep_size=False, max_mb=GITHUB_VIDEO_LIMIT_MB, source=None):
+def verify(video, ribbon, keep_size=False, max_mb=GITHUB_VIDEO_LIMIT_MB, source=None,
+           commit_info=None, expect_title=True):
     """List of checks of a delivery; every one must be ok. `source` is the video before
-    `finish_demo.py`: with it the ribbon checks compare against its pixels."""
+    `finish_demo.py`: with it the ribbon checks compare against its pixels.
+    `commit_info` is the app's commit (`resolve_commit`), None for a demo without one;
+    `expect_title` False expects no title card."""
     info = probe(video)
-    return (provenance_checks(info, ribbon) + ribbon_checks(video, info, ribbon, source)
+    source_duration = probe(source)["duration"] if source is not None else None
+    return (provenance_checks(info, ribbon) + commit_checks(video, info, commit_info)
+            + title_checks(info, expect_title, source_duration)
+            + ribbon_checks(video, info, ribbon, source)
             + delivery_checks(video, info, keep_size, max_mb))
 
 
@@ -316,6 +391,14 @@ def main(argv=None):
                         help="accept a video larger than the delivery box")
     parser.add_argument("--max-mb", type=float, default=GITHUB_VIDEO_LIMIT_MB,
                         help=f"size limit in MB (default {GITHUB_VIDEO_LIMIT_MB})")
+    commit_source = parser.add_mutually_exclusive_group()
+    commit_source.add_argument("--repo", type=Path, default=Path.cwd(),
+                               help="git checkout of the app (the same as finish_demo.py; "
+                                    "default: the current folder)")
+    commit_source.add_argument("--no-commit", action="store_true",
+                               help="the delivery was finished with --no-commit")
+    parser.add_argument("--no-title", action="store_true",
+                        help="the delivery was finished with --no-title")
     args = parser.parse_args(argv)
     if not args.video.is_file():
         parser.error(f"{args.video} is not a file")
@@ -329,7 +412,9 @@ def main(argv=None):
                    f"cinta v{RIBBON_VERSION})")
     printer.step(1, f"Leer {args.video.name}")
     try:
-        checks = verify(args.video, args.ribbon, args.keep_size, args.max_mb, args.source)
+        commit_info = None if args.no_commit else resolve_commit(args.repo)
+        checks = verify(args.video, args.ribbon, args.keep_size, args.max_mb, args.source,
+                        commit_info, not args.no_title)
     except ValueError as error:
         printer.status("error", str(error))
         printer.summary(False, "No se pudo leer el video")
