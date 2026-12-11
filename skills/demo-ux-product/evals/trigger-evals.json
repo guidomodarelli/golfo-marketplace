@@ -1,0 +1,58 @@
+[
+  {
+    "query": "el jueves le muestro a producto el nuevo checkout en staging, ayudame a dejar todo listo para que no se rompa en vivo",
+    "should_trigger": true
+  },
+  {
+    "query": "tengo 10 minutos con el equipo de UX para enseñarles el flujo de alta de usuarios que terminamos, qué preparo?",
+    "should_trigger": true
+  },
+  {
+    "query": "¿esto ya está listo para mostrárselo a stakeholders? el build 2.3 está en qa pero no probé con la cuenta de demo",
+    "should_trigger": true
+  },
+  {
+    "query": "armame el guion de 3 minutos para presentar el rediseño del carrito a diseño mañana",
+    "should_trigger": true
+  },
+  {
+    "query": "vamos a enseñar el onboarding en la review de sprint y el servicio de mails no anda en test, puedo simularlo?",
+    "should_trigger": true
+  },
+  {
+    "query": "la cuenta sintética que uso para mostrar reservas se queda sin turnos después de cada ensayo, cómo lo resuelvo para la demo de mañana",
+    "should_trigger": true
+  },
+  {
+    "query": "necesito un plan de ensayo para la presentación del dashboard de métricas al PM, con plan B si falla",
+    "should_trigger": true
+  },
+  {
+    "query": "armame slides HTML que expliquen los endpoints nuevos del PR 412 con el cURL de cada llamada",
+    "should_trigger": false
+  },
+  {
+    "query": "editá la grabación de la demo de la app android: recortá los silencios y agregá la placa de título",
+    "should_trigger": false
+  },
+  {
+    "query": "hacé un pitch deck comercial para presentarle el producto a un inversor",
+    "should_trigger": false
+  },
+  {
+    "query": "escribí un test e2e con playwright que recorra el flujo de reserva completo",
+    "should_trigger": false
+  },
+  {
+    "query": "el botón de confirmar reserva no responde en staging, fijate por qué",
+    "should_trigger": false
+  },
+  {
+    "query": "convertí estas notas de la reunión de producto en un documento para el equipo",
+    "should_trigger": false
+  },
+  {
+    "query": "creá un usuario de prueba en la base de datos de desarrollo con rol admin",
+    "should_trigger": false
+  }
+]
