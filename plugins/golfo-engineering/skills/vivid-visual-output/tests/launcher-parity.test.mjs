@@ -131,3 +131,18 @@ describe('paridad del encabezado fijo Node ↔ Python', () => {
     });
   }
 });
+
+const engine = spawnSync('ttfx', ['--help'], { encoding: 'utf8' });
+test('el catálogo completo de ttfx anima el mismo nombre en los dos lenguajes', { skip: engine.error?.code === 'ENOENT' }, () => {
+  assert.equal(engine.status, 0);
+  const names = [...engine.stdout.matchAll(/^  ([a-z]+) +/gm)].map((match) => match[1]).filter((name) => name !== 'help');
+  assert.ok(names.includes('matrix') && names.includes('thunderstorm'));
+  for (const effect of names) {
+    const scenario = { name: 'emu', effect, columns: 100, rows: 40,
+      steps: [['pin'], ['advance', 440], ['tick'], ['advance', 1520], ['tick'], ['advance', 4000], ['tick'], ['unpin']] };
+    const output = runNode(scenario);
+    assert.ok(output.split('\x1b[?2026h').length > 2, `${effect} no generó movimiento`);
+    const python = runPython(scenario);
+    if (output !== python) assert.fail(`${effect}: ${firstDifference(output, python)}`);
+  }
+});

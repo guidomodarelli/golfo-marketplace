@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from console import ArgumentError, is_terminal, option_value, parse_arguments, prepare_output  # noqa: E402
 from effects import ESCAPE, LAUNCHER_EFFECTS, RESET, can_draw_wordmark, create_theme, foreground  # noqa: E402
 from keyboard import ENTER_KEYS, create_keyboard  # noqa: E402
-from pinned_header import create_pinned_header, launcher_config_file, resolve_effect  # noqa: E402
+from pinned_header import create_launcher, launcher_config_file  # noqa: E402
 
 # ── Constantes del proyecto (las del CLI que lo copia) ──────────────────────────────────────────────────────────
 TOOL_NAME = "release-status"
@@ -112,16 +112,15 @@ class Demo:
     def __init__(self, options):
         self.options = options
         self.config_file = launcher_config_file(options["name"], override_directory=os.environ.get(CONFIG_DIRECTORY_VARIABLE))
+        self.keyboard = create_keyboard(on_interrupt=self.interrupt)
         try:
-            effect = resolve_effect(self.config_file, PROJECT_LAUNCHER_EFFECT, requested=option_value(options, "launcher-effect"),
+            self.header = create_launcher(self.keyboard, options["name"], TOOL_VERSION, TOOL_DESCRIPTION, PROJECT_LAUNCHER_EFFECT,
+                                    config_file=self.config_file, theme=THEME, automatic=options.get("auto", False), stream=stream,
+                                    requested=option_value(options, "launcher-effect"),
                                     on_warning=lambda message: sys.stderr.write(f"⚠ {message}\n"))
         except ValueError as effect_error:
             sys.stderr.write(f"✖ {effect_error}\n")
             sys.exit(EXIT_USAGE)
-        self.header = create_pinned_header(options["name"], TOOL_VERSION, TOOL_DESCRIPTION, effect, config_file=self.config_file, theme=THEME, automatic=options.get("auto", False), stream=stream)
-        self.keyboard = create_keyboard(on_interrupt=self.interrupt)
-        for shortcut in self.header.shortcuts:
-            self.keyboard.add_shortcuts(shortcut["keys"], shortcut["action"])
         self.restored = False
 
     def write(self, text):

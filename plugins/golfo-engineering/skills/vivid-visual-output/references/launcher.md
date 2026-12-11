@@ -15,17 +15,27 @@ Cargar esta referencia al armar el primer lanzador de un proyecto, al cambiar su
 
 ## 1. Los scripts
 
-`scripts/launcher/` trae el lanzador ya resuelto, en Node y en Python (3.9 o más nuevo), sin dependencias y con la misma salida byte a byte: cada `.mjs` tiene su `.py` (`pinned-header.mjs` → `pinned_header.py`), más `console.py` con lo que en Node da el runtime (`parse_arguments` con las reglas y los errores de `util.parseArgs`, `prepare_output` con UTF-8 y VT en la consola de Windows, `is_terminal`). El ancho visible, el color y el modo agente están en el kit de terminal (`scripts/terminal/kit.mjs` y `kit.py`). Se usan como módulos, no se reescriben: la forma de leer el teclado, el redibujo y la degradación ya están probados en una pseudoconsola real.
+`scripts/launcher/` trae el lanzador ya resuelto, en Node y en Python (3.9 o más nuevo), sin dependencias obligatorias y con la misma salida byte a byte: cada `.mjs` tiene su `.py` (`pinned-header.mjs` → `pinned_header.py`), más `console.py` con lo que en Node da el runtime (`parse_arguments` con las reglas y los errores de `util.parseArgs`, `prepare_output` con UTF-8 y VT en la consola de Windows, `is_terminal`). El ancho visible, el color y el modo agente están en el kit de terminal (`scripts/terminal/kit.mjs` y `kit.py`). Se usan como módulos, no se reescriben: la forma de leer el teclado, el redibujo y la degradación ya están probados en una pseudoconsola real.
 
 | Archivo | Para qué |
 |---|---|
 | `effects.mjs` | Wordmark en medios bloques, `fittingCanvas` (el tamaño que entra) y los siete efectos: `chispas`, `brasas`, `estrellas`, `aparicion`, `escaner`, `ola` y `brillo` (el de los kits). `createTheme` toma los colores del proyecto |
+| `screensaver.mjs` | Adaptador opcional de [ttfx](https://github.com/omacom/ttfx). Descubre el catálogo local y devuelve cuadros, sin entregar el control de la terminal al proceso hijo |
 | `gallery.mjs` | La galería interactiva para elegir el efecto del proyecto |
 | `keyboard.mjs` | Una sola sesión de teclado: modo crudo una vez, teclas completas aunque lleguen partidas, Ctrl+C al corte y atajos globales |
 | `pinned-header.mjs` | El encabezado fijo arriba, animado toda la corrida, con F2 y Shift+F2 y la elección guardada |
 | `demo.mjs` | El ejemplo completo para copiar: encabezado fijo, una lista, una confirmación y pasos con spinner |
 
-La carpeta de la skill puede estar instalada en una caché de solo lectura: los scripts nunca escriben al lado suyo. Para usarlos en un proyecto, copiar siempre `omarchy.json` junto al módulo del encabezado, además de `effects.mjs`, `keyboard.mjs` y `pinned-header.mjs` (en Python, `console.py`, `effects.py`, `keyboard.py` y `pinned_header.py`) a la carpeta de helpers de consola del proyecto, sin cambiarles la lógica.
+**Integración mínima para otro proyecto.** Desde la raíz de la skill, instalar una sola vez el conjunto del lenguaje. El instalador imprime JSON y admite `--dry-run`. Si devuelve 1 y lista `conflicts`, comparar esos archivos con la fuente antes de actualizar. No escribe sobre ellos.
+
+```bash
+python3 scripts/launcher/install-launcher.py node /ruta/proyecto/src/console
+python3 scripts/launcher/install-launcher.py python /ruta/proyecto/launcher
+```
+
+Usar `createLauncher` o `create_launcher` con el lector del proyecto si acepta `addShortcuts` o `add_shortcuts`. Para un lector diferente, usar `createPinnedHeader` o `create_pinned_header` y adaptar `header.shortcuts` una sola vez. Para dibujar solo un efecto, `fittingCanvas` y `createAnimation` de `effects.mjs` (snake_case en Python) devuelven un lienzo y un objeto con `frame(ms)`. No requieren teclado.
+
+**Salvapantallas de Omarchy.** Con `ttfx` en PATH, la galería, F2, el modo automático y `--launcher-effect` incorporan los efectos de `ttfx --help` (37 en 0.5.1). Sin el ejecutable se mantienen los siete propios. `omarchy.json` aporta las paletas independientemente del motor. Ejemplo directo desde la skill, `node scripts/launcher/demo.mjs --launcher-effect matrix --auto`. El adaptador entrega solo texto y colores SGR. Muestrea un ciclo de hasta 300 cuadros dentro de 12 MiB y 750 ms de generación, también para efectos que dependen del reloj. Si no obtiene un cuadro válido, conserva el nombre quieto.
 
 ## 2. Elegir el efecto: la galería
 
@@ -73,16 +83,15 @@ Para scripts largos, de varios pasos o con preguntas en el medio, donde el brill
 ```js
 import { createTheme } from './console/effects.mjs';
 import { createKeyboard } from './console/keyboard.mjs';
-import { createPinnedHeader, launcherConfigFile, resolveEffect } from './console/pinned-header.mjs';
+import { createLauncher, launcherConfigFile } from './console/pinned-header.mjs';
 
 const PROJECT_LAUNCHER_EFFECT = 'brasas'; // el que se eligió en la galería
 const THEME = createTheme({ gradientFrom: [255, 170, 90], gradientTo: [230, 80, 120], accent: [255, 170, 90] });
 
 const configFile = launcherConfigFile('release-status', { overrideDirectory: process.env.RELEASE_STATUS_CONFIG_DIR });
-const effect = resolveEffect({ requested: options.launcherEffect, configFile, projectEffect: PROJECT_LAUNCHER_EFFECT, onWarning: warn });
-const header = createPinnedHeader({ name: 'release-status', version, description, effect, configFile, theme: THEME });
 const keyboard = createKeyboard({ onInterrupt: interrupt });
-for (const { keys, action } of header.shortcuts) keyboard.addShortcuts(keys, action);
+const header = createLauncher({ keyboard, name: 'release-status', version, description, configFile,
+  theme: THEME, projectEffect: PROJECT_LAUNCHER_EFFECT, requested: options.launcherEffect, onWarning: warn });
 
 function restoreTerminal() {
   keyboard.stop();
@@ -106,17 +115,15 @@ import os
 
 from effects import create_theme
 from keyboard import create_keyboard
-from pinned_header import create_pinned_header, launcher_config_file, resolve_effect
+from pinned_header import create_launcher, launcher_config_file
 
 PROJECT_LAUNCHER_EFFECT = "brasas"  # el que se eligió en la galería
 THEME = create_theme({"gradientFrom": (255, 170, 90), "gradientTo": (230, 80, 120), "accent": (255, 170, 90)})
 
 config_file = launcher_config_file("release-status", override_directory=os.environ.get("RELEASE_STATUS_CONFIG_DIR"))
-effect = resolve_effect(config_file, PROJECT_LAUNCHER_EFFECT, requested=options.get("launcher-effect"), on_warning=warn)
-header = create_pinned_header("release-status", version, description, effect, config_file=config_file, theme=THEME)
 keyboard = create_keyboard(on_interrupt=interrupt)
-for shortcut in header.shortcuts:
-    keyboard.add_shortcuts(shortcut["keys"], shortcut["action"])
+header = create_launcher(keyboard, "release-status", version, description, PROJECT_LAUNCHER_EFFECT,
+                         requested=options.get("launcher-effect"), config_file=config_file, theme=THEME, on_warning=warn)
 
 
 def restore_terminal():

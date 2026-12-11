@@ -4,6 +4,33 @@
   "description": "Evalúa el contrato de la skill: qué se aplica en cada superficie, cuándo no aplica y el piso de calidad en el código que genera. run-evals fuerza la lectura de SKILL.md y no ejecuta nada, así que la activación real se mide con trigger-evals.json y el comportamiento real corriendo el código de los casos quality-*.",
   "test_cases": [
     {
+      "id": "reusable-omarchy",
+      "description": "Instalación reproducible sin acoplar el CLI al motor opcional",
+      "input": "Quiero reutilizar los efectos del salvapantallas de Omarchy en un nuevo CLI de Python. Explicame el comando para copiar el kit completo sin pisar archivos y cómo conectarlo a mi teclado ya existente. ¿Qué pasa si no está instalado el motor?",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "install-launcher[.]py python",
+          "description": "Usa el instalador"
+        },
+        {
+          "type": "regex",
+          "pattern": "ttfx",
+          "description": "Identifica el motor"
+        },
+        {
+          "type": "regex",
+          "pattern": "create_launcher|header[.]shortcuts",
+          "description": "Reutiliza el teclado"
+        },
+        {
+          "type": "regex",
+          "pattern": "siete|7",
+          "description": "Conserva los efectos propios"
+        }
+      ]
+    },
+    {
       "id": "launcher-global-controls",
       "description": "Controles del encabezado y redibujo sin parpadeos",
       "input": "Mi encabezado fijo en Node parpadea y quiero cambiar las paletas de Omarchy y los efectos a mano o automáticamente. ¿Qué tengo que copiar y cómo compruebo el redibujo y la rotación?",

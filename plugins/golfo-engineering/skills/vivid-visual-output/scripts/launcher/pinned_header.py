@@ -412,6 +412,10 @@ class PinnedHeader:
         return "\n".join(self._live_lines)
 
     def _write_live(self, text: str) -> None:
+        if not self._alternate and not can_pin_header(self.stream, self.env):
+            if text:
+                self.stream.write(text)
+            return
         body = f"{self._erase_live()}{text}{self._draw_live()}"
         if self._alternate:
             body = f"{SEQUENCES['begin_synchronized_update']}{body}{SEQUENCES['end_synchronized_update']}"
@@ -683,3 +687,17 @@ class PinnedHeader:
 def create_pinned_header(name: str, version: str, description: str, effect: str, **options) -> PinnedHeader:
     """Crea el encabezado fijo, como `createPinnedHeader` de Node."""
     return PinnedHeader(name, version, description, effect, **options)
+
+
+def create_launcher(keyboard, name: str, version: str, description: str, project_effect: str = "brillo",
+                    requested: Optional[str] = None, on_warning: Callable[[str], None] = lambda message: None,
+                    **options) -> PinnedHeader:
+    """Resuelve el efecto y conecta el lector existente sin iniciarlo. Usar pin y unpin en try/finally."""
+    config_file = options.get("config_file")
+    effect = project_effect
+    if requested or config_file:
+        effect = resolve_effect(config_file, project_effect, requested, options.get("effects", LAUNCHER_EFFECTS), on_warning)
+    header = create_pinned_header(name, version, description, effect, **options)
+    for shortcut in header.shortcuts:
+        keyboard.add_shortcuts(shortcut["keys"], shortcut["action"])
+    return header

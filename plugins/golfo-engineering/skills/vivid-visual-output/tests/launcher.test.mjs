@@ -72,7 +72,7 @@ describe('tamaño y ancho del wordmark', () => {
 
 describe('efectos', () => {
   test('ofrece los siete favoritos, en orden, y todos existen', () => {
-    assert.deepEqual([...LAUNCHER_EFFECTS], ['chispas', 'brasas', 'estrellas', 'aparicion', 'escaner', 'ola', 'brillo']);
+    assert.deepEqual(LAUNCHER_EFFECTS.slice(0, 7), ['chispas', 'brasas', 'estrellas', 'aparicion', 'escaner', 'ola', 'brillo']);
     for (const effectName of LAUNCHER_EFFECTS) assert.ok(EFFECTS[effectName].description);
   });
 
@@ -193,7 +193,7 @@ describe('encabezado fijo', () => {
     const configFile = join(temporaryDirectory(), 'launcher.json');
     saveEffect(configFile, 'brillo');
     let time = 0;
-    const header = makeHeader(stream, { configFile, now: () => time });
+    const header = makeHeader(stream, { configFile, now: () => time, effects: LAUNCHER_EFFECTS.slice(0, 7) });
     const press = (key) => header.shortcuts.find(({ keys }) => keys.includes(key)).action();
     try {
       header.pin();
@@ -260,7 +260,7 @@ describe('encabezado fijo', () => {
   test('F2 y Shift+F2 recorren los efectos en círculo, guardan y no cambian el alto', () => {
     const stream = fakeTerminal(110, 40);
     const configFile = join(temporaryDirectory(), 'launcher.json');
-    const header = makeHeader(stream, { configFile });
+    const header = makeHeader(stream, { configFile, effects: LAUNCHER_EFFECTS.slice(0, 7) });
     header.pin();
     const rows = header.rows;
     const nextAction = header.shortcuts.find((shortcut) => shortcut.keys === F2_KEYS).action;
@@ -471,5 +471,40 @@ describe('las demos ante una señal de verdad', () => {
         assert.deepEqual(JSON.parse(result.stdout), { reached: true, status: exitCode, echo: true, canonical: true, cursorVisible: true });
       });
     }
+  }
+});
+
+describe('instalador del lanzador', () => {
+  const python = process.env.LAUNCHER_PYTHON ?? process.env.EMOJI_PYTHON ?? 'python3';
+  const installer = fileURLToPath(new URL('../scripts/launcher/install-launcher.py', import.meta.url));
+  for (const runtime of ['node', 'python']) {
+    test(`${runtime}: instala, conecta los atajos, respeta conflictos y admite simulación`, () => {
+      const directory = temporaryDirectory();
+      const install = (...flags) => spawnSync(python, [installer, runtime, directory, ...flags], { encoding: 'utf8' });
+      const plan = JSON.parse(install('--dry-run').stdout);
+      assert.ok(plan.missing.includes('omarchy.json'));
+      assert.deepEqual(JSON.parse(install().stdout).created, plan.missing);
+      assert.deepEqual(JSON.parse(install().stdout).created, []);
+      const example = runtime === 'node'
+        ? [process.execPath, '--input-type=module', '-e', `
+          import { createLauncher } from './pinned-header.mjs';
+          import { createKeyboard } from './keyboard.mjs';
+          const header = createLauncher({keyboard:createKeyboard({onInterrupt:()=>{}}), name:'demo', version:'1', description:'Prueba'});
+          header.live(['espera']); header.print('ok\\n'); header.unpin();`]
+        : [python, '-c', `from pinned_header import create_launcher
+from keyboard import create_keyboard
+header = create_launcher(create_keyboard(on_interrupt=lambda: None), 'demo', '1', 'Prueba')
+header.live(['espera']); header.print('ok\\n')
+header.unpin()`];
+      const result = spawnSync(example[0], example.slice(1), { cwd: directory, encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout.trim(), 'ok');
+      const catalog = join(directory, 'omarchy.json');
+      writeFileSync(catalog, 'personalizado');
+      const conflict = install();
+      assert.equal(conflict.status, 1);
+      assert.deepEqual(JSON.parse(conflict.stdout).conflicts, ['omarchy.json']);
+      assert.equal(readFileSync(catalog, 'utf8'), 'personalizado');
+    });
   }
 });

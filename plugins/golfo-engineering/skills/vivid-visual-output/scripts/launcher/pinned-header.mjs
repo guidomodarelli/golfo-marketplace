@@ -135,6 +135,18 @@ export function resolveEffect({ requested, configFile, projectEffect, effects = 
 }
 
 /**
+ * Prepara el encabezado y registra los atajos en el lector del proyecto sin iniciar la terminal.
+ * El llamador conserva el ciclo de vida del teclado y llama pin() y unpin() en try/finally.
+ */
+export function createLauncher({ keyboard, projectEffect = 'brillo', requested, onWarning, ...options }) {
+  const { configFile, effects } = options;
+  const effect = requested || configFile ? resolveEffect({ requested, configFile, projectEffect, effects, onWarning }) : projectEffect;
+  const header = createPinnedHeader({ ...options, effect });
+  for (const { keys, action } of header.shortcuts) keyboard.addShortcuts(keys, action);
+  return header;
+}
+
+/**
  * Crea el encabezado fijo. No toca el teclado: quien llama registra `header.shortcuts` en su única sesión de
  * teclado (`keyboard.mjs`) y llama a `pin()` al arrancar y a `unpin()` al terminar o en el corte.
  */
@@ -300,6 +312,10 @@ export function createPinnedHeader({
   }
 
   function writeLive(text) {
+    if (!state.alternate && !canPinHeader(stream, env)) {
+      if (text) stream.write(text);
+      return;
+    }
     const body = `${eraseLive()}${text}${drawLive()}`;
     stream.write(state.alternate ? `${SEQUENCES.beginSynchronizedUpdate}${body}${SEQUENCES.endSynchronizedUpdate}` : body);
   }
