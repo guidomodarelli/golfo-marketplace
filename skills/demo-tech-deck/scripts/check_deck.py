@@ -3,7 +3,8 @@
 Uso: python3 -B -I scripts/check_deck.py <carpeta-del-deck>
 
 La carpeta contiene slides/*.html y, opcionalmente, titles.json. Comprueba:
-- cada slide es autocontenida: no carga imágenes, estilos, scripts ni fuentes desde la red;
+- cada slide es autocontenida: no carga imágenes, estilos, scripts ni fuentes desde la red ni
+  desde archivos locales; solo admite recursos incrustados como data URI;
 - cada slide tiene un único lienzo, un <title> y el contador «n / total» correcto;
 - titles.json, si existe, coincide en cantidad y orden con los <title>;
 - no quedan secretos en el texto: tokens Bearer, cookies, JWT, claves de AWS, GitHub o API,
@@ -25,18 +26,19 @@ DATA_URI = re.compile(r"data:[\w/+.-]+;base64,[A-Za-z0-9+/=]+")
 TITLE = re.compile(r"<title>(.*?)</title>", re.S)
 COUNTER = re.compile(r'<span class="count">(\d+) / (\d+)</span>')
 SLIDE_SECTION = re.compile(r"<section\b[^>]*\bdata-slide\b")
-EXTERNAL_RESOURCES = (
-    ("recurso remoto en src", re.compile(r"""\bsrc\s*=\s*["']?\s*(?:https?:)?//""", re.I)),
-    ("hoja de estilos o recurso <link> remoto", re.compile(r"""<link\b[^>]*\bhref\s*=\s*["']?\s*(?:https?:)?//""", re.I)),
-    ("@import remoto en CSS", re.compile(r"@import\s+(?:url\()?\s*[\"']?\s*(?:https?:)?//", re.I)),
-    ("url() remota en CSS", re.compile(r"""url\(\s*["']?\s*(?:https?:)?//""", re.I)),
+# Cualquier recurso que no esté incrustado (remoto o archivo local) rompe la slide al compartirla sola.
+RESOURCE_REFERENCES = (
+    ("recurso en src sin incrustar", re.compile(r"""\bsrc\s*=\s*["']?\s*(?!data:)[^"'\s>]""", re.I)),
+    ("<link> a un archivo o URL", re.compile(r"""<link\b[^>]*\bhref\s*=\s*["']?\s*(?!data:)[^"'\s>]""", re.I)),
+    ("@import en CSS", re.compile(r"@import\b", re.I)),
+    ("url() de CSS sin incrustar", re.compile(r"""url\(\s*["']?\s*(?!data:|#)[^"')\s]""", re.I)),
 )
+HTML_TAG = re.compile(r"<[^>]+>")
 # Valor de un header: un placeholder <TOKEN> entero o texto hasta un espacio, comilla o etiqueta HTML.
 HEADER_VALUE = r"(<[^<>\s]*>|[^\s'\"\\<>;]+)"
 PLACEHOLDER = re.compile(r"^(?:<[^>]*>|\$\{?\w+\}?|\{\{.*\}\}|x{3,}|\*{3,}|\.{3}|…|redacted|placeholder)$", re.I)
 SECRET_PATTERNS = (
     ("token Bearer", re.compile(r"\bBearer\s+" + HEADER_VALUE, re.I)),
-    ("header Cookie", re.compile(r"\b(?:Set-)?Cookie\s*:\s*" + HEADER_VALUE, re.I)),
     ("header de API key", re.compile(r"\b(?:X-Api-Key|Api-Key|X-Auth-Token)\s*:\s*" + HEADER_VALUE, re.I)),
     ("JWT", re.compile(r"\b(eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]+)")),
     ("clave de acceso de AWS", re.compile(r"\b((?:AKIA|ASIA)[0-9A-Z]{16})\b")),
@@ -44,6 +46,11 @@ SECRET_PATTERNS = (
     ("clave de API sk-", re.compile(r"\b(sk-[A-Za-z0-9_-]{20,})\b")),
     ("URL firmada", re.compile(r"[?&]((?:X-Amz-Signature|X-Goog-Signature|Signature|sig)=[^&\s'\"<>]+)", re.I)),
 )
+
+
+# Un header Cookie lleva pares nombre=valor separados por «;»: cada valor se evalúa por separado.
+COOKIE_HEADER = re.compile(r"\b(?:Set-)?Cookie\s*:\s*([^\r\n'\"\\]+)", re.I)
+COOKIE_ATTRIBUTES = {"path", "domain", "expires", "max-age", "samesite", "secure", "httponly", "partitioned"}
 
 
 class Problem(NamedTuple):
@@ -56,16 +63,35 @@ def _mask(value):
     return f"{value[:4]}…({len(value)} caracteres)"
 
 
-def _secret_problems(location, text):
-    # El mismo valor suele aparecer en el panel visible y en el cURL copiable: se informa una vez.
-    problems, seen = [], set()
-    for label, pattern in SECRET_PATTERNS:
-        for match in pattern.finditer(text):
-            value = match.group(1)
-            if PLACEHOLDER.match(value) or (label, value) in seen:
+def _cookie_values(text):
+    """Devuelve los valores de cookie de cada header Cookie/Set-Cookie, sin los atributos de Set-Cookie."""
+    for match in COOKIE_HEADER.finditer(text):
+        for pair in match.group(1).split(";"):
+            name, separator, value = pair.strip().partition("=")
+            if not separator or name.strip().lower() in COOKIE_ATTRIBUTES:
                 continue
-            seen.add((label, value))
-            problems.append(Problem(location, f"posible {label}: {_mask(value)}; usá un placeholder"))
+            yield value.strip()
+
+
+def _secret_problems(location, texts):
+    """Busca secretos en cada vista del HTML (texto visible y atributos como data-curl).
+
+    El mismo valor suele aparecer en el panel visible y en el cURL copiable: se informa una vez.
+    """
+    problems, seen = [], set()
+
+    def report(label, value):
+        if not value or PLACEHOLDER.match(value) or (label, value) in seen:
+            return
+        seen.add((label, value))
+        problems.append(Problem(location, f"posible {label}: {_mask(value)}; usá un placeholder"))
+
+    for text in texts:
+        for label, pattern in SECRET_PATTERNS:
+            for match in pattern.finditer(text):
+                report(label, match.group(1))
+        for value in _cookie_values(text):
+            report("header Cookie", value)
     return problems
 
 
@@ -90,10 +116,13 @@ def check_slide(path, expected_index, expected_total):
             location,
             f"el contador dice {counter.group(1)} / {counter.group(2)} y se esperaba {expected_index} / {expected_total}",
         ))
-    for label, pattern in EXTERNAL_RESOURCES:
+    for label, pattern in RESOURCE_REFERENCES:
         if pattern.search(without_images):
-            problems.append(Problem(location, f"{label}: la slide debe ser autocontenida"))
-    problems += _secret_problems(location, html.unescape(without_images))
+            problems.append(Problem(location, f"{label}: la slide debe ser autocontenida (incrustá el recurso como data URI)"))
+    # Texto visible (sin etiquetas, así «<span>X-Api-Key</span>: valor» queda «X-Api-Key: valor»)
+    # y HTML completo decodificado (para los atributos, como el cURL de data-curl).
+    visible_text = html.unescape(HTML_TAG.sub("", without_images))
+    problems += _secret_problems(location, (visible_text, html.unescape(without_images)))
     return problems, title
 
 

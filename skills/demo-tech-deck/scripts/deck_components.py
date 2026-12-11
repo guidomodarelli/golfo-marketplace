@@ -415,7 +415,9 @@ def split_url(url):
 def curl_text(method, url, headers, body):
     """Genera un cURL para shells POSIX; nunca realiza la llamada."""
     _require_method("curl_text", method)
-    parts = [f"curl -sS -X {method} {shlex.quote(url)}"]
+    # curl necesita --head para HEAD: con -X HEAD espera un cuerpo y la llamada se cuelga.
+    method_flag = "--head" if method == "HEAD" else f"-X {method}"
+    parts = [f"curl -sS {method_flag} {shlex.quote(url)}"]
     parts += [f"  -H {shlex.quote(f'{name}: {value}')}" for name, value in headers]
     if body:
         parts.append(f"  -d {shlex.quote(body)}")

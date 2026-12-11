@@ -133,6 +133,12 @@ class ComponentTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "split_url: se esperaba una URL"):
             deck_components.request_panel("GET", "/v1/slots", [])
 
+    def test_head_command_uses_curl_head_option(self):
+        command = deck_components.curl_text("HEAD", "https://api.example.invalid/v1/slots", [], None)
+        self.assertEqual(shlex.split(command.replace("\\\n", " ")),
+                         ["curl", "-sS", "--head", "https://api.example.invalid/v1/slots"])
+        self.assertNotIn("-X HEAD", command)
+
     def test_screenshot_rejects_files_that_are_not_jpeg(self):
         with tempfile.TemporaryDirectory() as folder:
             image = Path(folder) / "captura.png"
@@ -195,11 +201,51 @@ class CheckDeckTests(unittest.TestCase):
         self.assertEqual(exit_code, 1)
         self.assertNotIn("9f8e7d6c5b4a", stderr)
 
+    def test_flags_visible_header_secret_when_custom_curl_uses_placeholder(self):
+        panel = deck_components.request_panel(
+            "GET", "https://api.example.invalid/v1/me",
+            [("X-Api-Key", "live-secret-for-demonstration")],
+            curl="curl -sS https://api.example.invalid/v1/me -H 'X-Api-Key: $API_KEY'",
+        )
+        self.inject(panel)
+        messages = " ".join(problem.message for problem in check_deck.check_deck(self.root))
+        self.assertIn("header de API key", messages)
+
+    def test_accepts_cookie_placeholders_per_pair_and_flags_real_values(self):
+        sanitized = deck_components.request_panel(
+            "GET", "https://api.example.invalid/v1/me",
+            [("Cookie", "session=<SESSION>; theme=$THEME")],
+        )
+        self.inject(sanitized)
+        self.assertEqual(check_deck.check_deck(self.root), [])
+        leaked = deck_components.request_panel(
+            "GET", "https://api.example.invalid/v1/me", [("Cookie", "session=<SESSION>; csrf=a1b2c3d4")],
+        )
+        self.inject(leaked)
+        messages = [problem.message for problem in check_deck.check_deck(self.root)]
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("header Cookie: a1b2", messages[0])
+
+    def test_flags_local_resources_that_are_not_embedded(self):
+        for fragment, label in (
+            ('<img src="missing-logo.jpg" alt="">', "recurso en src sin incrustar"),
+            ('<script src="missing.js"></script>', "recurso en src sin incrustar"),
+            ('<link rel="stylesheet" href="missing.css">', "<link> a un archivo o URL"),
+            ('<div style="background:url(fondo.png)"></div>', "url() de CSS sin incrustar"),
+        ):
+            with self.subTest(fragment=fragment):
+                rendered = self.first_slide.read_text(encoding="utf-8")
+                self.inject(fragment)
+                messages = " ".join(problem.message for problem in check_deck.check_deck(self.root))
+                self.assertIn(label, messages)
+                self.first_slide.write_text(rendered, encoding="utf-8")
+        self.assertEqual(check_deck.check_deck(self.root), [])
+
     def test_flags_remote_resources_and_title_mismatch(self):
         self.inject('<img src="https://cdn.example.invalid/x.png" alt="">')
         (self.root / "titles.json").write_text('["Otro título"]', encoding="utf-8")
         messages = " ".join(problem.message for problem in check_deck.check_deck(self.root))
-        self.assertIn("recurso remoto en src", messages)
+        self.assertIn("recurso en src sin incrustar", messages)
         self.assertIn("no coincide con los <title>", messages)
 
     def test_flags_wrong_counter_and_empty_folder(self):

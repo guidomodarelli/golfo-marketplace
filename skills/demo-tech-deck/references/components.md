@@ -10,7 +10,7 @@ Desde la carpeta de la skill:
 python3 -B -I examples/offline_deck.py ./demo-local
 ```
 
-Verificá el resultado con `python3 -B -I scripts/check_deck.py ./demo-local` (sale con 1 y lista cada problema si una slide carga recursos remotos, si los títulos o el contador no coinciden o si queda un secreto sin reemplazar por un placeholder como `<TOKEN>` o `$TOKEN`). Abrí `demo-local/slides/slide-01.html` en un navegador. Genera cinco HTML y `titles.json`. Todos los datos son sintéticos, incluso la captura que ilustra los puntos numerados. El cURL ilustrativo usa un dominio reservado. El script no ejecuta requests ni publica.
+Verificá el resultado con `python3 -B -I scripts/check_deck.py ./demo-local` (sale con 1 y lista cada problema si una slide carga recursos sin incrustar (remotos o archivos locales), si los títulos o el contador no coinciden o si queda un secreto sin reemplazar por un placeholder como `<TOKEN>` o `$TOKEN`). Abrí `demo-local/slides/slide-01.html` en un navegador. Genera cinco HTML y `titles.json`. Todos los datos son sintéticos, incluso la captura que ilustra los puntos numerados. El cURL ilustrativo usa un dominio reservado. El script no ejecuta requests ni publica.
 
 Si el agente no tiene Python, puede leer esta referencia y componer el guion con los mismos bloques; entregá el guion y avisá que quedó pendiente generar el HTML. Si tiene Python pero no navegador, puede generar las slides y dejar pendiente la revisión visual. Publicar es un paso independiente, sujeto a las herramientas y autorización de la sesión.
 
