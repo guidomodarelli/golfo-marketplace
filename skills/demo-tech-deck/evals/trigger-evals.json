@@ -1,0 +1,58 @@
+[
+  {
+    "query": "armame un deck para explicarle al equipo el PR que agrega el endpoint POST /v1/refunds, con pedido y respuesta",
+    "should_trigger": true
+  },
+  {
+    "query": "necesito unas slides que muestren cómo funciona la integración con el proveedor de pagos, paso por paso con los endpoints",
+    "should_trigger": true
+  },
+  {
+    "query": "quiero presentar en la daily técnica qué tracks de analytics agrega este cambio y cuándo se disparan",
+    "should_trigger": true
+  },
+  {
+    "query": "hacé diapositivas html con el flujo de login, las bifurcaciones de error y capturas anotadas de las pantallas",
+    "should_trigger": true
+  },
+  {
+    "query": "tengo un HAR de staging con la llamada a /v1/orders, quiero mostrar esa respuesta real en una demo técnica",
+    "should_trigger": true
+  },
+  {
+    "query": "armame una presentación técnica de la API de reservas: mapa de endpoints y de dónde sale cada parámetro",
+    "should_trigger": true
+  },
+  {
+    "query": "para la demo de arquitectura del viernes, mostrá con slides cómo viajan los datos entre GET /carts y POST /checkout",
+    "should_trigger": true
+  },
+  {
+    "query": "preparame el ensayo de la demo en vivo del nuevo carrito para producto, con cuenta de prueba y plan B",
+    "should_trigger": false
+  },
+  {
+    "query": "hacé un pitch deck comercial con el roadmap para el directorio",
+    "should_trigger": false
+  },
+  {
+    "query": "documentá la API de reservas en OpenAPI 3.1",
+    "should_trigger": false
+  },
+  {
+    "query": "editá el video de la demo android y agregá la cinta con el nombre de la feature",
+    "should_trigger": false
+  },
+  {
+    "query": "escribí el README del servicio de pagos explicando cómo levantarlo",
+    "should_trigger": false
+  },
+  {
+    "query": "hacé un pptx con los resultados del trimestre",
+    "should_trigger": false
+  },
+  {
+    "query": "revisá este PR que cambia el endpoint de refunds y dejá comentarios",
+    "should_trigger": false
+  }
+]

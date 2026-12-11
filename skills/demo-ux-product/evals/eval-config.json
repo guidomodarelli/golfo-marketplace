@@ -67,6 +67,11 @@
           "type": "regex",
           "pattern": "[Rr]einic|[Rr]eset|[Rr]epone|[Rr]estaur|[Cc]uenta alternativa",
           "description": "Prepara un reinicio o una cuenta de respaldo"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Cc]uenta de prueba»?|check_demo_plan|demo-plan-template|[Ff]icha",
+          "description": "Registra el reinicio en la ficha del plan (campo «Cuenta de prueba») o lo verifica con check_demo_plan"
         }
       ]
     },
