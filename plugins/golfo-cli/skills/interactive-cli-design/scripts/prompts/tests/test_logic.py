@@ -150,6 +150,8 @@ class KeysTest(unittest.TestCase):
         self.assertEqual(windows_key("\xe0", "H").name, "up")
         self.assertEqual(windows_key("\xe0", "P").name, "down")
         self.assertEqual(windows_key("\x00", "<").name, "f2")
+        self.assertEqual(windows_key("\x00", "=").name, describe_key("\x1bOR").name)
+        self.assertEqual(windows_key("\x00", ">").name, describe_key("\x1bOS").name)
         self.assertEqual(windows_key("\x00", "U").name, "shift+f2")
         self.assertEqual(windows_key("\x00", "D").name, "unknown")
 
