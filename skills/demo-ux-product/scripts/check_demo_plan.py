@@ -3,12 +3,17 @@
 Uso: python3 -B -I scripts/check_demo_plan.py <plan.md>
 
 Comprueba:
-- la ficha tiene sus seis campos (Objetivo, Operación, Build y ambiente, Cuenta de prueba,
-  Evidencia, Contingencia) con un valor real, sin placeholders como <...> ni «TODO»;
+- la ficha tiene sus siete campos (Objetivo, Operación, Build y ambiente, Cuenta de prueba,
+  Permisos, Evidencia, Contingencia) con un valor real, sin placeholders como <...> ni «TODO»;
+- «Permisos» dice cuándo se comprobaron la autenticación y los permisos con la cuenta sintética
+  en prueba (fecha o versión), o empieza con «No aplica» si el recorrido no los usa;
 - hay al menos un recorrido y cada uno tiene un estado válido: verificado en prueba,
   fixture aislado, evidencia previa o pendiente;
 - un recorrido verificado o con evidencia previa identifica su procedencia con una fecha
-  (AAAA-MM-DD) o una versión; uno con fixture aislado declara qué se simuló;
+  (AAAA-MM-DD) o una versión;
+- un recorrido con fixture aislado declara en su evidencia «Simula: …; Cubre: …; Aislamiento: …»
+  (qué dependencia se simuló, qué cuenta o caso cubre y cómo se verificó el aislamiento en el
+  ensayo, con fecha o versión); si le falta alguno, queda fuera de «En vivo»;
 - todo recorrido que se va a mostrar (no pendiente) tiene contingencia;
 - el guion tiene Apertura y Cierre, y la apertura dura entre 30 y 60 segundos si indica el tiempo.
 
@@ -22,12 +27,24 @@ import re
 import sys
 from typing import Dict, List, NamedTuple
 
-FICHA_FIELDS = ("Objetivo", "Operación", "Build y ambiente", "Cuenta de prueba", "Evidencia", "Contingencia")
+FICHA_FIELDS = ("Objetivo", "Operación", "Build y ambiente", "Cuenta de prueba", "Permisos", "Evidencia", "Contingencia")
+PERMISSIONS_FIELD = "Permisos"
+NOT_APPLICABLE = re.compile(r"^\s*no aplica\b", re.I)
+# Datos que un fixture aislado registra en su evidencia, como «Clave: valor» separados por «;».
+FIXTURE_FIELDS = (
+    ("Simula", "qué dependencia se simuló"),
+    ("Cubre", "qué cuenta o caso cubre"),
+    ("Aislamiento", "cómo se verificó el aislamiento en el ensayo, con fecha o versión"),
+)
+FIXTURE_ISOLATION = "Aislamiento"
+LABELED_VALUE = re.compile(r"([A-Za-zÁÉÍÓÚáéíóúñÑ]+)\s*:\s*([^;]*)")
 VERIFIED = "verificado en prueba"
 FIXTURE = "fixture aislado"
 PREVIOUS = "evidencia previa"
 PENDING = "pendiente"
 ROUTE_STATES = (VERIFIED, FIXTURE, PREVIOUS, PENDING)
+# Clave interna del resumen: fixtures sin los datos que permiten mostrarlos en vivo.
+INCOMPLETE_FIXTURE = "fixture incompleto"
 REQUIRED_MOMENTS = ("Apertura", "Cierre")
 OPENING_SECONDS = (30, 60)
 PLACEHOLDER = re.compile(r"<[^>]*>|\bTODO\b|\bTBD\b|^\s*(?:-|—|\.\.\.|…)?\s*$", re.I)
@@ -78,11 +95,26 @@ def _opening_seconds(value):
     return amount * 60 if match.group(2).lower().startswith("min") else amount
 
 
+def _fixture_gaps(evidence):
+    """Devuelve las descripciones de los datos de fixture que faltan en la evidencia."""
+    values = {key.strip().lower(): value.strip() for key, value in LABELED_VALUE.findall(evidence)}
+    gaps = []
+    for key, description in FIXTURE_FIELDS:
+        value = values.get(key.lower(), "")
+        if _is_placeholder(value) or (key == FIXTURE_ISOLATION and not PROVENANCE.search(value)):
+            gaps.append(f"«{key}:» ({description})")
+    return gaps
+
+
 def check_plan(text):
-    """Devuelve (problemas, recorridos por estado) de un plan de demo en Markdown."""
+    """Devuelve (problemas, recorridos por estado) de un plan de demo en Markdown.
+
+    Los recorridos de fixture aislado con datos faltantes quedan en la clave INCOMPLETE_FIXTURE,
+    no en FIXTURE, así el resumen no los lista como «En vivo».
+    """
     sections = _sections(text)
     problems: List[Problem] = []
-    by_state: Dict[str, List[str]] = {state: [] for state in ROUTE_STATES}
+    by_state: Dict[str, List[str]] = {state: [] for state in ROUTE_STATES + (INCOMPLETE_FIXTURE,)}
 
     ficha = {row[0]: row[1] if len(row) > 1 else "" for row in _table(sections.get("Ficha", []))}
     if "Ficha" not in sections:
@@ -92,6 +124,12 @@ def check_plan(text):
             problems.append(Problem("Ficha", f"falta el campo «{field}»"))
         elif _is_placeholder(ficha[field]):
             problems.append(Problem("Ficha", f"el campo «{field}» está vacío o es un placeholder"))
+        elif field == PERMISSIONS_FIELD and not (NOT_APPLICABLE.match(ficha[field]) or PROVENANCE.search(ficha[field])):
+            problems.append(Problem(
+                "Ficha",
+                "«Permisos»: indicá cuándo se comprobaron la autenticación y los permisos con la cuenta "
+                "sintética en prueba (fecha o versión), o empezá con «No aplica»",
+            ))
 
     routes = _table(sections.get("Recorridos", []))
     if not routes:
@@ -106,11 +144,15 @@ def check_plan(text):
                 f"«{label}»: estado «{state}» no válido (usar {', '.join(ROUTE_STATES)})",
             ))
             continue
-        by_state[normalized].append(label)
+        fixture_gaps = _fixture_gaps(evidence) if normalized == FIXTURE else []
+        by_state[INCOMPLETE_FIXTURE if fixture_gaps else normalized].append(label)
         if normalized in (VERIFIED, PREVIOUS) and not PROVENANCE.search(evidence):
             problems.append(Problem("Recorridos", f"«{label}»: la evidencia necesita fecha (AAAA-MM-DD) o versión"))
-        if normalized == FIXTURE and _is_placeholder(evidence):
-            problems.append(Problem("Recorridos", f"«{label}»: declará qué dependencia se simuló y para qué cuenta"))
+        if fixture_gaps:
+            problems.append(Problem(
+                "Recorridos",
+                f"«{label}»: el fixture queda fuera de «En vivo»; falta {', '.join(fixture_gaps)} en la evidencia",
+            ))
         if normalized != PENDING and _is_placeholder(contingency):
             problems.append(Problem("Recorridos", f"«{label}»: falta la contingencia para mostrarlo"))
 
@@ -147,6 +189,8 @@ def main(argv=None):
     print(f"En vivo: {', '.join(live) or 'ninguno'}")
     print(f"Con evidencia previa: {', '.join(by_state[PREVIOUS]) or 'ninguno'}")
     print(f"Pendiente: {', '.join(by_state[PENDING]) or 'nada'}")
+    if by_state[INCOMPLETE_FIXTURE]:
+        print(f"Fuera del vivo por datos de fixture faltantes: {', '.join(by_state[INCOMPLETE_FIXTURE])}")
     if problems:
         print(f"check_demo_plan: {len(problems)} problema(s) en {plan_path}", file=sys.stderr)
         return 1

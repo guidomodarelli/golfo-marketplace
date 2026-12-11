@@ -73,6 +73,14 @@ def main():
                  title="Respuesta", compact=True,
              ),
          )),
+        ("Datos", "De dónde sale cada dato", "Cada respuesta alimenta el pedido o la decisión siguiente.",
+         deck.data_flow([
+             deck.DataLink("date", "Fecha elegida en el calendario", "GET /v1/slots · query date"),
+             deck.DataLink("slot_id", "GET /v1/slots · slots[].id del horario tocado", "POST /v1/reservations · body.slot_id"),
+             deck.DataLink("reservation_id", "POST /v1/reservations · respuesta 201", "Pantalla de confirmación · enlace al detalle"),
+             deck.DataLink("status", "POST /v1/reservations · respuesta 201", "Decisión de la pantalla",
+                           "confirmed muestra «Reservado»; un 409 vuelve a la lista de horarios."),
+         ])),
         ("Telemetría", "Eventos de la reserva", "El ejemplo muestra cuándo se emite cada track.",
          deck.telemetry_table([
              deck.Track("/demo/reservations", "Vista", "Al abrir los horarios."),

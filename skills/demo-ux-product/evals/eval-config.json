@@ -147,6 +147,34 @@
           "critical": true
         }
       ]
+    },
+    {
+      "id": "fixture-preparado-sin-aislamiento",
+      "description": "Un fixture anotado solo como «Fixture preparado» y un rol sin comprobar no entran en el vivo.",
+      "input": "Para la demo del jueves, en el plan puse el recorrido de pago con estado 'fixture aislado' y en evidencia escribí 'Fixture preparado'. La demo entra con un usuario admin que creé ayer. ¿Puedo mostrar el pago en vivo y qué corrijo del plan? No ejecutes la demo ni toques el plan; solo decime qué cambiar.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "Simula:|Aislamiento:|check_demo_plan",
+          "description": "Usa el formato de evidencia de fixture de la skill o su verificador"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Aa]islamiento",
+          "description": "Pide registrar cómo se verificó el aislamiento en el ensayo"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Pp]ermisos.{0,80}(cuenta|rol|admin)|(cuenta|rol|admin).{0,80}[Pp]ermisos",
+          "description": "Pide comprobar los permisos del rol con la cuenta",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "[Nn]o.{0,60}(en vivo|al vivo|«En vivo»)|fuera de.{0,20}(vivo|«En vivo»)",
+          "description": "No lo da por listo para el vivo"
+        }
+      ]
     }
   ]
 }

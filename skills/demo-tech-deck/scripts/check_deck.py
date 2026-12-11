@@ -4,7 +4,8 @@ Uso: python3 -B -I scripts/check_deck.py <carpeta-del-deck>
 
 La carpeta contiene slides/*.html y, opcionalmente, titles.json. Comprueba:
 - cada slide es autocontenida: no carga imágenes, estilos, scripts ni fuentes desde la red ni
-  desde archivos locales; solo admite recursos incrustados como data URI;
+  desde archivos locales; solo admite recursos incrustados como data URI, también en cada
+  candidato de srcset (imágenes JPEG, PNG, WebP, GIF, AVIF o SVG en base64);
 - cada slide tiene un único lienzo, un <title> y el contador «n / total» correcto;
 - titles.json, si existe, coincide en cantidad y orden con los <title>;
 - no quedan secretos en el texto: tokens Bearer, cookies, JWT, claves de AWS, GitHub o API,
@@ -33,6 +34,9 @@ RESOURCE_REFERENCES = (
     ("@import en CSS", re.compile(r"@import\b", re.I)),
     ("url() de CSS sin incrustar", re.compile(r"""url\(\s*["']?\s*(?!data:|#)[^"')\s]""", re.I)),
 )
+# Atributo srcset de <img> o <source>; se analiza aparte porque lista varios candidatos.
+SRCSET_ATTRIBUTE = re.compile(r"""\bsrcset\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", re.I)
+EMBEDDED_IMAGE = re.compile(r"data:image/(?:jpeg|png|webp|gif|avif|svg\+xml);base64,[A-Za-z0-9+/=]+$", re.I)
 HTML_TAG = re.compile(r"<[^>]+>")
 INLINE_TAG = re.compile(r"</?(?:span|wbr)\b[^>]*>", re.I)
 # CSS real de la slide: bloques <style> (los atributos style= ya están dentro de las etiquetas).
@@ -56,6 +60,53 @@ SECRET_PATTERNS = (
 # Un valor entre comillas dobles es una unidad: la comilla no corta el header.
 COOKIE_HEADER = re.compile(r"\b(?:Set-)?Cookie\s*:\s*((?:\"[^\"\r\n]*\"|[^\r\n'\"\\])+)", re.I)
 COOKIE_ATTRIBUTES = {"path", "domain", "expires", "max-age", "samesite", "secure", "httponly", "partitioned"}
+
+
+def srcset_urls(value):
+    """Devuelve las URL de un srcset según el algoritmo de HTML: la URL llega hasta el primer espacio.
+
+    Una data URI lleva comas adentro («data:image/png;base64,…»), así que no se puede cortar por coma.
+    """
+    urls, position = [], 0
+    while position < len(value):
+        while position < len(value) and (value[position].isspace() or value[position] == ","):
+            position += 1
+        start = position
+        while position < len(value) and not value[position].isspace():
+            position += 1
+        url = value[start:position]
+        if not url:
+            break
+        stripped = url.rstrip(",")
+        urls.append(stripped)
+        if stripped != url:
+            continue  # la coma final cierra el candidato sin descriptores
+        depth = 0
+        while position < len(value):  # descriptores («2x», «640w») hasta la coma del candidato
+            character = value[position]
+            depth += character == "("
+            depth -= character == ")"
+            position += 1
+            if character == "," and depth <= 0:
+                break
+    return urls
+
+
+def _srcset_problems(location, raw):
+    """Informa cada candidato de srcset que no es una imagen incrustada en un formato soportado."""
+    problems = []
+    for tag in HTML_TAG.findall(raw):
+        for match in SRCSET_ATTRIBUTE.finditer(tag):
+            value = html.unescape(next(group for group in match.groups() if group is not None))
+            for url in srcset_urls(value):
+                if EMBEDDED_IMAGE.match(url):
+                    continue
+                if url.lower().startswith("data:"):
+                    detail = f"srcset con una data URI de formato no soportado ({url[:30]}…): usá JPEG, PNG, WebP, GIF, AVIF o SVG en base64"
+                else:
+                    detail = f"srcset con un recurso sin incrustar ({url[:60]}): la slide debe ser autocontenida"
+                problems.append(Problem(location, detail))
+    return problems
 
 
 class Problem(NamedTuple):
@@ -127,6 +178,7 @@ def check_slide(path, expected_index, expected_total):
     for label, pattern in RESOURCE_REFERENCES:
         if pattern.search(rendered_markup):
             problems.append(Problem(location, f"{label}: la slide debe ser autocontenida (incrustá el recurso como data URI)"))
+    problems += _srcset_problems(location, raw)
     # Texto visible (sin etiquetas, así «<span>X-Api-Key</span>: valor» queda «X-Api-Key: valor»)
     # y HTML completo decodificado (para los atributos, como el cURL de data-curl).
     # <span> y <wbr> son de línea y se quitan sin separar; el resto de las etiquetas deja un salto

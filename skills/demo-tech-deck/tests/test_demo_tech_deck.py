@@ -159,7 +159,7 @@ class ComponentTests(unittest.TestCase):
             slides = sorted((root / "slides").glob("*.html"))
             titles = json.loads((root / "titles.json").read_text(encoding="utf-8"))
             self.assertEqual(len(slides), len(titles))
-            self.assertEqual(len(slides), 5)
+            self.assertEqual(len(slides), 6)
             for slide, title in zip(slides, titles):
                 rendered = slide.read_text(encoding="utf-8")
                 self.assertIn(f"<title>{title}</title>", rendered)
@@ -167,6 +167,20 @@ class ComponentTests(unittest.TestCase):
                 self.assertNotIn('src="https://', rendered)
                 self.assertNotIn(">Ejemplo real<", rendered)
             self.assertIn("Captura de una pantalla sintética", slides[1].read_text(encoding="utf-8"))
+            data_slide = slides[4].read_text(encoding="utf-8")
+            for expected in ("De dónde sale cada dato", "slots[].id", "body.slot_id", "reservation_id"):
+                self.assertIn(expected, data_slide)
+
+    def test_data_flow_lists_source_and_target_of_each_value(self):
+        table = deck_components.data_flow([
+            deck_components.DataLink("slot_id", "GET /v1/slots · slots[].id", "POST /v1/reservations · body.slot_id"),
+            deck_components.DataLink("status", "POST · respuesta", "Decisión", note="<b>409</b> vuelve a la lista"),
+        ])
+        self.assertIn("<th scope=\"col\">Sale de</th>", table)
+        self.assertIn("<td>POST /v1/reservations · body.slot_id</td>", table)
+        self.assertIn("&lt;b&gt;409&lt;/b&gt;", table)
+        with self.assertRaisesRegex(ValueError, "deck_components.data_flow"):
+            deck_components.data_flow([])
 
 
 class CheckDeckTests(unittest.TestCase):
@@ -185,7 +199,7 @@ class CheckDeckTests(unittest.TestCase):
         self.assertEqual(check_deck.check_deck(self.root), [])
         exit_code, stdout, _ = run_check_cli(self.root)
         self.assertEqual(exit_code, 0)
-        self.assertIn("5 slides autocontenidas", stdout)
+        self.assertIn("6 slides autocontenidas", stdout)
 
     def test_flags_real_secrets_but_accepts_placeholders(self):
         panel = deck_components.request_panel(
@@ -278,6 +292,33 @@ class CheckDeckTests(unittest.TestCase):
                 self.first_slide.write_text(rendered, encoding="utf-8")
         self.assertEqual(check_deck.check_deck(self.root), [])
 
+    def test_srcset_accepts_embedded_images_and_flags_the_rest(self):
+        png = "data:image/png;base64,iVBORw0KGgo="
+        webp = "data:image/webp;base64,UklGRg=="
+        rendered = self.first_slide.read_text(encoding="utf-8")
+        self.inject(f'<picture><source srcset="{webp} 1x, {png} 2x"><img src="{png}" srcset="{png} 640w" alt=""></picture>')
+        self.assertEqual(check_deck.check_deck(self.root), [])
+        for srcset, expected in (
+            (f"{png} 1x, https://cdn.example.invalid/logo@2x.png 2x", "srcset con un recurso sin incrustar (https://cdn"),
+            ("logo.png 1x", "srcset con un recurso sin incrustar (logo.png)"),
+            ("data:text/html;base64,PGI+ 1x", "formato no soportado"),
+        ):
+            with self.subTest(srcset=srcset):
+                self.first_slide.write_text(rendered, encoding="utf-8")
+                self.inject(f'<img src="{png}" srcset="{srcset}" alt="">')
+                messages = [problem.message for problem in check_deck.check_deck(self.root)]
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn(expected, messages[0])
+        self.first_slide.write_text(rendered, encoding="utf-8")
+        self.inject(deck_components.response_panel("200 OK", "", '{"html": "<img srcset=local.jpg>"}', "contract"))
+        self.assertEqual(check_deck.check_deck(self.root), [])
+
+    def test_srcset_urls_follow_the_html_parsing_rules(self):
+        self.assertEqual(
+            check_deck.srcset_urls("data:image/png;base64,AAA= 1x, a.jpg,b.jpg 2x,c.jpg"),
+            ["data:image/png;base64,AAA=", "a.jpg,b.jpg", "c.jpg"],
+        )
+
     def test_flags_remote_resources_and_title_mismatch(self):
         self.inject('<img src="https://cdn.example.invalid/x.png" alt="">')
         (self.root / "titles.json").write_text('["Otro título"]', encoding="utf-8")
@@ -287,8 +328,8 @@ class CheckDeckTests(unittest.TestCase):
 
     def test_flags_wrong_counter_and_empty_folder(self):
         rendered = self.first_slide.read_text(encoding="utf-8")
-        self.first_slide.write_text(rendered.replace(">1 / 5<", ">1 / 4<"), encoding="utf-8")
+        self.first_slide.write_text(rendered.replace(">1 / 6<", ">1 / 4<"), encoding="utf-8")
         messages = " ".join(problem.message for problem in check_deck.check_deck(self.root))
-        self.assertIn("se esperaba 1 / 5", messages)
+        self.assertIn("se esperaba 1 / 6", messages)
         with tempfile.TemporaryDirectory() as empty:
             self.assertIn("no hay slides", check_deck.check_deck(Path(empty))[0].message)
