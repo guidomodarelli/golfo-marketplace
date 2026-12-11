@@ -40,7 +40,6 @@ RULES = {
 BOX = re.compile(r"^\s*(?:[❯>›→]\s*)?(\[[ xX✓]\]|[☑☐☒□■●○◉◯])\s+")
 FOCUS = re.compile(r"^\s*❯\s+([◯◉])\s+(.+)$")
 COUNT = re.compile(r"\b(\d+)\s+marcadas?\b", re.I)
-COLOR = re.compile(r"\x1b\[(?:[0-9]+;)*(?:3[0-7]|9[0-7]|38;[0-9;]+)m")
 BEGIN, END = "\x1b[?2026h", "\x1b[?2026l"
 
 
@@ -62,8 +61,9 @@ class Report:
                     unchecked=sorted(RULES.keys() - self.checked), findings=self.findings)
 
 
-def checklist(report, screen, raw):
+def checklist(report, current):
     """Revisa la pantalla vigente y excluye las filas borradas del historial."""
+    screen = current.viewport()
     boxes = []
     for row, line in enumerate(screen.splitlines(), 1):
         match = BOX.match(line)
@@ -78,7 +78,23 @@ def checklist(report, screen, raw):
     report.check("CLI004", counter is not None, "lista")
     if counter and boxes and not re.search(r"[↑↓] \d+ más|›", screen):
         report.check("CLI015", int(counter[1]) == boxes.count("◉"), "lista", actual=int(counter[1]))
-    report.check("VIS010", COLOR.search(raw) is not None, "lista")
+    for row, line in enumerate(screen.splitlines()):
+        match = FOCUS.match(line)
+        if match:
+            columns = [line.index("❯"), match.start(2)]
+            report.check("VIS010", any(current.colored(row, column) for column in columns), "lista", row + 1)
+
+
+def preserved_marks(before, after):
+    """Las opciones fuera de la ventana siguen contando aunque el scroll oculte su marca."""
+    def marks(snapshot):
+        return {line[match.end():]: match[1] for line in snapshot.splitlines() if (match := BOX.match(line))}
+
+    previous, current = COUNT.search(before), COUNT.search(after)
+    if previous and (not current or previous[1] != current[1]):
+        return False
+    old, new = marks(before), marks(after)
+    return all(old[label] == new[label] for label in old.keys() & new.keys())
 
 
 def focused(screen):

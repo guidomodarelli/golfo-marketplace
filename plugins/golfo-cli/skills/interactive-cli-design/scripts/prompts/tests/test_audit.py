@@ -34,6 +34,27 @@ class AuditTest(unittest.TestCase):
             self.assertIn("CLI005", report["unchecked"])
             self.assertNotIn("confidencial", json.dumps(report))
 
+    def test_capture_ignores_previous_question_and_checks_current_focus_color(self):
+        with tempfile.TemporaryDirectory() as directory:
+            snapshot = Path(directory) / "list"
+            old = "1 marcada\r\n\x1b[31m❯ ◉ vieja\x1b[0m" + "\r\n" * 10
+            prompt = "\x1b[36m0 marcadas\x1b[0m\r\n"
+            footer = " ◯ nueva\r\n↑/↓ mover Espacio marcar Enter confirmar"
+            snapshot.write_text(old + prompt + "\x1b[32m❯\x1b[0m" + footer, encoding="utf-8")
+            self.run_audit("--profile", "checklist", "--rows", "6", "--capture", snapshot)
+            snapshot.write_text(prompt + "\x1b[31m❯\x1b[0m\r❯" + footer, encoding="utf-8")
+            report = self.run_audit("--profile", "checklist", "--capture", snapshot, status=1)
+            self.assertEqual([item["rule"] for item in report["findings"]], ["VIS010"])
+
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_scrolling_a_mark_out_of_view_preserves_the_total(self):
+        steps = ["--step", "¿A qué entorno", "enter", "--step", "¿Qué servicios", "space"]
+        for index in range(1, 5):
+            steps.extend(["--step", f"{index}/12", "down"])
+        report = self.run_audit("--profile", "checklist", *steps, "--at", "5/12",
+                                "--", "node", PROMPTS / "node/example.mjs")
+        self.assertIn("CLI006", report["passed"])
+
     def test_plain_checklist_accepts_ascii_and_rejects_ansi(self):
         with tempfile.TemporaryDirectory() as directory:
             snapshot = Path(directory) / "list"

@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from pty_harness import KEYS, PTY_UNAVAILABLE_REASON, PtyProcess, ScreenEmulator
-from rules import BEGIN, BOX, RULES, Report, checklist, focused, launcher, machine, plain, terminal, toggled
+from rules import BEGIN, BOX, RULES, Report, checklist, focused, launcher, machine, plain, preserved_marks, terminal, toggled
 
 PROFILES = ("checklist", "launcher", "prompt256", "no-color", "pipe", "json", "ci", "dumb", "agent")
 SETTLE = 0.18
@@ -18,13 +18,13 @@ ANIMATION_SAMPLE = 0.45
 
 def screen(process):
     """Solo el área visible, sin historial ni prompts ya borrados."""
-    current = ScreenEmulator(process.rows, process.columns).feed(process.raw)
-    return "\n".join("".join(row).rstrip() for row in current.screen)
+    return ScreenEmulator(process.rows, process.columns).feed(process.raw).viewport()
 
 
 def inspect_list(report, process):
-    initial = before = screen(process)
-    checklist(report, before, process.raw)
+    current = ScreenEmulator(process.rows, process.columns).feed(process.raw)
+    initial = before = current.viewport()
+    checklist(report, current)
     if len(focused(before)) != 1:
         return
     for step in ("alternar", "restaurar"):
@@ -39,7 +39,7 @@ def inspect_list(report, process):
         process.send("down", pause=SETTLE)
         after = screen(process)
         report.check("CLI006", len(focused(after)) == 1 and focused(after) != focused(before)
-                     and after.count("◉") == before.count("◉"), "mover")
+                     and preserved_marks(before, after), "mover")
 
 
 def inspect_header(report, process, prompt):
@@ -178,7 +178,7 @@ def main():
         if options.capture:
             raw = options.capture.read_bytes().decode("utf-8")
             if options.profile == "checklist":
-                checklist(report, ScreenEmulator(options.rows, options.columns).feed(raw).text(), raw)
+                checklist(report, ScreenEmulator(options.rows, options.columns).feed(raw))
             elif options.profile == "launcher":
                 launcher(report, raw)
             elif options.profile == "json":
