@@ -43,6 +43,7 @@ class FakeTerminal:
 def run(scenario):
     """Aplica los pasos y devuelve lo escrito. Sin hilo de animación: los cuadros solo salen de los pasos."""
     stream = FakeTerminal(scenario["columns"], scenario["rows"])
+    stream.get_color_depth = lambda env: scenario.get("depth", 24)
     clock = [float(scenario.get("start", 1000))]
     header = create_pinned_header(scenario["name"], "1.0.0", "Prueba.", scenario.get("effect", "brillo"),
                                   stream=stream, env={}, now=lambda: clock[0],

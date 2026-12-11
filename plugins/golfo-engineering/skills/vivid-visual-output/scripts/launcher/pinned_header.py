@@ -412,7 +412,7 @@ class PinnedHeader:
         return "\n".join(self._live_lines)
 
     def _write_live(self, text: str) -> None:
-        if not self._alternate and not can_pin_header(self.stream, self.env):
+        if not self._alternate and (not self.stream.is_tty or self.env.get("NO_COLOR") or self.env.get("TERM") == "dumb"):
             if text:
                 self.stream.write(text)
             return

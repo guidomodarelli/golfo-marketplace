@@ -29,7 +29,7 @@ const PYTHON = process.env.LAUNCHER_PYTHON ?? process.env.EMOJI_PYTHON ?? 'pytho
 function runNode(scenario) {
   let time = scenario.start ?? 1000;
   const stream = Object.assign(new EventEmitter(), {
-    columns: scenario.columns, rows: scenario.rows, isTTY: true, getColorDepth: () => 24, output: '',
+    columns: scenario.columns, rows: scenario.rows, isTTY: true, getColorDepth: () => scenario.depth ?? 24, output: '',
     write(text) { this.output += text; return true; },
   });
   const header = createPinnedHeader({
@@ -70,6 +70,7 @@ function firstDifference(expected, actual) {
 }
 
 const SCENARIOS = [
+  { title: 'con 256 colores se ve la pregunta aunque no se fije el encabezado', name: 'me', columns: 100, rows: 40, depth: 8, steps: [['pin'], ['live', ['¿Continuar?']], ['unpin']] },
   { title: "sin ancho informado", name: "me", columns: null, rows: 40, steps: [["pin"], ["tick"], ["unpin"]] },
   {
     title: 'F3 rota todas las paletas con una pregunta abierta, F4 vuelve a manual',
@@ -125,6 +126,7 @@ describe('paridad del encabezado fijo Node ↔ Python', () => {
   for (const scenario of SCENARIOS) {
     test(scenario.title, () => {
       const nodeOutput = runNode(scenario);
+      if (scenario.depth === 8) assert.match(nodeOutput, /¿Continuar/);
       const pythonOutput = runPython(scenario);
       assert.ok(nodeOutput.length > 0, 'Node escribió algo');
       if (nodeOutput !== pythonOutput) assert.fail(firstDifference(nodeOutput, pythonOutput));

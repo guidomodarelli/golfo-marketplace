@@ -312,7 +312,7 @@ export function createPinnedHeader({
   }
 
   function writeLive(text) {
-    if (!state.alternate && !canPinHeader(stream, env)) {
+    if (!state.alternate && (!stream.isTTY || env.NO_COLOR || env.TERM === 'dumb')) {
       if (text) stream.write(text);
       return;
     }
