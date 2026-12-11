@@ -25,6 +25,8 @@ KEY_SEQUENCES = {
     "clearLine": ("\x15",),
     "f1": ("\x1bOP", "\x1b[11~", "\x1b[[A"),
     "f2": ("\x1bOQ", "\x1b[12~", "\x1b[[B"),
+    "f3": ("\x1bOR", "\x1b[13~", "\x1b[[C"),
+    "f4": ("\x1bOS", "\x1b[14~", "\x1b[[D"),
     "shift+f2": ("\x1b[1;2Q", "\x1b[12;2~", "\x1bO2Q"),
 }
 NAME_BY_SEQUENCE = {sequence: name for name, sequences in KEY_SEQUENCES.items() for sequence in sequences}
@@ -32,7 +34,7 @@ NAME_BY_SEQUENCE = {sequence: name for name, sequences in KEY_SEQUENCES.items() 
 WINDOWS_EXTENDED_KEY_PREFIXES = ("\x00", "\xe0")
 WINDOWS_EXTENDED_KEYS = {
     "H": "up", "P": "down", "M": "right", "K": "left", "G": "home", "O": "end", "S": "delete",
-    ";": "f1", "<": "f2", "U": "shift+f2",
+    ";": "f1", "<": "f2", "=": "f3", ">": "f4", "U": "shift+f2",
 }
 
 KEY_TOKENIZER = re.compile(r"\x1b\[\[[A-E]|\x1b\[[0-9;?]*[@-~]|\x1bO[0-9]?[A-Za-z]|\x1b|.", re.DOTALL)

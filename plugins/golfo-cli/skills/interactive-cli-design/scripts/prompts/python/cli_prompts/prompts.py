@@ -262,7 +262,9 @@ class PromptSession:
 
     def _draw(self, lines: List[str]) -> None:
         width = max(1, self.columns - 1)
-        self._write(self._back_to_start() + CLEAR_TO_END + "\n".join(truncate_to_width(line, width) for line in lines))
+        # Pintar antes de borrar el sobrante evita un cuadro vacío entre pulsaciones.
+        body = f"{ESCAPE}K\n".join(truncate_to_width(line, width) for line in lines)
+        self._write(self._back_to_start() + body + CLEAR_TO_END)
         self._drawn_lines = len(lines)
 
     def _erase(self) -> None:

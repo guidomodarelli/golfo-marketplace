@@ -24,6 +24,8 @@ export const KEY_SEQUENCES = Object.freeze({
   clearLine: ['\x15'],
   f1: ['\x1bOP', '\x1b[11~', '\x1b[[A'],
   f2: ['\x1bOQ', '\x1b[12~', '\x1b[[B'],
+  f3: ['\x1bOR', '\x1b[13~', '\x1b[[C'],
+  f4: ['\x1bOS', '\x1b[14~', '\x1b[[D'],
   'shift+f2': ['\x1b[1;2Q', '\x1b[12;2~', '\x1bO2Q'],
 });
 

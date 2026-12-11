@@ -1,11 +1,12 @@
 /**
- * Efectos del lanzador: el wordmark en medios bloques, sus tamaños y las siete animaciones que se ofrecen en la
+ * Efectos del lanzador: el wordmark en medios bloques, sus tamaños y las animaciones que se ofrecen en la
  * galería. Lo usan `gallery.mjs` (para elegir) y `pinned-header.mjs` (para animar el encabezado fijo y cambiarlo con
  * F2). Sin dependencias: solo Node.
  *
  * Reglas de tamaño y de ancho: references/launcher.md («Tamaño y ancho»).
  */
 
+import { screensaverAnimation, screensaverNames } from './screensaver.mjs';
 import { stripVTControlCharacters } from 'node:util';
 
 export const ESCAPE = '\x1b[';
@@ -149,7 +150,22 @@ const gradientAt = (canvas, theme, x, y) => gradientColor(gradientStops(theme), 
 // Cada efecto declara su margen [filas, columnas] y `create(canvas, theme)` devuelve `{ frame(milisegundos) }`.
 // `quieto` es el degradé sin animación: el estado final de todos, y lo que se dibuja sin animación posible.
 
+const nativeNames = screensaverNames();
+
+/** El texto de entrada sale de la misma máscara que las animaciones propias, sin bordes ni ANSI. */
+function createNativeEffect(name, canvas, theme) {
+  const still = EFFECTS.quieto.create(canvas, theme).frame(0);
+  const text = still.slice(canvas.marginRows, canvas.marginRows + canvas.pixelHeight / 2)
+    .map((row) => stripVTControlCharacters(row).slice(canvas.marginColumns, canvas.marginColumns + canvas.pixelWidth)).join('\n');
+  const animation = screensaverAnimation(name, text, canvas.cellRows, canvas.cellColumns, gradientStops(theme));
+  return { frame: (time) => animation?.frame(time) ?? still };
+}
+
 export const EFFECTS = Object.freeze({
+  ...Object.fromEntries(nativeNames.map((name) => [name, {
+    description: 'Salvapantallas de Omarchy', margin: [2, 4],
+    create: (canvas, theme) => createNativeEffect(name, canvas, theme),
+  }])),
   quieto: {
     description: 'Sin animación: solo el degradé',
     create: (canvas, theme) => ({ frame: () => renderFrame(canvas, (x, y) => gradientAt(canvas, theme, x, y)) }),
@@ -327,7 +343,7 @@ export const EFFECTS = Object.freeze({
 });
 
 /** Los efectos que se ofrecen, en el orden de la galería y de F2. */
-export const LAUNCHER_EFFECTS = Object.freeze(['chispas', 'brasas', 'estrellas', 'aparicion', 'escaner', 'ola', 'brillo']);
+export const LAUNCHER_EFFECTS = Object.freeze(['chispas', 'brasas', 'estrellas', 'aparicion', 'escaner', 'ola', 'brillo', ...nativeNames]);
 
 /**
  * El margen más grande entre los efectos ofrecidos, en filas y en columnas: con él, todos ocupan el mismo lienzo y

@@ -4,6 +4,60 @@
   "description": "Evalúa el contrato de la skill: qué se aplica en cada superficie, cuándo no aplica y el piso de calidad en el código que genera. run-evals fuerza la lectura de SKILL.md y no ejecuta nada, así que la activación real se mide con trigger-evals.json y el comportamiento real corriendo el código de los casos quality-*.",
   "test_cases": [
     {
+      "id": "reusable-omarchy",
+      "description": "Instalación reproducible sin acoplar el CLI al motor opcional",
+      "input": "Quiero reutilizar los efectos del salvapantallas de Omarchy en un nuevo CLI de Python. Explicame el comando para copiar el kit completo sin pisar archivos y cómo conectarlo a mi teclado ya existente. ¿Qué pasa si no está instalado el motor?",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "install-launcher[.]py python",
+          "description": "Usa el instalador"
+        },
+        {
+          "type": "regex",
+          "pattern": "ttfx",
+          "description": "Identifica el motor"
+        },
+        {
+          "type": "regex",
+          "pattern": "create_launcher|header[.]shortcuts",
+          "description": "Reutiliza el teclado"
+        },
+        {
+          "type": "regex",
+          "pattern": "siete|7",
+          "description": "Conserva los efectos propios"
+        }
+      ]
+    },
+    {
+      "id": "launcher-global-controls",
+      "description": "Controles del encabezado y redibujo sin parpadeos",
+      "input": "Mi encabezado fijo en Node parpadea y quiero cambiar las paletas de Omarchy y los efectos a mano o automáticamente. ¿Qué tengo que copiar y cómo compruebo el redibujo y la rotación?",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "omarchy[.]json",
+          "description": "Incluye las paletas"
+        },
+        {
+          "type": "regex",
+          "pattern": "F3",
+          "description": "Permite alternar"
+        },
+        {
+          "type": "regex",
+          "pattern": "F4",
+          "description": "Permite elegir paleta"
+        },
+        {
+          "type": "regex",
+          "pattern": "2026|sincroniz",
+          "description": "Agrupa cada cuadro"
+        }
+      ]
+    },
+    {
       "id": "coherent-palette-and-grouped-batch",
       "description": "La salida de un lote usa texto neutro, acento en el contador, spinner de puntos y cierre por categoría.",
       "input": "En mi CLI de sincronización, Bash arranca el trabajo y Python procesa 42 archivos. Al final imprime 35 veces 'omitido: ya estaba al día' mezclado con errores y sincronizados. Quiero una salida viva pero consistente con mi terminal oscura y el mismo estilo en las dos capas. Mostrame cómo se vería y proponé el comportamiento.",

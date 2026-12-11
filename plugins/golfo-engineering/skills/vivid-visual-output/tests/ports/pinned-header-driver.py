@@ -43,6 +43,7 @@ class FakeTerminal:
 def run(scenario):
     """Aplica los pasos y devuelve lo escrito. Sin hilo de animación: los cuadros solo salen de los pasos."""
     stream = FakeTerminal(scenario["columns"], scenario["rows"])
+    stream.get_color_depth = lambda env: scenario.get("depth", 24)
     clock = [float(scenario.get("start", 1000))]
     header = create_pinned_header(scenario["name"], "1.0.0", "Prueba.", scenario.get("effect", "brillo"),
                                   stream=stream, env={}, now=lambda: clock[0],
@@ -61,6 +62,10 @@ def run(scenario):
         elif command == "resize":
             stream.columns, stream.rows = step[1], step[2]
             header.on_resize()
+        elif command == "tick":
+            header.tick()
+        elif command == "key":
+            next(shortcut for shortcut in header.shortcuts if step[1] in shortcut["keys"])["action"]()
         elif command == "switch":
             header.switch_effect(step[1])
         elif command == "unpin":

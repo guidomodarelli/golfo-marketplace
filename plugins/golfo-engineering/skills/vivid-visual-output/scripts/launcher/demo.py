@@ -3,7 +3,7 @@
 (también mientras se responde una pregunta) y pasos con spinner que hacen scroll debajo. Las preguntas se dibujan con
 la misma sesión de teclado, sin `input()`. Versión de Python de `demo.mjs`, con el mismo recorrido y la misma salida.
 
-Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--fast]
+Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto] [--fast]
   --fast   pasos de 150 ms (para probarlo en una pseudoconsola)
 Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.
 """
@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from console import ArgumentError, is_terminal, option_value, parse_arguments, prepare_output  # noqa: E402
 from effects import ESCAPE, LAUNCHER_EFFECTS, RESET, can_draw_wordmark, create_theme, foreground  # noqa: E402
 from keyboard import ENTER_KEYS, create_keyboard  # noqa: E402
-from pinned_header import create_pinned_header, launcher_config_file, resolve_effect  # noqa: E402
+from pinned_header import create_launcher, launcher_config_file  # noqa: E402
 
 # ── Constantes del proyecto (las del CLI que lo copia) ──────────────────────────────────────────────────────────
 TOOL_NAME = "release-status"
@@ -38,12 +38,13 @@ ARROW_DOWN = "\x1b[B"
 SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 SPINNER_INTERVAL_MS = 80
 COLORS = {"success": (120, 210, 140), "chip": (44, 62, 70)}
-OPTIONS = {"name": {"type": "string", "default": TOOL_NAME}, "launcher-effect": {"type": "string"}, "fast": {"type": "boolean"},
+OPTIONS = {"name": {"type": "string", "default": TOOL_NAME}, "launcher-effect": {"type": "string"}, "auto": {"type": "boolean"}, "fast": {"type": "boolean"},
            "help": {"type": "boolean", "short": "h"}}
 USAGE = (
-    "Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--fast]\n"
+    "Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto] [--fast]\n"
     f"  --name <nombre>             nombre del wordmark (default: {TOOL_NAME})\n"
     f"  --launcher-effect <efecto>  efecto del encabezado: {', '.join(LAUNCHER_EFFECTS)}\n"
+    "  --auto                      rota efectos y paletas (F3 modo, F2 efecto, F4 paleta)\n"
     "  --fast                      pasos de 150 ms (para probarlo en una pseudoconsola)\n"
     "  -h, --help                  muestra esta ayuda\n"
     "Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.\n"
@@ -111,16 +112,15 @@ class Demo:
     def __init__(self, options):
         self.options = options
         self.config_file = launcher_config_file(options["name"], override_directory=os.environ.get(CONFIG_DIRECTORY_VARIABLE))
+        self.keyboard = create_keyboard(on_interrupt=self.interrupt)
         try:
-            effect = resolve_effect(self.config_file, PROJECT_LAUNCHER_EFFECT, requested=option_value(options, "launcher-effect"),
+            self.header = create_launcher(self.keyboard, options["name"], TOOL_VERSION, TOOL_DESCRIPTION, PROJECT_LAUNCHER_EFFECT,
+                                    config_file=self.config_file, theme=THEME, automatic=options.get("auto", False), stream=stream,
+                                    requested=option_value(options, "launcher-effect"),
                                     on_warning=lambda message: sys.stderr.write(f"⚠ {message}\n"))
         except ValueError as effect_error:
             sys.stderr.write(f"✖ {effect_error}\n")
             sys.exit(EXIT_USAGE)
-        self.header = create_pinned_header(options["name"], TOOL_VERSION, TOOL_DESCRIPTION, effect, config_file=self.config_file, theme=THEME, stream=stream)
-        self.keyboard = create_keyboard(on_interrupt=self.interrupt)
-        for shortcut in self.header.shortcuts:
-            self.keyboard.add_shortcuts(shortcut["keys"], shortcut["action"])
         self.restored = False
 
     def write(self, text):

@@ -261,7 +261,13 @@ class Gallery:
         lines = ["", f"{self.accent('Efectos del lanzador', bold=True)} {self.muted(summary)}", ""]
         if not entries:
             lines.append(self.muted("  Todavía no marcaste favoritos. Apretá v para ver todos."))
-        for index, effect_name in enumerate(entries):
+        try:
+            rows = os.get_terminal_size(self.stream.fileno()).lines or 24
+        except (OSError, ValueError, AttributeError):
+            rows = 24
+        capacity = max(1, rows - 9)
+        start = max(0, min(self.menu_cursor - capacity // 2, len(entries) - capacity))
+        for index, effect_name in enumerate(entries[start:start + capacity], start):
             selected = index == self.menu_cursor
             pointer = self.accent(SYMBOLS["pointer"], bold=True) if selected else " "
             label = self.accent(effect_name.ljust(10), bold=True) if selected else effect_name.ljust(10)

@@ -4,7 +4,7 @@
  * momento (también mientras se responde una pregunta) y pasos con spinner que hacen scroll debajo. Las preguntas
  * se dibujan con la misma sesión de teclado, sin `readline`.
  *
- * Uso: node demo.mjs [--name <nombre>] [--launcher-effect <efecto>] [--fast]
+ * Uso: node demo.mjs [--name <nombre>] [--launcher-effect <efecto>] [--auto] [--fast]
  *   --fast   pasos de 150 ms (para probarlo en una pseudoconsola)
  * Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.
  */
@@ -12,7 +12,7 @@
 import { parseArgs } from 'node:util';
 import { ESCAPE, LAUNCHER_EFFECTS, RESET, canDrawWordmark, createTheme, foreground } from './effects.mjs';
 import { ENTER_KEYS, createKeyboard } from './keyboard.mjs';
-import { createPinnedHeader, launcherConfigFile, resolveEffect } from './pinned-header.mjs';
+import { createLauncher, launcherConfigFile } from './pinned-header.mjs';
 
 // ── Constantes del proyecto (las del CLI que lo copia) ──────────────────────────────────────────────────────
 const TOOL_NAME = 'release-status';
@@ -38,9 +38,10 @@ const accent = (text) => paint(THEME.accent, text, { bold: true });
 const chip = (key) => `${ESCAPE}48;2;${COLORS.chip.join(';')}m${ESCAPE}1m${foreground(THEME.highlight)} ${key} ${RESET}`;
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
-const USAGE = `Uso: node demo.mjs [--name <nombre>] [--launcher-effect <efecto>] [--fast]
+const USAGE = `Uso: node demo.mjs [--name <nombre>] [--launcher-effect <efecto>] [--auto] [--fast]
   --name <nombre>             nombre del wordmark (default: ${TOOL_NAME})
   --launcher-effect <efecto>  efecto del encabezado: ${LAUNCHER_EFFECTS.join(', ')}
+  --auto                      rota efectos y paletas (F3 modo, F2 efecto, F4 paleta)
   --fast                      pasos de 150 ms (para probarlo en una pseudoconsola)
   -h, --help                  muestra esta ayuda
 Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.
@@ -48,7 +49,7 @@ Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efec
 
 function parseOptions() {
   try {
-    const { values } = parseArgs({ options: { name: { type: 'string', default: TOOL_NAME }, 'launcher-effect': { type: 'string' }, fast: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+    const { values } = parseArgs({ options: { name: { type: 'string', default: TOOL_NAME }, 'launcher-effect': { type: 'string' }, auto: { type: 'boolean' }, fast: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
     if (values.help) {
       process.stdout.write(USAGE);
       process.exit(0);
@@ -63,17 +64,15 @@ function parseOptions() {
 
 const options = parseOptions();
 const configFile = launcherConfigFile(options.name, { overrideDirectory: process.env.VIVID_LAUNCHER_CONFIG_DIR });
-let effect;
+const keyboard = createKeyboard({ onInterrupt: interrupt });
+let header;
 try {
-  effect = resolveEffect({ requested: options['launcher-effect'], configFile, projectEffect: PROJECT_LAUNCHER_EFFECT, onWarning: (message) => process.stderr.write(`⚠ ${message}\n`) });
+  header = createLauncher({ keyboard, name: options.name, version: TOOL_VERSION, description: TOOL_DESCRIPTION,
+    theme: THEME, automatic: options.auto, stream, requested: options['launcher-effect'], configFile, projectEffect: PROJECT_LAUNCHER_EFFECT, onWarning: (message) => process.stderr.write(`⚠ ${message}\n`) });
 } catch (effectError) {
   process.stderr.write(`✖ ${effectError.message}\n`);
   process.exit(2);
 }
-
-const header = createPinnedHeader({ name: options.name, version: TOOL_VERSION, description: TOOL_DESCRIPTION, effect, configFile, theme: THEME, stream });
-const keyboard = createKeyboard({ onInterrupt: interrupt });
-for (const { keys, action } of header.shortcuts) keyboard.addShortcuts(keys, action);
 
 function restoreTerminal() {
   keyboard.stop();

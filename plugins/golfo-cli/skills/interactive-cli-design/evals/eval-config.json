@@ -4,6 +4,33 @@
   "description": "Evalúa el contrato de un CLI con flags y modo interactivo: decisión de modo según TTY y CI, flags mínimas sin agregar de más, paridad flag-pregunta, widget según el dato, stdout/stderr, exit codes, cancelación, secretos, verificación en pseudoconsola y frontera con vivid-visual-output.",
   "test_cases": [
     {
+      "id": "launcher-global-controls",
+      "description": "Controles del encabezado y redibujo sin parpadeos",
+      "input": "En mi CLI de Python tengo un filtro abierto y al apretar F3 o F4 a veces me escribe una letra o se pierde lo escrito. ¿Cómo integro los atajos del encabezado y cómo pruebo las teclas partidas?",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "F3",
+          "description": "Identifica el cambio de modo"
+        },
+        {
+          "type": "regex",
+          "pattern": "F4",
+          "description": "Incluye la paleta"
+        },
+        {
+          "type": "regex",
+          "pattern": "shortcut|Shortcut",
+          "description": "Registra los atajos"
+        },
+        {
+          "type": "regex",
+          "pattern": "PTY|pseudoconsola|pseudoterminal",
+          "description": "Prueba real"
+        }
+      ]
+    },
+    {
       "id": "few-actions-use-arrow-selector",
       "description": "El menú corto se recorre sin escribir números; la selección y los campos quedan en líneas con contexto.",
       "input": "Mi CLI Python para administrar lotes en Linux muestra tres acciones (planificar, listar y aplicar) y después un CSV y un tiempo máximo opcional. El menú usa números y el formulario deja un '+ 300' suelto después de escribir. Mejorá el wizard sin sumar dependencias y decime cómo comprobar que funciona en la terminal de verdad.",

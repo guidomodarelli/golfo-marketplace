@@ -121,6 +121,12 @@ class KeysTest(unittest.TestCase):
             self.assertEqual(split_keys(sequence)[0][0].name, "f2")
         self.assertEqual(describe_key("\x1b[1;2Q").name, "shift+f2")
 
+    def test_split_shortcuts_preserve_filter(self):
+        for pair in ("\x1bOR\x1bOS", "\x1b[13~\x1b[14~", "\x1b[[C\x1b[[D"):
+            keys, rest = split_keys("a" + pair[:-1])
+            tail, _ = split_keys(rest + pair[-1] + "b")
+            self.assertEqual([key.text or key.name for key in keys + tail], ["a", "f3", "f4", "b"])
+
     def test_incomplete_sequence_waits_for_the_next_read(self):
         keys, rest = split_keys("a\x1b[")
         self.assertEqual([key.text for key in keys], ["a"])
@@ -144,6 +150,8 @@ class KeysTest(unittest.TestCase):
         self.assertEqual(windows_key("\xe0", "H").name, "up")
         self.assertEqual(windows_key("\xe0", "P").name, "down")
         self.assertEqual(windows_key("\x00", "<").name, "f2")
+        self.assertEqual(windows_key("\x00", "=").name, describe_key("\x1bOR").name)
+        self.assertEqual(windows_key("\x00", ">").name, describe_key("\x1bOS").name)
         self.assertEqual(windows_key("\x00", "U").name, "shift+f2")
         self.assertEqual(windows_key("\x00", "D").name, "unknown")
 

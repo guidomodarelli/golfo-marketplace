@@ -29,7 +29,7 @@ const PYTHON = process.env.LAUNCHER_PYTHON ?? process.env.EMOJI_PYTHON ?? 'pytho
 function runNode(scenario) {
   let time = scenario.start ?? 1000;
   const stream = Object.assign(new EventEmitter(), {
-    columns: scenario.columns, rows: scenario.rows, isTTY: true, getColorDepth: () => 24, output: '',
+    columns: scenario.columns, rows: scenario.rows, isTTY: true, getColorDepth: () => scenario.depth ?? 24, output: '',
     write(text) { this.output += text; return true; },
   });
   const header = createPinnedHeader({
@@ -43,6 +43,8 @@ function runNode(scenario) {
       else if (command === 'print') header.print(values[0]);
       else if (command === 'live') header.live(values[0]);
       else if (command === 'resize') { [stream.columns, stream.rows] = values; stream.emit('resize'); }
+      else if (command === 'tick') header.tick();
+      else if (command === 'key') header.shortcuts.find(({ keys }) => keys.includes(values[0])).action();
       else if (command === 'switch') header.switchEffect(values[0]);
       else if (command === 'unpin') header.unpin();
       else throw new Error(`launcher-parity: paso desconocido ${command}`);
@@ -68,6 +70,15 @@ function firstDifference(expected, actual) {
 }
 
 const SCENARIOS = [
+  { title: 'con 256 colores se ve la pregunta aunque no se fije el encabezado', name: 'me', columns: 100, rows: 40, depth: 8, steps: [['pin'], ['live', ['¿Continuar?']], ['unpin']] },
+  { title: "sin ancho informado", name: "me", columns: null, rows: 40, steps: [["pin"], ["tick"], ["unpin"]] },
+  {
+    title: 'F3 rota todas las paletas con una pregunta abierta, F4 vuelve a manual',
+    name: 'deploy', columns: 100, rows: 40,
+    steps: [['pin'], ['live', ['¿Publicar?']], ['key', '\x1bOR'],
+      ...Array.from({ length: 25 }, () => [['advance', 12000], ['tick']]).flat(),
+      ['key', '\x1bOS'], ['advance', 12000], ['tick'], ['unpin']],
+  },
   {
     title: 'fija, escribe, pregunta y suelta',
     name: 'release-status', columns: 100, rows: 40,
@@ -115,9 +126,25 @@ describe('paridad del encabezado fijo Node ↔ Python', () => {
   for (const scenario of SCENARIOS) {
     test(scenario.title, () => {
       const nodeOutput = runNode(scenario);
+      if (scenario.depth === 8) assert.match(nodeOutput, /¿Continuar/);
       const pythonOutput = runPython(scenario);
       assert.ok(nodeOutput.length > 0, 'Node escribió algo');
       if (nodeOutput !== pythonOutput) assert.fail(firstDifference(nodeOutput, pythonOutput));
     });
+  }
+});
+
+const engine = spawnSync('ttfx', ['--help'], { encoding: 'utf8' });
+test('el catálogo completo de ttfx anima el mismo nombre en los dos lenguajes', { skip: engine.error?.code === 'ENOENT' }, () => {
+  assert.equal(engine.status, 0);
+  const names = [...engine.stdout.matchAll(/^  ([a-z]+) +/gm)].map((match) => match[1]).filter((name) => name !== 'help');
+  assert.ok(names.includes('matrix') && names.includes('thunderstorm'));
+  for (const effect of names) {
+    const scenario = { name: 'emu', effect, columns: 100, rows: 40,
+      steps: [['pin'], ['advance', 440], ['tick'], ['advance', 1520], ['tick'], ['advance', 4000], ['tick'], ['unpin']] };
+    const output = runNode(scenario);
+    assert.ok(output.split('\x1b[?2026h').length > 2, `${effect} no generó movimiento`);
+    const python = runPython(scenario);
+    if (output !== python) assert.fail(`${effect}: ${firstDifference(output, python)}`);
   }
 });

@@ -22,6 +22,8 @@ from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 # F2 según la terminal: xterm y Windows Terminal, VT220, consola de Linux.
 F2_KEYS: Tuple[str, ...] = ("\x1bOQ", "\x1b[12~", "\x1b[[B")
+F3_KEYS: Tuple[str, ...] = ("\x1bOR", "\x1b[13~", "\x1b[[C")
+F4_KEYS: Tuple[str, ...] = ("\x1bOS", "\x1b[14~", "\x1b[[D")
 # Shift+F2 según la terminal.
 SHIFT_F2_KEYS: Tuple[str, ...] = ("\x1b[1;2Q", "\x1b[12;2~", "\x1bO2Q")
 INTERRUPT_KEY = "\x03"

@@ -206,7 +206,10 @@ function drawMenu() {
   const entries = menuEntries();
   const lines = ['', `${accent('Efectos del lanzador', { bold: true })} ${muted(state.onlyFavorites ? '· solo favoritos' : `· ${state.favorites.size} favoritos`)}`, ''];
   if (entries.length === 0) lines.push(muted('  Todavía no marcaste favoritos. Apretá v para ver todos.'));
-  entries.forEach((effectName, index) => {
+  const capacity = Math.max(1, (stream.rows || 24) - 9);
+  const start = Math.max(0, Math.min(state.menuCursor - Math.floor(capacity / 2), entries.length - capacity));
+  entries.slice(start, start + capacity).forEach((effectName, offset) => {
+    const index = start + offset;
     const selected = index === state.menuCursor;
     const pointer = selected ? accent(SYMBOLS.pointer, { bold: true }) : ' ';
     const label = selected ? accent(effectName.padEnd(10), { bold: true }) : effectName.padEnd(10);

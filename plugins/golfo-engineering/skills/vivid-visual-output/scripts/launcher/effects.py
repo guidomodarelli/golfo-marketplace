@@ -1,4 +1,4 @@
-"""Efectos del lanzador: el wordmark en medios bloques, sus tamaños y las siete animaciones de la galería.
+"""Efectos del lanzador: el wordmark en medios bloques, sus tamaños y las animaciones de la galería.
 
 Versión de Python de `effects.mjs`, con paridad exacta: con el mismo `random` (por ejemplo, `seeded_random(semilla)`
 y `createSeededRandom(semilla)` en Node) cada cuadro sale byte por byte igual. Lo verifica
@@ -7,6 +7,8 @@ Sin dependencias: Python 3.9 o más nuevo.
 
 Reglas de tamaño y de ancho: references/launcher.md («Tamaño y ancho»).
 """
+
+from screensaver import screensaver_animation, screensaver_names
 
 import math
 import random as random_module
@@ -389,7 +391,23 @@ class Effect:
     margin: Tuple[int, int] = (0, 0)
 
 
+NATIVE_NAMES = screensaver_names()
+
+
+def _native_effect(name: str) -> Effect:
+    """El motor recibe la máscara del nombre sin márgenes ni ANSI."""
+    def create(canvas, theme, random):
+        still = _create_still(canvas, theme, random).frame(0)
+        rows = still[canvas.margin_rows:canvas.margin_rows + canvas.pixel_height // 2]
+        text = "\n".join(strip_vt_control_characters(row)[canvas.margin_columns:canvas.margin_columns + canvas.pixel_width] for row in rows)
+        native = screensaver_animation(name, text, canvas.cell_rows, canvas.cell_columns, gradient_stops(theme))
+        return Animation(lambda time: (native(time) if native else None) or still)
+
+    return Effect("Salvapantallas de Omarchy", create, (2, 4))
+
+
 EFFECTS: Mapping[str, Effect] = {
+    **{name: _native_effect(name) for name in NATIVE_NAMES},
     "quieto": Effect("Sin animación: solo el degradé", _create_still),
     "chispas": Effect("Destellos sueltos sobre las letras y estrellitas alrededor", _create_sparks, (1, 3)),
     "brasas": Effect("Brasas que suben desde abajo y se apagan", _create_embers, (2, 3)),
@@ -401,7 +419,7 @@ EFFECTS: Mapping[str, Effect] = {
 }
 
 # Los efectos que se ofrecen, en el orden de la galería y de F2.
-LAUNCHER_EFFECTS: Tuple[str, ...] = ("chispas", "brasas", "estrellas", "aparicion", "escaner", "ola", "brillo")
+LAUNCHER_EFFECTS: Tuple[str, ...] = ("chispas", "brasas", "estrellas", "aparicion", "escaner", "ola", "brillo", *NATIVE_NAMES)
 
 # El margen más grande entre los efectos ofrecidos, en filas y en columnas: con él, todos ocupan el mismo lienzo y
 # cambiar de efecto no mueve el wordmark ni de alto ni de costado.

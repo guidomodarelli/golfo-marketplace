@@ -175,7 +175,9 @@ export function createPromptSession({
   const backToPromptStart = () => (state.drawnLines > 0 ? `\r${moveUp(state.drawnLines - 1)}` : '\r');
   function draw(lines) {
     const width = Math.max(1, columns() - 1);
-    write(`${backToPromptStart()}${CLEAR_TO_END}${lines.map((line) => truncateToWidth(line, width)).join('\n')}`);
+    // Pintar antes de borrar el sobrante evita un cuadro vacío entre pulsaciones.
+    const body = lines.map((line) => truncateToWidth(line, width)).join(`${ESCAPE}K\n`);
+    write(`${backToPromptStart()}${body}${CLEAR_TO_END}`);
     state.drawnLines = lines.length;
   }
   function erasePrompt() {
