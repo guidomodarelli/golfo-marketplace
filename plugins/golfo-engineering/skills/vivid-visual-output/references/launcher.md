@@ -46,7 +46,7 @@ Usar `createLauncher` o `create_launcher` con el lector del proyecto si acepta `
    ```powershell
    node <skill>/scripts/launcher/gallery.mjs --name release-status --version 2.3.0 --description "Publica los servicios del monorepo." --theme <tema.json> --output <elección.json>
    ```
-   Enter pasa al siguiente efecto, `m` abre el menú para volver a cualquiera, `f` marca favoritos y `e` elige.
+   Enter pasa al siguiente efecto, `m` abre el menú y `/` busca por nombre (Esc limpia, Enter reproduce), `f` marca favoritos y `e` elige.
 3. Leer `<elección.json>` (`{"effect": "brasas"}`) y dejar el efecto como constante del proyecto, junto a los colores. Salida con código 1 = salió sin elegir: preguntar si se queda `brillo`, el de los kits.
 4. Si la persona no puede abrirla (CI, sesión sin terminal, no está), usar `brillo` y decirlo en el cierre, con el comando para elegir después.
 
@@ -62,6 +62,7 @@ Sin terminal interactiva la galería sale con código 2 y un error claro. No sim
 ## 4. Encabezado fijo y F2
 
 - **F2 / Shift+F2** recorren los efectos. **F4** cambia la paleta del nombre sin tocar los colores de estados y preguntas. Ambas elecciones detienen la rotación. Solo la elección explícita del efecto se guarda.
+- **F5** deja el nombre quieto y pausa la rotación. F5 reanuda el modo anterior. Elegir un efecto, una paleta o cambiar de modo también reanuda el movimiento. El teclado y la pregunta siguen activos en pausa.
 - **F3** alterna manual y automático. El modo inicial es manual salvo que se pase `automatic` al constructor (en las demos, `--auto`). El modo automático avanza un efecto y una paleta cada 12 segundos de encabezado visible, sin escrituras de configuración. El ciclo incluye el tema del proyecto y las 24 paletas de Omarchy 4.0.0.alpha instaladas al preparar el catálogo. `omarchy.json` contiene, en orden, accent, cyan, green, yellow, red y magenta de cada `themes/*/colors.toml`. Son combinaciones del lanzador, no una dependencia del salvapantallas de Omarchy.
 - **Parpadeo.** El módulo omite filas idénticas, sobrescribe antes de limpiar el sobrante y agrupa cada actualización en una escritura sincronizada (DEC 2026). Probar también en terminales que ignoran esa secuencia. No envolver cada cuadro en otro borrado ni agregar otro temporizador.
 

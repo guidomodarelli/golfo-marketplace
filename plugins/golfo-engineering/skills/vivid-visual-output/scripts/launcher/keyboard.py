@@ -23,6 +23,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Tuple
 # F2 según la terminal: xterm y Windows Terminal, VT220, consola de Linux.
 F2_KEYS: Tuple[str, ...] = ("\x1bOQ", "\x1b[12~", "\x1b[[B")
 F3_KEYS: Tuple[str, ...] = ("\x1bOR", "\x1b[13~", "\x1b[[C")
+F5_KEYS: Tuple[str, ...] = ("\x1b[15~", "\x1b[[E")
 F4_KEYS: Tuple[str, ...] = ("\x1bOS", "\x1b[14~", "\x1b[[D")
 # Shift+F2 según la terminal.
 SHIFT_F2_KEYS: Tuple[str, ...] = ("\x1b[1;2Q", "\x1b[12;2~", "\x1bO2Q")
@@ -40,7 +41,7 @@ WINDOWS_EXTENDED_PREFIXES = ("\x00", "\xe0")
 WINDOWS_KEY_SEQUENCES: Dict[str, str] = {
     "H": "\x1b[A", "P": "\x1b[B", "M": "\x1b[C", "K": "\x1b[D", "G": "\x1b[H", "O": "\x1b[F",
     "I": "\x1b[5~", "Q": "\x1b[6~", "R": "\x1b[2~", "S": "\x1b[3~",
-    ";": "\x1bOP", "<": "\x1bOQ", "=": "\x1bOR", ">": "\x1bOS", "U": "\x1b[1;2Q",
+    ";": "\x1bOP", "<": "\x1bOQ", "=": "\x1bOR", ">": "\x1bOS", "?": "\x1b[15~", "U": "\x1b[1;2Q",
 }
 
 # Una tecla completa: F2 de la consola Linux, CSI (`ESC [ 12 ~`), SS3 (`ESC O Q`), Alt+tecla o un carácter.

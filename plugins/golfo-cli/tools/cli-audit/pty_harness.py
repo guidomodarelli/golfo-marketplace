@@ -1,0 +1,357 @@
+"""Corre un programa en una pseudoconsola real y lo maneja con teclas.
+
+POSIX usa `pty` de la biblioteca estándar; Windows, una ConPTY con `pywinpty` (`pip install pywinpty`). Sin
+`pywinpty` en Windows, `PTY_UNAVAILABLE_REASON` dice por qué y los tests de PTY se saltean.
+"""
+
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+
+PTY_UNAVAILABLE_REASON = None
+if sys.platform == "win32":
+    try:
+        import winpty  # type: ignore
+    except ImportError:  # pragma: no cover - depende de la máquina
+        PTY_UNAVAILABLE_REASON = "falta pywinpty (pip install pywinpty) para la ConPTY de Windows"
+else:
+    import pty  # noqa: F401
+    import select
+
+DEFAULT_ROWS = 40
+DEFAULT_COLUMNS = 100
+DEFAULT_TIMEOUT_SECONDS = 10.0
+READ_CHUNK_BYTES = 4096
+ANSI_PATTERN = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[78]|\x1b\][^\x07]*\x07|\x1b[()][0-9A-B]")
+
+KEYS = {
+    "up": "\x1b[A",
+    "down": "\x1b[B",
+    "enter": "\r",
+    "escape": "\x1b",
+    "backspace": "\x7f",
+    "space": " ",
+    "home": "\x1b[H", "end": "\x1b[F", "page_up": "\x1b[5~", "page_down": "\x1b[6~",
+    "f3": "\x1bOR", "f4": "\x1bOS", "f5": "\x1b[15~",
+    "f2": "\x1bOQ",
+    "ctrl_c": "\x03",
+}
+
+
+def strip_ansi(text: str) -> str:
+    return ANSI_PATTERN.sub("", text)
+
+
+SCREEN_TOKEN = re.compile(r"\x1b\[([0-9;?]*)([ -/]*)([@-~])|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[78=>]|\x1b[()][0-9A-B]|\x1b|[\s\S]")
+
+
+class ColoredCell(str):
+    """El color pertenece a la celda y se desplaza o borra junto con su contenido."""
+
+
+class ScreenEmulator:
+    """Lo que una terminal de `rows` x `columns` muestra al final, con el scrollback arriba. Entiende lo que
+    mandan los prompts y lo que agrega una ConPTY: movimientos de cursor, borrados, scroll y OSC (se ignoran)."""
+
+    def __init__(self, rows: int = DEFAULT_ROWS, columns: int = DEFAULT_COLUMNS):
+        self.rows, self.columns = rows, columns
+        self.scrollback = []
+        self.screen = [[" "] * columns for _ in range(rows)]
+        self.row = self.column = 0
+        self.saved = (0, 0)
+        self.foreground = False
+
+    def _line_feed(self) -> None:
+        if self.row == self.rows - 1:
+            self.scrollback.append("".join(self.screen.pop(0)).rstrip())
+            self.screen.append([" "] * self.columns)
+        else:
+            self.row += 1
+
+    def _put(self, character: str) -> None:
+        if self.column >= self.columns:
+            self.column = 0
+            self._line_feed()
+        self.screen[self.row][self.column] = ColoredCell(character) if self.foreground else character
+        self.column += 1
+
+    def _clear(self, row: int, start: int, end: int) -> None:
+        for column in range(max(0, start), min(self.columns, end)):
+            self.screen[row][column] = " "
+
+    def feed(self, data: str) -> "ScreenEmulator":
+        for match in SCREEN_TOKEN.finditer(data):
+            token = match.group(0)
+            if match.group(3):
+                self._csi(match.group(1), match.group(3))
+            elif token == "\x1b7":
+                self.saved = (self.row, self.column)
+            elif token == "\x1b8":
+                self.row, self.column = self.saved
+            elif token.startswith("\x1b"):
+                continue
+            elif token == "\r":
+                self.column = 0
+            elif token == "\n":
+                self._line_feed()
+            elif token == "\b":
+                self.column = max(0, self.column - 1)
+            elif token in ("\x07", "\x00"):
+                continue
+            else:
+                self._put(token)
+        return self
+
+    def _csi(self, parameters: str, final: str) -> None:
+        if parameters.startswith("?"):
+            return
+        numbers = [int(part) if part else 0 for part in parameters.split(";")] if parameters else []
+        first = numbers[0] if numbers else 0
+        count = max(1, first)
+        if final == "m":
+            codes = iter(numbers or [0])
+            for code in codes:
+                if code in (0, 39):
+                    self.foreground = False
+                elif 30 <= code <= 37 or 90 <= code <= 97:
+                    self.foreground = True
+                elif code in (38, 48, 58):
+                    # Los componentes RGB (incluido 0) son datos del color, no nuevos códigos SGR.
+                    mode = next(codes, None)
+                    for _ in range({2: 3, 5: 1}.get(mode, 0)):
+                        next(codes, None)
+                    if code == 38:
+                        self.foreground = mode in (2, 5)
+        elif final == "A":
+            self.row = max(0, self.row - count)
+        elif final == "B":
+            self.row = min(self.rows - 1, self.row + count)
+        elif final == "C":
+            self.column = min(self.columns - 1, self.column + count)
+        elif final == "D":
+            self.column = max(0, self.column - count)
+        elif final == "E":
+            self.row, self.column = min(self.rows - 1, self.row + count), 0
+        elif final == "F":
+            self.row, self.column = max(0, self.row - count), 0
+        elif final == "G":
+            self.column = min(self.columns - 1, count - 1)
+        elif final in ("H", "f"):
+            row = numbers[0] if numbers else 1
+            column = numbers[1] if len(numbers) > 1 else 1
+            self.row, self.column = min(self.rows - 1, max(1, row) - 1), min(self.columns - 1, max(1, column) - 1)
+        elif final == "J":
+            if first == 0:
+                self._clear(self.row, self.column, self.columns)
+                for row in range(self.row + 1, self.rows):
+                    self._clear(row, 0, self.columns)
+            elif first == 1:
+                for row in range(0, self.row):
+                    self._clear(row, 0, self.columns)
+                self._clear(self.row, 0, self.column + 1)
+            else:
+                for row in range(self.rows):
+                    self._clear(row, 0, self.columns)
+        elif final == "K":
+            if first == 0:
+                self._clear(self.row, self.column, self.columns)
+            elif first == 1:
+                self._clear(self.row, 0, self.column + 1)
+            else:
+                self._clear(self.row, 0, self.columns)
+        elif final == "X":
+            self._clear(self.row, self.column, self.column + count)
+        elif final == "P":
+            line = self.screen[self.row]
+            del line[self.column:self.column + count]
+            line.extend([" "] * (self.columns - len(line)))
+        elif final == "@":
+            line = self.screen[self.row]
+            for _ in range(count):
+                line.insert(self.column, " ")
+            del line[self.columns:]
+        elif final == "L":
+            for _ in range(count):
+                self.screen.insert(self.row, [" "] * self.columns)
+                self.screen.pop()
+        elif final == "M":
+            for _ in range(count):
+                self.screen.pop(self.row)
+                self.screen.append([" "] * self.columns)
+        elif final == "S":
+            for _ in range(count):
+                self.scrollback.append("".join(self.screen.pop(0)).rstrip())
+                self.screen.append([" "] * self.columns)
+
+    def viewport(self):
+        """Pantalla vigente, sin filas anteriores a la ventana."""
+        return "\n".join("".join(row).rstrip() for row in self.screen)
+
+    def colored(self, row, column):
+        return isinstance(self.screen[row][column], ColoredCell)
+
+    def lines(self):
+        visible = self.scrollback + ["".join(row).rstrip() for row in self.screen]
+        while visible and not visible[-1]:
+            visible.pop()
+        return visible
+
+    def text(self) -> str:
+        return "\n".join(self.lines())
+
+
+class PtyProcess:
+    """Proceso en una pseudoconsola: `send` manda teclas, `expect` espera texto visible y `wait` el exit code."""
+
+    def __init__(self, command, env=None, cwd=None, rows=DEFAULT_ROWS, columns=DEFAULT_COLUMNS):
+        self.command = list(command)
+        self.rows, self.columns = rows, columns
+        self.output = ""
+        self._lock = threading.Lock()
+        self._finished = threading.Event()
+        self.exit_code = None
+        merged_env = dict(env if env is not None else os.environ)
+        if sys.platform == "win32":
+            self._process = winpty.PtyProcess.spawn(
+                subprocess.list2cmdline(self.command), dimensions=(rows, columns), env=merged_env, cwd=cwd
+            )
+            threading.Thread(target=self._drain_windows, daemon=True).start()
+        else:
+            import fcntl
+            import struct
+            import termios
+
+            master, slave = os.openpty()
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
+            self._master = master
+            self._process = subprocess.Popen(
+                self.command, stdin=slave, stdout=slave, stderr=slave, env=merged_env, cwd=cwd,
+                start_new_session=True, close_fds=True,
+                # La pty tiene que ser la terminal de control, o `` no se convierte en SIGINT.
+                preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0),
+            )
+            os.close(slave)
+            threading.Thread(target=self._drain_posix, daemon=True).start()
+
+    def _append(self, text: str) -> None:
+        with self._lock:
+            self.output += text
+
+    def _drain_windows(self) -> None:
+        while True:
+            try:
+                chunk = self._process.read(READ_CHUNK_BYTES)
+            except EOFError:
+                break
+            except Exception:  # pywinpty lanza al cerrarse la ConPTY
+                break
+            if chunk:
+                self._append(chunk)
+            elif not self._process.isalive():
+                break
+        self._finished.set()
+
+    def _drain_posix(self) -> None:
+        decoder_buffer = b""
+        while True:
+            try:
+                ready, _, _ = select.select([self._master], [], [], 0.1)
+                if not ready:
+                    if self._process.poll() is not None:
+                        # Lo último que quedó en el buffer
+                        ready, _, _ = select.select([self._master], [], [], 0.05)
+                        if not ready:
+                            break
+                    continue
+                chunk = os.read(self._master, READ_CHUNK_BYTES)
+            except OSError:
+                break
+            if not chunk:
+                break
+            decoder_buffer += chunk
+            try:
+                text = decoder_buffer.decode("utf-8")
+                decoder_buffer = b""
+            except UnicodeDecodeError:
+                continue
+            self._append(text)
+        self._finished.set()
+
+    @property
+    def visible(self) -> str:
+        with self._lock:
+            return strip_ansi(self.output)
+
+    @property
+    def raw(self) -> str:
+        with self._lock:
+            return self.output
+
+    def screen(self) -> str:
+        """Lo que la terminal muestra ahora, scrollback incluido."""
+        return ScreenEmulator(self.rows, self.columns).feed(self.raw).text()
+
+    def terminate(self) -> None:
+        """Manda SIGTERM (solo POSIX: en Windows no hay una señal equivalente que mandarle a la ConPTY)."""
+        import signal as signal_module
+
+        self._process.send_signal(signal_module.SIGTERM)
+
+    def send(self, *keys: str, pause: float = 0.12) -> None:
+        """Manda cada tecla (nombre de `KEYS` o texto literal) con una pausa entre una y otra."""
+        for key in keys:
+            data = KEYS.get(key, key)
+            if sys.platform == "win32":
+                self._process.write(data)
+            else:
+                os.write(self._master, data.encode("utf-8"))
+            time.sleep(pause)
+
+    def type_text(self, text: str, pause: float = 0.05) -> None:
+        for character in text:
+            self.send(character, pause=pause)
+
+    def expect(self, needle: str, timeout: float = DEFAULT_TIMEOUT_SECONDS, after: int = 0) -> int:
+        """Espera `needle` en el texto visible desde la posición `after`; devuelve dónde termina."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            visible = self.visible
+            position = visible.find(needle, after)
+            if position >= 0:
+                return position + len(needle)
+            time.sleep(0.05)
+        raise AssertionError(f"No apareció {needle!r} en {timeout}s. Salida visible:\n{self.visible[-3000:]}")
+
+    def wait(self, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> int:
+        deadline = time.monotonic() + timeout
+        if sys.platform == "win32":
+            while self._process.isalive() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            if self._process.isalive():
+                self._process.terminate(force=True)
+                raise AssertionError(f"{self.command} no terminó en {timeout}s. Salida:\n{self.visible[-3000:]}")
+            self._finished.wait(2)
+            self.exit_code = self._process.exitstatus
+        else:
+            try:
+                self.exit_code = self._process.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                self._process.kill()
+                raise AssertionError(f"{self.command} no terminó en {timeout}s. Salida:\n{self.visible[-3000:]}")
+            self._finished.wait(2)
+        return self.exit_code
+
+    def close(self) -> None:
+        try:
+            if sys.platform == "win32":
+                if self._process.isalive():
+                    self._process.terminate(force=True)
+            else:
+                if self._process.poll() is None:
+                    self._process.kill()
+                os.close(self._master)
+        except OSError:
+            pass

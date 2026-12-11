@@ -71,6 +71,8 @@ function firstDifference(expected, actual) {
 
 const SCENARIOS = [
   { title: 'con 256 colores se ve la pregunta aunque no se fije el encabezado', name: 'me', columns: 100, rows: 40, depth: 8, steps: [['pin'], ['live', ['¿Continuar?']], ['unpin']] },
+  { title: 'F5 detiene movimiento y rotación incluso al redimensionar', name: 'me', columns: 100, rows: 40,
+    steps: [['pin'], ['key', '\x1bOR'], ['key', '\x1b[15~'], ['advance', 15000], ['tick'], ['resize', 50, 40], ['key', '\x1b[15~'], ['unpin']] },
   { title: "sin ancho informado", name: "me", columns: null, rows: 40, steps: [["pin"], ["tick"], ["unpin"]] },
   {
     title: 'F3 rota todas las paletas con una pregunta abierta, F4 vuelve a manual',

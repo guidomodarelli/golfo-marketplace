@@ -15,7 +15,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LARGEST_SIZE, LAUNCHER_EFFECTS, RESET, createAnimation, fittingCanvas, foreground, physicalRows, visibleWidth } from './effects.mjs';
-import { F2_KEYS, F3_KEYS, F4_KEYS, SHIFT_F2_KEYS } from './keyboard.mjs';
+import { F2_KEYS, F3_KEYS, F4_KEYS, F5_KEYS, SHIFT_F2_KEYS } from './keyboard.mjs';
 
 /** Filas que tienen que quedar libres para los pasos; si no, no se fija el encabezado. */
 export const MINIMUM_SCROLL_ROWS = 8;
@@ -171,7 +171,7 @@ export function createPinnedHeader({
   const chip = (key) => `${ESCAPE}48;2;${CHIP_BACKGROUND.join(';')}m${ESCAPE}1m${foreground(theme.highlight)} ${key} ${RESET}`;
 
   const state = {
-    automatic, palette: 0, nextRotation: 0, previous: [],
+    automatic, paused: false, palette: 0, nextRotation: 0, previous: [],
     effectName: effect, pinned: false, animation: null, settled: null, rows: 0, size: null, loadedSize: null, startedAt: 0, timer: null, notice: null,
     wanted: false, lastRelayoutAt: -Infinity, resizeTimer: null, transcript: [], partialLine: '', liveLines: [], liveRows: 0,
     alternate: false, printedLines: 0, linesBeforeAlternate: 0,
@@ -185,12 +185,13 @@ export function createPinnedHeader({
   function metaLine() {
     const notice = state.notice && now() < state.notice.until ? state.notice : null;
     const mode = state.automatic ? 'auto' : 'manual';
+    const motion = state.paused ? 'reanudar' : 'pausar';
     const palette = PALETTE_NAMES[state.palette];
     const suffix = notice ?? {
-      plain: ` F2  ${state.effectName}  F3  ${mode}  F4  ${palette}`,
-      text: `${chip('F2')} ${muted(state.effectName)} ${chip('F3')} ${accent(mode)} ${chip('F4')} ${muted(palette)}`,
+      plain: ` F2  ${state.effectName}  F3  ${mode}  F4  ${palette}  F5  ${motion}`,
+      text: `${chip('F2')} ${muted(state.effectName)} ${chip('F3')} ${accent(mode)} ${chip('F4')} ${muted(palette)} ${chip('F5')} ${muted(motion)}`,
     };
-    const compact = { plain: `  F2 F3 ${mode} F4`, text: `  ${muted('F2 F3')} ${accent(mode)} ${muted('F4')}` };
+    const compact = { plain: `  F2 F3 ${mode} F4 F5 ${motion}`, text: `  ${muted('F2 F3')} ${accent(mode)} ${muted('F4 F5')} ${muted(motion)}` };
     const versionPart = { plain: `v${version}`, text: accent(`v${version}`) };
     const descriptionPart = { plain: ` · ${description}`, text: ` ${muted(`· ${description}`)}` };
     const suffixPart = { plain: `   ${suffix.plain}`, text: `   ${suffix.text}` };
@@ -248,13 +249,23 @@ export function createPinnedHeader({
 
   /** Un solo reloj para animar y rotar. Los cambios automáticos nunca escriben en disco. */
   function tick() {
-    if (!state.pinned) return;
+    if (!state.pinned || state.paused) return;
     if (state.automatic && now() >= state.nextRotation) changeVariant(1, true, true);
     else draw(state.animation.frame(now() - state.startedAt));
   }
 
+  function togglePause() {
+    if (!state.pinned) return;
+    state.paused = !state.paused;
+    state.notice = null;
+    state.startedAt = now();
+    state.nextRotation = now() + ROTATION_MS;
+    draw(state.paused ? state.settled.frame(0) : state.animation.frame(0));
+  }
+
   function toggleMode() {
     if (!state.pinned) return;
+    state.paused = false;
     state.automatic = !state.automatic;
     state.nextRotation = now() + ROTATION_MS;
     state.notice = null;
@@ -288,6 +299,7 @@ export function createPinnedHeader({
       return;
     }
     state.nextRotation = now() + ROTATION_MS;
+    state.paused = false;
     state.automatic = rotating;
     state.notice = null;
     if (!advancePalette && configFile) rememberEffect(nextName);
@@ -424,7 +436,7 @@ export function createPinnedHeader({
     let output = `${SEQUENCES.beginSynchronizedUpdate}${fits ? enterAlternateScreen() : ''}`;
     output += `${SEQUENCES.resetScrollRegion}${SEQUENCES.hideCursor}${SEQUENCES.home}`;
     if (fits) {
-      state.previous = headerLines(state.animation.frame(now() - state.startedAt));
+      state.previous = headerLines(state.paused ? state.settled.frame(0) : state.animation.frame(now() - state.startedAt));
       output += state.previous.map((line, index) => paintRow(index, line)).join('');
       output += `${SEQUENCES.scrollRegion(state.rows + 1, stream.rows)}${SEQUENCES.moveTo(state.rows + 1)}`;
     }
@@ -507,6 +519,7 @@ export function createPinnedHeader({
     },
     /** Para registrar en la sesión de teclado: `keyboard.addShortcuts(keys, action)` por cada par. */
     shortcuts: [
+      { keys: F5_KEYS, action: togglePause },
       { keys: F3_KEYS, action: toggleMode },
       { keys: F4_KEYS, action: () => changeVariant(0, true, false) },
       { keys: F2_KEYS, action: () => switchEffect(1) },

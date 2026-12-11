@@ -1,6 +1,10 @@
 {
   "description": "Archivos compartidos entre plugins. La fuente canónica vive en shared/; pnpm sync-shared-files la copia a cada plugin listado y pnpm sync-shared-files --check (CI) falla si una copia difiere.",
   "entries": [
+    { "source": "tools/cli-audit/README.md", "plugins": ["golfo-cli", "golfo-engineering"] },
+    { "source": "tools/cli-audit/audit.py", "plugins": ["golfo-cli", "golfo-engineering"] },
+    { "source": "tools/cli-audit/pty_harness.py", "plugins": ["golfo-cli", "golfo-engineering"] },
+    { "source": "tools/cli-audit/rules.py", "plugins": ["golfo-cli", "golfo-engineering"] },
     {
       "source": "references/agent-capabilities.md",
       "plugins": ["golfo-kit", "golfo-frontend", "golfo-git", "golfo-github", "golfo-nextjs", "golfo-planning", "golfo-react-web", "golfo-web"]

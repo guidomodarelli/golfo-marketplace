@@ -34,6 +34,8 @@ KEYS = {
     "escape": "\x1b",
     "backspace": "\x7f",
     "space": " ",
+    "home": "\x1b[H", "end": "\x1b[F", "page_up": "\x1b[5~", "page_down": "\x1b[6~",
+    "f3": "\x1bOR", "f4": "\x1bOS", "f5": "\x1b[15~",
     "f2": "\x1bOQ",
     "ctrl_c": "\x03",
 }
@@ -43,7 +45,11 @@ def strip_ansi(text: str) -> str:
     return ANSI_PATTERN.sub("", text)
 
 
-SCREEN_TOKEN = re.compile(r"\x1b\[([0-9;?]*)([ -/]*)([@-~])|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[78()=>].?|\x1b|[\s\S]")
+SCREEN_TOKEN = re.compile(r"\x1b\[([0-9;?]*)([ -/]*)([@-~])|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[78=>]|\x1b[()][0-9A-B]|\x1b|[\s\S]")
+
+
+class ColoredCell(str):
+    """El color pertenece a la celda y se desplaza o borra junto con su contenido."""
 
 
 class ScreenEmulator:
@@ -56,6 +62,7 @@ class ScreenEmulator:
         self.screen = [[" "] * columns for _ in range(rows)]
         self.row = self.column = 0
         self.saved = (0, 0)
+        self.foreground = False
 
     def _line_feed(self) -> None:
         if self.row == self.rows - 1:
@@ -68,7 +75,7 @@ class ScreenEmulator:
         if self.column >= self.columns:
             self.column = 0
             self._line_feed()
-        self.screen[self.row][self.column] = character
+        self.screen[self.row][self.column] = ColoredCell(character) if self.foreground else character
         self.column += 1
 
     def _clear(self, row: int, start: int, end: int) -> None:
@@ -104,7 +111,21 @@ class ScreenEmulator:
         numbers = [int(part) if part else 0 for part in parameters.split(";")] if parameters else []
         first = numbers[0] if numbers else 0
         count = max(1, first)
-        if final == "A":
+        if final == "m":
+            codes = iter(numbers or [0])
+            for code in codes:
+                if code in (0, 39):
+                    self.foreground = False
+                elif 30 <= code <= 37 or 90 <= code <= 97:
+                    self.foreground = True
+                elif code in (38, 48, 58):
+                    # Los componentes RGB (incluido 0) son datos del color, no nuevos códigos SGR.
+                    mode = next(codes, None)
+                    for _ in range({2: 3, 5: 1}.get(mode, 0)):
+                        next(codes, None)
+                    if code == 38:
+                        self.foreground = mode in (2, 5)
+        elif final == "A":
             self.row = max(0, self.row - count)
         elif final == "B":
             self.row = min(self.rows - 1, self.row + count)
@@ -164,6 +185,13 @@ class ScreenEmulator:
             for _ in range(count):
                 self.scrollback.append("".join(self.screen.pop(0)).rstrip())
                 self.screen.append([" "] * self.columns)
+
+    def viewport(self):
+        """Pantalla vigente, sin filas anteriores a la ventana."""
+        return "\n".join("".join(row).rstrip() for row in self.screen)
+
+    def colored(self, row, column):
+        return isinstance(self.screen[row][column], ColoredCell)
 
     def lines(self):
         visible = self.scrollback + ["".join(row).rstrip() for row in self.screen]

@@ -11,7 +11,7 @@ import sys
 import time
 import unittest
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../../tools/cli-audit"))
 from pty_harness import PTY_UNAVAILABLE_REASON, PtyProcess  # noqa: E402
 
 PROMPTS_DIRECTORY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -112,6 +112,22 @@ class PtyScenarios:
         self.assertNotIn(SECRET, process.raw, "el secreto nunca se dibuja")
         self.assertIn(VIOLET, process.raw)
         self.assertIn(ORANGE, process.raw)
+
+    def test_paging_uses_visible_rows_and_keeps_focus_when_clearing_filter(self):
+        process = self.start()
+        process.expect("¿A qué entorno publico?")
+        process.send("enter")
+        process.expect("1/12 · PgUp/PgDn")
+        process.send("\x1b[6~")
+        process.expect("9/12 · PgUp/PgDn")
+        process.send("\x1b[F", "space", "\x1b[5~")
+        process.expect("4/12 · PgUp/PgDn")
+        process.send("\x1b[H")
+        process.type_text("pay")
+        process.send("escape", "space", "enter")
+        process.expect("payments, analytics")
+        process.send("ctrl_c")
+        self.assertEqual(process.wait(), 130)
 
     def test_ctrl_c_inside_a_question_erases_it_and_exits_130(self):
         process = self.start()

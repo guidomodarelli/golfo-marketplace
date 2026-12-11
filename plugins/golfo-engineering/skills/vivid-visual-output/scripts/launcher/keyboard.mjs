@@ -11,6 +11,7 @@
 /** F2 según la terminal: xterm y Windows Terminal, VT220, consola de Linux. */
 export const F2_KEYS = Object.freeze(['\x1bOQ', '\x1b[12~', '\x1b[[B']);
 export const F3_KEYS = Object.freeze(['\x1bOR', '\x1b[13~', '\x1b[[C']);
+export const F5_KEYS = Object.freeze(['\x1b[15~', '\x1b[[E']);
 export const F4_KEYS = Object.freeze(['\x1bOS', '\x1b[14~', '\x1b[[D']);
 /** Shift+F2 según la terminal. */
 export const SHIFT_F2_KEYS = Object.freeze(['\x1b[1;2Q', '\x1b[12;2~', '\x1bO2Q']);

@@ -21,7 +21,7 @@ from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from effects import DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LARGEST_SIZE, LAUNCHER_EFFECTS, RESET, create_animation, fitting_canvas, foreground, physical_rows, visible_width
 from console import is_terminal
-from keyboard import F2_KEYS, F3_KEYS, F4_KEYS, SHIFT_F2_KEYS
+from keyboard import F2_KEYS, F3_KEYS, F4_KEYS, F5_KEYS, SHIFT_F2_KEYS
 
 # Filas que tienen que quedar libres para los pasos; si no, no se fija el encabezado.
 MINIMUM_SCROLL_ROWS = 8
@@ -294,6 +294,7 @@ class PinnedHeader:
         self.now = now
         # Reemplaza a random.random en los efectos con partículas: con seeded_random los cuadros se repiten (test de paridad).
         self.random = random
+        self._paused = False
         self._automatic = automatic
         self._palette = 0
         self._next_rotation = 0.0
@@ -323,6 +324,7 @@ class PinnedHeader:
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self.shortcuts = [
+            {"keys": F5_KEYS, "action": lambda key=None: self.toggle_pause()},
             {"keys": F3_KEYS, "action": lambda key=None: self.toggle_mode()},
             {"keys": F4_KEYS, "action": lambda key=None: self._change_variant(0, True, False)},
             {"keys": F2_KEYS, "action": lambda key=None: self.switch_effect(1)},
@@ -361,12 +363,13 @@ class PinnedHeader:
         de más caería en la región de scroll, donde cada cuadro pisaría la pregunta o el paso de abajo."""
         notice = self._notice if self._notice and self.now() < self._notice["until"] else None  # type: ignore[operator]
         mode = "auto" if self._automatic else "manual"
+        motion = "reanudar" if self._paused else "pausar"
         palette = PALETTE_NAMES[self._palette]
         suffix = notice or {
-            "plain": f" F2  {self._effect_name}  F3  {mode}  F4  {palette}",
-            "text": f"{self._chip('F2')} {self._muted(self._effect_name)} {self._chip('F3')} {self._accent(mode)} {self._chip('F4')} {self._muted(palette)}",
+            "plain": f" F2  {self._effect_name}  F3  {mode}  F4  {palette}  F5  {motion}",
+            "text": f"{self._chip('F2')} {self._muted(self._effect_name)} {self._chip('F3')} {self._accent(mode)} {self._chip('F4')} {self._muted(palette)} {self._chip('F5')} {self._muted(motion)}",
         }
-        compact = {"plain": f"  F2 F3 {mode} F4", "text": f"  {self._muted('F2 F3')} {self._accent(mode)} {self._muted('F4')}"}
+        compact = {"plain": f"  F2 F3 {mode} F4 F5 {motion}", "text": f"  {self._muted('F2 F3')} {self._accent(mode)} {self._muted('F4 F5')} {self._muted(motion)}"}
         version_part = {"plain": f"v{self.version}", "text": self._accent(f"v{self.version}")}
         description_part = {"plain": f" · {self.description}", "text": f" {self._muted(f'· {self.description}')}"}
         suffix_part = {"plain": f"   {suffix['plain']}", "text": f"   {suffix['text']}"}
@@ -487,17 +490,29 @@ class PinnedHeader:
     def tick(self) -> None:
         """Avanza la animación y la rotación con un único reloj, sin guardar cambios automáticos."""
         with self._lock:
-            if not self._pinned:
+            if not self._pinned or self._paused:
                 return
             if self._automatic and self.now() >= self._next_rotation:
                 self._change_variant(1, True, True)
             else:
                 self._draw(self._animation.frame(self.now() - self._started_at))
 
+    def toggle_pause(self) -> None:
+        """Deja el nombre legible y quieto sin interrumpir el teclado ni la operación."""
+        with self._lock:
+            if not self._pinned:
+                return
+            self._paused = not self._paused
+            self._notice = None
+            self._started_at = self.now()
+            self._next_rotation = self.now() + ROTATION_MS
+            self._draw(self._settled.frame(0) if self._paused else self._animation.frame(0))
+
     def toggle_mode(self) -> None:
         with self._lock:
             if not self._pinned:
                 return
+            self._paused = False
             self._automatic = not self._automatic
             self._next_rotation = self.now() + ROTATION_MS
             self._notice = None
@@ -521,6 +536,7 @@ class PinnedHeader:
                 self._palette = previous_palette
                 return
             self._next_rotation = self.now() + ROTATION_MS
+            self._paused = False
             self._automatic = rotating
             self._notice = None
             if not advance_palette and self.config_file:
@@ -593,7 +609,7 @@ class PinnedHeader:
         output = SEQUENCES["begin_synchronized_update"] + (self._enter_alternate_screen() if fits else "")
         output += f"{SEQUENCES['reset_scroll_region']}{SEQUENCES['hide_cursor']}{SEQUENCES['home']}"
         if fits:
-            frame = self._animation.frame(self.now() - self._started_at)
+            frame = self._settled.frame(0) if self._paused else self._animation.frame(self.now() - self._started_at)
             self._previous = self._header_lines(frame)
             output += "".join(self._paint_row(index, line) for index, line in enumerate(self._previous))
             output += f"{_scroll_region(self._rows + 1, self.stream.rows)}{_move_to(self._rows + 1)}"

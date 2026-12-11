@@ -458,6 +458,8 @@ export function createPromptSession({
       query: '',
       cursor: Math.max(0, listed.findIndex((choice) => choice.value === defaultValue)),
       marked: new Set(),
+      pageSize: MINIMUM_VISIBLE_OPTIONS,
+      beforeSearch: 0,
       error: '',
       otherText: null, // texto de «Otro…» mientras se escribe
     };
@@ -485,7 +487,8 @@ export function createPromptSession({
       if (shown.length === 0) {
         rows.push(`  ${painter.muted(otherChoice ? messages.noMatchesWithOther(view.query) : messages.noMatches)}`);
       } else {
-        const visible = visibleWindow(view.cursor, shown.length, windowSize(output.isTTY ? output.rows : Infinity, fixedRows) || MINIMUM_VISIBLE_OPTIONS);
+        view.pageSize = windowSize(output.isTTY ? output.rows : Infinity, fixedRows) || MINIMUM_VISIBLE_OPTIONS;
+        const visible = visibleWindow(view.cursor, shown.length, view.pageSize);
         if (visible.hiddenAbove) rows.push(`  ${painter.muted(`↑ ${visible.hiddenAbove} más`)}`);
         for (let position = visible.start; position < visible.end; position += 1) {
           const choice = listed[shown[position]];
@@ -500,7 +503,8 @@ export function createPromptSession({
         }
         if (visible.hiddenBelow) rows.push(`  ${painter.muted(`↓ ${visible.hiddenBelow} más`)}`);
       }
-      return [questionLine(message, `${counter}${typed}`), ...rows, ...errors, '', ...legend];
+      const position = shown.length > view.pageSize ? painter.muted(` · ${view.cursor + 1}/${shown.length} · PgUp/PgDn`) : '';
+      return [questionLine(message, `${counter}${typed}${position}`), ...rows, ...errors, '', ...legend];
     }
 
     function handleOtherKey(key) {
@@ -524,6 +528,10 @@ export function createPromptSession({
       view.error = '';
       if (key.name === 'up' && shown.length) view.cursor = (view.cursor - 1 + shown.length) % shown.length;
       else if (key.name === 'down' && shown.length) view.cursor = (view.cursor + 1) % shown.length;
+      else if (key.name === 'home' && shown.length) view.cursor = 0;
+      else if (key.name === 'end' && shown.length) view.cursor = shown.length - 1;
+      else if (key.name === 'pageUp' && shown.length) view.cursor = Math.max(0, view.cursor - view.pageSize);
+      else if (key.name === 'pageDown' && shown.length) view.cursor = Math.min(shown.length - 1, view.cursor + view.pageSize);
       else if (key.name === 'space' && multiple) {
         const choice = listed[shown[view.cursor]];
         if (choice && view.marked.has(choice.value)) view.marked.delete(choice.value);
@@ -548,8 +556,10 @@ export function createPromptSession({
         }
         return { value: choice.value, summary: answeredLine(message, labelOf(choice)) };
       } else if (key.name === 'backspace' || key.name === 'escape' || key.name === 'clearLine' || key.text) {
+        if (!view.query) view.beforeSearch = view.cursor;
         view.query = key.name === 'escape' ? '' : editText(view.query, key);
-        view.cursor = 0; // el resaltado vuelve a la primera coincidencia
+        // Al salir de la búsqueda, conservar el elemento enfocado en su posición original.
+        view.cursor = view.query ? 0 : (shown[view.cursor] ?? view.beforeSearch);
       }
       return undefined;
     }

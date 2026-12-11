@@ -18,7 +18,7 @@ Para cuando el proyecto no tiene librería de prompts y no conviene sumar una, o
 |---|---|
 | `scripts/prompts/node/` | `index.mjs` (lo que se importa), `prompts.mjs` (la sesión y los prompts), `keyboard.mjs` (modo crudo único), `keys.mjs` (teclas), `matching.mjs` (filtro y ventana), `legend.mjs`, `style.mjs` (capacidades y tema), `text.mjs` (ancho visible) y `example.mjs` |
 | `scripts/prompts/python/` | El paquete `cli_prompts/` con los mismos módulos y `example.py` |
-| `scripts/prompts/tests/` | Lógica pura (`logic.test.mjs`, `test_logic.py`) y escenarios en PTY real contra los dos ejemplos (`test_pty.py`, con `pty_harness.py`) |
+| `scripts/prompts/tests/` | Lógica pura (`logic.test.mjs`, `test_logic.py`) y escenarios en PTY real contra los dos ejemplos (`test_pty.py`, con `tools/cli-audit/pty_harness.py` del plugin) |
 
 Copiar la carpeta del stack al proyecto (por ejemplo a `src/prompts/` o `tool/cli_prompts/`) sin cambiarle la estructura, y leer el ejemplo del mismo stack: es un CLI completo con flags, paridad, error de exit 2 con todos los flags que faltan, pasos con spinner, atajo F2 y comando equivalente. Para verlo andar: `node scripts/prompts/node/example.mjs` o `python scripts/prompts/python/example.py`.
 
@@ -144,6 +144,7 @@ Una lista más alta que la terminal rompe el redibujo: las filas de arriba salen
  ↑/↓  mover ·  Espacio  marcar ·  Enter  confirmar ·  escribí  filtrar
 ```
 
+- **Selección múltiple** con ◯ libre y ◉ marcada, y un puntero independiente para el foco. Al recorrer la lista con Inicio, Fin, PgUp o PgDn se conservan las marcas. En listas largas, mostrar posición y total. Al limpiar el filtro conservar el resultado enfocado o, sin resultados, la posición previa.
 - **El resaltado queda en el medio** mientras se puede, y la ventana se pega al principio o al final en los bordes.
 - **`↑ N más` y `↓ N más` van en su propia fila**, atenuados, solo si hay opciones de ese lado, y cuentan en las filas que el redibujo sube.
 - **El tope sale del alto de la terminal:** `min(8, filas - filas fijas)`, con las filas de la pregunta, las flechas, la leyenda y lo reservado arriba. Si no entran ni 3 opciones (o la lista entera, si es más corta), `windowSize` da `0` y la pregunta va como menú numerado, que se imprime una vez y no se redibuja: así el scroll de la terminal no lo rompe. Con 15 opciones y ventana de 8: en 0 se dibujan 0 a 7, en 6 se dibujan 2 a 9 y en 14 se dibujan 7 a 14.
@@ -188,7 +189,7 @@ Sin color (o donde no se puede redibujar) no se borran líneas: las opciones van
 
 ## Teclas globales: una sola sesión de teclado
 
-Con encabezado fijo, registrar todos los pares de `header.shortcuts` en el único lector. En Node, pasar sus secuencias a `shortcuts` de la sesión. En Python, adaptar cada diccionario con `Shortcut((describe_key(item["keys"][0]).name,), item["action"])`. El nombre normalizado también funciona con los códigos de `msvcrt` en Windows. Si ya se usa el lector del lanzador, seguir la demo de `vivid-visual-output` (plugin `golfo-engineering`, `references/launcher.md`), sin abrir otra sesión. F2, F3 y F4 actúan arriba incluso dentro de un filtro. Verificar que una tecla partida entre lecturas conserve texto, selección y foco. Los prompts sobrescriben cada fila antes de borrar el sobrante para evitar parpadeos.
+Con encabezado fijo, registrar todos los pares de `header.shortcuts` en el único lector. En Node, pasar sus secuencias a `shortcuts` de la sesión. En Python, adaptar cada diccionario con `Shortcut((describe_key(item["keys"][0]).name,), item["action"])`. El nombre normalizado también funciona con los códigos de `msvcrt` en Windows. Si ya se usa el lector del lanzador, seguir la demo de `vivid-visual-output` (plugin `golfo-engineering`, `references/launcher.md`), sin abrir otra sesión. F2, F3, F4 y F5 actúan arriba incluso dentro de un filtro. Verificar que una tecla partida entre lecturas conserve texto, selección y foco. Los prompts sobrescriben cada fila antes de borrar el sobrante para evitar parpadeos.
 
 Un atajo que vale en todo el script (F2 para cambiar el encabezado, `?` para la ayuda) necesita que el teclado se lea siempre, también mientras corre un paso o se responde una pregunta:
 
