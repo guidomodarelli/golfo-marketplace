@@ -1,0 +1,211 @@
+"""Pruebas del contrato público de render, sin red."""
+from contextlib import redirect_stderr, redirect_stdout
+import html
+import io
+import json
+from pathlib import Path
+import re
+import runpy
+import shlex
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+SKILL_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SKILL_DIR / "scripts"))
+import check_deck
+import deck_components
+
+VALID_CAPTURE = {"method": "GET", "status": 200, "environment": "test",
+                 "captured_at": "2030-01-15T18:04:00+00:00", "body_retained": True, "body_received": True}
+
+
+def run_check_cli(deck_dir):
+    """Corre el CLI del verificador y devuelve (exit code, stdout, stderr)."""
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with redirect_stdout(stdout), redirect_stderr(stderr):
+        exit_code = check_deck.main([str(deck_dir)])
+    return exit_code, stdout.getvalue(), stderr.getvalue()
+
+
+def render_offline_deck(output):
+    """Genera el deck del ejemplo offline en `output`, igual que desde la terminal."""
+    example = SKILL_DIR / "examples" / "offline_deck.py"
+    with patch.object(sys, "argv", [str(example), str(output)]):
+        runpy.run_path(str(example), run_name="__main__")
+
+
+class EvidencePanelTests(unittest.TestCase):
+    def test_real_uses_capture_status_and_labels_block_as_attempt(self):
+        capture = {"method": "GET", "status": 403, "environment": "test",
+                   "captured_at": "2030-01-15T18:04:00+00:00", "body_retained": False, "body_received": True}
+        panel = deck_components.response_panel("200 OK", "", "ocultar contenido", "real", capture=capture)
+        for expected in ("HTTP 403", "Intento bloqueado", "GET", "test", "2030-01-15", "Cuerpo omitido"):
+            self.assertIn(expected, panel)
+        self.assertNotIn("200 OK", panel)
+        self.assertNotIn("ocultar contenido", panel)
+
+    def test_real_accepts_utc_suffix_and_every_supported_method(self):
+        for method in deck_components.HTTP_METHODS:
+            capture = {**VALID_CAPTURE, "method": method, "captured_at": "2030-01-15T18:04:00Z"}
+            panel = deck_components.response_panel("", "", "{}", "real", capture=capture)
+            self.assertIn(f"Real · {method} · test · 2030-01-15", panel)
+
+    def test_real_rejects_incomplete_or_naive_capture_naming_the_problem(self):
+        incomplete = {key: value for key, value in VALID_CAPTURE.items() if key != "body_retained"}
+        with self.assertRaisesRegex(ValueError, "response_panel: faltan campos.*body_retained"):
+            deck_components.response_panel("", "", "{}", "real", capture=incomplete)
+        naive = {**VALID_CAPTURE, "captured_at": "2030-01-15T18:04:00"}
+        with self.assertRaisesRegex(ValueError, "zona horaria"):
+            deck_components.response_panel("", "", "{}", "real", capture=naive)
+        with self.assertRaisesRegex(ValueError, "entorno no admitido.*'prod'"):
+            deck_components.response_panel("", "", "{}", "real", capture={**VALID_CAPTURE, "environment": "prod"})
+
+    def test_status_color_treats_redirects_as_success_and_client_errors_as_failure(self):
+        redirect = deck_components.response_panel("302 Found", "", "", "contract")
+        missing = deck_components.response_panel("404 Not Found", "", "{}", "contract")
+        empty = deck_components.response_panel("empty", "", "", "contract")
+        self.assertIn('class="st ok"', redirect)
+        self.assertIn('class="st err"', missing)
+        self.assertIn("sin respuesta", empty)
+
+    def test_real_requires_capture_but_contract_does_not(self):
+        with self.assertRaises(ValueError):
+            deck_components.response_panel("200 OK", "", "{}", "real")
+        panel = deck_components.response_panel("200 OK", "", "{}", "contract")
+        self.assertIn("Contrato", panel)
+
+
+class ComponentTests(unittest.TestCase):
+    def test_flow_numbers_steps_and_marks_only_new_outcome(self):
+        flow = deck_components.flow_overview(
+            [deck_components.FlowStep("Listar <horarios>", "Agenda", "GET /slots")],
+            "¿Hay horario?",
+            [deck_components.FlowOutcome("warn", "Ocupado", "Repetir", "Horarios", is_new=True),
+             deck_components.FlowOutcome("ok", "Disponible", "Guardar", "Confirmación")],
+        )
+        self.assertIn('<span class="num">1</span>', flow)
+        self.assertIn("Listar &lt;horarios&gt;", flow)
+        self.assertEqual(flow.count(">Nuevo<"), 1)
+        self.assertIn("Confirmación", flow)
+
+    def test_tables_preserve_evidence_and_track_kind(self):
+        endpoint = deck_components.Endpoint("1", "Listar", "GET", "/slots?test=1&offset=0", "Agenda", "contract")
+        table = deck_components.endpoint_map([endpoint])
+        self.assertIn("GET</span>/slots?test=1&amp;offset=0", table)
+        self.assertIn(">Contrato<", table)
+        self.assertIn('<th scope="col">Evidencia</th>', table)
+        track = deck_components.Track("/demo/redirect", "Evento", "<confirmar>", is_new=True)
+        telemetry = deck_components.telemetry_table([track])
+        self.assertIn("<td>Evento</td><td>&lt;confirmar&gt;</td>", telemetry)
+        self.assertIn(">Nuevo<", telemetry)
+
+    def test_request_copies_posix_command_without_changing_json_or_headers(self):
+        body = '{"nombre":"d’Água y d\'Ávila"}'
+        url = "https://reservas.example.invalid/v1/slots?x=1&y=2"
+        panel = deck_components.request_panel("POST", url, iter([("Content-Type", "application/json")]), body)
+        encoded = re.search(r'data-curl="([^"]+)"', panel).group(1)
+        pasted = " ".join(line.removesuffix(chr(92)).strip() for line in html.unescape(encoded).splitlines())
+        self.assertEqual(shlex.split(pasted), [
+            "curl", "-sS", "-X", "POST", url, "-H", "Content-Type: application/json", "-d", body,
+        ])
+        self.assertIn("Headers", panel)
+        with self.assertRaises(ValueError):
+            deck_components.request_panel("NO HTTP", url, [])
+
+    def test_capture_component_embeds_jpeg_and_escapes_control_text(self):
+        skill_dir = Path(__file__).resolve().parents[1]
+        capture = deck_components.device_screenshot(
+            skill_dir / "assets" / "sample-screen.jpg", 200, [(1, 0.1, 0.2)], "Captura & prueba"
+        )
+        display = deck_components.annotated_screen(
+            capture, [deck_components.ScreenControl(1, "Abrir", "<texto>", primary=True)]
+        )
+        self.assertIn("data:image/jpeg;base64,", display)
+        self.assertIn("left:10.0%;top:20.0%", display)
+        self.assertIn("exit main", display)
+        self.assertIn("&lt;texto&gt;", display)
+
+    def test_request_accepts_url_without_path_and_rejects_relative_url(self):
+        panel = deck_components.request_panel("HEAD", "https://api.example.invalid", [])
+        self.assertIn('<span class="h">https://api.example.invalid</span>', panel)
+        with self.assertRaisesRegex(ValueError, "split_url: se esperaba una URL"):
+            deck_components.request_panel("GET", "/v1/slots", [])
+
+    def test_screenshot_rejects_files_that_are_not_jpeg(self):
+        with tempfile.TemporaryDirectory() as folder:
+            image = Path(folder) / "captura.png"
+            image.write_bytes(b"\x89PNG\r\n\x1a\n")
+            with self.assertRaisesRegex(ValueError, "debe ser un JPEG"):
+                deck_components.device_screenshot(image, 200)
+
+    def test_offline_example_generates_self_contained_deck(self):
+        with tempfile.TemporaryDirectory() as output:
+            render_offline_deck(output)
+            root = Path(output)
+            slides = sorted((root / "slides").glob("*.html"))
+            titles = json.loads((root / "titles.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(slides), len(titles))
+            self.assertEqual(len(slides), 5)
+            for slide, title in zip(slides, titles):
+                rendered = slide.read_text(encoding="utf-8")
+                self.assertIn(f"<title>{title}</title>", rendered)
+                self.assertEqual(rendered.count("<section"), 1)
+                self.assertNotIn('src="https://', rendered)
+                self.assertNotIn(">Ejemplo real<", rendered)
+            self.assertIn("Captura de una pantalla sintética", slides[1].read_text(encoding="utf-8"))
+
+
+class CheckDeckTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.root = Path(self.folder.name)
+        render_offline_deck(self.root)
+        self.first_slide = sorted((self.root / "slides").glob("*.html"))[0]
+
+    def inject(self, fragment):
+        rendered = self.first_slide.read_text(encoding="utf-8")
+        self.first_slide.write_text(rendered.replace("</section>", fragment + "</section>"), encoding="utf-8")
+
+    def test_offline_deck_passes_and_cli_exits_zero(self):
+        self.assertEqual(check_deck.check_deck(self.root), [])
+        exit_code, stdout, _ = run_check_cli(self.root)
+        self.assertEqual(exit_code, 0)
+        self.assertIn("5 slides autocontenidas", stdout)
+
+    def test_flags_real_secrets_but_accepts_placeholders(self):
+        panel = deck_components.request_panel(
+            "GET", "https://api.example.invalid/v1/me",
+            [("Authorization", "Bearer <TOKEN>"), ("Cookie", "$SESSION")],
+        )
+        self.inject(panel)
+        self.assertEqual(check_deck.check_deck(self.root), [])
+        leaked = deck_components.request_panel(
+            "GET", "https://bucket.example.invalid/a.pdf?X-Amz-Signature=abc123",
+            [("Authorization", "Bearer 9f8e7d6c5b4a")],
+        )
+        self.inject(leaked)
+        messages = " ".join(problem.message for problem in check_deck.check_deck(self.root))
+        self.assertIn("token Bearer", messages)
+        self.assertIn("URL firmada", messages)
+        self.assertEqual(messages.count("token Bearer"), 1)
+        exit_code, _, stderr = run_check_cli(self.root)
+        self.assertEqual(exit_code, 1)
+        self.assertNotIn("9f8e7d6c5b4a", stderr)
+
+    def test_flags_remote_resources_and_title_mismatch(self):
+        self.inject('<img src="https://cdn.example.invalid/x.png" alt="">')
+        (self.root / "titles.json").write_text('["Otro título"]', encoding="utf-8")
+        messages = " ".join(problem.message for problem in check_deck.check_deck(self.root))
+        self.assertIn("recurso remoto en src", messages)
+        self.assertIn("no coincide con los <title>", messages)
+
+    def test_flags_wrong_counter_and_empty_folder(self):
+        rendered = self.first_slide.read_text(encoding="utf-8")
+        self.first_slide.write_text(rendered.replace(">1 / 5<", ">1 / 4<"), encoding="utf-8")
+        messages = " ".join(problem.message for problem in check_deck.check_deck(self.root))
+        self.assertIn("se esperaba 1 / 5", messages)
+        with tempfile.TemporaryDirectory() as empty:
+            self.assertIn("no hay slides", check_deck.check_deck(Path(empty))[0].message)

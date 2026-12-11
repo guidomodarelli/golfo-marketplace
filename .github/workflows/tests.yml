@@ -89,6 +89,10 @@ jobs:
           export EMOJI_PYTHON
           "$EMOJI_PYTHON" --version
           node --test --test-name-pattern='python' plugins/golfo-engineering/skills/vivid-visual-output/tests/emoji-parity.test.mjs
+      - name: demo-tech-deck components, offline example and deck verifier on python3 and on Python 3.9, the version it promises
+        run: |
+          pnpm run test:demo-tech-deck
+          "$(uv python find 3.9)" -B -m unittest discover -s skills/demo-tech-deck/tests -p "test_*.py"
       - name: vivid-visual-output pinned header, terminal kit and showcase parity (Node ↔ Python) on Python 3.9
         run: |
           LAUNCHER_PYTHON=$(uv python find 3.9)

@@ -1,0 +1,142 @@
+"""Verifica un deck generado con deck_components antes de entregarlo.
+
+Uso: python3 -B -I scripts/check_deck.py <carpeta-del-deck>
+
+La carpeta contiene slides/*.html y, opcionalmente, titles.json. Comprueba:
+- cada slide es autocontenida: no carga imágenes, estilos, scripts ni fuentes desde la red;
+- cada slide tiene un único lienzo, un <title> y el contador «n / total» correcto;
+- titles.json, si existe, coincide en cantidad y orden con los <title>;
+- no quedan secretos en el texto: tokens Bearer, cookies, JWT, claves de AWS, GitHub o API,
+  ni URLs firmadas. Usá placeholders como <TOKEN> o $TOKEN en su lugar.
+
+Sale con 0 si el deck está listo y con 1 si encontró problemas (uno por línea en stderr).
+No revisa desbordes visuales: eso requiere abrir las slides en un navegador a 1280x720.
+Solo usa la librería estándar de Python (3.9 o posterior).
+"""
+import argparse
+import html
+import json
+from pathlib import Path
+import re
+import sys
+from typing import List, NamedTuple
+
+DATA_URI = re.compile(r"data:[\w/+.-]+;base64,[A-Za-z0-9+/=]+")
+TITLE = re.compile(r"<title>(.*?)</title>", re.S)
+COUNTER = re.compile(r'<span class="count">(\d+) / (\d+)</span>')
+SLIDE_SECTION = re.compile(r"<section\b[^>]*\bdata-slide\b")
+EXTERNAL_RESOURCES = (
+    ("recurso remoto en src", re.compile(r"""\bsrc\s*=\s*["']?\s*(?:https?:)?//""", re.I)),
+    ("hoja de estilos o recurso <link> remoto", re.compile(r"""<link\b[^>]*\bhref\s*=\s*["']?\s*(?:https?:)?//""", re.I)),
+    ("@import remoto en CSS", re.compile(r"@import\s+(?:url\()?\s*[\"']?\s*(?:https?:)?//", re.I)),
+    ("url() remota en CSS", re.compile(r"""url\(\s*["']?\s*(?:https?:)?//""", re.I)),
+)
+# Valor de un header: un placeholder <TOKEN> entero o texto hasta un espacio, comilla o etiqueta HTML.
+HEADER_VALUE = r"(<[^<>\s]*>|[^\s'\"\\<>;]+)"
+PLACEHOLDER = re.compile(r"^(?:<[^>]*>|\$\{?\w+\}?|\{\{.*\}\}|x{3,}|\*{3,}|\.{3}|…|redacted|placeholder)$", re.I)
+SECRET_PATTERNS = (
+    ("token Bearer", re.compile(r"\bBearer\s+" + HEADER_VALUE, re.I)),
+    ("header Cookie", re.compile(r"\b(?:Set-)?Cookie\s*:\s*" + HEADER_VALUE, re.I)),
+    ("header de API key", re.compile(r"\b(?:X-Api-Key|Api-Key|X-Auth-Token)\s*:\s*" + HEADER_VALUE, re.I)),
+    ("JWT", re.compile(r"\b(eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]+)")),
+    ("clave de acceso de AWS", re.compile(r"\b((?:AKIA|ASIA)[0-9A-Z]{16})\b")),
+    ("token de GitHub", re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b")),
+    ("clave de API sk-", re.compile(r"\b(sk-[A-Za-z0-9_-]{20,})\b")),
+    ("URL firmada", re.compile(r"[?&]((?:X-Amz-Signature|X-Goog-Signature|Signature|sig)=[^&\s'\"<>]+)", re.I)),
+)
+
+
+class Problem(NamedTuple):
+    location: str
+    message: str
+
+
+def _mask(value):
+    """Muestra solo el inicio del valor para ubicarlo sin volver a filtrarlo en el log."""
+    return f"{value[:4]}…({len(value)} caracteres)"
+
+
+def _secret_problems(location, text):
+    # El mismo valor suele aparecer en el panel visible y en el cURL copiable: se informa una vez.
+    problems, seen = [], set()
+    for label, pattern in SECRET_PATTERNS:
+        for match in pattern.finditer(text):
+            value = match.group(1)
+            if PLACEHOLDER.match(value) or (label, value) in seen:
+                continue
+            seen.add((label, value))
+            problems.append(Problem(location, f"posible {label}: {_mask(value)}; usá un placeholder"))
+    return problems
+
+
+def check_slide(path, expected_index, expected_total):
+    """Devuelve los problemas de una slide y su <title>."""
+    location = str(path)
+    raw = path.read_text(encoding="utf-8")
+    without_images = DATA_URI.sub("data:,", raw)
+    problems = []
+    sections = len(SLIDE_SECTION.findall(raw))
+    if sections != 1:
+        problems.append(Problem(location, f"se esperaba un lienzo <section data-slide> y hay {sections}"))
+    titles = TITLE.findall(raw)
+    title = html.unescape(titles[0]).strip() if titles else ""
+    if not title:
+        problems.append(Problem(location, "falta el <title> o está vacío"))
+    counter = COUNTER.search(raw)
+    if not counter:
+        problems.append(Problem(location, "falta el contador «n / total»"))
+    elif (int(counter.group(1)), int(counter.group(2))) != (expected_index, expected_total):
+        problems.append(Problem(
+            location,
+            f"el contador dice {counter.group(1)} / {counter.group(2)} y se esperaba {expected_index} / {expected_total}",
+        ))
+    for label, pattern in EXTERNAL_RESOURCES:
+        if pattern.search(without_images):
+            problems.append(Problem(location, f"{label}: la slide debe ser autocontenida"))
+    problems += _secret_problems(location, html.unescape(without_images))
+    return problems, title
+
+
+def check_deck(deck_dir: Path) -> List[Problem]:
+    """Verifica la carpeta de un deck y devuelve la lista de problemas (vacía si está listo)."""
+    slides_dir = deck_dir / "slides"
+    slides = sorted(slides_dir.glob("*.html"))
+    if not slides:
+        return [Problem(str(slides_dir), "no hay slides *.html")]
+    problems, titles = [], []
+    for index, slide_path in enumerate(slides, 1):
+        slide_problems, title = check_slide(slide_path, index, len(slides))
+        problems += slide_problems
+        titles.append(title)
+    titles_path = deck_dir / "titles.json"
+    if titles_path.exists():
+        try:
+            listed = json.loads(titles_path.read_text(encoding="utf-8"))
+        except ValueError as parse_error:
+            problems.append(Problem(str(titles_path), f"JSON inválido: {parse_error}"))
+        else:
+            if listed != titles:
+                problems.append(Problem(
+                    str(titles_path),
+                    f"no coincide con los <title> de las slides: {listed!r} vs {titles!r}",
+                ))
+    return problems
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Verifica que un deck de demo-tech-deck esté listo para entregar.")
+    parser.add_argument("deck_dir", type=Path, help="Carpeta con slides/ y, opcionalmente, titles.json.")
+    deck_dir = parser.parse_args(argv).deck_dir
+    problems = check_deck(deck_dir)
+    for problem in problems:
+        print(f"✗ {problem.location}: {problem.message}", file=sys.stderr)
+    if problems:
+        print(f"check_deck: {len(problems)} problema(s) en {deck_dir}", file=sys.stderr)
+        return 1
+    count = len(list((deck_dir / "slides").glob("*.html")))
+    print(f"✓ check_deck: {count} slides autocontenidas, sin secretos y con títulos consistentes en {deck_dir}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

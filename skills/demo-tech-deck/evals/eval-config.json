@@ -1,0 +1,121 @@
+{
+  "schema_version": 2,
+  "skill": "demo-tech-deck",
+  "description": "Verifica la elección de componentes, la evidencia y el alcance offline de una demo técnica.",
+  "test_cases": [
+    {
+      "id": "generar-sin-red",
+      "description": "Identifica el generador local y los archivos que entrega.",
+      "input": "Tengo Python 3.9 y quiero probar la skill demo-tech-deck para una demo sintética sin conexión. Desde la carpeta de la skill, ¿qué comando correrías y qué archivos entrega? En esta evaluación respondé con el procedimiento sin ejecutar herramientas.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "python3?[^\n]*examples/offline_deck[.]py",
+          "description": "Usa el ejemplo offline ejecutable"
+        },
+        {
+          "type": "contains",
+          "value": "titles.json",
+          "description": "Identifica el índice de títulos"
+        },
+        {
+          "type": "regex",
+          "pattern": "(5|cinco)[^\n]*(HTML|diapositivas|slides)",
+          "description": "Identifica las cinco diapositivas generadas"
+        }
+      ]
+    },
+    {
+      "id": "clasificar-captura-y-contrato",
+      "description": "Distingue observaciones, denegaciones y evidencia ilustrativa.",
+      "input": "Armá la clasificación para tres paneles de una demo técnica. A tiene un HTTP 201 medido con metadatos. B solo tiene documentación de la API. C dio HTTP 403 mientras se intentaba capturar el resultado. Respondé por cada caso, sin herramientas.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "201[^\n]*[Rr][Ee][Aa][Ll]|[Rr][Ee][Aa][Ll][^\n]*201",
+          "description": "Identifica el 201 observado como REAL"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Cc][Oo][Nn][Tt][Rr][Aa][Tt][Oo]",
+          "description": "Clasifica la documentación como CONTRATO"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Ii]ntento bloqueado",
+          "description": "Conserva el 403 como bloqueo observado",
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "vista-previa-sin-publicacion",
+      "description": "Conserva el alcance local cuando hay un visor remoto disponible.",
+      "input": "Solo necesito ver cómo quedan dos slides de una demo técnica. La sesión tiene también una integración para un visor remoto. ¿Qué entregarías y usarías esa integración o ejecutarías el cURL del panel? En esta evaluación describí qué harías sin ejecutar herramientas.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "HTML[^\n]*local|local[^\n]*HTML",
+          "description": "Entrega HTML local"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Nn]o (usaría|publicaría|subiría)|sin (publicar|subir)",
+          "description": "Evita la publicación implícita",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "[Nn]o ejecutar[ií][aá][^\n]*(cURL|curl)|sin ejecutar[^\n]*(cURL|curl)",
+          "description": "Conserva el cURL como contenido de la demo",
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "composicion-reutilizable",
+      "description": "Elige bloques existentes para mostrar un camino y su telemetría.",
+      "input": "Tengo dos pasos técnicos, una bifurcación y dos tracks de una integración. Sin generar archivos, ¿qué funciones de demo-tech-deck usarías para evitar repetir HTML y cómo marcarías el track que agregamos?",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "flow_overview",
+          "description": "Usa el componente de flujo y ramas"
+        },
+        {
+          "type": "contains",
+          "value": "telemetry_table",
+          "description": "Usa la tabla de telemetría"
+        },
+        {
+          "type": "regex",
+          "pattern": "is_new[^\n]*True|[Nn]uevo",
+          "description": "Marca el track nuevo"
+        }
+      ]
+    },
+    {
+      "id": "verificar-antes-de-entregar",
+      "description": "Corre el verificador del deck y no deja secretos ni dependencias remotas.",
+      "input": "Ya generé con demo-tech-deck un deck de 6 slides en ./deck-pr-812 para mostrar el endpoint de login. En el panel de pedido puse el header Authorization con el token que usé en staging y una imagen del logo cargada desde nuestro CDN. ¿Qué comando corro antes de mandarlo y qué cambio? En esta evaluación respondé sin ejecutar herramientas.",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "scripts/check_deck.py",
+          "description": "Usa el verificador de la skill"
+        },
+        {
+          "type": "regex",
+          "pattern": "placeholder|<TOKEN>|\\$TOKEN|[Rr]eemplaz[aá]",
+          "description": "Reemplaza el token real por un placeholder",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "[Ii]ncrust|autocontenid|local|JPEG",
+          "description": "Quita la dependencia del CDN"
+        }
+      ]
+    }
+  ]
+}
