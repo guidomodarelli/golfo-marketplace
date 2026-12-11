@@ -41,7 +41,7 @@ const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, mil
 const USAGE = `Uso: node demo.mjs [--name <nombre>] [--launcher-effect <efecto>] [--auto] [--fast]
   --name <nombre>             nombre del wordmark (default: ${TOOL_NAME})
   --launcher-effect <efecto>  efecto del encabezado: ${LAUNCHER_EFFECTS.join(', ')}
-  --auto                      rota efectos y paletas (F3 modo, F2 efecto, F4 paleta)
+  --auto                      rota efectos y paletas (F3 modo, F2 efecto, F4 paleta, F5 pausa)
   --fast                      pasos de 150 ms (para probarlo en una pseudoconsola)
   -h, --help                  muestra esta ayuda
 Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.

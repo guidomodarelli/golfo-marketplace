@@ -44,7 +44,7 @@ USAGE = (
     "Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto] [--fast]\n"
     f"  --name <nombre>             nombre del wordmark (default: {TOOL_NAME})\n"
     f"  --launcher-effect <efecto>  efecto del encabezado: {', '.join(LAUNCHER_EFFECTS)}\n"
-    "  --auto                      rota efectos y paletas (F3 modo, F2 efecto, F4 paleta)\n"
+    "  --auto                      rota efectos y paletas (F3 modo, F2 efecto, F4 paleta, F5 pausa)\n"
     "  --fast                      pasos de 150 ms (para probarlo en una pseudoconsola)\n"
     "  -h, --help                  muestra esta ayuda\n"
     "Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.\n"

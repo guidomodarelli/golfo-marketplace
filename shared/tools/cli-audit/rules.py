@@ -19,6 +19,9 @@ RULES = {
     "CLI010": ("Código de salida inesperado", "Revisá el contrato de salida para la operación y usá --exit para indicar el valor esperado."),
     "CLI011": ("El comando no terminó a tiempo", "Evitá preguntas sin TTY o en CI. Acotá las esperas y comprobá el modo agente."),
     "CLI012": ("Falta la pregunta esperada", "Revisá el paso, el tamaño, la detección de agente y el texto indicado con --at o --step."),
+    "CLI013": ("Cambió una marca ajena al foco", "Al pulsar Espacio conservá el estado de las demás filas de la selección."),
+    "CLI014": ("La lista no volvió al estado inicial", "Al alternar dos veces la misma opción restaurá las marcas y el foco."),
+    "CLI015": ("La selección y el contador no coinciden", "Si se ven todas las opciones, el total debe coincidir con la cantidad de ◉."),
     "VIS001": ("Decoración en salida plana", "Desactivá ANSI, animaciones y movimientos del cursor cuando el stream no admite color."),
     "VIS002": ("Fila demasiado ancha", "Medí el ancho visible, acortá la descripción o apilá los datos antes de llegar al borde."),
     "VIS003": ("El cursor quedó oculto", "Restaurá la visibilidad del cursor en finally, también ante Ctrl+C."),
@@ -28,6 +31,8 @@ RULES = {
     "VIS007": ("Faltan controles del encabezado", "Mostrá F2 efecto, F3 modo, F4 paleta y F5 pausa en la línea del encabezado."),
     "VIS008": ("Encabezado sin movimiento comprobable", "Usá el módulo de encabezado fijo con cuadros sincronizados y activá truecolor para la prueba."),
     "VIS009": ("La pausa no detiene el encabezado", "Con F5 dejá el nombre quieto, suspendé la rotación y ofrecé reanudar."),
+    "VIS012": ("F3 no alternó el modo", "Conectá F3 a la sesión del encabezado y mostrá manual o auto según el estado actual."),
+    "VIS013": ("F4 no cambió la paleta", "Registrá F4 y mostrá el nombre de la nueva paleta en el encabezado."),
     "VIS010": ("El menú interactivo no distingue el foco con color", "Aplicá el acento al foco en terminales con color y conservá el puntero."),
     "VIS011": ("La pausa interrumpió la pregunta", "Dejá los atajos en el único lector y conservá la pregunta en el bloque vivo."),
 }
@@ -69,7 +74,10 @@ def checklist(report, screen, raw):
         report.check("CLI001", False, "lista", actual="sin indicadores reconocibles")
     report.check("CLI002", len(focused(screen)) == 1, "lista")
     report.check("CLI003", all(key in screen for key in ("↑", "↓", "Espacio", "Enter")), "lista")
-    report.check("CLI004", COUNT.search(screen) is not None, "lista")
+    counter = COUNT.search(screen)
+    report.check("CLI004", counter is not None, "lista")
+    if counter and boxes and not re.search(r"[↑↓] \d+ más|›", screen):
+        report.check("CLI015", int(counter[1]) == boxes.count("◉"), "lista", actual=int(counter[1]))
     report.check("VIS010", COLOR.search(raw) is not None, "lista")
 
 
@@ -81,6 +89,8 @@ def toggled(report, before, after, step):
     old, new = focused(before), focused(after)
     changed = len(old) == len(new) == 1 and old[0][1] == new[0][1] and old[0][0] != new[0][0]
     report.check("CLI005", changed, step)
+    other_rows = lambda text: [line.strip() for line in text.splitlines() if BOX.match(line) and not FOCUS.match(line)]
+    report.check("CLI013", other_rows(before) == other_rows(after), step)
     previous, current = COUNT.search(before), COUNT.search(after)
     if previous and old:
         delta = 1 if old[0][0] == "◯" else -1

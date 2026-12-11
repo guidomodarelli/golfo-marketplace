@@ -155,6 +155,7 @@ const state = {
   favorites: loadFavorites(),
   menuCursor: 0,
   onlyFavorites: false,
+  search: null,
   animation: null,
   canvas: null,
   usedSize: 1,
@@ -163,7 +164,8 @@ const state = {
 };
 
 const currentEffectName = () => EFFECT_NAMES[state.effectIndex];
-const menuEntries = () => (state.onlyFavorites ? EFFECT_NAMES.filter((effectName) => state.favorites.has(effectName)) : EFFECT_NAMES);
+const menuEntries = () => EFFECT_NAMES.filter((name) =>
+  (!state.onlyFavorites || state.favorites.has(name)) && name.includes(state.search ?? ''));
 
 function startEffect() {
   const canvas = fittingCanvas(state.name, currentEffectName(), { terminalColumns: stream.columns, requestedSize: state.requestedSize, uniformSize: true });
@@ -205,7 +207,8 @@ function drawPlayer() {
 function drawMenu() {
   const entries = menuEntries();
   const lines = ['', `${accent('Efectos del lanzador', { bold: true })} ${muted(state.onlyFavorites ? '· solo favoritos' : `· ${state.favorites.size} favoritos`)}`, ''];
-  if (entries.length === 0) lines.push(muted('  Todavía no marcaste favoritos. Apretá v para ver todos.'));
+  if (state.search !== null) lines[2] = `${accent('Buscar')} / ${state.search}▏ · ${entries.length} resultados`;
+  if (!entries.length) lines.push(muted(state.search !== null ? '  Sin resultados. Esc limpia la búsqueda.' : '  Todavía no marcaste favoritos. Apretá v para ver todos.'));
   const capacity = Math.max(1, (stream.rows || 24) - 9);
   const start = Math.max(0, Math.min(state.menuCursor - Math.floor(capacity / 2), entries.length - capacity));
   entries.slice(start, start + capacity).forEach((effectName, offset) => {
@@ -215,8 +218,9 @@ function drawMenu() {
     const label = selected ? accent(effectName.padEnd(10), { bold: true }) : effectName.padEnd(10);
     lines.push(`${pointer} ${favoriteMark(state.favorites.has(effectName))} ${label} ${muted(EFFECTS[effectName].description)}`);
   });
-  lines.push('', ...legendLines([keyHint('↑/↓', 'mover'), keyHint('Enter', 'reproducir'), keyHint('e', 'elegir'), keyHint('f', 'favorito'), keyHint('v', state.onlyFavorites ? 'ver todos' : 'solo favoritos'), keyHint('Esc', 'volver'), keyHint('q', 'salir')]));
-  stream.write(`${CLEAR_SCREEN}${lines.join('\n')}`);
+  if (state.search !== null) lines.push('', ...legendLines([keyHint('↑/↓', 'mover'), keyHint('Enter', 'reproducir'), keyHint('Esc', 'limpiar')]));
+  else lines.push('', ...legendLines([keyHint('/', 'buscar'), keyHint('↑/↓', 'mover'), keyHint('Enter', 'reproducir'), keyHint('e', 'elegir'), keyHint('f', 'favorito'), keyHint('v', state.onlyFavorites ? 'ver todos' : 'solo favoritos'), keyHint('Esc', 'volver'), keyHint('q', 'salir')]));
+  stream.write(`${HOME}${lines.map((line) => `${line}${ESCAPE}K`).join('\n')}${CLEAR_TO_END}`);
 }
 
 function render() {
@@ -238,6 +242,7 @@ function moveEffect(step) {
 
 function openMenu() {
   state.view = 'menu';
+  state.search = null;
   const entries = menuEntries();
   state.menuCursor = Math.max(0, entries.indexOf(currentEffectName()));
   drawMenu();
@@ -265,7 +270,15 @@ function handlePlayerKey(key) {
 
 function handleMenuKey(key) {
   const entries = menuEntries();
-  if (key === KEYS.up && entries.length) state.menuCursor = (state.menuCursor - 1 + entries.length) % entries.length;
+  if (key === '/' && state.search === null) {
+    state.search = '';
+    state.menuCursor = 0;
+  } else if (state.search !== null && (key === KEYS.escape || key === '\x7f' || key === '\b' || /^[a-z0-9-]$/i.test(key))) {
+    if (key === KEYS.escape) state.search = null;
+    else if (key === '\x7f' || key === '\b') state.search = state.search.slice(0, -1);
+    else if (state.search.length < 32) state.search += key.toLowerCase();
+    state.menuCursor = 0;
+  } else if (key === KEYS.up && entries.length) state.menuCursor = (state.menuCursor - 1 + entries.length) % entries.length;
   else if (key === KEYS.down && entries.length) state.menuCursor = (state.menuCursor + 1) % entries.length;
   else if (key === 'e' && entries.length) { chooseEffect(entries[state.menuCursor]); return; }
   else if (key === 'f' && entries.length) toggleFavorite(entries[state.menuCursor]);
@@ -321,7 +334,7 @@ stream.write(`${ALTERNATE_SCREEN_ON}${HIDE_CURSOR}`);
 keyboard = createKeyboard({ onInterrupt: () => quit(130) });
 keyboard.setActivePrompt({
   onKey: (key) => {
-    if (key === 'q') quit(0);
+    if (key === 'q' && (state.view !== 'menu' || state.search === null)) quit(0);
     else if (state.view === 'player') handlePlayerKey(key);
     else handleMenuKey(key);
   },

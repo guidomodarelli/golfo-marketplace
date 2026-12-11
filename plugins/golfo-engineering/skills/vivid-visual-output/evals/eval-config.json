@@ -4,6 +4,33 @@
   "description": "Evalúa el contrato de la skill: qué se aplica en cada superficie, cuándo no aplica y el piso de calidad en el código que genera. run-evals fuerza la lectura de SKILL.md y no ejecuta nada, así que la activación real se mide con trigger-evals.json y el comportamiento real corriendo el código de los casos quality-*.",
   "test_cases": [
     {
+      "id": "cli-lint-existing",
+      "description": "Diagnóstico reproducible de un CLI ya existente",
+      "input": "Revisá mi CLI existente que trae [x] en las listas interactivas. Quiero que otro modelo reciba un diagnóstico repetible con el cambio sugerido. ¿Qué herramienta y perfil usás y cómo comprobás la corrección?",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "audit[.]py",
+          "description": "Usa el verificador del plugin"
+        },
+        {
+          "type": "regex",
+          "pattern": "checklist",
+          "description": "Prueba la selección múltiple"
+        },
+        {
+          "type": "regex",
+          "pattern": "--json",
+          "description": "Provee un reporte para otro modelo"
+        },
+        {
+          "type": "regex",
+          "pattern": "◉",
+          "description": "Indica el estado marcado"
+        }
+      ]
+    },
+    {
       "id": "reusable-omarchy",
       "description": "Instalación reproducible sin acoplar el CLI al motor opcional",
       "input": "Quiero reutilizar los efectos del salvapantallas de Omarchy en un nuevo CLI de Python. Explicame el comando para copiar el kit completo sin pisar archivos y cómo conectarlo a mi teclado ya existente. ¿Qué pasa si no está instalado el motor?",

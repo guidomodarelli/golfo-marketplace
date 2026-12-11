@@ -138,6 +138,7 @@ class Gallery:
         self.favorites = self.load_favorites()
         self.menu_cursor = 0
         self.only_favorites = False
+        self.search = None
         self.animation = None
         self.canvas = None
         self.used_size = 1
@@ -219,7 +220,8 @@ class Gallery:
         return EFFECT_NAMES[self.effect_index]
 
     def menu_entries(self):
-        return [effect_name for effect_name in EFFECT_NAMES if effect_name in self.favorites] if self.only_favorites else list(EFFECT_NAMES)
+        return [name for name in EFFECT_NAMES if (not self.only_favorites or name in self.favorites)
+                and (self.search or "") in name]
 
     def start_effect(self):
         canvas = fitting_canvas(self.name, self.current_effect_name(), terminal_columns=self.columns(), requested_size=self.requested_size, uniform_size=True)
@@ -259,8 +261,11 @@ class Gallery:
         entries = self.menu_entries()
         summary = "· solo favoritos" if self.only_favorites else f"· {len(self.favorites)} favoritos"
         lines = ["", f"{self.accent('Efectos del lanzador', bold=True)} {self.muted(summary)}", ""]
+        if self.search is not None:
+            lines[2] = f"{self.accent('Buscar')} / {self.search}▏ · {len(entries)} resultados"
         if not entries:
-            lines.append(self.muted("  Todavía no marcaste favoritos. Apretá v para ver todos."))
+            lines.append(self.muted("  Sin resultados. Esc limpia la búsqueda." if self.search is not None
+                                    else "  Todavía no marcaste favoritos. Apretá v para ver todos."))
         try:
             rows = os.get_terminal_size(self.stream.fileno()).lines or 24
         except (OSError, ValueError, AttributeError):
@@ -272,9 +277,11 @@ class Gallery:
             pointer = self.accent(SYMBOLS["pointer"], bold=True) if selected else " "
             label = self.accent(effect_name.ljust(10), bold=True) if selected else effect_name.ljust(10)
             lines.append(f"{pointer} {self.favorite_mark(effect_name in self.favorites)} {label} {self.muted(EFFECTS[effect_name].description)}")
-        hints = [("↑/↓", "mover"), ("Enter", "reproducir"), ("e", "elegir"), ("f", "favorito"), ("v", "ver todos" if self.only_favorites else "solo favoritos"), ("Esc", "volver"), ("q", "salir")]
+        hints = [("/", "buscar"), ("↑/↓", "mover"), ("Enter", "reproducir"), ("e", "elegir"), ("f", "favorito"), ("v", "ver todos" if self.only_favorites else "solo favoritos"), ("Esc", "volver"), ("q", "salir")]
+        if self.search is not None:
+            hints = [("↑/↓", "mover"), ("Enter", "reproducir"), ("Esc", "limpiar")]
         lines.extend(["", *self.legend_lines([self.key_hint(key, label) for key, label in hints])])
-        self.write(f"{CLEAR_SCREEN}{chr(10).join(lines)}")
+        self.write(f"{HOME}{chr(10).join(f'{line}{ESCAPE}K' for line in lines)}{CLEAR_TO_END}")
 
     def render(self):
         if self.view == "player":
@@ -296,6 +303,7 @@ class Gallery:
 
     def open_menu(self):
         self.view = "menu"
+        self.search = None
         entries = self.menu_entries()
         self.menu_cursor = entries.index(self.current_effect_name()) if self.current_effect_name() in entries else 0
         self.draw_menu()
@@ -330,7 +338,19 @@ class Gallery:
 
     def handle_menu_key(self, key):
         entries = self.menu_entries()
-        if key == KEYS["up"] and entries:
+        if key == "/" and self.search is None:
+            self.search = ""
+            self.menu_cursor = 0
+        elif self.search is not None and (key in (KEYS["escape"], "\x7f", "\b", "-") or
+                                          (len(key) == 1 and key.isascii() and key.isalnum())):
+            if key == KEYS["escape"]:
+                self.search = None
+            elif key in ("\x7f", "\b"):
+                self.search = self.search[:-1]
+            elif len(self.search) < 32:
+                self.search += key.lower()
+            self.menu_cursor = 0
+        elif key == KEYS["up"] and entries:
             self.menu_cursor = (self.menu_cursor - 1 + len(entries)) % len(entries)
         elif key == KEYS["down"] and entries:
             self.menu_cursor = (self.menu_cursor + 1) % len(entries)
@@ -359,7 +379,7 @@ class Gallery:
             if self.finished.is_set():
                 return
             try:
-                if key == "q":
+                if key == "q" and (self.view != "menu" or self.search is None):
                     self.quit(0)
                 elif self.view == "player":
                     self.handle_player_key(key)

@@ -4,6 +4,33 @@
   "description": "Evalúa el contrato de un CLI con flags y modo interactivo: decisión de modo según TTY y CI, flags mínimas sin agregar de más, paridad flag-pregunta, widget según el dato, stdout/stderr, exit codes, cancelación, secretos, verificación en pseudoconsola y frontera con vivid-visual-output.",
   "test_cases": [
     {
+      "id": "cli-lint-existing",
+      "description": "Diagnóstico reproducible de un CLI ya existente",
+      "input": "Revisá mi CLI existente que trae [x] en las listas interactivas. Quiero que otro modelo reciba un diagnóstico repetible con el cambio sugerido. ¿Qué herramienta y perfil usás y cómo comprobás la corrección?",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "audit[.]py",
+          "description": "Usa el verificador del plugin"
+        },
+        {
+          "type": "regex",
+          "pattern": "checklist",
+          "description": "Prueba la selección múltiple"
+        },
+        {
+          "type": "regex",
+          "pattern": "--json",
+          "description": "Provee un reporte para otro modelo"
+        },
+        {
+          "type": "regex",
+          "pattern": "◉",
+          "description": "Indica el estado marcado"
+        }
+      ]
+    },
+    {
       "id": "launcher-global-controls",
       "description": "Controles del encabezado y redibujo sin parpadeos",
       "input": "En mi CLI de Python tengo un filtro abierto y al apretar F3 o F4 a veces me escribe una letra o se pierde lo escrito. ¿Cómo integro los atajos del encabezado y cómo pruebo las teclas partidas?",

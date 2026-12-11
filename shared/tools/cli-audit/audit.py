@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from pty_harness import KEYS, PTY_UNAVAILABLE_REASON, PtyProcess, ScreenEmulator
-from rules import BEGIN, RULES, Report, checklist, focused, launcher, machine, plain, terminal, toggled
+from rules import BEGIN, BOX, RULES, Report, checklist, focused, launcher, machine, plain, terminal, toggled
 
 PROFILES = ("checklist", "launcher", "prompt256", "no-color", "pipe", "json", "ci", "dumb", "agent")
 SETTLE = 0.18
@@ -23,7 +23,7 @@ def screen(process):
 
 
 def inspect_list(report, process):
-    before = screen(process)
+    initial = before = screen(process)
     checklist(report, before, process.raw)
     if len(focused(before)) != 1:
         return
@@ -32,7 +32,10 @@ def inspect_list(report, process):
         after = screen(process)
         toggled(report, before, after, step)
         before = after
-    if len([line for line in before.splitlines() if "◯ " in line or "◉ " in line]) > 1:
+    def options_only(snapshot):
+        return [line for line in snapshot.splitlines() if BOX.match(line)]
+    report.check("CLI014", options_only(initial) == options_only(before), "restaurar")
+    if len(options_only(before)) > 1:
         process.send("down", pause=SETTLE)
         after = screen(process)
         report.check("CLI006", len(focused(after)) == 1 and focused(after) != focused(before)
@@ -42,6 +45,24 @@ def inspect_list(report, process):
 def inspect_header(report, process, prompt):
     time.sleep(ANIMATION_SAMPLE)
     launcher(report, process.raw)
+    def mode_name(snapshot):
+        for line in snapshot.splitlines():
+            if "F3" in line and "F4" in line:
+                return line.split("F3", 1)[1].split("F4", 1)[0].strip()
+        return ""
+    before = screen(process)
+    process.send("f3", pause=SETTLE)
+    mode = screen(process)
+    report.check("VIS012", {mode_name(before), mode_name(mode)} == {"manual", "auto"}, "modo")
+    if process.columns >= 80:
+        def palette(text):
+            for line in text.splitlines():
+                if "F4" in line and "F5" in line:
+                    return line.split("F4", 1)[1].split("F5", 1)[0].strip()
+            return ""
+        process.send("f4", pause=SETTLE)
+        changed = palette(screen(process))
+        report.check("VIS013", changed and changed != palette(mode), "paleta")
     process.send("f5", pause=SETTLE)
     offset = len(process.raw)
     time.sleep(ANIMATION_SAMPLE)
@@ -91,7 +112,7 @@ def interactive(report, options, env):
 def execute(report, options):
     env = dict(os.environ, COLUMNS=str(options.columns), LINES=str(options.rows))
     if options.profile in ("checklist", "launcher", "prompt256", "no-color"):
-        env.update(TERM="xterm-256color", COLORTERM="truecolor", CI="0")
+        env.update(TERM="xterm-256color", COLORTERM="truecolor")
         for variable in ("NO_COLOR", "FORCE_COLOR", "CI"):
             env.pop(variable, None)
         if options.profile == "no-color":
