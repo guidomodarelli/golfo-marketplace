@@ -194,7 +194,7 @@ export function createPinnedHeader({
 
   // Sobrescribir primero evita un destello incluso si la terminal ignora DEC 2026.
   function paintRow(index, line) {
-    const tail = visibleWidth(line) < stream.columns ? `${ESCAPE}K` : '';
+    const tail = visibleWidth(line) < (stream.columns ?? MAXIMUM_META_COLUMNS) ? `${ESCAPE}K` : '';
     return `${SEQUENCES.moveTo(index + 1)}${line}${tail}`;
   }
 
@@ -391,7 +391,7 @@ export function createPinnedHeader({
   /**
    * Redibuja todo en una sola escritura: el encabezado al tamaño más grande que entra, debajo las últimas líneas
    * fijas y el bloque vivo. No borra la pantalla entera (en Windows, `ESC[2J` pasa por ConPTY y se ve en blanco en
-   * medio del arrastre): cada fila se borra justo antes de escribirla y al final se borra lo que sobra. Si el
+   * medio del arrastre): las filas del encabezado se sobrescriben y al final se borra lo que sobra. Si el
    * encabezado no entra, queda en pausa (solo lo de debajo, sin región de scroll) y vuelve en el próximo cambio de
    * tamaño que le deje lugar.
    */

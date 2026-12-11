@@ -70,6 +70,7 @@ function firstDifference(expected, actual) {
 }
 
 const SCENARIOS = [
+  { title: "sin ancho informado", name: "me", columns: null, rows: 40, steps: [["pin"], ["tick"], ["unpin"]] },
   {
     title: 'F3 rota todas las paletas con una pregunta abierta, F4 vuelve a manual',
     name: 'deploy', columns: 100, rows: 40,

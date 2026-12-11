@@ -380,7 +380,7 @@ class PinnedHeader:
         return [line.rstrip(" ") for line in ["", *frame, self.meta_line(), ""]]
 
     def _paint_row(self, index: int, line: str) -> str:
-        tail = f"{ESCAPE}K" if visible_width(line) < self.stream.columns else ""
+        tail = f"{ESCAPE}K" if visible_width(line) < (self.stream.columns or MAXIMUM_META_COLUMNS) else ""
         return f"{_move_to(index + 1)}{line}{tail}"
 
     def _draw(self, frame: List[str], prefix: str = "", setup: str = "") -> None:
@@ -569,7 +569,7 @@ class PinnedHeader:
     def _relayout(self) -> None:
         """Redibuja todo en una sola escritura: el encabezado al tamaño más grande que entra, debajo las últimas líneas
         fijas y el bloque vivo. No borra la pantalla entera (en Windows, `ESC[2J` pasa por ConPTY y se ve en blanco en
-        medio del arrastre): cada fila se borra justo antes de escribirla y al final se borra lo que sobra. Si el
+        medio del arrastre): las filas del encabezado se sobrescriben y al final se borra lo que sobra. Si el
         encabezado no entra, queda en pausa (solo lo de debajo, sin región de scroll) y vuelve en el próximo cambio de
         tamaño que le deje lugar."""
         self._last_relayout_at = self.now()
