@@ -247,6 +247,18 @@ class CheckDeckTests(unittest.TestCase):
         ))
         self.assertEqual(check_deck.check_deck(self.root), [])
 
+    def test_signed_url_placeholders_pass_and_real_signatures_fail(self):
+        base = "https://storage.example.invalid/demo.jpg?X-Amz-Date=20261211&X-Amz-Signature="
+        for placeholder in ("$SIGNATURE", "redacted"):
+            with self.subTest(placeholder=placeholder):
+                rendered = self.first_slide.read_text(encoding="utf-8")
+                self.inject(deck_components.request_panel("GET", base + placeholder, []))
+                self.assertEqual(check_deck.check_deck(self.root), [])
+                self.first_slide.write_text(rendered, encoding="utf-8")
+        self.inject(deck_components.request_panel("GET", base + "9f86d081884c7d659a2feaa0c55ad015", []))
+        messages = " ".join(problem.message for problem in check_deck.check_deck(self.root))
+        self.assertIn("URL firmada: 9f86", messages)
+
     def test_escaped_payload_examples_are_not_resources(self):
         self.inject(deck_components.response_panel("200 OK", "", '{"html": "<img src=local.jpg>"}', "contract"))
         self.assertEqual(check_deck.check_deck(self.root), [])

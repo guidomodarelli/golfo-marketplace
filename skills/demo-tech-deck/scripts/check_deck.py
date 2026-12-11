@@ -34,6 +34,7 @@ RESOURCE_REFERENCES = (
     ("url() de CSS sin incrustar", re.compile(r"""url\(\s*["']?\s*(?!data:|#)[^"')\s]""", re.I)),
 )
 HTML_TAG = re.compile(r"<[^>]+>")
+INLINE_TAG = re.compile(r"</?(?:span|wbr)\b[^>]*>", re.I)
 # CSS real de la slide: bloques <style> (los atributos style= ya están dentro de las etiquetas).
 STYLE_BLOCK = re.compile(r"<style\b[^>]*>(.*?)</style>", re.I | re.S)
 # Valor de un header: un placeholder <TOKEN> entero o texto hasta un espacio, comilla o etiqueta HTML.
@@ -46,7 +47,8 @@ SECRET_PATTERNS = (
     ("clave de acceso de AWS", re.compile(r"\b((?:AKIA|ASIA)[0-9A-Z]{16})\b")),
     ("token de GitHub", re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b")),
     ("clave de API sk-", re.compile(r"\b(sk-[A-Za-z0-9_-]{20,})\b")),
-    ("URL firmada", re.compile(r"[?&]((?:X-Amz-Signature|X-Goog-Signature|Signature|sig)=[^&\s'\"<>]+)", re.I)),
+    # Se captura solo el valor de la firma, así un placeholder («=$SIGNATURE», «=redacted») pasa.
+    ("URL firmada", re.compile(r"[?&](?:X-Amz-Signature|X-Goog-Signature|Signature|sig)=([^&\s'\"<>]+)", re.I)),
 )
 
 
@@ -127,7 +129,9 @@ def check_slide(path, expected_index, expected_total):
             problems.append(Problem(location, f"{label}: la slide debe ser autocontenida (incrustá el recurso como data URI)"))
     # Texto visible (sin etiquetas, así «<span>X-Api-Key</span>: valor» queda «X-Api-Key: valor»)
     # y HTML completo decodificado (para los atributos, como el cURL de data-curl).
-    visible_text = html.unescape(HTML_TAG.sub("", without_images))
+    # <span> y <wbr> son de línea y se quitan sin separar; el resto de las etiquetas deja un salto
+    # de línea, así el texto de dos elementos vecinos no se pega (una firma seguida del botón).
+    visible_text = html.unescape(HTML_TAG.sub("\n", INLINE_TAG.sub("", without_images)))
     problems += _secret_problems(location, (visible_text, html.unescape(without_images)))
     return problems, title
 
