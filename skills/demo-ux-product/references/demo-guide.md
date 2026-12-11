@@ -10,6 +10,7 @@ Cada campo es una fila de la ficha de [`assets/demo-plan-template.md`](../assets
 | Operación | Quién maneja la demo, punto de inicio y tiempo disponible. |
 | Build y ambiente | Versión que abrió el operador, destino que alcanzó y configuración relevante. |
 | Cuenta de prueba | Identificador sintético, permisos, estado previo y forma de reiniciarlo. |
+| Permisos | Si el recorrido pide sesión o un rol: qué se comprobó con la cuenta sintética en prueba y cuándo. Si no los usa, «No aplica» con el motivo. |
 | Evidencia | Caso, resultado observado, versión o fecha y origen. Identificá simulaciones y diferencias. |
 | Contingencia | Evidencia alternativa o salida para el paso más frágil. |
 
@@ -27,4 +28,4 @@ Cada campo es una fila de la ficha de [`assets/demo-plan-template.md`](../assets
 
 En una demo de reservas, el objetivo es que la audiencia vea cómo elegir y confirmar un horario. El operador abre el build de prueba con una cuenta sintética que tiene un turno disponible. La confirmación muestra el estado «Reservado». Si el turno se consume durante el ensayo, se repone el dato de prueba o se usa otra cuenta preparada.
 
-Para mostrar un aviso de notificación, el equipo puede usar un fixture aislado de ese servicio mientras conserva el recorrido de reserva en prueba. Declará esa diferencia antes de mostrarla. Si el fixture no se puede aislar, mostrale a la audiencia una grabación anterior identificada por fecha y versión, o contá el comportamiento esperado y dejalo pendiente.
+Para mostrar un aviso de notificación, el equipo puede usar un fixture aislado de ese servicio mientras conserva el recorrido de reserva en prueba. Declará esa diferencia antes de mostrarla. En el plan, su evidencia dice `Simula: servicio de notificaciones; Cubre: demo-reservas-01, reserva confirmada; Aislamiento: ensayo 2026-12-10, demo-reservas-02 siguió recibiendo el servicio real`. Un fixture anotado solo como «Fixture preparado» no dice qué se simuló ni si quedó aislado, así que no entra en el vivo. Si el fixture no se puede aislar, mostrale a la audiencia una grabación anterior identificada por fecha y versión, o contá el comportamiento esperado y dejalo pendiente.

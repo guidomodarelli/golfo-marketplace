@@ -4,7 +4,8 @@ Uso: python3 -B -I scripts/check_deck.py <carpeta-del-deck>
 
 La carpeta contiene slides/*.html y, opcionalmente, titles.json. Comprueba:
 - cada slide es autocontenida: no carga imágenes, estilos, scripts ni fuentes desde la red ni
-  desde archivos locales; solo admite recursos incrustados como data URI;
+  desde archivos locales; solo admite recursos incrustados como data URI, también en cada
+  candidato de srcset (imágenes JPEG, PNG, WebP, GIF, AVIF o SVG en base64);
 - cada slide tiene un único lienzo, un <title> y el contador «n / total» correcto;
 - titles.json, si existe, coincide en cantidad y orden con los <title>;
 - no quedan secretos en el texto: tokens Bearer, cookies, JWT, claves de AWS, GitHub o API,
@@ -16,6 +17,7 @@ Solo usa la librería estándar de Python (3.9 o posterior).
 """
 import argparse
 import html
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
@@ -33,6 +35,7 @@ RESOURCE_REFERENCES = (
     ("@import en CSS", re.compile(r"@import\b", re.I)),
     ("url() de CSS sin incrustar", re.compile(r"""url\(\s*["']?\s*(?!data:|#)[^"')\s]""", re.I)),
 )
+EMBEDDED_IMAGE = re.compile(r"data:image/(?:jpeg|png|webp|gif|avif|svg\+xml);base64,[A-Za-z0-9+/=]+$", re.I)
 HTML_TAG = re.compile(r"<[^>]+>")
 INLINE_TAG = re.compile(r"</?(?:span|wbr)\b[^>]*>", re.I)
 # CSS real de la slide: bloques <style> (los atributos style= ya están dentro de las etiquetas).
@@ -42,7 +45,8 @@ HEADER_VALUE = r"(<[^<>\s]*>|[^\s'\"\\<>;]+)"
 PLACEHOLDER = re.compile(r"^(?:<[^>]*>|\$\{?\w+\}?|\{\{.*\}\}|x{3,}|\*{3,}|\.{3}|…|redacted|placeholder)$", re.I)
 SECRET_PATTERNS = (
     ("token Bearer", re.compile(r"\bBearer\s+" + HEADER_VALUE, re.I)),
-    ("header de API key", re.compile(r"\b(?:X-Api-Key|Api-Key|X-Auth-Token)\s*:\s*" + HEADER_VALUE, re.I)),
+    # La comilla opcional cubre el header dentro de un JSON: «"X-Api-Key": "valor"».
+    ("header de API key", re.compile(r"\b(?:X-Api-Key|Api-Key|X-Auth-Token)[\"']?\s*:\s*[\"']?" + HEADER_VALUE, re.I)),
     ("JWT", re.compile(r"\b(eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]+)")),
     ("clave de acceso de AWS", re.compile(r"\b((?:AKIA|ASIA)[0-9A-Z]{16})\b")),
     ("token de GitHub", re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b")),
@@ -54,8 +58,70 @@ SECRET_PATTERNS = (
 
 # Un header Cookie lleva pares nombre=valor separados por «;»: cada valor se evalúa por separado.
 # Un valor entre comillas dobles es una unidad: la comilla no corta el header.
-COOKIE_HEADER = re.compile(r"\b(?:Set-)?Cookie\s*:\s*((?:\"[^\"\r\n]*\"|[^\r\n'\"\\])+)", re.I)
+COOKIE_HEADER = re.compile(r"\b(?:Set-)?Cookie[\"']?\s*:\s*((?:\"[^\"\r\n]*\"|[^\r\n'\"\\])+)", re.I)
 COOKIE_ATTRIBUTES = {"path", "domain", "expires", "max-age", "samesite", "secure", "httponly", "partitioned"}
+
+
+def srcset_urls(value):
+    """Devuelve las URL de un srcset según el algoritmo de HTML: la URL llega hasta el primer espacio.
+
+    Una data URI lleva comas adentro («data:image/png;base64,…»), así que no se puede cortar por coma.
+    """
+    urls, position = [], 0
+    while position < len(value):
+        while position < len(value) and (value[position].isspace() or value[position] == ","):
+            position += 1
+        start = position
+        while position < len(value) and not value[position].isspace():
+            position += 1
+        url = value[start:position]
+        if not url:
+            break
+        stripped = url.rstrip(",")
+        urls.append(stripped)
+        if stripped != url:
+            continue  # la coma final cierra el candidato sin descriptores
+        depth = 0
+        while position < len(value):  # descriptores («2x», «640w») hasta la coma del candidato
+            character = value[position]
+            depth += character == "("
+            depth -= character == ")"
+            position += 1
+            if character == "," and depth <= 0:
+                break
+    return urls
+
+
+class _SrcsetCollector(HTMLParser):
+    """Junta los srcset reales de <img> y <source>; un «srcset=» escrito dentro de otro atributo no cuenta."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.values = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("img", "source"):
+            self.values += [value or "" for name, value in attrs if name == "srcset"]
+
+    handle_startendtag = handle_starttag
+
+
+def _srcset_problems(location, raw):
+    """Informa cada candidato de srcset que no es una imagen incrustada en un formato soportado."""
+    problems = []
+    collector = _SrcsetCollector()
+    collector.feed(raw)
+    collector.close()
+    for value in collector.values:
+        for url in srcset_urls(value):
+            if EMBEDDED_IMAGE.match(url):
+                continue
+            if url.lower().startswith("data:"):
+                detail = f"srcset con una data URI de formato no soportado ({url[:30]}…): usá JPEG, PNG, WebP, GIF, AVIF o SVG en base64"
+            else:
+                detail = f"srcset con un recurso sin incrustar ({url[:60]}): la slide debe ser autocontenida"
+            problems.append(Problem(location, detail))
+    return problems
 
 
 class Problem(NamedTuple):
@@ -75,7 +141,7 @@ def _cookie_values(text):
             name, separator, value = pair.strip().partition("=")
             if not separator or name.strip().lower() in COOKIE_ATTRIBUTES:
                 continue
-            yield value.strip().strip('"')
+            yield value.strip().strip('"').strip()
 
 
 def _secret_problems(location, texts):
@@ -127,6 +193,7 @@ def check_slide(path, expected_index, expected_total):
     for label, pattern in RESOURCE_REFERENCES:
         if pattern.search(rendered_markup):
             problems.append(Problem(location, f"{label}: la slide debe ser autocontenida (incrustá el recurso como data URI)"))
+    problems += _srcset_problems(location, raw)
     # Texto visible (sin etiquetas, así «<span>X-Api-Key</span>: valor» queda «X-Api-Key: valor»)
     # y HTML completo decodificado (para los atributos, como el cURL de data-curl).
     # <span> y <wbr> son de línea y se quitan sin separar; el resto de las etiquetas deja un salto

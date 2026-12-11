@@ -10,7 +10,7 @@ Desde la carpeta de la skill:
 python3 -B -I examples/offline_deck.py ./demo-local
 ```
 
-Verificá el resultado con `python3 -B -I scripts/check_deck.py ./demo-local` (sale con 1 y lista cada problema si una slide carga recursos sin incrustar (remotos o archivos locales), si los títulos o el contador no coinciden o si queda un secreto sin reemplazar por un placeholder como `<TOKEN>` o `$TOKEN`). Abrí `demo-local/slides/slide-01.html` en un navegador. Genera cinco HTML y `titles.json`. Todos los datos son sintéticos, incluso la captura que ilustra los puntos numerados. El cURL ilustrativo usa un dominio reservado. El script no ejecuta requests ni publica.
+Verificá el resultado con `python3 -B -I scripts/check_deck.py ./demo-local` (sale con 1 y lista cada problema si una slide carga recursos sin incrustar (remotos o archivos locales, también en `srcset`, que solo acepta imágenes JPEG, PNG, WebP, GIF, AVIF o SVG en base64), si los títulos o el contador no coinciden o si queda un secreto sin reemplazar por un placeholder como `<TOKEN>` o `$TOKEN`). Abrí `demo-local/slides/slide-01.html` en un navegador. Genera seis HTML y `titles.json`. Todos los datos son sintéticos, incluso la captura que ilustra los puntos numerados. El cURL ilustrativo usa un dominio reservado. El script no ejecuta requests ni publica.
 
 Si el agente no tiene Python, puede leer esta referencia y componer el guion con los mismos bloques; entregá el guion y avisá que quedó pendiente generar el HTML. Si tiene Python pero no navegador, puede generar las slides y dejar pendiente la revisión visual. Publicar es un paso independiente, sujeto a las herramientas y autorización de la sesión.
 
@@ -26,8 +26,20 @@ Cada función devuelve un fragmento HTML, salvo `configure` y `curl_text`. Compo
 | Mapa HTTP | `endpoint_map(endpoints)` | `Endpoint(step, action, method, path, service, evidence)`. Paso como texto, método HTTP en mayúsculas (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD` u `OPTIONS`) y evidencia `real` o `contract`. Marcá `real` cuando exista captura asociada. |
 | Pedido y respuesta | `request_panel(method, url, headers, body=None, curl=None, label="Copiar cURL")`, `response_panel(status, meta, text, source, capture=...)` | Headers como pares `(nombre, valor)` y body como texto. `pretty(objeto)` formatea JSON. El botón copia un comando para shells POSIX. Usá datos aprobados para difusión y placeholders para credenciales. El panel `real` deriva método, estado, entorno y fecha de la captura; `contract` usa el estado ilustrativo. |
 | Notas y composición | `columns(left, right, wide_right=False)`, `stack(*fragments, title="", subtitle="", compact=False)`, `card(title, body_html)`, `chips(*labels, html_labels=())`, `callout(text="", warning=False, body_html="")`, `code(value)` | Componé HTML generado por otros componentes. Usá `code` para texto técnico y `callout` para decisiones sobre evidencia o datos omitidos. |
+| Datos entre pasos | `data_flow(links)` | `DataLink(value, source, target, note="")`: el parámetro, de dónde sale (una pantalla o el campo de una respuesta, como `GET /v1/slots · slots[].id`) y qué pedido o decisión alimenta. Una fila por dato relevante; sin filas da `ValueError`. |
 | Telemetría | `telemetry_table(tracks)` | `Track(path, kind, description, is_new=False)`. `kind` suele ser «Vista» o «Evento». El componente marca los tracks agregados con «Nuevo». |
 
 Los campos de texto se escapan al renderizar. Parámetros de composición como `body`, `body_html`, `description_html`, `html_labels`, `thumbnails`, `extra` y `lead` aceptan HTML de confianza escrito para la slide o devuelto por los componentes. Para mostrar texto externo dentro de esos fragmentos, escapalo con `esc` o `code`. Revisá visualmente desbordes cuando una captura o un payload sea largo.
+
+## Importar una captura ya obtenida
+
+`scripts/import_capture.py` lee un archivo HAR local (la exportación de las herramientas de desarrollo o de un proxy) y no ejecuta pedidos. Elegí la entrada con `--match "MÉTODO /ruta"` y los campos de la respuesta con `--keep` (rutas con puntos; un número indexa listas: `slots.0.id`):
+
+```bash
+python3 -B -I scripts/import_capture.py examples/sample-capture.har --environment test \
+  --match "POST /v1/reservations" --keep reservation_id --keep status --output extracto.json
+```
+
+El JSON resultante trae `capture` (los metadatos de `response_panel(..., "real", capture=...)`), `request` (método, URL sin credenciales ni query string y solo los headers `Accept`, `Content-Type` e `Idempotency-Key`) y `excerpt` (los campos pedidos; un cuerpo en base64 se decodifica antes). Sale con 1 si el entorno no es de prueba, si un campo no existe o si el extracto parece llevar un secreto. Renderizá el panel con `response_panel("", "", pretty(extract["excerpt"]), "real", capture=extract["capture"])`. `examples/sample-capture.har` es sintético. Las capturas reales quedan en tu extensión local, fuera del checkout publicado.
 
 Para evidencia REAL, pasá solamente metadatos sanitizados obtenidos con una herramienta externa autorizada: `status`, `method`, `environment` (dev, lab, qa, release, staging o test), `captured_at` (ISO 8601 con zona, `Z` incluida), `body_retained` y `body_received`. Un 401/403 se rotula «Intento bloqueado». Si no tenés evidencia, usá `contract` y explicá la procedencia. Una entrada inválida da `ValueError` con la función y el valor rechazado: corregí el dato, no lo fuerces a `contract` para esquivar el error.

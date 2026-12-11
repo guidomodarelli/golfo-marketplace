@@ -11,17 +11,19 @@ Los datos de este ejemplo son sintéticos.
 | Operación | Opera Ana desde la lista de horarios; 3 minutos. |
 | Build y ambiente | Build 1.4.2 (abc1234) contra el ambiente de test, región sur. |
 | Cuenta de prueba | demo-reservas-01, rol cliente, un turno libre el jueves 10:30; se repone con el seed de turnos. |
+| Permisos | Rol cliente con demo-reservas-01 en test: inicia sesión y confirma turnos, sin acceso a la agenda del local; comprobado el 2026-12-10. |
 | Evidencia | Ensayo del 2026-12-10 sobre el build 1.4.2; grabación anterior del aviso del 2026-12-08. |
 | Contingencia | Si falla la confirmación, cuenta demo-reservas-02 preparada o la grabación del 2026-12-08. |
 
 ## Recorridos
 
 Estados válidos: `verificado en prueba`, `fixture aislado`, `evidencia previa` o `pendiente`.
+La evidencia de un `fixture aislado` lleva `Simula: …; Cubre: …; Aislamiento: …`; sin esos datos queda fuera de «En vivo».
 
 | Recorrido | Estado | Evidencia | Contingencia |
 |---|---|---|---|
 | Confirmar un horario libre | verificado en prueba | Ensayo 2026-12-10, build 1.4.2 | Cuenta demo-reservas-02 |
-| Aviso de notificación enviada | fixture aislado | Notificaciones simuladas solo para demo-reservas-01 | Grabación 2026-12-08, build 1.4.1 |
+| Aviso de notificación enviada | fixture aislado | Simula: servicio de notificaciones; Cubre: demo-reservas-01, reserva confirmada; Aislamiento: ensayo 2026-12-10, demo-reservas-02 siguió recibiendo el servicio real | Grabación 2026-12-08, build 1.4.1 |
 | Horario ocupado | evidencia previa | Grabación 2026-12-08, build 1.4.1 | Explicar el comportamiento esperado |
 | Cancelar la reserva | pendiente | Sin ensayo todavía | |
 

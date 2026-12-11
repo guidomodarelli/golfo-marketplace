@@ -68,6 +68,15 @@ class Endpoint(NamedTuple):
     evidence: str
 
 
+class DataLink(NamedTuple):
+    """Un dato que viaja entre pasos: de dónde sale y qué pedido o decisión alimenta."""
+
+    value: str
+    source: str
+    target: str
+    note: str = ""
+
+
 class Track(NamedTuple):
     path: str
     kind: str
@@ -207,6 +216,7 @@ pre{margin:0;padding:3px 12px 9px;font-size:13px;line-height:1.42;color:#D7E0F0;
 .track-table tr.new td{background:#FFF1F7;border-color:#F9A8D4}
 .track-table tr.new td:first-child{border-left:6px solid #DB2777}
 .track-table td code{font-size:15px}
+.data-flow .flow-note{margin-top:4px;font-size:14px;color:#64748B}
 """
 
 SCRIPT = """<script>
@@ -358,6 +368,24 @@ def telemetry_table(tracks):
         '<table class="deck-table track-table"><thead><tr><th scope="col">Track</th>'
         '<th scope="col">Tipo</th><th scope="col">Cuándo y qué envía</th>'
         '<th scope="col">Cambio</th></tr></thead>'
+        f'<tbody>{"".join(rows)}</tbody></table>'
+    )
+
+
+def data_flow(links):
+    """Tabla de DataLink: cada parámetro relevante, de dónde sale y qué llamada o decisión alimenta."""
+    if not links:
+        raise _invalid("data_flow", "se necesita al menos un DataLink", links)
+    rows = []
+    for link_entry in links:
+        note = f'<div class="flow-note">{esc(link_entry.note)}</div>' if link_entry.note else ""
+        rows.append(
+            f'<tr><td class="mono">{esc(link_entry.value)}</td><td>{esc(link_entry.source)}</td>'
+            f'<td>{esc(link_entry.target)}{note}</td></tr>'
+        )
+    return (
+        '<table class="deck-table track-table data-flow"><thead><tr><th scope="col">Dato</th>'
+        '<th scope="col">Sale de</th><th scope="col">Alimenta</th></tr></thead>'
         f'<tbody>{"".join(rows)}</tbody></table>'
     )
 

@@ -56,15 +56,56 @@ class PlanRuleTests(unittest.TestCase):
         self.assertIn("«Confirmar un horario libre»: la evidencia necesita fecha", found)
         self.assertIn("«Horario ocupado»: estado «listo» no válido", found)
 
-    def test_requires_declared_fixture_and_contingency_except_for_pending(self):
-        text = self.template.replace(
-            "| Aviso de notificación enviada | fixture aislado | Notificaciones simuladas solo para demo-reservas-01 | Grabación 2026-12-08, build 1.4.1 |",
-            "| Aviso de notificación enviada | fixture aislado | | |",
-        )
-        found = messages(text)
-        self.assertIn("declará qué dependencia se simuló", found)
+    def fixture_row(self, evidence, contingency="Grabación 2026-12-08, build 1.4.1"):
+        """Plan de la plantilla con otra evidencia (y contingencia) en el recorrido con fixture."""
+        lines = self.template.splitlines()
+        index = next(i for i, line in enumerate(lines) if line.startswith("| Aviso de notificación enviada |"))
+        lines[index] = f"| Aviso de notificación enviada | fixture aislado | {evidence} | {contingency} |"
+        return "\n".join(lines) + "\n"
+
+    def test_requires_contingency_except_for_pending(self):
+        found = messages(self.fixture_row(
+            "Simula: notificaciones; Cubre: demo-reservas-01; Aislamiento: ensayo 2026-12-10", contingency="",
+        ))
         self.assertIn("«Aviso de notificación enviada»: falta la contingencia", found)
         self.assertNotIn("«Cancelar la reserva»", found)
+
+    def test_fixture_described_only_as_prepared_stays_out_of_live(self):
+        with tempfile.TemporaryDirectory() as folder:
+            plan = Path(folder) / "plan.md"
+            plan.write_text(self.fixture_row("Fixture preparado"), encoding="utf-8")
+            exit_code, stdout, stderr = run_cli(plan)
+        self.assertEqual(exit_code, 1)
+        self.assertIn("En vivo: Confirmar un horario libre\n", stdout)
+        self.assertIn("Fuera del vivo por datos de fixture faltantes: Aviso de notificación enviada", stdout)
+        for missing in ("«Simula:»", "«Cubre:»", "«Aislamiento:»"):
+            self.assertIn(missing, stderr)
+
+    def test_fixture_isolation_needs_rehearsal_date_or_version(self):
+        found = messages(self.fixture_row(
+            "Simula: notificaciones; Cubre: demo-reservas-01; Aislamiento: el fixture solo responde a esa cuenta",
+        ))
+        self.assertIn("falta «Aislamiento:»", found)
+        self.assertNotIn("«Simula:»", found)
+
+    def test_fixture_with_complete_evidence_is_shown_live(self):
+        plan_text = self.fixture_row(
+            "Simula: pasarela de pagos; Cubre: caso tarjeta rechazada de demo-reservas-01; "
+            "Aislamiento: ensayo del build 1.4.2, la cuenta demo-reservas-02 siguió en la pasarela de test",
+        )
+        problems, by_state = check_demo_plan.check_plan(plan_text)
+        self.assertEqual(problems, [])
+        self.assertEqual(by_state[check_demo_plan.FIXTURE], ["Aviso de notificación enviada"])
+
+    def test_permissions_need_a_rehearsal_check_or_not_applicable(self):
+        unchecked = self.template.replace(
+            "comprobado el 2026-12-10. |", "pendiente de revisar. |",
+        )
+        self.assertIn("«Permisos»: indicá cuándo se comprobaron", messages(unchecked))
+        lines = self.template.splitlines()
+        index = next(i for i, line in enumerate(lines) if line.startswith("| Permisos |"))
+        lines[index] = "| Permisos | No aplica: la pantalla es pública y no pide sesión. |"
+        self.assertNotIn("Permisos", messages("\n".join(lines)))
 
     def test_checks_script_moments_and_opening_length(self):
         text = self.template.replace("| 45 s |", "| 2 min |").replace(

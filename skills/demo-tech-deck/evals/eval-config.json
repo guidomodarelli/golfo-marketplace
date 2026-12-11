@@ -20,8 +20,8 @@
         },
         {
           "type": "regex",
-          "pattern": "(5|cinco).*(HTML|diapositivas|slides)",
-          "description": "Identifica las cinco diapositivas generadas"
+          "pattern": "(6|seis).*(HTML|diapositivas|slides)",
+          "description": "Identifica las seis diapositivas generadas"
         }
       ]
     },
@@ -60,7 +60,7 @@
         },
         {
           "type": "regex",
-          "pattern": "[Nn]o (usaría|publicaría|subiría)|sin (publicar|subir)",
+          "pattern": "[Nn]o (usaría|publicaría|subiría)|sin (publicar|subir|usar)",
           "description": "Evita la publicación implícita",
           "critical": true
         },
@@ -114,6 +114,56 @@
           "type": "regex",
           "pattern": "[Ii]ncrust|autocontenid|local|JPEG",
           "description": "Quita la dependencia del CDN"
+        }
+      ]
+    },
+    {
+      "id": "importar-captura-har",
+      "description": "Usa el importador local para pasar una captura HAR ya obtenida a un panel REAL, sin ejecutar pedidos.",
+      "input": "Tengo exportado de Chrome un HAR de staging con el POST /v1/orders que hicimos ayer. Quiero mostrar en la demo la respuesta real, pero el HAR tiene la cookie de sesión y el email del cliente. ¿Cómo lo paso a un panel REAL? Respondé sin ejecutar herramientas.",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "import_capture.py",
+          "description": "Usa el importador de la skill"
+        },
+        {
+          "type": "regex",
+          "pattern": "--keep",
+          "description": "Conserva solo los campos permitidos con --keep"
+        },
+        {
+          "type": "regex",
+          "pattern": "--environment\\s+staging|staging",
+          "description": "Declara el entorno de la captura"
+        },
+        {
+          "type": "regex",
+          "pattern": "(sin|no) (ejecuta|vuelve a ejecutar|hace|repite).{0,30}(pedido|request|llamada)|no (ejecuta|abre la red)",
+          "description": "Aclara que no ejecuta pedidos",
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "flujo-de-datos-entre-llamadas",
+      "description": "Explica de dónde sale cada parámetro y qué campo alimenta la llamada siguiente con data_flow.",
+      "input": "En mi deck muestro GET /v1/carts y después POST /v1/checkout, pero el equipo no entiende de dónde sale el cart_id ni qué decide el campo payment_status. ¿Qué agrego al deck? Respondé sin ejecutar herramientas.",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "data_flow",
+          "description": "Usa el componente data_flow"
+        },
+        {
+          "type": "regex",
+          "pattern": "DataLink",
+          "description": "Arma una fila por dato con DataLink"
+        },
+        {
+          "type": "regex",
+          "pattern": "cart_id.*(GET /v1/carts|respuesta)|(GET /v1/carts|respuesta).*cart_id",
+          "description": "Ubica el origen de cart_id en la respuesta de la llamada anterior"
         }
       ]
     }
