@@ -11,7 +11,7 @@ Cargar esta referencia al armar el primer lanzador de un proyecto, al cambiar su
 5. [Usar los módulos en un CLI de Node](#5-usar-los-módulos-en-un-cli-de-node)
 6. [Usar los módulos en un CLI de Python](#6-usar-los-módulos-en-un-cli-de-python)
 7. [Otros lenguajes](#7-otros-lenguajes)
-7. [Verificar](#7-verificar)
+8. [Verificar](#8-verificar)
 
 ## 1. Los scripts
 
@@ -25,7 +25,7 @@ Cargar esta referencia al armar el primer lanzador de un proyecto, al cambiar su
 | `pinned-header.mjs` | El encabezado fijo arriba, animado toda la corrida, con F2 y Shift+F2 y la elección guardada |
 | `demo.mjs` | El ejemplo completo para copiar: encabezado fijo, una lista, una confirmación y pasos con spinner |
 
-La carpeta de la skill puede estar instalada en una caché de solo lectura: los scripts nunca escriben al lado suyo. Para usarlos en un proyecto, copiar `effects.mjs`, `keyboard.mjs` y `pinned-header.mjs` (en Python, `console.py`, `effects.py`, `keyboard.py` y `pinned_header.py`) a la carpeta de helpers de consola del proyecto, sin cambiarles la lógica.
+La carpeta de la skill puede estar instalada en una caché de solo lectura: los scripts nunca escriben al lado suyo. Para usarlos en un proyecto, copiar siempre `omarchy.json` junto al módulo del encabezado, además de `effects.mjs`, `keyboard.mjs` y `pinned-header.mjs` (en Python, `console.py`, `effects.py`, `keyboard.py` y `pinned_header.py`) a la carpeta de helpers de consola del proyecto, sin cambiarles la lógica.
 
 ## 2. Elegir el efecto: la galería
 
@@ -50,6 +50,10 @@ Sin terminal interactiva la galería sale con código 2 y un error claro. No sim
 - **Mismo lienzo para todos los efectos** (`uniformSize: true`, también en la galería): todos los efectos usan el lienzo del margen más grande, en filas y en columnas, así el wordmark no se mueve al cambiar de efecto, ni de alto ni de costado, y los pasos de abajo no saltan.
 
 ## 4. Encabezado fijo y F2
+
+- **F2 / Shift+F2** recorren los efectos. **F4** cambia la paleta del nombre sin tocar los colores de estados y preguntas. Ambas elecciones detienen la rotación. Solo la elección explícita del efecto se guarda.
+- **F3** alterna manual y automático. El modo inicial es manual salvo que se pase `automatic` al constructor (en las demos, `--auto`). El modo automático avanza un efecto y una paleta cada 12 segundos de encabezado visible, sin escrituras de configuración. El ciclo incluye el tema del proyecto y las 24 paletas de Omarchy 4.0.0.alpha instaladas al preparar el catálogo. `omarchy.json` contiene, en orden, accent, cyan, green, yellow, red y magenta de cada `themes/*/colors.toml`. Son combinaciones del lanzador, no una dependencia del salvapantallas de Omarchy.
+- **Parpadeo.** El módulo omite filas idénticas, sobrescribe antes de limpiar el sobrante y agrupa cada actualización en una escritura sincronizada (DEC 2026). Probar también en terminales que ignoran esa secuencia. No envolver cada cuadro en otro borrado ni agregar otro temporizador.
 
 Para scripts largos, de varios pasos o con preguntas en el medio, donde el brillo de la espera de arranque se corta enseguida. El encabezado queda arriba, animado toda la corrida, y el resto de la salida hace scroll debajo (`ESC[top;bottomr`).
 
@@ -133,10 +137,10 @@ keyboard.start()  # siempre: es el único lector de las preguntas, haya o no enc
 
 Los kits de PowerShell y bash de terminal.md traen el brillo; para otro efecto ahí, portar solo el elegido desde `effects.mjs` (su `frame` y el lienzo de medios bloques) a la función de brillo del kit, con su mismo contrato de espera. En esos dos, el encabezado fijo y F2 no están: el efecto se cambia con el flag `--launcher-effect`.
 
-## 7. Verificar
+## 8. Verificar
 
 - `pnpm run test:vivid-launcher` corre los tests de tamaños, efectos, teclado, encabezado fijo y galería, y la paridad Node ↔ Python del encabezado (`tests/launcher-parity.test.mjs`: los mismos pasos tienen que escribir los mismos bytes; `LAUNCHER_PYTHON` elige el Python, la CI prueba el 3.9).
 - En una pseudoconsola real (ConPTY en Windows, `script` o un PTY en Linux y macOS), correr `demo.mjs --fast` y apretar F2 durante un paso, en la lista, partido en dos lecturas (`ESC O` y después `Q`) y en la confirmación: las cuatro tienen que cambiar el efecto y el script tiene que terminar con código 0.
-- Con 10 filas, `pin()` no fija el encabezado y el script sigue igual; al agrandar la ventana, el encabezado aparece.
+- Con `--auto`, probar F3 sobre la lista, F4 con la confirmación abierta y la vuelta a manual. Con 10 filas, `pin()` no fija el encabezado y el script sigue igual; al agrandar la ventana, el encabezado aparece.
 - Achicar la ventana hasta que el encabezado no entre y volver a agrandarla, también arrastrando rápido el borde: el encabezado vuelve, sin restos de filas partidas, con las últimas líneas y la pregunta en su lugar.
 - Con `NO_COLOR`, un pipe o sin TTY: una línea de texto, sin escapes, sin animación ni F2.

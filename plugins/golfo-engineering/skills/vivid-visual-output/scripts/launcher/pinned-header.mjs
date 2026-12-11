@@ -14,8 +14,8 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LARGEST_SIZE, LAUNCHER_EFFECTS, RESET, createAnimation, fittingCanvas, foreground, physicalRows } from './effects.mjs';
-import { F2_KEYS, SHIFT_F2_KEYS } from './keyboard.mjs';
+import { DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LARGEST_SIZE, LAUNCHER_EFFECTS, RESET, createAnimation, fittingCanvas, foreground, physicalRows, visibleWidth } from './effects.mjs';
+import { F2_KEYS, F3_KEYS, F4_KEYS, SHIFT_F2_KEYS } from './keyboard.mjs';
 
 /** Filas que tienen que quedar libres para los pasos; si no, no se fija el encabezado. */
 export const MINIMUM_SCROLL_ROWS = 8;
@@ -32,6 +32,17 @@ export function canPinHeader(stream = process.stdout, env = process.env) {
   if (!stream.isTTY || env.NO_COLOR || env.TERM === 'dumb' || env.CI) return false;
   return (stream.getColorDepth?.(env) ?? 1) >= REQUIRED_COLOR_DEPTH;
 }
+/** Solo rota mientras el encabezado está visible. El primer tema siempre es el del proyecto. */
+export const ROTATION_MS = 12000;
+const PALETTES = JSON.parse(readFileSync(new URL('./omarchy.json', import.meta.url), 'utf8'));
+const PALETTE_NAMES = ['proyecto', ...Object.keys(PALETTES)];
+
+function paletteTheme(name, project) {
+  if (name === 'proyecto') return project;
+  const gradient = PALETTES[name].map((hex) => hex.slice(1).match(/../g).map((channel) => parseInt(channel, 16)));
+  return { ...project, gradient, ember: gradient.slice(-3) };
+}
+
 const CHIP_BACKGROUND = [44, 62, 70];
 const NOTICE_MARK = '✦';
 /** Ancho de la línea de meta cuando el stream no informa columnas. */
@@ -50,7 +61,6 @@ export const TRANSCRIPT_MAXIMUM_LINES = 1000;
 const SEQUENCES = {
   hideCursor: `${ESCAPE}?25l`,
   showCursor: `${ESCAPE}?25h`,
-  clearScreen: `${ESCAPE}2J${ESCAPE}H`,
   clearLine: `${ESCAPE}2K`,
   home: `${ESCAPE}H`,
   eraseBelow: `${ESCAPE}J`,
@@ -135,6 +145,7 @@ export function createPinnedHeader({
   effect,
   configFile,
   theme = DEFAULT_THEME,
+  automatic = false,
   effects = LAUNCHER_EFFECTS,
   stream = process.stdout,
   env = process.env,
@@ -148,6 +159,7 @@ export function createPinnedHeader({
   const chip = (key) => `${ESCAPE}48;2;${CHIP_BACKGROUND.join(';')}m${ESCAPE}1m${foreground(theme.highlight)} ${key} ${RESET}`;
 
   const state = {
+    automatic, palette: 0, nextRotation: 0, previous: [],
     effectName: effect, pinned: false, animation: null, settled: null, rows: 0, size: null, loadedSize: null, startedAt: 0, timer: null, notice: null,
     wanted: false, lastRelayoutAt: -Infinity, resizeTimer: null, transcript: [], partialLine: '', liveLines: [], liveRows: 0,
     alternate: false, printedLines: 0, linesBeforeAlternate: 0,
@@ -160,11 +172,17 @@ export function createPinnedHeader({
    */
   function metaLine() {
     const notice = state.notice && now() < state.notice.until ? state.notice : null;
-    const suffix = notice ?? { plain: ' F2  cambia el encabezado', text: `${chip('F2')} ${muted('cambia el encabezado')}` };
+    const mode = state.automatic ? 'auto' : 'manual';
+    const palette = PALETTE_NAMES[state.palette];
+    const suffix = notice ?? {
+      plain: ` F2  ${state.effectName}  F3  ${mode}  F4  ${palette}`,
+      text: `${chip('F2')} ${muted(state.effectName)} ${chip('F3')} ${accent(mode)} ${chip('F4')} ${muted(palette)}`,
+    };
+    const compact = { plain: `  F2 F3 ${mode} F4`, text: `  ${muted('F2 F3')} ${accent(mode)} ${muted('F4')}` };
     const versionPart = { plain: `v${version}`, text: accent(`v${version}`) };
     const descriptionPart = { plain: ` · ${description}`, text: ` ${muted(`· ${description}`)}` };
     const suffixPart = { plain: `   ${suffix.plain}`, text: `   ${suffix.text}` };
-    const candidates = [[versionPart, descriptionPart, suffixPart], [versionPart, suffixPart], [versionPart, descriptionPart], [versionPart]];
+    const candidates = [[versionPart, descriptionPart, suffixPart], [versionPart, suffixPart], [versionPart, compact], [versionPart, descriptionPart], [versionPart]];
     const plainWidth = (parts) => parts.reduce((total, part) => total + [...part.plain].length, 0);
     const columns = stream.columns ?? MAXIMUM_META_COLUMNS;
     const fitting = candidates.find((parts) => plainWidth(parts) <= columns) ?? [versionPart];
@@ -174,9 +192,22 @@ export function createPinnedHeader({
   // Sin espacios al final: una fila más corta que la ventana es una fila menos que la terminal parte al achicarla.
   const headerLines = (frame) => ['', ...frame, metaLine(), ''].map((line) => line.replace(/ +$/, ''));
 
-  function draw(frame) {
-    const body = headerLines(frame).map((line, index) => `${SEQUENCES.moveTo(index + 1)}${SEQUENCES.clearLine}${line}`).join('');
-    stream.write(`${SEQUENCES.saveCursor}${body}${SEQUENCES.restoreCursor}`);
+  // Sobrescribir primero evita un destello incluso si la terminal ignora DEC 2026.
+  function paintRow(index, line) {
+    const tail = visibleWidth(line) < stream.columns ? `${ESCAPE}K` : '';
+    return `${SEQUENCES.moveTo(index + 1)}${line}${tail}`;
+  }
+
+  function draw(frame, prefix = '', setup = '') {
+    const lines = headerLines(frame);
+    let body = '';
+    for (const [index, line] of lines.entries()) {
+      if (state.previous[index] === line) continue;
+      body += paintRow(index, line);
+    }
+    if (!body) return;
+    state.previous = lines;
+    stream.write(`${prefix}${SEQUENCES.beginSynchronizedUpdate}${setup}${SEQUENCES.saveCursor}${body}${SEQUENCES.restoreCursor}${SEQUENCES.endSynchronizedUpdate}`);
   }
 
   /**
@@ -192,8 +223,9 @@ export function createPinnedHeader({
     // otro efecto arranca de cero.
     if (effectName !== state.effectName || !state.animation) state.startedAt = now();
     state.effectName = effectName;
-    state.animation = createAnimation(effectName, canvas, theme, { random });
-    state.settled = createAnimation('quieto', canvas, theme, { random });
+    const activeTheme = paletteTheme(PALETTE_NAMES[state.palette], theme);
+    state.animation = createAnimation(effectName, canvas, activeTheme, { random });
+    state.settled = createAnimation('quieto', canvas, activeTheme, { random });
     state.rows = headerLines(state.settled.frame(0)).length;
     return true;
   }
@@ -202,22 +234,53 @@ export function createPinnedHeader({
     stream.write(`${SEQUENCES.saveCursor}${SEQUENCES.scrollRegion(state.rows + 1, stream.rows)}${SEQUENCES.restoreCursor}`);
   }
 
-  function switchEffect(step) {
+  /** Un solo reloj para animar y rotar. Los cambios automáticos nunca escriben en disco. */
+  function tick() {
     if (!state.pinned) return;
-    const index = effects.indexOf(state.effectName);
-    const nextName = effects[(index + step + effects.length) % effects.length];
-    const previousRows = state.rows;
-    if (!load(nextName)) return;
+    if (state.automatic && now() >= state.nextRotation) changeVariant(1, true, true);
+    else draw(state.animation.frame(now() - state.startedAt));
+  }
+
+  function toggleMode() {
+    if (!state.pinned) return;
+    state.automatic = !state.automatic;
+    state.nextRotation = now() + ROTATION_MS;
+    state.notice = null;
+    draw(state.animation.frame(now() - state.startedAt));
+  }
+
+  function switchEffect(step) {
+    changeVariant(step, false, false);
+  }
+
+  function rememberEffect(nextName) {
     try {
-      if (configFile) saveEffect(configFile, nextName);
+      saveEffect(configFile, nextName);
       const detail = `· ${EFFECTS[nextName].description} · guardado`;
       state.notice = { plain: `${NOTICE_MARK} ${nextName} ${detail}`, text: `${paint(theme.highlight, NOTICE_MARK)} ${accent(nextName)} ${muted(detail)}`, until: now() + SWITCH_NOTICE_MS };
     } catch (writeError) {
       const warning = `⚠ no pude guardar la elección (${writeError.code ?? writeError.message})`;
       state.notice = { plain: warning, text: paint(WARNING_COLOR, warning), until: now() + SWITCH_NOTICE_MS };
     }
+  }
+
+  function changeVariant(step, advancePalette, rotating) {
+    if (!state.pinned) return;
+    const index = effects.indexOf(state.effectName);
+    const nextName = effects[(index + step + effects.length) % effects.length];
+    const previousRows = state.rows;
+    const previousPalette = state.palette;
+    if (advancePalette) state.palette = (previousPalette + 1) % PALETTE_NAMES.length;
+    if (!load(nextName)) {
+      state.palette = previousPalette;
+      return;
+    }
+    state.nextRotation = now() + ROTATION_MS;
+    state.automatic = rotating;
+    state.notice = null;
+    if (!advancePalette && configFile) rememberEffect(nextName);
     if (state.rows !== previousRows) setScrollRegion();
-    draw(state.animation.frame(0));
+    draw(state.animation.frame(now() - state.startedAt));
   }
 
   // ── Lo que se ve debajo: líneas fijas y el bloque vivo ─────────────────────────────────────────────────────
@@ -236,19 +299,24 @@ export function createPinnedHeader({
     if (state.transcript.length > TRANSCRIPT_MAXIMUM_LINES) state.transcript.splice(0, state.transcript.length - TRANSCRIPT_MAXIMUM_LINES);
   }
 
+  function writeLive(text) {
+    const body = `${eraseLive()}${text}${drawLive()}`;
+    stream.write(state.alternate ? `${SEQUENCES.beginSynchronizedUpdate}${body}${SEQUENCES.endSynchronizedUpdate}` : body);
+  }
+
   /**
    * Deja texto fijo debajo del encabezado (líneas completas, terminadas en `\n`) y vuelve a dibujar el bloque vivo
    * debajo. Es lo que se reescribe si la ventana cambia de tamaño.
    */
   function print(text) {
     remember(text);
-    stream.write(`${eraseLive()}${text}${drawLive()}`);
+    writeLive(text);
   }
 
   /** Reemplaza el bloque que se redibuja en su lugar (un spinner, una pregunta); `live([])` lo borra. */
   function live(lines) {
     state.liveLines = [...lines];
-    stream.write(`${eraseLive()}${drawLive()}`);
+    writeLive('');
   }
 
   /** Las últimas líneas fijas que entran en `availableRows` filas, para reescribirlas en una pantalla limpia. */
@@ -284,9 +352,8 @@ export function createPinnedHeader({
   function startAnimation() {
     state.pinned = true;
     clearInterval(state.timer);
-    state.timer = setInterval(() => {
-      draw(state.animation.frame(now() - state.startedAt));
-    }, FRAME_MS);
+    state.nextRotation = now() + ROTATION_MS;
+    state.timer = setInterval(tick, FRAME_MS);
   }
 
   function pauseAnimation() {
@@ -330,6 +397,7 @@ export function createPinnedHeader({
    */
   function relayout() {
     state.lastRelayoutAt = now();
+    state.previous = [];
     const fits = loadLargestFitting();
     // Si el encabezado nunca apareció y sigue sin entrar, la pantalla normal queda como está: el script escribe ahí
     // sin redibujo, y `unpin()` no tiene nada que devolver (ni el cursor).
@@ -340,7 +408,8 @@ export function createPinnedHeader({
     let output = `${SEQUENCES.beginSynchronizedUpdate}${fits ? enterAlternateScreen() : ''}`;
     output += `${SEQUENCES.resetScrollRegion}${SEQUENCES.hideCursor}${SEQUENCES.home}`;
     if (fits) {
-      output += headerLines(state.animation.frame(now() - state.startedAt)).map((line, index) => `${SEQUENCES.moveTo(index + 1)}${row(line)}`).join('');
+      state.previous = headerLines(state.animation.frame(now() - state.startedAt));
+      output += state.previous.map((line, index) => paintRow(index, line)).join('');
       output += `${SEQUENCES.scrollRegion(state.rows + 1, stream.rows)}${SEQUENCES.moveTo(state.rows + 1)}`;
     }
     const liveRows = state.liveLines.length ? physicalRows(state.liveLines, stream.columns) : 0;
@@ -376,10 +445,10 @@ export function createPinnedHeader({
     }
     if (!load(state.effectName)) return false;
     if ((stream.rows ?? 0) - state.rows < MINIMUM_SCROLL_ROWS) return false;
-    stream.write(`${enterAlternateScreen()}${SEQUENCES.clearScreen}${SEQUENCES.hideCursor}`);
-    stream.write(`${SEQUENCES.scrollRegion(state.rows + 1, stream.rows)}${SEQUENCES.moveTo(state.rows + 1)}`);
+    state.previous = [];
     state.size = state.loadedSize;
-    draw(state.animation.frame(0));
+    const setup = `${SEQUENCES.hideCursor}${SEQUENCES.scrollRegion(state.rows + 1, stream.rows)}${SEQUENCES.moveTo(state.rows + 1)}`;
+    draw(state.animation.frame(0), enterAlternateScreen(), setup);
     startAnimation();
     return true;
   }
@@ -406,6 +475,7 @@ export function createPinnedHeader({
     pin,
     unpin,
     switchEffect,
+    tick,
     print,
     live,
     /** Escribe tal cual, sin guardarlo: no se reescribe después de un cambio de tamaño. */
@@ -421,6 +491,8 @@ export function createPinnedHeader({
     },
     /** Para registrar en la sesión de teclado: `keyboard.addShortcuts(keys, action)` por cada par. */
     shortcuts: [
+      { keys: F3_KEYS, action: toggleMode },
+      { keys: F4_KEYS, action: () => changeVariant(0, true, false) },
       { keys: F2_KEYS, action: () => switchEffect(1) },
       { keys: SHIFT_F2_KEYS, action: () => switchEffect(-1) },
     ],

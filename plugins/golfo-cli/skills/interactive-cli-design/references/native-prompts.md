@@ -188,6 +188,8 @@ Sin color (o donde no se puede redibujar) no se borran líneas: las opciones van
 
 ## Teclas globales: una sola sesión de teclado
 
+Con encabezado fijo, registrar todos los pares de `header.shortcuts` en el único lector. En Node, pasar sus secuencias a `shortcuts` de la sesión. En Python, adaptar cada diccionario con `Shortcut(tuple(item["keys"]), item["action"])`. Si ya se usa el lector del lanzador, seguir la demo de `vivid-visual-output` (plugin `golfo-engineering`, `references/launcher.md`), sin abrir otra sesión. F2, F3 y F4 actúan arriba incluso dentro de un filtro. Verificar que una tecla partida entre lecturas conserve texto, selección y foco. Los prompts sobrescriben cada fila antes de borrar el sobrante para evitar parpadeos.
+
 Un atajo que vale en todo el script (F2 para cambiar el encabezado, `?` para la ayuda) necesita que el teclado se lea siempre, también mientras corre un paso o se responde una pregunta:
 
 - **Se entra en modo crudo una vez**, al arrancar, y se sale una vez, al terminar o en la limpieza del corte. Ninguna pregunta lo apaga y vuelve a prender.

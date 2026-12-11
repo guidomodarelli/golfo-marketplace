@@ -111,6 +111,13 @@ describe('teclas', () => {
     assert.equal(rest, '');
   });
 
+  it('separa F3 y F4 partidos sin contaminar el filtro', () => {
+    for (const pair of ['\x1bOR\x1bOS', '\x1b[13~\x1b[14~', '\x1b[[C\x1b[[D']) {
+      const { keys, rest } = splitKeys('a' + pair.slice(0, -1));
+      const tail = splitKeys(rest + pair.slice(-1) + 'b').keys;
+      assert.deepEqual([...keys, ...tail].map((key) => key.text || key.name), ['a', 'f3', 'f4', 'b']);
+    }
+  });
   it('reconoce F2 en las variantes de xterm, VT220 y la consola de Linux', () => {
     for (const sequence of ['\x1bOQ', '\x1b[12~', '\x1b[[B']) assert.equal(splitKeys(sequence).keys[0].name, 'f2');
     assert.equal(describeKey('\x1b[1;2Q').name, 'shift+f2');

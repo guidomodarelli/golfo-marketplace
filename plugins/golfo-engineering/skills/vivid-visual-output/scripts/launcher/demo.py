@@ -3,7 +3,7 @@
 (también mientras se responde una pregunta) y pasos con spinner que hacen scroll debajo. Las preguntas se dibujan con
 la misma sesión de teclado, sin `input()`. Versión de Python de `demo.mjs`, con el mismo recorrido y la misma salida.
 
-Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--fast]
+Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto] [--fast]
   --fast   pasos de 150 ms (para probarlo en una pseudoconsola)
 Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.
 """
@@ -38,12 +38,13 @@ ARROW_DOWN = "\x1b[B"
 SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 SPINNER_INTERVAL_MS = 80
 COLORS = {"success": (120, 210, 140), "chip": (44, 62, 70)}
-OPTIONS = {"name": {"type": "string", "default": TOOL_NAME}, "launcher-effect": {"type": "string"}, "fast": {"type": "boolean"},
+OPTIONS = {"name": {"type": "string", "default": TOOL_NAME}, "launcher-effect": {"type": "string"}, "auto": {"type": "boolean"}, "fast": {"type": "boolean"},
            "help": {"type": "boolean", "short": "h"}}
 USAGE = (
-    "Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--fast]\n"
+    "Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto] [--fast]\n"
     f"  --name <nombre>             nombre del wordmark (default: {TOOL_NAME})\n"
     f"  --launcher-effect <efecto>  efecto del encabezado: {', '.join(LAUNCHER_EFFECTS)}\n"
+    "  --auto                      rota efectos y paletas (F3 modo, F2 efecto, F4 paleta)\n"
     "  --fast                      pasos de 150 ms (para probarlo en una pseudoconsola)\n"
     "  -h, --help                  muestra esta ayuda\n"
     "Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.\n"
@@ -117,7 +118,7 @@ class Demo:
         except ValueError as effect_error:
             sys.stderr.write(f"✖ {effect_error}\n")
             sys.exit(EXIT_USAGE)
-        self.header = create_pinned_header(options["name"], TOOL_VERSION, TOOL_DESCRIPTION, effect, config_file=self.config_file, theme=THEME, stream=stream)
+        self.header = create_pinned_header(options["name"], TOOL_VERSION, TOOL_DESCRIPTION, effect, config_file=self.config_file, theme=THEME, automatic=options.get("auto", False), stream=stream)
         self.keyboard = create_keyboard(on_interrupt=self.interrupt)
         for shortcut in self.header.shortcuts:
             self.keyboard.add_shortcuts(shortcut["keys"], shortcut["action"])

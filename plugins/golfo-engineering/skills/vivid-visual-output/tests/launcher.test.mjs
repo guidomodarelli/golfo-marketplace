@@ -11,7 +11,7 @@ import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { EFFECTS, LAUNCHER_EFFECTS, MAXIMUM_HEADER_COLUMNS, canDrawWordmark, createAnimation, fittingCanvas, physicalRows } from '../scripts/launcher/effects.mjs';
 import { F2_KEYS, SHIFT_F2_KEYS, createKeyboard, splitKeys } from '../scripts/launcher/keyboard.mjs';
-import { MINIMUM_SCROLL_ROWS, RESIZE_REDRAW_MS, RESIZE_SETTLE_MS, canPinHeader, createPinnedHeader, launcherConfigFile, readSavedEffect, resolveEffect, saveEffect } from '../scripts/launcher/pinned-header.mjs';
+import { ROTATION_MS, MINIMUM_SCROLL_ROWS, RESIZE_REDRAW_MS, RESIZE_SETTLE_MS, canPinHeader, createPinnedHeader, launcherConfigFile, readSavedEffect, resolveEffect, saveEffect } from '../scripts/launcher/pinned-header.mjs';
 
 const ESC = String.fromCharCode(27);
 const GALLERY = fileURLToPath(new URL('../scripts/launcher/gallery.mjs', import.meta.url));
@@ -187,6 +187,43 @@ describe('encabezado fijo', () => {
   }
   // env vacío: fuera de CI y con color, aunque los tests corran en la CI.
   const makeHeader = (stream, options = {}) => createPinnedHeader({ name: 'release-status', version: '1.0.0', description: 'Prueba.', effect: 'brillo', stream, env: {}, ...options });
+
+  test('omite cuadros idénticos, sincroniza los cambios y rota sin guardar ni pisar el prompt', () => {
+    const stream = fakeTerminal(100, 40);
+    const configFile = join(temporaryDirectory(), 'launcher.json');
+    saveEffect(configFile, 'brillo');
+    let time = 0;
+    const header = makeHeader(stream, { configFile, now: () => time });
+    const press = (key) => header.shortcuts.find(({ keys }) => keys.includes(key)).action();
+    try {
+      header.pin();
+      header.live(['¿Confirmás?']);
+      stream.output = '';
+      header.tick();
+      assert.equal(stream.output, '');
+      press('\x1bOR');
+      assert.match(stream.output, /auto/);
+      stream.output = '';
+      time = ROTATION_MS - 1;
+      header.tick();
+      assert.equal(header.effectName, 'brillo');
+      time++;
+      header.tick();
+      assert.equal(header.effectName, 'chispas');
+      assert.match(stream.output, /anduril-bluechip/);
+      assert.ok(stream.output.startsWith(`${ESC}[?2026h`) && stream.output.endsWith(`${ESC}[?2026l`));
+      assert.doesNotMatch(stream.output, /\x1b\[2[JK]|Confirmás/);
+      press('\x1bOS');
+      assert.match(stream.output, /manual/);
+      assert.match(stream.output, /catppuccin/);
+      time += ROTATION_MS;
+      header.tick();
+      assert.equal(header.effectName, 'chispas');
+      assert.equal(readSavedEffect(configFile), 'brillo');
+    } finally {
+      header.unpin();
+    }
+  });
 
   test('fija la región de scroll debajo del encabezado y la devuelve al soltarlo', () => {
     const stream = fakeTerminal(100, 40);

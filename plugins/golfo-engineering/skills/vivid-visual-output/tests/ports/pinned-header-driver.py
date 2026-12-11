@@ -61,6 +61,10 @@ def run(scenario):
         elif command == "resize":
             stream.columns, stream.rows = step[1], step[2]
             header.on_resize()
+        elif command == "tick":
+            header.tick()
+        elif command == "key":
+            next(shortcut for shortcut in header.shortcuts if step[1] in shortcut["keys"])["action"]()
         elif command == "switch":
             header.switch_effect(step[1])
         elif command == "unpin":

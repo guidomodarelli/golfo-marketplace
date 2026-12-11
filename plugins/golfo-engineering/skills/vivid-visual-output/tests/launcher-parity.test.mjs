@@ -43,6 +43,8 @@ function runNode(scenario) {
       else if (command === 'print') header.print(values[0]);
       else if (command === 'live') header.live(values[0]);
       else if (command === 'resize') { [stream.columns, stream.rows] = values; stream.emit('resize'); }
+      else if (command === 'tick') header.tick();
+      else if (command === 'key') header.shortcuts.find(({ keys }) => keys.includes(values[0])).action();
       else if (command === 'switch') header.switchEffect(values[0]);
       else if (command === 'unpin') header.unpin();
       else throw new Error(`launcher-parity: paso desconocido ${command}`);
@@ -68,6 +70,13 @@ function firstDifference(expected, actual) {
 }
 
 const SCENARIOS = [
+  {
+    title: 'F3 rota todas las paletas con una pregunta abierta, F4 vuelve a manual',
+    name: 'deploy', columns: 100, rows: 40,
+    steps: [['pin'], ['live', ['¿Publicar?']], ['key', '\x1bOR'],
+      ...Array.from({ length: 25 }, () => [['advance', 12000], ['tick']]).flat(),
+      ['key', '\x1bOS'], ['advance', 12000], ['tick'], ['unpin']],
+  },
   {
     title: 'fija, escribe, pregunta y suelta',
     name: 'release-status', columns: 100, rows: 40,
