@@ -16,6 +16,8 @@ extracto parece contener un secreto (mismo control que check_deck.py). Sale con 
 extracto. Solo usa la librería estándar de Python (3.9 o posterior).
 """
 import argparse
+import base64
+import binascii
 import json
 from pathlib import Path
 import sys
@@ -48,6 +50,14 @@ def _select_entry(entries, match):
     raise CaptureError(f"ninguna entrada coincide con --match {match!r}")
 
 
+def _host_and_port(url):
+    """Autoridad de la URL sin credenciales: solo host y puerto."""
+    host = url.hostname or ""
+    if ":" in host:  # IPv6
+        host = f"[{host}]"
+    return f"{host}:{url.port}" if url.port else host
+
+
 def _field(document, dotted_path):
     """Devuelve el valor en una ruta con puntos; los segmentos numéricos indexan listas."""
     current = document
@@ -72,9 +82,21 @@ def import_capture(har, environment, match=None, keep=()):
         raise CaptureError("el archivo no es un HAR con log.entries")
     entry = _select_entry(entries, match)
     request, response = entry.get("request", {}), entry.get("response", {})
-    body_text = response.get("content", {}).get("text") or ""
+    content = response.get("content", {})
+    body_text = content.get("text") or ""
+    if body_text and str(content.get("encoding", "")).lower() == "base64":
+        try:
+            body_text = base64.b64decode(body_text, validate=True).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError, ValueError) as decode_error:  # ValueError: texto no ASCII
+            raise CaptureError("content.text dice estar en base64 pero no se pudo decodificar como UTF-8") from decode_error
+    # Un HAR puede omitir content.text aunque el servidor haya mandado cuerpo: lo dicen los tamaños.
+    body_received = bool(body_text) or any(
+        isinstance(size, int) and size > 0 for size in (content.get("size"), response.get("bodySize"))
+    )
     excerpt = {}
     if keep:
+        if not body_text:
+            raise CaptureError("la captura no conserva el cuerpo de la respuesta: no se pueden extraer campos con --keep")
         try:
             body = json.loads(body_text)
         except ValueError as parse_error:
@@ -88,11 +110,12 @@ def import_capture(har, environment, match=None, keep=()):
             "environment": environment,
             "captured_at": entry.get("startedDateTime"),
             "body_retained": bool(excerpt),
-            "body_received": bool(body_text),
+            "body_received": body_received,
         },
         "request": {
             "method": request.get("method", "").upper(),
-            "url": urlunsplit((url.scheme, url.netloc, url.path, "", "")),
+            # Sin usuario ni clave («https://usuario:clave@host»), sin query string ni fragmento.
+            "url": urlunsplit((url.scheme, _host_and_port(url), url.path, "", "")),
             "headers": [
                 [header["name"], header["value"]]
                 for header in request.get("headers", [])

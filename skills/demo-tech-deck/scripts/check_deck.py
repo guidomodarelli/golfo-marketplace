@@ -17,6 +17,7 @@ Solo usa la librería estándar de Python (3.9 o posterior).
 """
 import argparse
 import html
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
@@ -34,8 +35,6 @@ RESOURCE_REFERENCES = (
     ("@import en CSS", re.compile(r"@import\b", re.I)),
     ("url() de CSS sin incrustar", re.compile(r"""url\(\s*["']?\s*(?!data:|#)[^"')\s]""", re.I)),
 )
-# Atributo srcset de <img> o <source>; se analiza aparte porque lista varios candidatos.
-SRCSET_ATTRIBUTE = re.compile(r"""\bsrcset\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", re.I)
 EMBEDDED_IMAGE = re.compile(r"data:image/(?:jpeg|png|webp|gif|avif|svg\+xml);base64,[A-Za-z0-9+/=]+$", re.I)
 HTML_TAG = re.compile(r"<[^>]+>")
 INLINE_TAG = re.compile(r"</?(?:span|wbr)\b[^>]*>", re.I)
@@ -46,7 +45,8 @@ HEADER_VALUE = r"(<[^<>\s]*>|[^\s'\"\\<>;]+)"
 PLACEHOLDER = re.compile(r"^(?:<[^>]*>|\$\{?\w+\}?|\{\{.*\}\}|x{3,}|\*{3,}|\.{3}|…|redacted|placeholder)$", re.I)
 SECRET_PATTERNS = (
     ("token Bearer", re.compile(r"\bBearer\s+" + HEADER_VALUE, re.I)),
-    ("header de API key", re.compile(r"\b(?:X-Api-Key|Api-Key|X-Auth-Token)\s*:\s*" + HEADER_VALUE, re.I)),
+    # La comilla opcional cubre el header dentro de un JSON: «"X-Api-Key": "valor"».
+    ("header de API key", re.compile(r"\b(?:X-Api-Key|Api-Key|X-Auth-Token)[\"']?\s*:\s*[\"']?" + HEADER_VALUE, re.I)),
     ("JWT", re.compile(r"\b(eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]+)")),
     ("clave de acceso de AWS", re.compile(r"\b((?:AKIA|ASIA)[0-9A-Z]{16})\b")),
     ("token de GitHub", re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b")),
@@ -58,7 +58,7 @@ SECRET_PATTERNS = (
 
 # Un header Cookie lleva pares nombre=valor separados por «;»: cada valor se evalúa por separado.
 # Un valor entre comillas dobles es una unidad: la comilla no corta el header.
-COOKIE_HEADER = re.compile(r"\b(?:Set-)?Cookie\s*:\s*((?:\"[^\"\r\n]*\"|[^\r\n'\"\\])+)", re.I)
+COOKIE_HEADER = re.compile(r"\b(?:Set-)?Cookie[\"']?\s*:\s*((?:\"[^\"\r\n]*\"|[^\r\n'\"\\])+)", re.I)
 COOKIE_ATTRIBUTES = {"path", "domain", "expires", "max-age", "samesite", "secure", "httponly", "partitioned"}
 
 
@@ -92,20 +92,35 @@ def srcset_urls(value):
     return urls
 
 
+class _SrcsetCollector(HTMLParser):
+    """Junta los srcset reales de <img> y <source>; un «srcset=» escrito dentro de otro atributo no cuenta."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.values = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("img", "source"):
+            self.values += [value or "" for name, value in attrs if name == "srcset"]
+
+    handle_startendtag = handle_starttag
+
+
 def _srcset_problems(location, raw):
     """Informa cada candidato de srcset que no es una imagen incrustada en un formato soportado."""
     problems = []
-    for tag in HTML_TAG.findall(raw):
-        for match in SRCSET_ATTRIBUTE.finditer(tag):
-            value = html.unescape(next(group for group in match.groups() if group is not None))
-            for url in srcset_urls(value):
-                if EMBEDDED_IMAGE.match(url):
-                    continue
-                if url.lower().startswith("data:"):
-                    detail = f"srcset con una data URI de formato no soportado ({url[:30]}…): usá JPEG, PNG, WebP, GIF, AVIF o SVG en base64"
-                else:
-                    detail = f"srcset con un recurso sin incrustar ({url[:60]}): la slide debe ser autocontenida"
-                problems.append(Problem(location, detail))
+    collector = _SrcsetCollector()
+    collector.feed(raw)
+    collector.close()
+    for value in collector.values:
+        for url in srcset_urls(value):
+            if EMBEDDED_IMAGE.match(url):
+                continue
+            if url.lower().startswith("data:"):
+                detail = f"srcset con una data URI de formato no soportado ({url[:30]}…): usá JPEG, PNG, WebP, GIF, AVIF o SVG en base64"
+            else:
+                detail = f"srcset con un recurso sin incrustar ({url[:60]}): la slide debe ser autocontenida"
+            problems.append(Problem(location, detail))
     return problems
 
 
@@ -126,7 +141,7 @@ def _cookie_values(text):
             name, separator, value = pair.strip().partition("=")
             if not separator or name.strip().lower() in COOKIE_ATTRIBUTES:
                 continue
-            yield value.strip().strip('"')
+            yield value.strip().strip('"').strip()
 
 
 def _secret_problems(location, texts):

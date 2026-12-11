@@ -1,5 +1,6 @@
 """Pruebas del importador de capturas HAR, con el archivo sintético del ejemplo y sin red."""
 from contextlib import redirect_stderr, redirect_stdout
+import base64
 import copy
 import io
 import json
@@ -71,6 +72,43 @@ class ImportCaptureTests(unittest.TestCase):
         har["log"]["entries"][1]["response"]["content"]["text"] = json.dumps({"token": "Bearer 9f8e7d6c5b4a3210"})
         with self.assertRaisesRegex(import_capture.CaptureError, "parece contener un secreto"):
             import_capture.import_capture(har, "test", "POST /v1/reservations", ["token"])
+
+    def test_request_url_drops_user_credentials(self):
+        har = copy.deepcopy(self.har)
+        har["log"]["entries"][1]["request"]["url"] = "https://demo:private-password@reservas.example.invalid:8443/v1/reservations?x=1#f"
+        extract = import_capture.import_capture(har, "test", "POST /v1/reservations")
+        self.assertEqual(extract["request"]["url"], "https://reservas.example.invalid:8443/v1/reservations")
+        self.assertNotIn("private-password", json.dumps(extract))
+
+    def test_rejects_structured_header_secrets_in_the_excerpt(self):
+        har = copy.deepcopy(self.har)
+        har["log"]["entries"][1]["response"]["content"]["text"] = json.dumps(
+            {"headers": {"X-Api-Key": "private-key-123456", "Cookie": "session=private-session"}})
+        with self.assertRaisesRegex(import_capture.CaptureError, "header de API key.*header Cookie|header Cookie.*header de API key"):
+            import_capture.import_capture(har, "test", "POST /v1/reservations", ["headers"])
+
+    def test_decodes_base64_bodies_and_reports_invalid_encoding(self):
+        har = copy.deepcopy(self.har)
+        content = har["log"]["entries"][1]["response"]["content"]
+        content["text"] = base64.b64encode(content["text"].encode("utf-8")).decode("ascii")
+        content["encoding"] = "base64"
+        extract = import_capture.import_capture(har, "test", "POST /v1/reservations", ["reservation_id"])
+        self.assertEqual(extract["excerpt"], {"reservation_id": "demo-42"})
+        content["text"] = "no es base64 válido!"
+        with self.assertRaisesRegex(import_capture.CaptureError, "no se pudo decodificar"):
+            import_capture.import_capture(har, "test", "POST /v1/reservations", ["reservation_id"])
+
+    def test_body_sizes_mark_an_omitted_body_as_received(self):
+        har = copy.deepcopy(self.har)
+        response = har["log"]["entries"][1]["response"]
+        response["content"] = {"mimeType": "application/json", "size": 120}
+        extract = import_capture.import_capture(har, "test", "POST /v1/reservations")
+        self.assertTrue(extract["capture"]["body_received"])
+        panel = deck_components.response_panel("", "", "", "real", capture=extract["capture"])
+        self.assertIn("Cuerpo omitido de la captura.", panel)
+        response["content"] = {"mimeType": "application/json", "size": 0}
+        response["bodySize"] = 0
+        self.assertFalse(import_capture.import_capture(har, "test", "POST /v1/reservations")["capture"]["body_received"])
 
     def test_cli_writes_the_extract_and_reports_errors_without_traceback(self):
         with tempfile.TemporaryDirectory() as folder:

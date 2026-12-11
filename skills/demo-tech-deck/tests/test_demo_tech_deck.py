@@ -313,6 +313,22 @@ class CheckDeckTests(unittest.TestCase):
         self.inject(deck_components.response_panel("200 OK", "", '{"html": "<img srcset=local.jpg>"}', "contract"))
         self.assertEqual(check_deck.check_deck(self.root), [])
 
+    def test_srcset_text_inside_other_attributes_is_not_checked(self):
+        self.inject(deck_components.request_panel(
+            "POST", "https://api.example.invalid/v1/pages", [("Content-Type", "application/json")],
+            body='{"html": "<img srcset=local.jpg>"}',
+        ))
+        self.assertEqual(check_deck.check_deck(self.root), [])
+
+    def test_flags_header_secrets_written_as_json_keys(self):
+        self.inject(deck_components.response_panel(
+            "200 OK", "", deck_components.pretty({"X-Api-Key": "private-key-123456", "Cookie": "session=private-session"}),
+            "contract",
+        ))
+        messages = " ".join(problem.message for problem in check_deck.check_deck(self.root))
+        self.assertIn("header de API key", messages)
+        self.assertIn("header Cookie: priv", messages)
+
     def test_srcset_urls_follow_the_html_parsing_rules(self):
         self.assertEqual(
             check_deck.srcset_urls("data:image/png;base64,AAA= 1x, a.jpg,b.jpg 2x,c.jpg"),
