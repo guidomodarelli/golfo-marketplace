@@ -391,7 +391,9 @@ def pretty(value, indent=0, inline_limit=64):
         flat = json.dumps(value, ensure_ascii=False)
         if len(flat) <= inline_limit:
             return flat
-        inner = ",\n".join(f'{pad}  {json.dumps(key, ensure_ascii=False)}: {pretty(item, indent + 1, inline_limit)}' for key, item in value.items())
+        # Releer el JSON aplica la conversión de claves de json.dumps (200 -> "200", None -> "null").
+        normalized = json.loads(flat)
+        inner = ",\n".join(f'{pad}  {json.dumps(key, ensure_ascii=False)}: {pretty(item, indent + 1, inline_limit)}' for key, item in normalized.items())
         return "{\n" + inner + "\n" + pad + "}"
     if isinstance(value, list):
         flat = json.dumps(value, ensure_ascii=False)

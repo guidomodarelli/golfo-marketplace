@@ -34,6 +34,8 @@ RESOURCE_REFERENCES = (
     ("url() de CSS sin incrustar", re.compile(r"""url\(\s*["']?\s*(?!data:|#)[^"')\s]""", re.I)),
 )
 HTML_TAG = re.compile(r"<[^>]+>")
+# CSS real de la slide: bloques <style> (los atributos style= ya están dentro de las etiquetas).
+STYLE_BLOCK = re.compile(r"<style\b[^>]*>(.*?)</style>", re.I | re.S)
 # Valor de un header: un placeholder <TOKEN> entero o texto hasta un espacio, comilla o etiqueta HTML.
 HEADER_VALUE = r"(<[^<>\s]*>|[^\s'\"\\<>;]+)"
 PLACEHOLDER = re.compile(r"^(?:<[^>]*>|\$\{?\w+\}?|\{\{.*\}\}|x{3,}|\*{3,}|\.{3}|…|redacted|placeholder)$", re.I)
@@ -49,7 +51,8 @@ SECRET_PATTERNS = (
 
 
 # Un header Cookie lleva pares nombre=valor separados por «;»: cada valor se evalúa por separado.
-COOKIE_HEADER = re.compile(r"\b(?:Set-)?Cookie\s*:\s*([^\r\n'\"\\]+)", re.I)
+# Un valor entre comillas dobles es una unidad: la comilla no corta el header.
+COOKIE_HEADER = re.compile(r"\b(?:Set-)?Cookie\s*:\s*((?:\"[^\"\r\n]*\"|[^\r\n'\"\\])+)", re.I)
 COOKIE_ATTRIBUTES = {"path", "domain", "expires", "max-age", "samesite", "secure", "httponly", "partitioned"}
 
 
@@ -70,7 +73,7 @@ def _cookie_values(text):
             name, separator, value = pair.strip().partition("=")
             if not separator or name.strip().lower() in COOKIE_ATTRIBUTES:
                 continue
-            yield value.strip()
+            yield value.strip().strip('"')
 
 
 def _secret_problems(location, texts):
@@ -116,8 +119,11 @@ def check_slide(path, expected_index, expected_total):
             location,
             f"el contador dice {counter.group(1)} / {counter.group(2)} y se esperaba {expected_index} / {expected_total}",
         ))
+    # Solo el markup y el CSS que el navegador carga: un ejemplo de payload escapado
+    # («&lt;img src=…&gt;» dentro de un panel) es texto, no una dependencia.
+    rendered_markup = "\n".join(HTML_TAG.findall(without_images) + STYLE_BLOCK.findall(without_images))
     for label, pattern in RESOURCE_REFERENCES:
-        if pattern.search(without_images):
+        if pattern.search(rendered_markup):
             problems.append(Problem(location, f"{label}: la slide debe ser autocontenida (incrustá el recurso como data URI)"))
     # Texto visible (sin etiquetas, así «<span>X-Api-Key</span>: valor» queda «X-Api-Key: valor»)
     # y HTML completo decodificado (para los atributos, como el cURL de data-curl).

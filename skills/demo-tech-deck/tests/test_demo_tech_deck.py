@@ -133,6 +133,12 @@ class ComponentTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "split_url: se esperaba una URL"):
             deck_components.request_panel("GET", "/v1/slots", [])
 
+    def test_pretty_quotes_non_string_keys_in_multiline_objects(self):
+        value = {200: "Successful response with the reservation identifier and confirmation status", 404: "Not found"}
+        rendered = deck_components.pretty(value)
+        self.assertIn("\n", rendered)
+        self.assertEqual(json.loads(rendered), {"200": value[200], "404": "Not found"})
+
     def test_head_command_uses_curl_head_option(self):
         command = deck_components.curl_text("HEAD", "https://api.example.invalid/v1/slots", [], None)
         self.assertEqual(shlex.split(command.replace("\\\n", " ")),
@@ -225,6 +231,25 @@ class CheckDeckTests(unittest.TestCase):
         messages = [problem.message for problem in check_deck.check_deck(self.root)]
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("header Cookie: a1b2", messages[0])
+
+    def test_flags_quoted_cookie_values(self):
+        for header in ("Cookie", "Set-Cookie"):
+            with self.subTest(header=header):
+                rendered = self.first_slide.read_text(encoding="utf-8")
+                self.inject(deck_components.request_panel(
+                    "GET", "https://api.example.invalid/v1/me", [(header, 'session="real-session-secret"')],
+                ))
+                messages = " ".join(problem.message for problem in check_deck.check_deck(self.root))
+                self.assertIn("header Cookie: real", messages)
+                self.first_slide.write_text(rendered, encoding="utf-8")
+        self.inject(deck_components.request_panel(
+            "GET", "https://api.example.invalid/v1/me", [("Cookie", 'session="<SESSION>"')],
+        ))
+        self.assertEqual(check_deck.check_deck(self.root), [])
+
+    def test_escaped_payload_examples_are_not_resources(self):
+        self.inject(deck_components.response_panel("200 OK", "", '{"html": "<img src=local.jpg>"}', "contract"))
+        self.assertEqual(check_deck.check_deck(self.root), [])
 
     def test_flags_local_resources_that_are_not_embedded(self):
         for fragment, label in (
