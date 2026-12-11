@@ -277,7 +277,7 @@ El workflow `.github/workflows/version-bump.yml` corre en cada pull request el j
 
 ### Validación del paquete portable (Hermes)
 
-El job `Shell suites` de `.github/workflows/tests.yml` corre `pnpm validate-portable-plugins`
+El shard `shell` de `Shell suites` de `.github/workflows/tests.yml` corre `pnpm validate-portable-plugins`
 (`scripts/validate-portable-plugins.js`). Falla si un plugin no tiene `plugin.json` portable en su
 raíz, si ese manifest no declara el schema de Agent Plugins v1, usa otro `name`, agrega campos
 fuera del spec o difiere en versión del manifest de Claude, si alguna `skills/*/SKILL.md` tiene
@@ -357,9 +357,14 @@ suites bash, exportá `TEST_TIMEOUT_SECONDS`.
 
 ### Qué corre la CI en cada PR
 
-El workflow `Tests` corre todo en cada PR, en cada push a `main` y con `workflow_dispatch`: `Shell suites` (`test:shell`,
-`compat:validate` y las suites de las demás skills) y `Emoji ports (macOS, Bash 3.2)`, la paridad de la versión de bash de
-los emojis de `vivid-visual-output` con `/bin/bash`. El check `Tests` exige que pasen las dos.
+El workflow [Tests](.github/workflows/tests.yml) corre completo en cada PR, en cada push a `main` y con `workflow_dispatch`.
+La matriz de Linux distribuye las suites de `package.json` por duración y dependencias. Para sumar una, agregar el nombre
+sin `test:` al campo `suites` de un solo shard. `pnpm run test:ci-shards` valida el reparto y la separación de los tests de emojis.
+El lanzador y el catálogo de emojis se prueban por separado, también localmente.
+
+En macOS se ejecutan en paralelo los drivers de paridad y el resto de la suite. Ambos usan el mismo patrón con filtros
+complementarios sobre el mismo archivo. Se conserva `/bin/bash` 3.2. El check agregado `Tests` exige que todas las partes
+de ambas matrices pasen aunque una falle o se cancele.
 
 ### Qué suite correr según el cambio
 
