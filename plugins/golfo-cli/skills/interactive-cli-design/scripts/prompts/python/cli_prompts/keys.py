@@ -13,6 +13,9 @@ KEY_SEQUENCES = {
     "down": ("\x1b[B", "\x1bOB"),
     "right": ("\x1b[C", "\x1bOC"),
     "left": ("\x1b[D", "\x1bOD"),
+    "pageUp": ("\x1b[5~",),
+    "pageDown": ("\x1b[6~",),
+    "f5": ("\x1b[15~", "\x1b[[E"),
     "home": ("\x1b[H", "\x1bOH", "\x1b[1~"),
     "end": ("\x1b[F", "\x1bOF", "\x1b[4~"),
     "delete": ("\x1b[3~",),
@@ -33,7 +36,7 @@ NAME_BY_SEQUENCE = {sequence: name for name, sequences in KEY_SEQUENCES.items() 
 
 WINDOWS_EXTENDED_KEY_PREFIXES = ("\x00", "\xe0")
 WINDOWS_EXTENDED_KEYS = {
-    "H": "up", "P": "down", "M": "right", "K": "left", "G": "home", "O": "end", "S": "delete",
+    "H": "up", "P": "down", "M": "right", "K": "left", "I": "pageUp", "Q": "pageDown", "?": "f5", "G": "home", "O": "end", "S": "delete",
     ";": "f1", "<": "f2", "=": "f3", ">": "f4", "U": "shift+f2",
 }
 

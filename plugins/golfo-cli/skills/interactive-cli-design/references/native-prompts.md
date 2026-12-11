@@ -18,7 +18,7 @@ Para cuando el proyecto no tiene librería de prompts y no conviene sumar una, o
 |---|---|
 | `scripts/prompts/node/` | `index.mjs` (lo que se importa), `prompts.mjs` (la sesión y los prompts), `keyboard.mjs` (modo crudo único), `keys.mjs` (teclas), `matching.mjs` (filtro y ventana), `legend.mjs`, `style.mjs` (capacidades y tema), `text.mjs` (ancho visible) y `example.mjs` |
 | `scripts/prompts/python/` | El paquete `cli_prompts/` con los mismos módulos y `example.py` |
-| `scripts/prompts/tests/` | Lógica pura (`logic.test.mjs`, `test_logic.py`) y escenarios en PTY real contra los dos ejemplos (`test_pty.py`, con `pty_harness.py`) |
+| `scripts/prompts/tests/` | Lógica pura (`logic.test.mjs`, `test_logic.py`) y escenarios en PTY real contra los dos ejemplos (`test_pty.py`, con `tools/cli-audit/pty_harness.py` del plugin) |
 
 Copiar la carpeta del stack al proyecto (por ejemplo a `src/prompts/` o `tool/cli_prompts/`) sin cambiarle la estructura, y leer el ejemplo del mismo stack: es un CLI completo con flags, paridad, error de exit 2 con todos los flags que faltan, pasos con spinner, atajo F2 y comando equivalente. Para verlo andar: `node scripts/prompts/node/example.mjs` o `python scripts/prompts/python/example.py`.
 

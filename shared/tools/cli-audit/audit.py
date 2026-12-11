@@ -1,0 +1,186 @@
+"""Linter de comportamiento para CLIs existentes. Ejecuta únicamente la orden indicada, sin shell."""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from pty_harness import KEYS, PTY_UNAVAILABLE_REASON, PtyProcess, ScreenEmulator
+from rules import BEGIN, RULES, Report, checklist, focused, launcher, machine, plain, terminal, toggled
+
+PROFILES = ("checklist", "launcher", "prompt256", "no-color", "pipe", "json", "ci", "dumb", "agent")
+SETTLE = 0.18
+ANIMATION_SAMPLE = 0.45
+
+
+def screen(process):
+    """Solo el área visible, sin historial ni prompts ya borrados."""
+    current = ScreenEmulator(process.rows, process.columns).feed(process.raw)
+    return "\n".join("".join(row).rstrip() for row in current.screen)
+
+
+def inspect_list(report, process):
+    before = screen(process)
+    checklist(report, before, process.raw)
+    if len(focused(before)) != 1:
+        return
+    for step in ("alternar", "restaurar"):
+        process.send("space", pause=SETTLE)
+        after = screen(process)
+        toggled(report, before, after, step)
+        before = after
+    if len([line for line in before.splitlines() if "◯ " in line or "◉ " in line]) > 1:
+        process.send("down", pause=SETTLE)
+        after = screen(process)
+        report.check("CLI006", len(focused(after)) == 1 and focused(after) != focused(before)
+                     and after.count("◉") == before.count("◉"), "mover")
+
+
+def inspect_header(report, process, prompt):
+    time.sleep(ANIMATION_SAMPLE)
+    launcher(report, process.raw)
+    process.send("f5", pause=SETTLE)
+    offset = len(process.raw)
+    time.sleep(ANIMATION_SAMPLE)
+    report.check("VIS009", "reanudar" in screen(process) and BEGIN + "\x1b7" not in process.raw[offset:], "pausa")
+    report.check("VIS011", prompt in screen(process), "pausa")
+
+
+def interactive(report, options, env):
+    if PTY_UNAVAILABLE_REASON:
+        raise ValueError(PTY_UNAVAILABLE_REASON)
+    process = PtyProcess(options.command, env=env, rows=options.rows, columns=options.columns)
+    try:
+        offset = 0
+        for number, (prompt, key) in enumerate(options.step, 1):
+            try:
+                offset = process.expect(prompt, options.timeout, after=offset)
+            except AssertionError:
+                report.check("CLI012", False, f"paso {number}")
+                return
+            process.send(key)
+        try:
+            process.expect(options.at, options.timeout, after=offset)
+        except AssertionError:
+            report.check("CLI012", False, "pregunta")
+            return
+        time.sleep(SETTLE)
+        visible = options.at in screen(process)
+        report.check("CLI012", visible, "pregunta")
+        if not visible:
+            return
+        if options.profile == "checklist":
+            inspect_list(report, process)
+        elif options.profile == "launcher":
+            inspect_header(report, process, options.at)
+        elif options.profile == "no-color":
+            plain(report, process.raw, options.columns, "NO_COLOR")
+        process.send("ctrl_c")
+        try:
+            report.check("CLI008", process.wait(options.timeout) == 130, "cancelar", actual=process.exit_code)
+        except AssertionError:
+            report.check("CLI011", False, "cancelar")
+        terminal(report, process.raw)
+    finally:
+        process.close()
+
+
+def execute(report, options):
+    env = dict(os.environ, COLUMNS=str(options.columns), LINES=str(options.rows))
+    if options.profile in ("checklist", "launcher", "prompt256", "no-color"):
+        env.update(TERM="xterm-256color", COLORTERM="truecolor", CI="0")
+        for variable in ("NO_COLOR", "FORCE_COLOR", "CI"):
+            env.pop(variable, None)
+        if options.profile == "no-color":
+            env["NO_COLOR"] = "1"
+        if options.profile == "prompt256":
+            env.pop("COLORTERM")
+            env["FORCE_COLOR"] = "2"
+        interactive(report, options, env)
+        return
+    if options.profile in ("ci", "dumb", "agent"):
+        env.update({"ci": {"CI": "1"}, "dumb": {"TERM": "dumb"}, "agent": {"AI_AGENT": "1"}}[options.profile])
+        if PTY_UNAVAILABLE_REASON:
+            raise ValueError(PTY_UNAVAILABLE_REASON)
+        process = PtyProcess(options.command, env=env, rows=options.rows, columns=options.columns)
+        try:
+            status = process.wait(options.timeout)
+            plain(report, process.raw, options.columns, options.profile)
+        finally:
+            process.close()
+    else:
+        result = subprocess.run(options.command, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=options.timeout)
+        status = result.returncode
+        output = result.stdout.decode("utf-8", errors="replace")
+        if options.profile == "json":
+            machine(report, output)
+        else:
+            plain(report, output, options.columns, "stdout")
+        plain(report, result.stderr.decode("utf-8", errors="replace"), options.columns, "stderr")
+    report.check("CLI010", status == options.exit, "salida", actual=status)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--profile", choices=PROFILES)
+    parser.add_argument("--rules", action="store_true", help="listar las reglas disponibles")
+    parser.add_argument("--capture", type=Path, help="leer una captura UTF-8 sin ejecutar un proceso")
+    parser.add_argument("--at", help="texto de la pregunta donde probar")
+    parser.add_argument("--step", nargs=2, action="append", default=[], metavar=("PREGUNTA", "TECLA"))
+    parser.add_argument("--columns", type=int, default=100)
+    parser.add_argument("--rows", type=int, default=40)
+    parser.add_argument("--timeout", type=float, default=5)
+    parser.add_argument("--exit", type=int, default=0)
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    options = parser.parse_args()
+    if options.rules:
+        print(json.dumps(RULES, ensure_ascii=False, indent=2))
+        return 0
+    if options.command[:1] == ["--"]:
+        options.command = options.command[1:]
+    if not options.profile or bool(options.command) == bool(options.capture):
+        parser.error("indicá --profile y una sola fuente, --capture archivo o -- comando")
+    if not (1 <= options.columns <= 1000 and 1 <= options.rows <= 500 and 0 < options.timeout <= 120):
+        parser.error("usá 1–1000 columnas, 1–500 filas y un plazo de hasta 120 segundos")
+    if options.capture and options.profile == "prompt256":
+        parser.error("prompt256 requiere una terminal real")
+    if options.command and options.profile in PROFILES[:4] and not options.at:
+        parser.error("indicá --at con la pregunta esperada")
+    if any(key not in KEYS or not prompt for prompt, key in options.step):
+        parser.error("cada paso necesita texto y una tecla de " + ", ".join(KEYS))
+    report = Report(options.profile)
+    try:
+        if options.capture:
+            raw = options.capture.read_bytes().decode("utf-8")
+            if options.profile == "checklist":
+                checklist(report, ScreenEmulator(options.rows, options.columns).feed(raw).text(), raw)
+            elif options.profile == "launcher":
+                launcher(report, raw)
+            elif options.profile == "json":
+                machine(report, raw)
+            else:
+                plain(report, raw, options.columns, "captura")
+        else:
+            execute(report, options)
+    except (subprocess.TimeoutExpired, AssertionError):
+        report.check("CLI011", False, "ejecución")
+    except (ValueError, OSError) as error:
+        print(json.dumps({"error": f"No pude ejecutar la verificación: {error}"}), file=sys.stderr)
+        return 2
+    result = report.result()
+    if options.json:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        for item in report.findings:
+            row = f" fila {item['row']}" if item["row"] else ""
+            print(f"{item['rule']} [{item['step']}{row}] {item['message']}. {item['fix']}")
+        print(f"{len(result['passed'])} reglas aprobadas · {len(report.findings)} hallazgos · {len(result['unchecked'])} sin evaluar")
+    return int(bool(report.findings))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

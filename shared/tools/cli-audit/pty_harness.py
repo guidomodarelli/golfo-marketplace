@@ -34,6 +34,8 @@ KEYS = {
     "escape": "\x1b",
     "backspace": "\x7f",
     "space": " ",
+    "home": "\x1b[H", "end": "\x1b[F", "page_up": "\x1b[5~", "page_down": "\x1b[6~",
+    "f3": "\x1bOR", "f4": "\x1bOS", "f5": "\x1b[15~",
     "f2": "\x1bOQ",
     "ctrl_c": "\x03",
 }
@@ -43,7 +45,7 @@ def strip_ansi(text: str) -> str:
     return ANSI_PATTERN.sub("", text)
 
 
-SCREEN_TOKEN = re.compile(r"\x1b\[([0-9;?]*)([ -/]*)([@-~])|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[78()=>].?|\x1b|[\s\S]")
+SCREEN_TOKEN = re.compile(r"\x1b\[([0-9;?]*)([ -/]*)([@-~])|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[78=>]|\x1b[()][0-9A-B]|\x1b|[\s\S]")
 
 
 class ScreenEmulator:

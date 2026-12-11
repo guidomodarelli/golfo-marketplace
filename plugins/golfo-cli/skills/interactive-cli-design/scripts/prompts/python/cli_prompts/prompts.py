@@ -578,6 +578,8 @@ class PromptSession:
         class ListPrompt:
             query = ""
             cursor = max(0, next((index for index, choice in enumerate(listed) if choice.value == default), 0))
+            page_size = MINIMUM_VISIBLE_OPTIONS
+            before_search = 0
             marked = set()
             error = ""
             other_text = None  # texto de «Otro…» mientras se escribe
@@ -594,6 +596,7 @@ class PromptSession:
                 shown = self.shown()
                 counter = painter.muted(f" · {messages['marked'](len(self.marked))}") if multiple else ""
                 typed = f" {painter.muted('›')} {painter.accent(self.query, bold=True)}" if self.query else ""
+                self.page_size = MINIMUM_VISIBLE_OPTIONS
                 legend = session._legend("multiselect" if multiple else "select", query=self.query)
                 errors = [session._error(self.error)] if self.error else []
                 fixed_rows = 1 + 2 + len(errors) + 1 + len(legend) + session.reserved_rows + 1
@@ -602,7 +605,8 @@ class PromptSession:
                     hint = messages["no_matches_with_other"](self.query) if other_choice else messages["no_matches"]
                     rows.append("  " + painter.muted(hint))
                 else:
-                    visible = visible_window(self.cursor, len(shown), window_size(session.rows, fixed_rows) or MINIMUM_VISIBLE_OPTIONS)
+                    self.page_size = window_size(session.rows, fixed_rows) or MINIMUM_VISIBLE_OPTIONS
+                    visible = visible_window(self.cursor, len(shown), self.page_size)
                     if visible.hidden_above:
                         rows.append("  " + painter.muted(f"↑ {visible.hidden_above} más"))
                     for position in range(visible.start, visible.end):
@@ -618,7 +622,8 @@ class PromptSession:
                         rows.append(f"{pointer} {box}{label}{description}")
                     if visible.hidden_below:
                         rows.append("  " + painter.muted(f"↓ {visible.hidden_below} más"))
-                return [session._question(message, counter + typed), *rows, *errors, "", *legend]
+                position = painter.muted(f" · {self.cursor + 1}/{len(shown)} · PgUp/PgDn") if len(shown) > self.page_size else ""
+                return [session._question(message, counter + typed + position), *rows, *errors, "", *legend]
 
             def handle_other_key(self, key):
                 self.error = ""
@@ -643,6 +648,14 @@ class PromptSession:
                     self.cursor = (self.cursor - 1) % len(shown)
                 elif key.name == "down" and shown:
                     self.cursor = (self.cursor + 1) % len(shown)
+                elif key.name == "home" and shown:
+                    self.cursor = 0
+                elif key.name == "end" and shown:
+                    self.cursor = len(shown) - 1
+                elif key.name == "pageUp" and shown:
+                    self.cursor = max(0, self.cursor - self.page_size)
+                elif key.name == "pageDown" and shown:
+                    self.cursor = min(len(shown) - 1, self.cursor + self.page_size)
                 elif key.name == "space" and multiple:
                     if shown:
                         value = listed[shown[self.cursor]].value
@@ -664,8 +677,10 @@ class PromptSession:
                         return None
                     return Outcome(choice.value, session._answered(message, label_of(choice)))
                 elif key.name in ("backspace", "escape", "clearLine") or key.text:
+                    if not self.query:
+                        self.before_search = self.cursor
                     self.query = "" if key.name == "escape" else _edit(self.query, key)
-                    self.cursor = 0  # el resaltado vuelve a la primera coincidencia
+                    self.cursor = 0 if self.query else (shown[self.cursor] if shown else self.before_search)
                 return None
 
         prompt = ListPrompt()

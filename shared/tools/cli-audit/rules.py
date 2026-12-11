@@ -1,0 +1,121 @@
+"""Reglas públicas de cli-audit. Cada hallazgo conserva su ID y explica la reparación."""
+
+import json
+import re
+import unicodedata
+
+from pty_harness import strip_ansi
+
+RULES = {
+    "CLI001": ("Indicador de selección incorrecto", "Usá ◯ para opciones libres y ◉ para las marcadas. Reservá [ ] y [x] para texto plano."),
+    "CLI002": ("Foco ambiguo", "Mostrá ❯ en una única opción y mantenelo separado de la marca."),
+    "CLI003": ("Falta la guía de teclas", "Mostrá ↑/↓ para mover, Espacio para marcar y Enter para confirmar junto a la lista."),
+    "CLI004": ("Falta el total de marcas", "Mostrá el contador de opciones marcadas junto a la pregunta, incluso cuando vale cero."),
+    "CLI005": ("Espacio no alterna la opción enfocada", "Cambiá solo la marca de la fila enfocada y conservá el foco al redibujar."),
+    "CLI006": ("La flecha no mueve el foco", "Mové ❯ a la opción siguiente sin perder las marcas existentes."),
+    "CLI007": ("Contador desactualizado", "Actualizá el total al marcar y desmarcar, incluyendo las opciones ocultas por el filtro."),
+    "CLI008": ("La cancelación no devuelve el código esperado", "Capturá Ctrl+C, limpiá la pregunta y salí con 130."),
+    "CLI009": ("La salida no es un documento JSON", "Escribí un solo documento JSON en stdout. Mandá diagnósticos y progreso a stderr."),
+    "CLI010": ("Código de salida inesperado", "Revisá el contrato de salida para la operación y usá --exit para indicar el valor esperado."),
+    "CLI011": ("El comando no terminó a tiempo", "Evitá preguntas sin TTY o en CI. Acotá las esperas y comprobá el modo agente."),
+    "CLI012": ("Falta la pregunta esperada", "Revisá el paso, el tamaño, la detección de agente y el texto indicado con --at o --step."),
+    "VIS001": ("Decoración en salida plana", "Desactivá ANSI, animaciones y movimientos del cursor cuando el stream no admite color."),
+    "VIS002": ("Fila demasiado ancha", "Medí el ancho visible, acortá la descripción o apilá los datos antes de llegar al borde."),
+    "VIS003": ("El cursor quedó oculto", "Restaurá la visibilidad del cursor en finally, también ante Ctrl+C."),
+    "VIS004": ("Pantalla alternativa sin restaurar", "Devolvé la pantalla original al salir con unpin() en finally."),
+    "VIS005": ("Cuadro sin cerrar", "Emparejá cada apertura DEC 2026 con su cierre en la misma escritura."),
+    "VIS006": ("Borrado antes de pintar", "Sobrescribí primero las filas del encabezado y borrá solo el sobrante con CSI K."),
+    "VIS007": ("Faltan controles del encabezado", "Mostrá F2 efecto, F3 modo, F4 paleta y F5 pausa en la línea del encabezado."),
+    "VIS008": ("Encabezado sin movimiento comprobable", "Usá el módulo de encabezado fijo con cuadros sincronizados y activá truecolor para la prueba."),
+    "VIS009": ("La pausa no detiene el encabezado", "Con F5 dejá el nombre quieto, suspendé la rotación y ofrecé reanudar."),
+    "VIS010": ("El menú interactivo no distingue el foco con color", "Aplicá el acento al foco en terminales con color y conservá el puntero."),
+    "VIS011": ("La pausa interrumpió la pregunta", "Dejá los atajos en el único lector y conservá la pregunta en el bloque vivo."),
+}
+
+BOX = re.compile(r"^\s*(?:[❯>›→]\s*)?(\[[ xX✓]\]|[☑☐☒□■●○◉◯])\s+")
+FOCUS = re.compile(r"^\s*❯\s+([◯◉])\s+(.+)$")
+COUNT = re.compile(r"\b(\d+)\s+marcadas?\b", re.I)
+COLOR = re.compile(r"\x1b\[(?:[0-9]+;)*(?:3[0-7]|9[0-7]|38;[0-9;]+)m")
+BEGIN, END = "\x1b[?2026h", "\x1b[?2026l"
+
+
+class Report:
+    def __init__(self, profile):
+        self.profile = profile
+        self.checked = set()
+        self.findings = []
+
+    def check(self, code, passed, step, row=None, actual=None):
+        self.checked.add(code)
+        if not passed:
+            message, fix = RULES[code]
+            self.findings.append(dict(rule=code, severity="error", step=step, row=row, actual=actual, message=message, fix=fix))
+
+    def result(self):
+        failed = {item["rule"] for item in self.findings}
+        return dict(schemaVersion=1, profile=self.profile, passed=sorted(self.checked - failed),
+                    unchecked=sorted(RULES.keys() - self.checked), findings=self.findings)
+
+
+def checklist(report, screen, raw):
+    """Revisa la pantalla vigente y excluye las filas borradas del historial."""
+    boxes = []
+    for row, line in enumerate(screen.splitlines(), 1):
+        match = BOX.match(line)
+        if match:
+            boxes.append(match[1])
+            report.check("CLI001", match[1] in ("◯", "◉"), "lista", row, match[1])
+    if not boxes:
+        report.check("CLI001", False, "lista", actual="sin indicadores reconocibles")
+    report.check("CLI002", len(focused(screen)) == 1, "lista")
+    report.check("CLI003", all(key in screen for key in ("↑", "↓", "Espacio", "Enter")), "lista")
+    report.check("CLI004", COUNT.search(screen) is not None, "lista")
+    report.check("VIS010", COLOR.search(raw) is not None, "lista")
+
+
+def focused(screen):
+    return [match.groups() for line in screen.splitlines() if (match := FOCUS.match(line))]
+
+
+def toggled(report, before, after, step):
+    old, new = focused(before), focused(after)
+    changed = len(old) == len(new) == 1 and old[0][1] == new[0][1] and old[0][0] != new[0][0]
+    report.check("CLI005", changed, step)
+    previous, current = COUNT.search(before), COUNT.search(after)
+    if previous and old:
+        delta = 1 if old[0][0] == "◯" else -1
+        report.check("CLI007", current and int(current[1]) == int(previous[1]) + delta, step)
+
+
+def terminal(report, raw):
+    for code, mode, start, end in (("VIS003", "25", "l", "h"), ("VIS004", "1049", "h", "l")):
+        prefix = "\x1b[?" + mode
+        if prefix + start in raw:
+            report.check(code, raw.rfind(prefix + end) > raw.rfind(prefix + start), "salida")
+    if BEGIN in raw or END in raw:
+        controls = re.findall(r"\x1b\[\?2026[hl]", raw)
+        report.check("VIS005", controls == [BEGIN, END] * (len(controls) // 2), "salida")
+
+
+def launcher(report, raw):
+    report.check("VIS007", all(key in strip_ansi(raw) for key in ("F2", "F3", "F4", "F5")), "encabezado")
+    frames = [part.split(END)[0] for part in raw.split(BEGIN)[1:] if "\x1b7" in part.split(END)[0]]
+    report.check("VIS008", len(set(frames)) > 1, "animación")
+    report.check("VIS006", not re.search(r"\x1b\[2J|\x1b\[\d+;1H\x1b\[2K", raw), "animación")
+
+
+def plain(report, output, columns, step):
+    report.check("VIS001", "\x1b" not in output and "\r" not in output.replace("\r\n", ""), step)
+    for row, line in enumerate(strip_ansi(output).splitlines(), 1):
+        width = sum(0 if unicodedata.combining(char) else 2 if unicodedata.east_asian_width(char) in "WF" else 1
+                    for char in line.expandtabs(8))
+        report.check("VIS002", width <= columns, step, row, width)
+
+
+def machine(report, output):
+    try:
+        json.loads(output, parse_constant=lambda token: int(token))
+    except ValueError:
+        report.check("CLI009", False, "stdout")
+    else:
+        report.check("CLI009", True, "stdout")
