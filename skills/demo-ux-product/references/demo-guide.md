@@ -1,0 +1,30 @@
+# Ficha y guion de demo
+
+## Ficha de preparación
+
+Cada campo es una fila de la ficha de [`assets/demo-plan-template.md`](../assets/demo-plan-template.md); `scripts/check_demo_plan.py` comprueba que ninguno quede vacío.
+
+| Campo | Qué registrar |
+|---|---|
+| Objetivo | Audiencia, decisión esperada y resultado visible que explica el cambio. |
+| Operación | Quién maneja la demo, punto de inicio y tiempo disponible. |
+| Build y ambiente | Versión que abrió el operador, destino que alcanzó y configuración relevante. |
+| Cuenta de prueba | Identificador sintético, permisos, estado previo y forma de reiniciarlo. |
+| Evidencia | Caso, resultado observado, versión o fecha y origen. Identificá simulaciones y diferencias. |
+| Contingencia | Evidencia alternativa o salida para el paso más frágil. |
+
+## Guion breve
+
+| Momento | Qué mostrar |
+|---|---|
+| Apertura | En 30–60 segundos, planteá el problema y el resultado que se verá. |
+| Recorrido principal | Mostrá acción, respuesta y estado final. |
+| Salida alternativa | Cuando sea relevante, mostrá cómo se recupera la persona o a qué flujo llega. |
+| Falla técnica | Usá evidencia previa o un caso aislado. Indicá el reintento o la salida disponible. |
+| Cierre | Resumí resultados observados y decisiones pendientes. |
+
+## Ejemplo sintético
+
+En una demo de reservas, el objetivo es que la audiencia vea cómo elegir y confirmar un horario. El operador abre el build de prueba con una cuenta sintética que tiene un turno disponible. La confirmación muestra el estado «Reservado». Si el turno se consume durante el ensayo, se repone el dato de prueba o se usa otra cuenta preparada.
+
+Para mostrar un aviso de notificación, el equipo puede usar un fixture aislado de ese servicio mientras conserva el recorrido de reserva en prueba. Declará esa diferencia antes de mostrarla. Si el fixture no se puede aislar, mostrale a la audiencia una grabación anterior identificada por fecha y versión, o contá el comportamiento esperado y dejalo pendiente.

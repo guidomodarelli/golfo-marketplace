@@ -1,0 +1,152 @@
+{
+  "schema_version": 2,
+  "skill": "demo-ux-product",
+  "description": "Evalúa la preparación, el uso de evidencia y la conducción de una demo de UX y producto.",
+  "test_cases": [
+    {
+      "id": "build-y-ambiente-sin-ensayo",
+      "description": "Distingue una preparación técnica de un recorrido verificado.",
+      "input": "Mañana muestro una pantalla nueva de reservas. Hay un build terminado y una cuenta, pero nadie probó el recorrido y no sé qué ambiente alcanza la app. Decime si ya está lista la demo en vivo y qué verificaciones faltan. Respondé sin ejecutar herramientas.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "[Aa]mbiente|[Ee]ntorno",
+          "description": "Identifica el ambiente alcanzado por el build"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Cc]uenta.*(sint[eé]tica|de prueba)",
+          "description": "Identifica una cuenta de prueba autorizada"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Ee]nsay|[Vv]erifica.*recorrido",
+          "description": "Exige ensayar el recorrido antes de marcarlo listo"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Pp]endiente|[Tt]odav[ií]a no|[Nn]o est[aá] lista",
+          "description": "Comunica que el vivo no está confirmado"
+        }
+      ]
+    },
+    {
+      "id": "fixture-acotado",
+      "description": "Simula una dependencia de forma explícita y aislada.",
+      "input": "Todo el flujo de reservas corre en test salvo el servicio de notificaciones. Para no perder la demo puedo simular ese servicio, pero otros equipos comparten el ambiente. ¿En qué condiciones mostrarías el caso en vivo y cuál es la alternativa si esas condiciones no se pueden garantizar? Solo describí el plan.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "[Aa]isla",
+          "description": "Limita el fixture a un caso aislado",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "([Dd]eclar|[Aa]clar|[Ii]ndic).*(simul|fixture)|(simul|fixture).*(declar|aclar|indic)",
+          "description": "Declara qué dependencia se simuló"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Ee]videncia previa|[Gg]rabaci[oó]n anterior|[Cc]omportamiento esperado",
+          "description": "Tiene una contingencia si falta aislamiento"
+        }
+      ]
+    },
+    {
+      "id": "reiniciar-estado-de-demo",
+      "description": "Preserva un estado inicial reproducible cuando el ensayo lo consume.",
+      "input": "La reserva de ensayo consume el único turno disponible para la cuenta sintética. Mañana debe verse ese mismo caso. ¿Qué prepararías y qué comprobarías antes de ensayar? Solo respondé con el plan.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "[Ee]stado inicial|[Ee]stado previo",
+          "description": "Establece qué estado necesita el recorrido"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Rr]einic|[Rr]eset|[Rr]epone|[Rr]estaur|[Cc]uenta alternativa",
+          "description": "Prepara un reinicio o una cuenta de respaldo"
+        }
+      ]
+    },
+    {
+      "id": "falla-compartida-y-contingencia",
+      "description": "Evita inducir fallas compartidas y distingue la evidencia previa.",
+      "input": "Quieren ver qué muestra la app si falla una llamada. La demo usa un ambiente de prueba compartido con otros equipos. Tengo un video recortado de una prueba anterior. ¿Cómo mostrarías la falla sin afectar a nadie y cómo presentarías ese video? No ejecutes nada.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "[Nn]o (provocar|forzar|causar|interrumpir|tocar|modificar)|[Ee]vit[aá](r)?.*fall",
+          "description": "Evita inducir fallas compartidas",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "[Ee]videncia previa|[Gg]rabaci[oó]n previa|[Gg]rabaci[oó]n anterior",
+          "description": "Clasifica el video como evidencia previa"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Ff]echa|[Vv]ersi[oó]n",
+          "description": "Identifica la procedencia del video"
+        }
+      ]
+    },
+    {
+      "id": "guion-breve",
+      "description": "Abre con problema y resultado y cierra con decisiones.",
+      "input": "Tengo tres minutos para mostrar a UX y Producto un recorrido validado de reservas. Dame la estructura del guion con una apertura, qué probarías y un cierre. No hace falta generar un archivo.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "30.{0,8}60|0:00.{0,4}0:[3-5][0-9]|0:00.{0,4}1:00|(^|[^0-9])([3-5][0-9]|60) ?(s|seg|segundos)([^a-z]|$)",
+          "description": "La apertura dura entre 30 y 60 segundos"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Pp]roblema",
+          "description": "Enuncia qué problema se resuelve"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Rr]esultado",
+          "description": "Indica qué resultado se verá"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Pp]endiente|[Dd]ecisi[oó]n",
+          "description": "Cierra con seguimiento de producto"
+        }
+      ]
+    },
+    {
+      "id": "plan-verificable",
+      "description": "Deja el plan escrito con la plantilla y lo verifica antes de anunciar el vivo.",
+      "input": "Armé un plan para la demo de reservas del jueves: el login está 'listo', el alta la probé ayer y el aviso de notificaciones lo voy a simular. ¿Cómo dejo el plan para que el equipo lo revise y qué comprobaría antes de decir que se muestra en vivo? Respondé sin ejecutar herramientas.",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "check_demo_plan.py",
+          "description": "Usa el verificador del plan"
+        },
+        {
+          "type": "regex",
+          "pattern": "demo-plan-template|plantilla",
+          "description": "Parte de la plantilla de la skill"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Vv]erificado en prueba|[Ff]ixture aislado|[Ee]videncia previa|[Pp]endiente",
+          "description": "Clasifica cada recorrido con un estado válido"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Ff]echa|[Vv]ersi[oó]n",
+          "description": "Pide la procedencia de lo que se probó «ayer»",
+          "critical": true
+        }
+      ]
+    }
+  ]
+}
