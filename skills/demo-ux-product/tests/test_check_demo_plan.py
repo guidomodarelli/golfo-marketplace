@@ -74,6 +74,16 @@ class PlanRuleTests(unittest.TestCase):
         self.assertIn("la apertura dura 120 s", found)
         self.assertIn("falta el momento «Cierre»", found)
 
+    def test_opening_length_comes_from_the_time_column_only(self):
+        lines = self.template.splitlines()
+        index = next(i for i, line in enumerate(lines) if line.startswith("| Apertura |"))
+        lines[index] = "| Apertura | Mostrar cómo reservar en 5 segundos. | 45 s |"
+        self.assertNotIn("apertura", messages("\n".join(lines)))
+        lines[index] = "| Apertura | Contar el problema en 45 segundos. | 2 min |"
+        self.assertIn("la apertura dura 120 s", messages("\n".join(lines)))
+        lines[index] = "| Apertura | Contar el problema en 45 segundos. | |"
+        self.assertIn("no declara su duración en la columna «Tiempo»", messages("\n".join(lines)))
+
     def test_plan_without_routes_or_sections_fails_with_exit_one(self):
         with tempfile.TemporaryDirectory() as folder:
             plan = Path(folder) / "plan.md"

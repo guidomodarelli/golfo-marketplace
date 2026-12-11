@@ -40,6 +40,10 @@ class Problem(NamedTuple):
     message: str
 
 
+# Índice de la columna «Tiempo» en la tabla del guion (Momento | Qué mostrar | Tiempo).
+GUION_TIME_COLUMN = 2
+
+
 def _sections(text):
     """Separa el Markdown en secciones `## Título` -> líneas."""
     sections: Dict[str, List[str]] = {}
@@ -115,9 +119,14 @@ def check_plan(text):
         if moment not in moments:
             problems.append(Problem("Guion", f"falta el momento «{moment}»"))
     if "Apertura" in moments:
-        seconds = _opening_seconds(" ".join(moments["Apertura"][1:]))
+        # Solo la columna «Tiempo» (Momento | Qué mostrar | Tiempo): la narración puede nombrar
+        # otras duraciones («reservar en 5 segundos») que no son el largo de la apertura.
+        opening_row = moments["Apertura"]
+        seconds = _opening_seconds(opening_row[GUION_TIME_COLUMN]) if len(opening_row) > GUION_TIME_COLUMN else None
         low, high = OPENING_SECONDS
-        if seconds is not None and not low <= seconds <= high:
+        if seconds is None:
+            problems.append(Problem("Guion", "la apertura no declara su duración en la columna «Tiempo» (por ejemplo «45 s»)"))
+        elif not low <= seconds <= high:
             problems.append(Problem("Guion", f"la apertura dura {seconds} s; dejala entre {low} y {high} s"))
     return problems, by_state
 
