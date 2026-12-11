@@ -16,9 +16,27 @@ concurrency:
 
 jobs:
   shell:
-    name: Shell suites
+    name: Shell suites · ${{ matrix.shard }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: shell
+            suites: ci-shards shell
+          - shard: git
+            suites: review-fix-loop sibling-worktree skill-coverage pr-reply-hook cross-language-parity jira-ticket
+          - shard: terminal
+            suites: vivid-launcher cli-prompts
+          - shard: android
+            suites: edit-android-demo-recording
+          - shard: browser
+            suites: user-manual pr-flow-graph ui-interaction-efficiency
+          - shard: emoji
+            suites: vivid-emoji
+          - shard: python39
+            suites: demo-tech-deck demo-ux-product
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -27,60 +45,57 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Validate portable plugin packages (Hermes)
-        run: pnpm run validate-portable-plugins
-      - name: Shared files copied to every plugin (shared/)
-        run: pnpm run sync-shared-files --check
-      - name: Plugins link only inside themselves and declare their plugin dependencies
-        run: pnpm run check-plugin-boundaries
       - name: Configure git identity for test repositories
         run: |
           git config --global user.name "CI"
           git config --global user.email "ci@example.invalid"
-      # The list of suites lives in package.json (test:shell), so CI and local runs never drift.
-      - name: Fast bats suites
-        run: pnpm run test:shell
-      - run: pnpm run compat:validate
-      - run: pnpm run test:review-fix-loop
-      - run: pnpm run test:sibling-worktree
-      - name: Skill coverage engine (temporary git repositories)
-        run: pnpm run test:skill-coverage
-      - name: golfo-github PR reply template hook
-        run: pnpm run test:pr-reply-hook
-      - name: vivid-visual-output launcher and terminal kit (effects, keyboard, pinned header, gallery, kit and their Node ↔ Python parity)
-        run: pnpm run test:vivid-launcher
-      - name: interactive-cli-design prompt modules (logic and real pseudoconsole)
-        run: pnpm run test:cli-prompts
-      - name: jira-ticket helper (pytest)
-        run: |
-          python3 -m pip install --user pytest
-          pnpm run test:jira-ticket
+      - name: Validate portable plugin packages (Hermes)
+        if: matrix.shard == 'shell'
+        run: pnpm run validate-portable-plugins
+      - name: Shared files copied to every plugin (shared/)
+        if: matrix.shard == 'shell'
+        run: pnpm run sync-shared-files --check
+      - name: Plugins link only inside themselves and declare their plugin dependencies
+        if: matrix.shard == 'shell'
+        run: pnpm run check-plugin-boundaries
+      - name: Validar compatibilidad
+        if: matrix.shard == 'shell'
+        run: pnpm run compat:validate
+      - name: Preparar pytest
+        if: matrix.shard == 'git'
+        run: python3 -m pip install --user pytest
       # The suite checks the FFmpeg filter against real frames and renders the cursor project with the
       # latest HyperFrames, installed by the skill's own installer; without them those cases are skipped.
       - name: edit-android-demo-recording compiler, installer, ribbon, delivery compression and cursor render (real FFmpeg and HyperFrames)
+        if: matrix.shard == 'android'
         env:
           HYPERFRAMES_TEST_PROJECT: ${{ runner.temp }}/hyperframes-project
         run: |
           command -v ffmpeg >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }
           python3 plugins/golfo-android/skills/edit-android-demo-recording/scripts/ensure_tools.py --project "$HYPERFRAMES_TEST_PROJECT" --install
-          pnpm run test:edit-android-demo-recording
-      - name: Install Chromium for the user-manual, pr-flow-graph and ui-interaction-efficiency browser suites
+      - name: Preparar Chromium
+        if: matrix.shard == 'browser'
         run: pnpm exec playwright-core install --with-deps chromium
-      - name: User manual suites (validators and real browser)
-        run: pnpm run test:user-manual
-      - name: PR flow graph suites (model, renderers and real browser)
-        run: pnpm run test:pr-flow-graph
-      - name: UI interaction efficiency recorder (real browser)
-        run: pnpm run test:ui-interaction-efficiency
-      - name: vivid-visual-output emoji catalog and verifier (Node and its bash and Python versions)
+      - name: Ejecutar las suites asignadas
         env:
-          EMOJI_PORTS_REQUIRED: bash,python
-        run: pnpm run test:vivid-emoji
+          SUITES: ${{ matrix.suites }}
+          SHARD: ${{ matrix.shard }}
+        shell: bash
+        run: |
+          if [[ "$SHARD" == android ]]; then export HYPERFRAMES_TEST_PROJECT="$RUNNER_TEMP/hyperframes-project"; fi
+          if [[ "$SHARD" == emoji ]]; then export EMOJI_PORTS_REQUIRED=bash,python; fi
+          for suite in ${SUITES:?}; do
+            echo "::group::test:$suite"
+            pnpm run "test:$suite"
+            echo "::endgroup::"
+          done
       # The Python version promises Python 3.9: its parity runs on that version too, without replacing the python3 that
       # the other steps use. uv installs it because actions/setup-python has no 3.9 build for every ubuntu-latest image
       # (none for Ubuntu 26.04).
       - uses: astral-sh/setup-uv@v6
+        if: matrix.shard == 'python39'
       - name: vivid-visual-output emoji catalog parity on Python 3.9
+        if: matrix.shard == 'python39'
         env:
           EMOJI_PORTS_REQUIRED: python
         run: |
@@ -89,15 +104,16 @@ jobs:
           export EMOJI_PYTHON
           "$EMOJI_PYTHON" --version
           node --test --test-name-pattern='python' plugins/golfo-engineering/skills/vivid-visual-output/tests/emoji-parity.test.mjs
-      - name: demo-tech-deck components, offline example and deck verifier on python3 and on Python 3.9, the version it promises
+      - name: demo-tech-deck components, offline example and deck verifier on Python 3.9, the version it promises
+        if: matrix.shard == 'python39'
         run: |
-          pnpm run test:demo-tech-deck
           "$(uv python find 3.9)" -B -m unittest discover -s skills/demo-tech-deck/tests -p "test_*.py"
-      - name: demo-ux-product plan verifier on python3 and on Python 3.9, the version it promises
+      - name: demo-ux-product plan verifier on Python 3.9, the version it promises
+        if: matrix.shard == 'python39'
         run: |
-          pnpm run test:demo-ux-product
           "$(uv python find 3.9)" -B -m unittest discover -s skills/demo-ux-product/tests -p "test_*.py"
       - name: vivid-visual-output pinned header, terminal kit and showcase parity (Node ↔ Python) on Python 3.9
+        if: matrix.shard == 'python39'
         run: |
           LAUNCHER_PYTHON=$(uv python find 3.9)
           export LAUNCHER_PYTHON
@@ -106,14 +122,19 @@ jobs:
             plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-kit-parity.test.mjs \
             plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-kit.test.mjs \
             plugins/golfo-engineering/skills/vivid-visual-output/tests/showcase.test.mjs
-      - name: cross-language-parity diff checker (temporary git repositories)
-        run: pnpm run test:cross-language-parity
-
   # The bash version of the vivid-visual-output emoji catalog promises Bash 3.2, the /bin/bash of macOS: its parity
   # with Node runs there too, with the Python version on the runner's python3. It only needs Node, without installing
   # the repository dependencies.
   emoji-ports-macos:
-    name: Emoji ports (macOS, Bash 3.2)
+    name: Emoji ports (macOS, Bash 3.2) · ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: drivers
+            filter: --test-name-pattern
+          - shard: cli-unicode
+            filter: --test-skip-pattern
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
@@ -123,12 +144,14 @@ jobs:
           node-version-file: .nvmrc
       - name: Parity of the bash and Python emoji catalog and verifier with Node, on /bin/bash and python3
         env:
+          FILTER: ${{ matrix.filter }}
+          DRIVER_PATTERN: el driver da byte a byte
           EMOJI_BASH: /bin/bash
           EMOJI_PORTS_REQUIRED: bash,python
         run: |
           /bin/bash --version | head -1
           python3 --version
-          node --test plugins/golfo-engineering/skills/vivid-visual-output/tests/emoji-parity.test.mjs
+          node --test "$FILTER=$DRIVER_PATTERN" plugins/golfo-engineering/skills/vivid-visual-output/tests/emoji-parity.test.mjs
 
   # The check that reports for the whole workflow: every suite has to pass, and a skipped or cancelled one does not.
   tests:
