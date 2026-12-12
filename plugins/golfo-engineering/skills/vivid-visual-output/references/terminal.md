@@ -52,7 +52,7 @@ El modo agente es de `interactive-cli-design` (`references/agent-mode.md`): ahí
 
 Trampas de cada plataforma:
 
-- **Node:** `getColorDepth()` devuelve 24 con `CI=1`. Con `NO_COLOR=1 FORCE_COLOR=3` también devuelve 24, y además emite un warning por stderr. Chequear los pasos 1 a 6 antes de llamarla.
+- **Node y Bun:** `getColorDepth(env)` detecta CI por la presencia de la variable. Aplicá primero los pasos 1 a 7. Si `CI` está vacía o desactivada, pasale una copia del entorno sin esa clave. Así la terminal conserva sus colores y el entorno original queda intacto. Aplicar la precedencia antes de consultar al detector también evita la advertencia de Node si coinciden `NO_COLOR=1` y `FORCE_COLOR=3`.
 - **`FORCE_COLOR=0`:** `Boolean('0')` es `true`, así que un chequeo de veracidad enciende el color. force-color.org dice que cualquier valor no vacío fuerza; la documentación de Node y este contrato tratan `0` como apagado.
 - **`NO_COLOR=""`:** no cuenta. El estándar pide que esté presente y no vacía.
 - **PowerShell, redirección del proceso:** `$PSStyle.OutputRendering` no aplica a la salida del proceso host, así que `pwsh script.ps1 | cat` no quita los escapes. Hay que decidir antes de escribirlos.

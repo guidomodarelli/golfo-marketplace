@@ -120,6 +120,7 @@ const CASES = [
   ].map((env) => ({ name: `isAgentSession ${JSON.stringify(env)}`, call: 'isAgentSession', args: [env] })),
   ...[
     [{ isTTY: false }, {}], [{ isTTY: false }, { FORCE_COLOR: '3' }], [{ isTTY: false }, { FORCE_COLOR: 'true' }],
+    ...['0', 'false', 'False', '', 'true'].map((CI) => [{ isTTY: true }, { CI, TERM: 'xterm-256color' }]),
     [{ isTTY: true }, { NO_COLOR: '1' }], [{ isTTY: true }, { TERM: 'dumb' }], [{ isTTY: true }, { CI: 'true' }],
     [{ isTTY: true }, { CI: 'true', FORCE_COLOR: '2' }], [{ isTTY: true }, { FORCE_COLOR: '0' }],
     [{ isTTY: true }, { CLAUDECODE: '1', FORCE_COLOR: '3' }], [{ isTTY: false }, { CI: '0', FORCE_COLOR: '1' }],
@@ -153,6 +154,7 @@ const CASES = [
 function fakeStream(spec) {
   return {
     isTTY: Boolean(spec.isTTY),
+    getColorDepth: WriteStream.prototype.getColorDepth,
     columns: spec.columns,
     rows: spec.rows,
     text: '',

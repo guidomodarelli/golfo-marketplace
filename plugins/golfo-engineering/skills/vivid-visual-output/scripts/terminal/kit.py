@@ -216,6 +216,9 @@ def detect_color_depth(stream: Any, env: Optional[Environment] = None) -> int:
     continuous_integration = env.get("CI", "").lower()
     if (continuous_integration and continuous_integration not in ("0", "false")) or not is_terminal(stream):
         return 1
+    # El detector de la terminal comprueba la presencia de CI, incluso si vale 0 o false.
+    if "CI" in env:
+        env = {name: value for name, value in env.items() if name != "CI"}
     get_color_depth = getattr(stream, "get_color_depth", None)
     return int(get_color_depth(env)) if get_color_depth is not None else terminal_color_depth(env)
 
