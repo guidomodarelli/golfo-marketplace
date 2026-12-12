@@ -8,6 +8,7 @@
 
 const ESCAPE = '\x1b[';
 export const RESET = `${ESCAPE}0m`;
+const KEY_STYLE = `${ESCAPE}48;2;44;62;70m${ESCAPE}1m${ESCAPE}38;2;236;246;255m`;
 const BOLD = `${ESCAPE}1m`;
 
 /**
@@ -157,6 +158,9 @@ export function createPainter(depth, theme = DEFAULT_THEME) {
     accent: (text, options) => paint('accent', text, options),
     muted: (text) => paint('muted', text),
     bold: (text) => (plain ? String(text) : `${BOLD}${text}${RESET}`),
-    key: (key) => (plain ? `[${key}]` : paint('accent', ` ${key} `, { bold: true })),
+    key: (key) => {
+      if (plain) return `[${key}]`;
+      return depth === 24 ? `${KEY_STYLE} ${key} ${RESET}` : paint('accent', ` ${key} `, { bold: true });
+    },
   };
 }

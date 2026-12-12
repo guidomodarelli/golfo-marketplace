@@ -14,12 +14,12 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LARGEST_SIZE, LAUNCHER_EFFECTS, RESET, createAnimation, fittingCanvas, foreground, physicalRows, visibleWidth } from './effects.mjs';
+import { DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LAUNCHER_EFFECTS, createCanvas, RESET, createAnimation, fittingCanvas, foreground, physicalRows, visibleWidth } from './effects.mjs';
 import { F2_KEYS, F3_KEYS, F4_KEYS, F5_KEYS, SHIFT_F2_KEYS } from './keyboard.mjs';
 
 /** Filas que tienen que quedar libres para los pasos; si no, no se fija el encabezado. */
 export const MINIMUM_SCROLL_ROWS = 8;
-/** Cuánto se ve el aviso del efecto elegido en la línea de meta. */
+/** Cuánto se ve el aviso del efecto elegido debajo de la leyenda. */
 export const SWITCH_NOTICE_MS = 1800;
 /** Profundidad de color que pide el degradé del encabezado (color de 24 bits). */
 export const REQUIRED_COLOR_DEPTH = 24;
@@ -35,6 +35,36 @@ export function canPinHeader(stream = process.stdout, env = process.env) {
 /** Solo rota mientras el encabezado está visible. El primer tema siempre es el del proyecto. */
 export const ROTATION_MS = 12000;
 const PALETTES = JSON.parse(readFileSync(new URL('./omarchy.json', import.meta.url), 'utf8'));
+const DISPLAY_FONT = JSON.parse(readFileSync(new URL('./display-font.json', import.meta.url), 'utf8'));
+const DISPLAY_SIZES = [
+  { rows: 4, minScale: 1, maxScale: 3 },
+  { rows: 7, minScale: 1.5, maxScale: 6 },
+  { rows: 10, minScale: 3, maxScale: 9 },
+];
+const LARGEST_SIZE = DISPLAY_SIZES.length + 1;
+const DISPLAY_LIMIT = 180;
+const DISPLAY_MARGIN = 2;
+
+/** Escala la máscara de 5×7 antes de animarla. Deja al menos dos tercios del alto fuera del dibujo. */
+function headerCanvas(name, effect, stream, requestedSize) {
+  const width = Math.min(stream.columns || 80, DISPLAY_LIMIT) - 2 * DISPLAY_MARGIN;
+  const glyphs = [...name.toLowerCase()].map((letter) => DISPLAY_FONT[letter]);
+  if (!glyphs.length || glyphs.some((glyph) => !glyph)) return null;
+  const units = (glyphs[0][0].length + 1) * glyphs.length - 1;
+  for (let size = requestedSize; size > 1; size--) {
+    const { rows, minScale, maxScale } = DISPLAY_SIZES[size - 2];
+    const pixelWidth = Math.min(maxScale * units, width);
+    if (pixelWidth < minScale * units || rows * 3 > stream.rows) continue;
+    const pixels = Array.from({ length: rows * 2 }, (_, index) => {
+      const source = Math.floor(index * glyphs[0].length / (rows * 2));
+      const bits = glyphs.map((glyph) => glyph[source]).join('0');
+      return Array.from({ length: pixelWidth }, (_, column) => bits[Math.floor(column * units / pixelWidth)] === '1');
+    });
+    return createCanvas(pixels, 0, DISPLAY_MARGIN, size);
+  }
+  return fittingCanvas(name, effect, { terminalColumns: stream.columns, uniformSize: true, compact: true, requestedSize: 1 });
+}
+
 const PALETTE_NAMES = ['proyecto', ...Object.keys(PALETTES)];
 
 function paletteTheme(name, project) {
@@ -45,6 +75,8 @@ function paletteTheme(name, project) {
 
 const CHIP_BACKGROUND = [44, 62, 70];
 const NOTICE_MARK = '✦';
+// Cuatro teclas de cuatro celdas, cuatro espacios y «auto 12s».
+const MINIMUM_CONTROL_COLUMNS = 28;
 /** Ancho de la línea de meta cuando el stream no informa columnas. */
 const MAXIMUM_META_COLUMNS = 120;
 const WARNING_COLOR = [240, 190, 90];
@@ -152,12 +184,13 @@ export function createLauncher({ keyboard, projectEffect = 'brillo', requested, 
  */
 export function createPinnedHeader({
   name,
+  shortName,
   version,
   description,
   effect,
   configFile,
   theme = DEFAULT_THEME,
-  automatic = false,
+  automatic = true,
   effects = LAUNCHER_EFFECTS,
   stream = process.stdout,
   env = process.env,
@@ -171,39 +204,48 @@ export function createPinnedHeader({
   const chip = (key) => `${ESCAPE}48;2;${CHIP_BACKGROUND.join(';')}m${ESCAPE}1m${foreground(theme.highlight)} ${key} ${RESET}`;
 
   const state = {
-    automatic, paused: false, palette: 0, nextRotation: 0, previous: [],
+    automatic, paused: false, remaining: ROTATION_MS, metadata: [], palette: 0, nextRotation: 0, previous: [],
     effectName: effect, pinned: false, animation: null, settled: null, rows: 0, size: null, loadedSize: null, startedAt: 0, timer: null, notice: null,
     wanted: false, lastRelayoutAt: -Infinity, resizeTimer: null, transcript: [], partialLine: '', liveLines: [], liveRows: 0,
     alternate: false, printedLines: 0, linesBeforeAlternate: 0,
   };
 
-  /**
-   * La línea de meta, en una sola fila física: con el aviso o el chip de F2 si entran, sin la descripción si hace
-   * falta, y si ni así entra, solo la versión. Si ocupara más de una fila, la terminal la partiría y la fila de más
-   * caería en la región de scroll, donde cada cuadro pisaría la pregunta o el paso de abajo.
-   */
-  function metaLine() {
-    const notice = state.notice && now() < state.notice.until ? state.notice : null;
-    const mode = state.automatic ? 'auto' : 'manual';
+  /** La leyenda cambia sin mover las filas reservadas al texto ni a la pregunta. */
+  function controls(columns) {
+    const remaining = state.paused ? state.remaining : state.nextRotation - now();
+    const seconds = Math.max(1, Math.ceil(remaining / 1000));
+    const mode = state.automatic ? `auto ${seconds}s` : 'manual';
     const motion = state.paused ? 'reanudar' : 'pausar';
-    const palette = PALETTE_NAMES[state.palette];
-    const suffix = notice ?? {
-      plain: ` F2  ${state.effectName}  F3  ${mode}  F4  ${palette}  F5  ${motion}`,
-      text: `${chip('F2')} ${muted(state.effectName)} ${chip('F3')} ${accent(mode)} ${chip('F4')} ${muted(palette)} ${chip('F5')} ${muted(motion)}`,
-    };
-    const compact = { plain: `  F2 F3 ${mode} F4 F5 ${motion}`, text: `  ${muted('F2 F3')} ${accent(mode)} ${muted('F4 F5')} ${muted(motion)}` };
-    const versionPart = { plain: `v${version}`, text: accent(`v${version}`) };
-    const descriptionPart = { plain: ` · ${description}`, text: ` ${muted(`· ${description}`)}` };
-    const suffixPart = { plain: `   ${suffix.plain}`, text: `   ${suffix.text}` };
-    const candidates = [[versionPart, descriptionPart, suffixPart], [versionPart, suffixPart], [versionPart, compact], [versionPart, descriptionPart], [versionPart]];
-    const plainWidth = (parts) => parts.reduce((total, part) => total + [...part.plain].length, 0);
-    const columns = stream.columns ?? MAXIMUM_META_COLUMNS;
-    const fitting = candidates.find((parts) => plainWidth(parts) <= columns) ?? [versionPart];
-    return fitting.map((part) => part.text).join('');
+    const full = `${chip('F2')} ${muted(state.effectName)} ${chip('F3')} ${accent(mode)} ${chip('F4')} ${muted(PALETTE_NAMES[state.palette])} ${chip('F5')} ${muted(motion)}`;
+    if (visibleWidth(full) <= columns) return full;
+    const compact = `${chip('F2')} ${chip('F3')} ${accent(mode)} ${chip('F4')} ${chip('F5')}`;
+    const withMotion = `${compact} ${muted(motion)}`;
+    return visibleWidth(withMotion) <= columns ? withMotion : compact;
   }
 
-  // Sin espacios al final: una fila más corta que la ventana es una fila menos que la terminal parte al achicarla.
-  const headerLines = (frame) => ['', ...frame, metaLine(), ''].map((line) => line.replace(/ +$/, ''));
+  /** Partir por palabras y, para tokens largos, por puntos de código antes del borde. */
+  function metadata(columns) {
+    const prefix = `v${version} · `;
+    const width = columns - visibleWidth(prefix);
+    if (width < 1 || columns < MINIMUM_CONTROL_COLUMNS) return [];
+    const lines = [];
+    let rest = [...description.trim().replace(/\s+/gu, ' ')];
+    do {
+      const space = rest.length > width ? rest.slice(0, width + 1).lastIndexOf(' ') : -1;
+      const part = rest.splice(0, space > 0 ? space : width).join('');
+      if (rest[0] === ' ') rest.shift();
+      const indent = lines.length ? ' '.repeat(visibleWidth(prefix)) : `${accent(`v${version}`)} ${muted('·')} `;
+      lines.push(indent + muted(part));
+    } while (rest.length);
+    return lines;
+  }
+
+  function headerLines(frame) {
+    const columns = stream.columns ?? MAXIMUM_META_COLUMNS;
+    const active = state.notice && now() < state.notice.until;
+    const notice = active ? [state.notice.text, state.notice.short].find((line) => visibleWidth(line) <= columns) ?? '' : '';
+    return ['', ...frame, controls(columns), notice, '', ...state.metadata, ''].map((line) => line.replace(/ +$/, ''));
+  }
 
   // Sobrescribir primero evita un destello incluso si la terminal ignora DEC 2026.
   function paintRow(index, line) {
@@ -228,8 +270,11 @@ export function createPinnedHeader({
    * tamaño 1. Cambiar de efecto conserva el tamaño; solo `relayout`, con la pantalla limpia, lo vuelve a elegir.
    */
   function load(effectName, requestedSize = state.size ?? LARGEST_SIZE) {
-    const canvas = fittingCanvas(name, effectName, { terminalColumns: stream.columns, uniformSize: true, requestedSize });
+    const canvas = headerCanvas(name, effectName, stream, requestedSize)
+      ?? (shortName && headerCanvas(shortName, effectName, stream, requestedSize));
     if (!canvas) return false;
+    state.metadata = metadata(stream.columns ?? MAXIMUM_META_COLUMNS);
+    if (!state.metadata.length) return false;
     state.loadedSize = canvas.size;
     if (state.pinned) state.size = canvas.size;
     // Otro tamaño del mismo efecto sigue en su momento (un redibujo por cambio de tamaño no reinicia la aparición);
@@ -259,7 +304,8 @@ export function createPinnedHeader({
     state.paused = !state.paused;
     state.notice = null;
     state.startedAt = now();
-    state.nextRotation = now() + ROTATION_MS;
+    if (state.paused) state.remaining = Math.max(0, state.nextRotation - now());
+    else state.nextRotation = now() + state.remaining;
     draw(state.paused ? state.settled.frame(0) : state.animation.frame(0));
   }
 
@@ -277,13 +323,15 @@ export function createPinnedHeader({
   }
 
   function rememberEffect(nextName) {
+    const title = `${paint(theme.highlight, NOTICE_MARK)} ${accent(nextName)}`;
+    const until = now() + SWITCH_NOTICE_MS;
     try {
-      saveEffect(configFile, nextName);
-      const detail = `· ${EFFECTS[nextName].description} · guardado`;
-      state.notice = { plain: `${NOTICE_MARK} ${nextName} ${detail}`, text: `${paint(theme.highlight, NOTICE_MARK)} ${accent(nextName)} ${muted(detail)}`, until: now() + SWITCH_NOTICE_MS };
+      if (configFile) saveEffect(configFile, nextName);
+      const detail = `· ${EFFECTS[nextName].description}${configFile ? ' · guardado' : ''}`;
+      state.notice = { text: `${title} ${muted(detail)}`, short: title, until };
     } catch (writeError) {
       const warning = `⚠ no pude guardar la elección (${writeError.code ?? writeError.message})`;
-      state.notice = { plain: warning, text: paint(WARNING_COLOR, warning), until: now() + SWITCH_NOTICE_MS };
+      state.notice = { text: paint(WARNING_COLOR, warning), short: paint(WARNING_COLOR, '⚠ sin guardar'), until };
     }
   }
 
@@ -302,7 +350,7 @@ export function createPinnedHeader({
     state.paused = false;
     state.automatic = rotating;
     state.notice = null;
-    if (!advancePalette && configFile) rememberEffect(nextName);
+    if (!advancePalette) rememberEffect(nextName);
     if (state.rows !== previousRows) setScrollRegion();
     draw(state.animation.frame(now() - state.startedAt));
   }
@@ -471,13 +519,12 @@ export function createPinnedHeader({
       state.wanted = true;
       stream.on?.('resize', onResize);
     }
-    if (!load(state.effectName)) return false;
-    if ((stream.rows ?? 0) - state.rows < MINIMUM_SCROLL_ROWS) return false;
+    if (!loadLargestFitting()) return false;
     state.previous = [];
     state.size = state.loadedSize;
     const setup = `${SEQUENCES.hideCursor}${SEQUENCES.scrollRegion(state.rows + 1, stream.rows)}${SEQUENCES.moveTo(state.rows + 1)}`;
-    draw(state.animation.frame(0), enterAlternateScreen(), setup);
     startAnimation();
+    draw(state.animation.frame(0), enterAlternateScreen(), setup);
     return true;
   }
 

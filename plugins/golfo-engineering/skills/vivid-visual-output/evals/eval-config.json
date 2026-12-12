@@ -4,6 +4,53 @@
   "description": "Evalúa el contrato de la skill: qué se aplica en cada superficie, cuándo no aplica y el piso de calidad en el código que genera. run-evals fuerza la lectura de SKILL.md y no ejecuta nada, así que la activación real se mide con trigger-evals.json y el comportamiento real corriendo el código de los casos quality-*.",
   "test_cases": [
     {
+      "id": "fixed-header-contract",
+      "description": "Orden, teclas y rotación verificables por otro modelo",
+      "input": "Al editar mi CLI quiero conservar el encabezado fijo con rotación y el menú filtrable. Mostrame en texto el modo inicial, el orden de las filas, dónde aparece el aviso al cambiar el efecto y el estilo de las teclas. ¿Cómo verifica otro modelo el resultado y qué hace si falta algún control?",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "F2.*F3.*F4.*F5",
+          "description": "Controles en orden"
+        },
+        {
+          "type": "regex",
+          "pattern": "(dos|2) (filas|renglones|líneas|espacios)|fila.{0,75}(otra|segunda) (fila|línea)|fila reservada.{0,60}(siempre vacía|fila vacía)",
+          "description": "Reserva las dos filas, incluida la del aviso"
+        },
+        {
+          "type": "regex",
+          "pattern": "versión|v[0-9]",
+          "description": "Incluye la versión"
+        },
+        {
+          "type": "regex",
+          "pattern": "segundos|[0-9]+s|cuenta regresiva",
+          "description": "Expone el tiempo restante"
+        },
+        {
+          "type": "regex",
+          "pattern": "fondo|chip",
+          "description": "Compara el estilo"
+        },
+        {
+          "type": "regex",
+          "pattern": "audit[.]py",
+          "description": "Ejecuta el linter"
+        },
+        {
+          "type": "regex",
+          "pattern": "keys",
+          "description": "Prueba etiquetas concretas"
+        },
+        {
+          "type": "regex",
+          "pattern": "agreg|añad|exten|incorpor|crea",
+          "description": "Completa controles faltantes"
+        }
+      ]
+    },
+    {
       "id": "cli-lint-existing",
       "description": "Diagnóstico reproducible de un CLI ya existente",
       "input": "Revisá mi CLI existente que trae [x] en las listas interactivas. Quiero que otro modelo reciba un diagnóstico repetible con el cambio sugerido. ¿Qué herramienta y perfil usás y cómo comprobás la corrección?",

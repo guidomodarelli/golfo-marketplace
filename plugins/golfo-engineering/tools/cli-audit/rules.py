@@ -31,6 +31,11 @@ RULES = {
     "VIS007": ("Faltan controles del encabezado", "Mostrá F2 efecto, F3 modo, F4 paleta y F5 pausa en la línea del encabezado."),
     "VIS008": ("Encabezado sin movimiento comprobable", "Usá el módulo de encabezado fijo con cuadros sincronizados y activá truecolor para la prueba."),
     "VIS009": ("La pausa no detiene el encabezado", "Con F5 dejá el nombre quieto, suspendé la rotación y ofrecé reanudar."),
+    "VIS014": ("Orden del encabezado incorrecto", "Ubicá F2, F3, F4 y F5 justo debajo de la animación y reservá dos filas antes de vX.Y.Z · descripción. Solo la primera admite el aviso."),
+    "VIS015": ("Teclas sin el mismo estilo", "Usá el mismo color de texto, fondo, negrita y espacio a ambos lados en todas las teclas."),
+    "VIS016": ("Cuenta regresiva incorrecta", "Mostrá los segundos restantes junto a auto, actualizalos cada segundo y ocultalos en manual."),
+    "VIS018": ("Modo inicial inesperado", "Iniciá en auto salvo elección manual explícita. Verificá --initial-mode."),
+    "VIS017": ("Falta una tecla solicitada", "Comprobá el estado de la pregunta y las etiquetas indicadas con --key."),
     "VIS012": ("F3 no alternó el modo", "Conectá F3 a la sesión del encabezado y mostrá manual o auto según el estado actual."),
     "VIS013": ("F4 no cambió la paleta", "Registrá F4 y mostrá el nombre de la nueva paleta en el encabezado."),
     "VIS010": ("El menú interactivo no distingue el foco con color", "Aplicá el acento al foco en terminales con color y conservá el puntero."),
@@ -123,8 +128,60 @@ def terminal(report, raw):
         report.check("VIS005", controls == [BEGIN, END] * (len(controls) // 2), "salida")
 
 
-def launcher(report, raw):
-    report.check("VIS007", all(key in strip_ansi(raw) for key in ("F2", "F3", "F4", "F5")), "encabezado")
+FUNCTION_KEYS = ("F2", "F3", "F4", "F5")
+PROMPT_KEY = re.compile(r"(?<!\S)(?:↑/↓|↑↓|↑|↓|Espacio|Enter|escribí|Esc|Backspace|s|n)(?=\s+(?:mover|marcar|confirmar|elegir|filtrar|limpiar|volver|borrar|vaciar|sí|no)\b)", re.I)
+METADATA = re.compile(r"^\s*v\d[\w.+-]*\s+·\s+\S")
+
+
+def key_styles(report, current, positions):
+    """Compara las celdas visibles de cada tecla, incluido el margen interior."""
+    reference = None
+    for row, start, end in positions:
+        cells = current.screen[row]
+        style = getattr(cells[start], "style", None)
+        if reference is None:
+            reference = style
+        valid = (style and style == reference and style[1] and style[2]
+                 and start > 0 and end < len(cells) and cells[start - 1] == cells[end] == " "
+                 and all(getattr(cell, "style", None) == style for cell in cells[start - 1:end + 1]))
+        report.check("VIS015", valid, "teclas", row + 1)
+
+
+def custom_keys(report, current, keys):
+    """Busca etiquetas literales sin suponer idioma, acciones ni secuencias de teclado."""
+    lines = current.viewport().splitlines()
+    positions = []
+    for key in keys:
+        pattern = re.compile(r"(?<!\w)" + re.escape(key) + r"(?!\w)")
+        found = [(row, *match.span()) for row, line in enumerate(lines) for match in pattern.finditer(line)]
+        report.check("VIS017", bool(found), "teclas")
+        positions.extend(found)
+    key_styles(report, current, positions)
+
+
+def header_layout(report, current, settled=None):
+    lines = current.viewport().splitlines()
+    controls = [(row, match) for row, line in enumerate(lines) for match in re.finditer(r"\bF[2-5]\b", line)]
+    report.check("VIS007", {match[0] for _, match in controls} == set(FUNCTION_KEYS), "encabezado")
+    if not controls:
+        return
+    row = controls[0][0]
+    # Una animación puede dejar vacía la última fila de un cuadro. En pausa se ve el nombre entero.
+    stable = settled.viewport().splitlines() if settled else lines
+    ordered = ([(index, match[0]) for index, match in controls] == [(row, key) for key in FUNCTION_KEYS]
+               and 0 < row < len(lines) - 3 and stable[row - 1].strip()
+               and (not lines[row + 1].strip() or re.match(r"^\s*[✦⚠]\s+\S", lines[row + 1]))
+               and lines[row].lstrip().startswith("F2") and not lines[row + 2].strip()
+               and METADATA.match(lines[row + 3]))
+    report.check("VIS014", ordered, "encabezado", row + 1)
+    positions = [(index, *match.span()) for index, match in controls]
+    positions.extend((index, *match.span()) for index, line in enumerate(lines) if index > row + 1
+                     for match in PROMPT_KEY.finditer(line))
+    key_styles(report, current, positions)
+
+
+def launcher(report, raw, current, settled=None):
+    header_layout(report, current, settled)
     frames = [part.split(END)[0] for part in raw.split(BEGIN)[1:] if "\x1b7" in part.split(END)[0]]
     report.check("VIS008", len(set(frames)) > 1, "animación")
     report.check("VIS006", not re.search(r"\x1b\[2J|\x1b\[\d+;1H\x1b\[2K", raw), "animación")

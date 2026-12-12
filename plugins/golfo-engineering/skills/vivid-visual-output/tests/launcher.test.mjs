@@ -197,16 +197,20 @@ describe('encabezado fijo', () => {
     const press = (key) => header.shortcuts.find(({ keys }) => keys.includes(key)).action();
     try {
       header.pin();
+      assert.match(stream.output, /auto 12s/);
       header.live(['¿Confirmás?']);
       stream.output = '';
       header.tick();
       assert.equal(stream.output, '');
       press('\x1bOR');
-      assert.match(stream.output, /auto/);
+      assert.match(stream.output, /manual/);
+      press('\x1bOR');
+      assert.match(stream.output, /auto 12s/);
       stream.output = '';
       time = ROTATION_MS - 1;
       header.tick();
       assert.equal(header.effectName, 'brillo');
+      assert.match(stream.output, /auto 1s/);
       time++;
       header.tick();
       assert.equal(header.effectName, 'chispas');
@@ -287,9 +291,9 @@ describe('encabezado fijo', () => {
     assert.equal(canPinHeader(fakeTerminal(100, 40), {}), true);
   });
 
-  test('en una ventana angosta, la línea de meta y el aviso de F2 ocupan una sola fila', () => {
+  test('en una ventana angosta, la descripción completa sigue debajo de los controles', () => {
     const stream = fakeTerminal(60, 40);
-    const header = makeHeader(stream, { description: 'Publica los servicios del monorepo en el entorno elegido.' });
+    const header = makeHeader(stream, { effects: ['brillo', 'chispas'], description: 'Publica los servicios del monorepo en el entorno elegido.' });
     try {
       assert.equal(header.pin(), true);
       header.shortcuts.find((shortcut) => shortcut.keys === F2_KEYS).action();
@@ -297,7 +301,12 @@ describe('encabezado fijo', () => {
       const rowJump = new RegExp(`${ESC}\\[\\d+;1H`, 'g');
       const anyEscape = new RegExp(`${ESC}(\\[[0-9;?]*[A-Za-z]|[78])`, 'g');
       const rows = stream.output.replace(rowJump, '\n').replace(anyEscape, '').split('\n');
-      assert.ok(rows.some((row) => row.includes('guardado') || row.includes('v1.0.0')), 'dibujó la línea de meta');
+      const legend = rows.findIndex((row) => /F2.*F3.*F4.*F5/.test(row));
+      assert.ok(legend > 0);
+      assert.deepEqual(rows.slice(legend + 1, legend + 3), ['', '']);
+      assert.ok(rows.includes('✦ chispas'));
+      assert.equal(rows.slice(legend + 3, legend + 5).map((row) => row.trim()).join(' '),
+        'v1.0.0 · Publica los servicios del monorepo en el entorno elegido.');
       for (const row of rows) assert.ok([...row].length <= 60, `mide ${[...row].length}: ${JSON.stringify(row)}`);
     } finally {
       header.unpin();

@@ -10,7 +10,7 @@ import { EventEmitter } from 'node:events';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createSeededRandom } from '../scripts/launcher/effects.mjs';
+import { createSeededRandom, LAUNCHER_EFFECTS } from '../scripts/launcher/effects.mjs';
 import { isPrintableKey, splitKeys } from '../scripts/launcher/keyboard.mjs';
 import { createPinnedHeader } from '../scripts/launcher/pinned-header.mjs';
 
@@ -33,7 +33,7 @@ function runNode(scenario) {
     write(text) { this.output += text; return true; },
   });
   const header = createPinnedHeader({
-    name: scenario.name, version: '1.0.0', description: 'Prueba.', effect: scenario.effect ?? 'brillo', stream, env: {}, now: () => time,
+    name: scenario.name, shortName: scenario.shortName, version: '1.0.0', description: scenario.description ?? 'Prueba.', effect: scenario.effect ?? 'brillo', stream, env: {}, now: () => time,
     random: createSeededRandom(scenario.seed ?? 7),
   });
   try {
@@ -70,14 +70,20 @@ function firstDifference(expected, actual) {
 }
 
 const SCENARIOS = [
+  { title: 'Nombre completo, alias y vuelta al nombre con los controles activos', name: 'ME MANAGER', shortName: 'me',
+    columns: 140, rows: 36, steps: [['pin'], ['live', ['¿Qué hago?']], ['advance', 80], ['resize', 30, 24],
+      ['key', '\x1b[15~'], ['advance', 80], ['resize', 140, 36], ['key', '\x1b[15~'], ['unpin']] },
+  { title: 'Descripción completa y cuenta regresiva al cambiar el ancho', name: 'me', columns: 40, rows: 40,
+    description: 'Prepara los servicios y publica la versión seleccionada.',
+    steps: [['pin'], ['advance', 3100], ['tick'], ['resize', 80, 40], ['unpin']] },
   { title: 'con 256 colores se ve la pregunta aunque no se fije el encabezado', name: 'me', columns: 100, rows: 40, depth: 8, steps: [['pin'], ['live', ['¿Continuar?']], ['unpin']] },
   { title: 'F5 detiene movimiento y rotación incluso al redimensionar', name: 'me', columns: 100, rows: 40,
-    steps: [['pin'], ['key', '\x1bOR'], ['key', '\x1b[15~'], ['advance', 15000], ['tick'], ['resize', 50, 40], ['key', '\x1b[15~'], ['unpin']] },
+    steps: [['pin'], ['key', '\x1b[15~'], ['advance', 15000], ['tick'], ['resize', 50, 40], ['key', '\x1b[15~'], ['unpin']] },
   { title: "sin ancho informado", name: "me", columns: null, rows: 40, steps: [["pin"], ["tick"], ["unpin"]] },
   {
     title: 'F3 rota todas las paletas con una pregunta abierta, F4 vuelve a manual',
     name: 'deploy', columns: 100, rows: 40,
-    steps: [['pin'], ['live', ['¿Publicar?']], ['key', '\x1bOR'],
+    steps: [['pin'], ['live', ['¿Publicar?']], ['key', '\x1bOR'], ['key', '\x1bOR'],
       ...Array.from({ length: 25 }, () => [['advance', 12000], ['tick']]).flat(),
       ['key', '\x1bOS'], ['advance', 12000], ['tick'], ['unpin']],
   },
@@ -141,11 +147,13 @@ test('el catálogo completo de ttfx anima el mismo nombre en los dos lenguajes',
   assert.equal(engine.status, 0);
   const names = [...engine.stdout.matchAll(/^  ([a-z]+) +/gm)].map((match) => match[1]).filter((name) => name !== 'help');
   assert.ok(names.includes('matrix') && names.includes('thunderstorm'));
-  for (const effect of names) {
-    const scenario = { name: 'emu', effect, columns: 100, rows: 40,
+  for (const effect of LAUNCHER_EFFECTS) {
+    const scenario = { name: 'EMULADOR', effect, columns: 100, rows: 40,
       steps: [['pin'], ['advance', 440], ['tick'], ['advance', 1520], ['tick'], ['advance', 4000], ['tick'], ['unpin']] };
     const output = runNode(scenario);
-    assert.ok(output.split('\x1b[?2026h').length > 2, `${effect} no generó movimiento`);
+    // Solo cuentan escrituras sobre el nombre. El contador de F3 puede cambiar en el mismo cuadro.
+    const updates = output.split('\x1b[?2026h').slice(2);
+    assert.ok(updates.some((frame) => /\x1b\[[2-8];1H/.test(frame)), `${effect} no generó movimiento`);
     const python = runPython(scenario);
     if (output !== python) assert.fail(`${effect}: ${firstDifference(output, python)}`);
   }

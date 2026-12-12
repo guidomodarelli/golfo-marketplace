@@ -21,7 +21,74 @@ class AuditTest(unittest.TestCase):
                                 env=dict(os.environ, PROMPTS_DEMO_AGENT="0", PROMPTS_DEMO_STEP_MS="100"),
                                 timeout=18, capture_output=True, encoding="utf-8")
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+        self.assertTrue(result.stdout, result.stderr)
         return json.loads(result.stdout)
+
+    def test_prompt_keys_match_the_launcher_in_both_languages(self):
+        sys.path.insert(0, str(PROMPTS / "python"))
+        from cli_prompts.style import Painter
+        keys = ["↑/↓", "Enter", "escribí", "Espacio", "Esc"]
+        script = """import {createPainter} from './style.mjs';
+        process.stdout.write(JSON.parse(process.argv[1]).map(createPainter(24).key).join('|'));"""
+        node = subprocess.check_output(["node", "--input-type=module", "-e", script, json.dumps(keys)],
+                                       cwd=PROMPTS / "node")
+        self.assertEqual(node, "|".join(Painter(24).key(key) for key in keys).encode())
+        self.assertIn(b"\x1b[48;2;", node)
+
+    def test_keys_compare_visible_styles_in_any_language(self):
+        with tempfile.TemporaryDirectory() as directory:
+            snapshot = Path(directory) / "keys"
+            args = ("--profile", "keys", "--key", "Tab", "--key", "Return", "--capture", snapshot)
+            style = "\x1b[1;48;2;0;12;34;38;5;252m"
+            first = style + " Tab \x1b[0m next "
+            for second, expected in [(style + " Return ", None), (style + "Return", "VIS015"),
+                                     (style + "\x1b[22m Return ", "VIS015"),
+                                     (style + "\x1b[44m Return ", "VIS015"),
+                                     (style + "\x1b[33m Return ", "VIS015"), ("", "VIS017")]:
+                snapshot.write_text(first + second + "\x1b[0m", encoding="utf-8")
+                report = self.run_audit(*args, status=int(bool(expected)))
+                self.assertIn("VIS014", report["unchecked"])
+                self.assertEqual([item["rule"] for item in report["findings"]], [expected] if expected else [])
+
+    def test_launcher_rejects_misplaced_keys_missing_description_and_plain_prompt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            snapshot = Path(directory) / "header"
+            keys = " ".join(f"\x1b[1;37;44m F{index} \x1b[0m" for index in range(2, 6))
+            for content in (f"{keys}\r\nv1.2.3 · Ejecuta", f"{keys}\r\n\r\nv1 · Ejecuta", f"{keys}\r\n\r\n\r\n\r\nv1 · Ejecuta",
+                            f"{keys}\r\n\r\nv1.2.3", f"v1.2.3 · Versión\r\n{keys}", f"\r\n{keys}\r\nv1 · Ejecuta"):
+                snapshot.write_text(f"DEMO\r\n{content}\r\nEnter elegir", encoding="utf-8")
+                report = self.run_audit("--profile", "launcher", "--capture", snapshot, status=1)
+                self.assertIn("VIS014", [item["rule"] for item in report["findings"]])
+                self.assertIn("VIS016", report["unchecked"])
+            self.assertIn("VIS015", [item["rule"] for item in report["findings"]])
+
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_f2_notice_preserves_the_second_blank_row_and_metadata(self):
+        sys.path.insert(0, str(ENGINEERING / AUDIT.parent))
+        from pty_harness import PtyProcess, ScreenEmulator
+        for program, script in [("node", "demo.mjs"), (sys.executable, "demo.py")]:
+            with tempfile.TemporaryDirectory() as directory:
+                env = dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=directory, TERM="xterm-256color", COLORTERM="truecolor")
+                for name in ("NO_COLOR", "CI", "FORCE_COLOR"):
+                    env.pop(name, None)
+                process = PtyProcess([program, str(LAUNCHER / script), "--fast"], env=env, columns=100, rows=40)
+                try:
+                    process.expect("¿En qué entorno")
+                    before = ScreenEmulator(40, 100).feed(process.raw).viewport().splitlines()
+                    row = next(index for index, line in enumerate(before) if "F2" in line)
+                    self.assertRegex(before[row], r"auto [0-9]+s")
+                    self.assertEqual(before[row + 1:row + 3], ["", ""])
+                    self.assertIn("v2.3.0 · Publica", before[row + 3])
+                    process.send("f2")
+                    process.expect("guardado")
+                    after = ScreenEmulator(40, 100).feed(process.raw).viewport().splitlines()
+                    self.assertIn("manual", after[row])
+                    self.assertTrue(after[row + 1].startswith("✦ " + after[row].split()[1]))
+                    self.assertEqual(after[row + 2:row + 4], before[row + 2:row + 4])
+                    process.send("ctrl_c")
+                    self.assertEqual(process.wait(), 130)
+                finally:
+                    process.close()
 
     def test_capture_points_to_wrong_row_suggests_replacement_and_hides_contents(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -83,7 +150,14 @@ class AuditTest(unittest.TestCase):
                                     "--fast", plugin="golfo-engineering")
             self.assertIn("CLI008", report["passed"])
             if profile == "launcher":
-                self.assertIn("VIS009", report["passed"])
+                self.assertTrue({"VIS009", "VIS014", "VIS015", "VIS016"}.issubset(report["passed"]))
+
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_manual_start_requires_explicit_expectation(self):
+        args = ("--at", "¿En qué entorno", "--", sys.executable, LAUNCHER / "demo.py", "--manual", "--fast")
+        report = self.run_audit("--profile", "launcher", *args, status=1)
+        self.assertEqual([item["rule"] for item in report["findings"]], ["VIS018"])
+        self.run_audit("--profile", "launcher", "--initial-mode", "manual", *args)
 
     @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
     def test_search_gallery_without_dispatching_letters_as_shortcuts(self):

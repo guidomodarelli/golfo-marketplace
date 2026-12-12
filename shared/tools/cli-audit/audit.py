@@ -3,17 +3,20 @@
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 from pty_harness import KEYS, PTY_UNAVAILABLE_REASON, PtyProcess, ScreenEmulator
-from rules import BEGIN, BOX, RULES, Report, checklist, focused, launcher, machine, plain, preserved_marks, terminal, toggled
+from rules import BEGIN, BOX, RULES, Report, checklist, custom_keys, focused, launcher, machine, plain, preserved_marks, terminal, toggled
 
-PROFILES = ("checklist", "launcher", "prompt256", "no-color", "pipe", "json", "ci", "dumb", "agent")
+INTERACTIVE_PROFILES = ("checklist", "launcher", "prompt256", "no-color", "keys")
+PROFILES = (*INTERACTIVE_PROFILES, "pipe", "json", "ci", "dumb", "agent")
 SETTLE = 0.18
 ANIMATION_SAMPLE = 0.45
+COUNTDOWN_SAMPLE = 1.1
 
 
 def screen(process):
@@ -42,18 +45,32 @@ def inspect_list(report, process):
                      and preserved_marks(before, after), "mover")
 
 
-def inspect_header(report, process, prompt):
+def inspect_header(report, process, prompt, initial_mode):
     time.sleep(ANIMATION_SAMPLE)
-    launcher(report, process.raw)
-    def mode_name(snapshot):
-        for line in snapshot.splitlines():
-            if "F3" in line and "F4" in line:
-                return line.split("F3", 1)[1].split("F4", 1)[0].strip()
-        return ""
-    before = screen(process)
+    raw = process.raw
+    current = ScreenEmulator(process.rows, process.columns).feed(raw)
+
+    def mode_state(snapshot):
+        match = re.search(r"\bF3\s+(manual|auto)(?:\s+(\d+)s)?\s+F4\b", snapshot)
+        if not match:
+            return "", None
+        return match[1], int(match[2]) if match[2] else None
+
+    before = current.viewport()
+    initial, manual_seconds = mode_state(before)
+    report.check("VIS018", initial == initial_mode, "inicio")
     process.send("f3", pause=SETTLE)
     mode = screen(process)
-    report.check("VIS012", {mode_name(before), mode_name(mode)} == {"manual", "auto"}, "modo")
+    following, remaining = mode_state(mode)
+    report.check("VIS012", {initial, following} == {"manual", "auto"}, "modo")
+    if initial == "auto":
+        process.send("f3", pause=SETTLE)
+        mode = screen(process)
+        manual_seconds = remaining
+        _, remaining = mode_state(mode)
+    time.sleep(COUNTDOWN_SAMPLE)
+    _, after = mode_state(screen(process))
+    report.check("VIS016", manual_seconds is None and remaining and after and 0 < after < remaining, "rotación")
     if process.columns >= 80:
         def palette(text):
             for line in text.splitlines():
@@ -64,6 +81,8 @@ def inspect_header(report, process, prompt):
         changed = palette(screen(process))
         report.check("VIS013", changed and changed != palette(mode), "paleta")
     process.send("f5", pause=SETTLE)
+    settled = ScreenEmulator(process.rows, process.columns).feed(process.raw)
+    launcher(report, raw, current, settled)
     offset = len(process.raw)
     time.sleep(ANIMATION_SAMPLE)
     report.check("VIS009", "reanudar" in screen(process) and BEGIN + "\x1b7" not in process.raw[offset:], "pausa")
@@ -96,7 +115,9 @@ def interactive(report, options, env):
         if options.profile == "checklist":
             inspect_list(report, process)
         elif options.profile == "launcher":
-            inspect_header(report, process, options.at)
+            inspect_header(report, process, options.at, options.initial_mode)
+        elif options.profile == "keys":
+            custom_keys(report, ScreenEmulator(process.rows, process.columns).feed(process.raw), options.key)
         elif options.profile == "no-color":
             plain(report, process.raw, options.columns, "NO_COLOR")
         process.send("ctrl_c")
@@ -111,7 +132,7 @@ def interactive(report, options, env):
 
 def execute(report, options):
     env = dict(os.environ, COLUMNS=str(options.columns), LINES=str(options.rows))
-    if options.profile in ("checklist", "launcher", "prompt256", "no-color"):
+    if options.profile in INTERACTIVE_PROFILES:
         env.update(TERM="xterm-256color", COLORTERM="truecolor")
         for variable in ("NO_COLOR", "FORCE_COLOR", "CI"):
             env.pop(variable, None)
@@ -149,6 +170,8 @@ def main():
     parser.add_argument("--profile", choices=PROFILES)
     parser.add_argument("--rules", action="store_true", help="listar las reglas disponibles")
     parser.add_argument("--capture", type=Path, help="leer una captura UTF-8 sin ejecutar un proceso")
+    parser.add_argument("--initial-mode", choices=("auto", "manual"), default="auto", help="modo esperado del encabezado")
+    parser.add_argument("--key", action="append", default=[], help="etiqueta visible para el perfil keys (repetible)")
     parser.add_argument("--at", help="texto de la pregunta donde probar")
     parser.add_argument("--step", nargs=2, action="append", default=[], metavar=("PREGUNTA", "TECLA"))
     parser.add_argument("--columns", type=int, default=100)
@@ -169,7 +192,11 @@ def main():
         parser.error("usá 1–1000 columnas, 1–500 filas y un plazo de hasta 120 segundos")
     if options.capture and options.profile == "prompt256":
         parser.error("prompt256 requiere una terminal real")
-    if options.command and options.profile in PROFILES[:4] and not options.at:
+    if options.key and options.profile != "keys":
+        parser.error("--key solo corresponde al perfil keys")
+    if options.profile == "keys" and (not options.key or any(not key.strip() for key in options.key)):
+        parser.error("keys necesita al menos una etiqueta --key")
+    if options.command and options.profile in INTERACTIVE_PROFILES and not options.at:
         parser.error("indicá --at con la pregunta esperada")
     if any(key not in KEYS or not prompt for prompt, key in options.step):
         parser.error("cada paso necesita texto y una tecla de " + ", ".join(KEYS))
@@ -180,7 +207,9 @@ def main():
             if options.profile == "checklist":
                 checklist(report, ScreenEmulator(options.rows, options.columns).feed(raw))
             elif options.profile == "launcher":
-                launcher(report, raw)
+                launcher(report, raw, ScreenEmulator(options.rows, options.columns).feed(raw))
+            elif options.profile == "keys":
+                custom_keys(report, ScreenEmulator(options.rows, options.columns).feed(raw), options.key)
             elif options.profile == "json":
                 machine(report, raw)
             else:

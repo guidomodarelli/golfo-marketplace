@@ -3,7 +3,7 @@
 (también mientras se responde una pregunta) y pasos con spinner que hacen scroll debajo. Las preguntas se dibujan con
 la misma sesión de teclado, sin `input()`. Versión de Python de `demo.mjs`, con el mismo recorrido y la misma salida.
 
-Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto] [--fast]
+Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]
   --fast   pasos de 150 ms (para probarlo en una pseudoconsola)
 Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.
 """
@@ -38,13 +38,14 @@ ARROW_DOWN = "\x1b[B"
 SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 SPINNER_INTERVAL_MS = 80
 COLORS = {"success": (120, 210, 140), "chip": (44, 62, 70)}
-OPTIONS = {"name": {"type": "string", "default": TOOL_NAME}, "launcher-effect": {"type": "string"}, "auto": {"type": "boolean"}, "fast": {"type": "boolean"},
+OPTIONS = {"name": {"type": "string", "default": TOOL_NAME}, "launcher-effect": {"type": "string"}, "auto": {"type": "boolean"}, "manual": {"type": "boolean"}, "fast": {"type": "boolean"},
            "help": {"type": "boolean", "short": "h"}}
 USAGE = (
-    "Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto] [--fast]\n"
+    "Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]\n"
     f"  --name <nombre>             nombre del wordmark (default: {TOOL_NAME})\n"
     f"  --launcher-effect <efecto>  efecto del encabezado: {', '.join(LAUNCHER_EFFECTS)}\n"
-    "  --auto                      rota efectos y paletas (F3 modo, F2 efecto, F4 paleta, F5 pausa)\n"
+    "  --auto                      rota efectos y paletas por defecto (F3 modo, F2 efecto, F4 paleta, F5 pausa)\n"
+    "  --manual                    arranca sin rotación\n"
     "  --fast                      pasos de 150 ms (para probarlo en una pseudoconsola)\n"
     "  -h, --help                  muestra esta ayuda\n"
     "Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.\n"
@@ -100,6 +101,8 @@ def parse_options(argv):
         if values.get("help"):
             sys.stdout.write(USAGE)
             sys.exit(0)
+        if values.get("manual") and values.get("auto"):
+            raise ArgumentError("Elegí --auto o --manual.")
         if not can_draw_wordmark(values["name"]):
             raise ArgumentError(f"--name «{values['name']}» tiene caracteres que la fuente no dibuja.")
         return values
@@ -115,7 +118,7 @@ class Demo:
         self.keyboard = create_keyboard(on_interrupt=self.interrupt)
         try:
             self.header = create_launcher(self.keyboard, options["name"], TOOL_VERSION, TOOL_DESCRIPTION, PROJECT_LAUNCHER_EFFECT,
-                                    config_file=self.config_file, theme=THEME, automatic=options.get("auto", False), stream=stream,
+                                    config_file=self.config_file, theme=THEME, automatic=not options.get("manual"), stream=stream,
                                     requested=option_value(options, "launcher-effect"),
                                     on_warning=lambda message: sys.stderr.write(f"⚠ {message}\n"))
         except ValueError as effect_error:
@@ -144,7 +147,7 @@ class Demo:
 
     # ── Preguntas con la misma sesión de teclado ────────────────────────────────────────────────────────────
     def legend(self, pairs):
-        # F2 no va acá: lo anuncia la línea de meta, debajo del encabezado.
+        # F2 se anuncia en la leyenda superior, debajo de la animación.
         return "   ".join(f"{chip(key)} {muted(label)}" for key, label in pairs)
 
     def answered(self, question, answer):

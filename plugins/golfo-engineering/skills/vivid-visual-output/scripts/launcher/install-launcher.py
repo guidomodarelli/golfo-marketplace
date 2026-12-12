@@ -10,7 +10,7 @@ MODULES = {
     "node": ("effects.mjs", "screensaver.mjs", "keyboard.mjs", "pinned-header.mjs"),
     "python": ("effects.py", "screensaver.py", "keyboard.py", "pinned_header.py", "console.py"),
 }
-SHARED = ("omarchy.json",)
+SHARED = ("omarchy.json", "display-font.json")
 
 
 def install(runtime: str, destination: Path, dry_run: bool) -> int:
