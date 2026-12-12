@@ -86,7 +86,7 @@ Cada fila se copia tal cual dentro del `try`/`finally` (Node) o el `with session
 | Escribir el nombre para confirmar | `await session.typedConfirmation({ message: 'Escribí «billing» para borrar', expected: 'billing', flag: '--confirm billing' })` | `session.typed_confirmation("Escribí «billing» para borrar", "billing", flag="--confirm billing")` |
 | Atajo global | `createPromptSession({ toolName, shortcuts: [{ keys: ['f2'], legend: ['F2', 'tema'], action: nextTheme }] })` | `PromptSession(tool_name, shortcuts=[Shortcut(("f2",), next_theme, ("F2", "tema"))])` |
 
-`validate` devuelve el mensaje de error o nada, y es la misma función que valida el flag. `flag` es el que nombra el error cuando no se puede preguntar. `icon` es opcional: va solo cuando el valor tiene un emoji obvio (una bandera para un país, `🧪` para test, `🚨` para producción) y lo pone el componente según «Emojis» de `vivid-visual-output` (`references/terminal.md`).
+`validate` devuelve el error o nada y comparte la validación del flag. `flag` identifica el dato faltante. Usá `icon` para el emoji de cada opción.
 
 ### Qué garantizan
 
@@ -96,7 +96,7 @@ Cada fila se copia tal cual dentro del `try`/`finally` (Node) o el `with session
 - **Cada respuesta queda en una línea** `✓ pregunta › respuesta` (sin color, `+ pregunta: respuesta`); la lista, la leyenda y los errores se borran al responder; el secreto se resume como `••••••`.
 - **Ctrl+C** borra la pregunta abierta, restaura cursor y modo, dice «Cancelado: no se cambió nada.» (o lo que devuelva `onInterrupt` / `on_interrupt`) y sale con 130; el segundo Ctrl+C se ignora; SIGTERM sale con 143; en Windows, Ctrl+Break cuenta como Ctrl+C.
 - **Windows:** Node toma el modo crudo una sola vez y nunca usa `readline`; Python lee con `msvcrt` y apaga `ENABLE_PROCESSED_INPUT` mientras dura la sesión, así Ctrl+C llega como tecla aunque el proceso padre ignore la señal.
-- **Emojis de las opciones:** el componente muestra `icon` solo si todas las opciones del grupo traen uno y hay color, lo pone junto a la palabra (nunca en su lugar), le saca U+FE0F y mide el ancho en graphemes. Sin color, o con `NO_COLOR`, queda la palabra sola. El filtro no mira el emoji y la respuesta va con el `value`.
+- **Emojis de las opciones.** El componente aplica [el contrato de los selectores](../../../tools/cli-audit/README.md#controles-interactivos). El filtro ignora el emoji y la respuesta entrega el `value`.
 - **Color y forma** según `vivid-visual-output` (`references/terminal.md`): mismo orden de capacidades (`NO_COLOR`, `FORCE_COLOR`, CI, agente) y mismo formato de tema que su kit.
 
 ### Adaptarlos al proyecto

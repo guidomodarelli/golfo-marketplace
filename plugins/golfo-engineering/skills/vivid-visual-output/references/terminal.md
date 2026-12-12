@@ -99,7 +99,7 @@ api-gateway     3.14.2   ✓ hecho
 - El resumen dice qué pasó y qué hacer ahora. El código de salida dice lo mismo que el resumen.
 - **El resumen muestra lo que quedó en el sistema, no lo que se mandó.** Los IDs y datos se leen de vuelta de la fuente después de crear. Si la lectura falla, mostrar lo enviado marcado («según lo enviado») y avisar. Si la fuente devuelve datos enmascarados en algún entorno (PII en producción), mostrarlos con la marca «(enmascarado)», no como si fueran el dato real. Si falta un campo, «sin dato en <fuente>», atenuado. Agrupar el resumen por entidad (usuario, recurso).
 - **El entorno y la región van en el encabezado** del resumen y de cada reporte (chequeo de permisos, `--dry-run`), como etiquetas con color: `🧪 RELEASE · pruebas` en verde, `🚨 PROD · producción` en rojo. Sin color: `[RELEASE · pruebas]`.
-- **Entorno peligroso.** Al elegir producción, por flag, por archivo de configuración o en el menú, mostrar un cartel con fondo rojo y letras blancas, de hasta 80 columnas o el ancho de la terminal si es menor, con el nombre del entorno en letras grandes (5 filas de bloques `█`, todas del mismo ancho). Si la terminal es más angosta que el arte, sale sin las letras grandes. Sin color, el mismo cartel con bordes `│` y sin fondo. `renderDangerBanner` (Node) y `render_danger_banner` (Python) lo dibujan. Después del cartel va la confirmación que pide escribir el nombre (`interactive-cli-design`, fila «Acción peligrosa»).
+- **Entorno peligroso.** Al elegir producción, por flag, por archivo de configuración o en el menú, mostrar un cartel con fondo rojo y letras blancas, de hasta 80 columnas o el ancho de la terminal si es menor, con el nombre del entorno en letras grandes (5 filas de bloques `█`, todas del mismo ancho). Si la terminal es más angosta que el arte, sale sin las letras grandes. Sin color, el mismo cartel con bordes `│` y sin fondo. `renderDangerBanner` (Node) y `render_danger_banner` (Python) lo dibujan. Después del cartel aplicar el perfil [production](../../../tools/cli-audit/README.md#controles-interactivos).
   - Es una **excepción** a «dos filas, no más» del lanzador: esa regla es para el arranque. El cartel es una advertencia y tiene que verse.
 - Los errores son una línea clara con color y símbolo, no un stack crudo. El detalle técnico va a un log o detrás de un flag.
 
@@ -172,12 +172,12 @@ Reglas que evitan los fallos más comunes:
 
 ### Emojis
 
-Sumar un emoji a una opción de menú, una fila de tabla o un resultado solo cuando el emoji correcto es obvio y ayuda a encontrar el valor de un vistazo. No por decorar.
+En menús interactivos aplicar [las reglas de opciones](../../../tools/cli-audit/README.md#controles-interactivos). En tablas de resultados y resúmenes, usar emojis cuando ayuden a reconocer el dato.
 
 | Sí | No |
 |---|---|
 | Valores concretos con un emoji que cualquiera asocia: sistemas (🍎 macOS, 🐧 Linux, 🪟 Windows), entornos (🧪 test o release, 🚨 producción), países (🇦🇷 Argentina, 🇧🇷 Brasil), tipos de archivo (📄 documento, 🎨 imagen), dispositivos (📱 Android) | Conceptos abstractos (modo, estrategia, nivel), donde cada lector elegiría otro emoji |
-| Un grupo donde **todas** las opciones tienen su emoji claro | Un grupo donde solo algunas lo tienen: o todas o ninguna |
+| En menús, todas las opciones con un emoji y las descripciones alineadas | Opciones sin emoji mezcladas con otras que sí lo tienen |
 | Junto a la palabra: `🚨 producción` | En lugar de la palabra, o en los estados, que ya tienen su glifo de una celda |
 
 - Para producción, 🚨 y no 🚀: 🚀 se lee como «deploy» o «lanzamiento», no como riesgo.

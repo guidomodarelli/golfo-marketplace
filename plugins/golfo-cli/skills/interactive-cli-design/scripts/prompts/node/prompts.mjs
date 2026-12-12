@@ -16,7 +16,7 @@ import { createKeyboard } from './keyboard.mjs';
 import { layoutLegend, legendPairs } from './legend.mjs';
 import { choicesShowIcons, displayLabel, MINIMUM_VISIBLE_OPTIONS, rankChoices, visibleWindow, windowSize } from './matching.mjs';
 import { createPainter, DEFAULT_THEME, detectColorDepth, promptAvailability } from './style.mjs';
-import { truncateToWidth } from './text.mjs';
+import { truncateToWidth, visibleWidth } from './text.mjs';
 
 export const EXIT_INTERRUPTED = 130;
 export const EXIT_TERMINATED = 143;
@@ -181,7 +181,8 @@ export function createPromptSession({
     const width = Math.max(1, columns() - 1);
     // Pintar antes de borrar el sobrante evita un cuadro vacío entre pulsaciones.
     const visible = lines.map((line) => truncateToWidth(line, width));
-    if (surface) surface.live(visible);
+    if (surface) surface.live(visible, () => (state.activePrompt?.render() ?? []).map((line) =>
+      truncateToWidth(line, Math.max(1, columns() - 1))));
     else write(`${backToPromptStart()}${visible.join(`${ESCAPE}K\n`)}${CLEAR_TO_END}`);
     state.drawnLines = lines.length;
   }
@@ -394,6 +395,7 @@ export function createPromptSession({
           const candidate = value === '' && defaultValue !== undefined ? defaultValue : value;
           const problem = validate(candidate);
           if (problem) {
+            if (masked) value = '';
             error = problem;
             return undefined;
           }
@@ -413,21 +415,24 @@ export function createPromptSession({
   }
 
   // ── Select y multiselect ────────────────────────────────────────────────────────────────────────────────────
-  /** Etiqueta de una opción del grupo, con su emoji si todas traen uno y hay color. */
+  /** Etiqueta de una opción del grupo, con su emoji si hay color. */
   const labelerFor = (choices) => {
     const showIcons = choicesShowIcons(choices, !painter.plain);
-    return (choice) => displayLabel(choice, showIcons && choice.value !== OTHER_VALUE);
+    return (choice) => displayLabel(choice, showIcons);
   };
 
   async function plainList({ message, choices, defaultValue, other, multiple, minimum }) {
-    const otherChoice = other ? [{ value: OTHER_VALUE, label: `${painter.glyphs.other} ${messages.otherLabel}`, description: messages.otherDescription }] : [];
+    const otherChoice = other ? [{ value: OTHER_VALUE, label: painter.plain ? `${painter.glyphs.other} ${messages.otherLabel}` : messages.otherLabel, icon: '📝', description: messages.otherDescription }] : [];
     const listed = [...choices, ...otherChoice];
     const labelOf = labelerFor(choices);
+    const labelWidth = listed.reduce((width, choice) => Math.max(width, visibleWidth(labelOf(choice))), 0);
     write(`${message}\n`);
     listed.forEach((choice, index) => {
       const isDefault = !multiple && defaultValue !== undefined && choice.value === defaultValue;
-      const description = choice.description ? `  ${choice.description}` : '';
-      write(`  ${index + 1}) ${labelOf(choice)}${description}${isDefault ? ` ${messages.defaultMark}` : ''}\n`);
+      const label = labelOf(choice);
+      const gap = ' '.repeat(labelWidth - visibleWidth(label) + 2);
+      const description = choice.description ? gap + choice.description : '';
+      write(`  ${String(index + 1).padStart(String(listed.length).length)}) ${label}${description}${isDefault ? ` ${messages.defaultMark}` : ''}\n`);
     });
     const isNumber = (part) => /^[0-9]+$/.test(part) && Number(part) >= 1 && Number(part) <= listed.length;
     if (multiple) {
@@ -462,9 +467,10 @@ export function createPromptSession({
   }
 
   function richList({ message, choices, defaultValue, other, multiple, minimum }) {
-    const otherChoice = other ? { value: OTHER_VALUE, label: `${painter.glyphs.other} ${messages.otherLabel}`, description: messages.otherDescription } : null;
+    const otherChoice = other ? { value: OTHER_VALUE, label: messages.otherLabel, icon: '📝', description: messages.otherDescription } : null;
     const listed = otherChoice ? [...choices, otherChoice] : choices;
     const labelOf = labelerFor(choices);
+    const labelWidth = listed.reduce((width, choice) => Math.max(width, visibleWidth(labelOf(choice))), 0);
     const searchable = listed.map((choice) => (choice === otherChoice ? { ...choice, value: messages.otherLabel } : choice));
     const view = {
       query: '',
@@ -510,7 +516,8 @@ export function createPromptSession({
             ? `${view.marked.has(choice.value) ? painter.paint('done', painter.glyphs.checked) : painter.muted(painter.glyphs.unchecked)} `
             : '';
           const label = focused ? painter.accent(labelOf(choice), { bold: true }) : labelOf(choice);
-          const description = choice.description ? `  ${painter.muted(choice.description)}` : '';
+          const gap = ' '.repeat(labelWidth - visibleWidth(label) + 2);
+          const description = choice.description ? gap + painter.muted(choice.description) : '';
           rows.push(`${pointer} ${box}${label}${description}`);
         }
         if (visible.hiddenBelow) rows.push(`  ${painter.muted(`↓ ${visible.hiddenBelow} más`)}`);

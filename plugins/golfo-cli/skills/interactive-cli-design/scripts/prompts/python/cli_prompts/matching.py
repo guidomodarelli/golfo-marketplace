@@ -10,6 +10,7 @@ MINIMUM_VISIBLE_OPTIONS = 3
 NAME_PREFIX_RANK, NAME_RANK, DESCRIPTION_RANK = 0, 1, 2
 
 
+DEFAULT_CHOICE_ICON = "🔹"
 VARIATION_SELECTOR = "️"
 
 
@@ -17,8 +18,7 @@ class Choice(NamedTuple):
     """`value` vuelve del prompt y va al comando equivalente; `label` se ve (por defecto, `value`).
 
     `icon` es un emoji opcional delante de la etiqueta cuando el valor tiene uno obvio (una bandera para un país,
-    `🧪` para test, `🚨` para producción). Se muestra solo si todas las opciones del grupo traen uno y hay color;
-    si no, queda la palabra sola. No entra al filtro.
+    `🧪` para test, `🚨` para producción). Si falta, se usa el emoji común. Sin color queda la palabra sola. No entra al filtro.
     """
 
     value: str
@@ -32,17 +32,17 @@ class Choice(NamedTuple):
 
 
 def choices_show_icons(choices: Sequence[Choice], colorful: bool) -> bool:
-    """Si el grupo muestra emojis: todas las opciones traen `icon` (todo o nada, así las etiquetas quedan
-    alineadas) y la salida tiene color (sin color, o con `NO_COLOR`, queda la palabra sola)."""
-    return colorful and len(choices) > 0 and all((choice.icon or "").strip() for choice in choices)
+    """Las listas con color siempre muestran un emoji por opción."""
+    return colorful and bool(choices)
 
 
 def display_label(choice: Choice, show_icons: bool) -> str:
     """La etiqueta que se dibuja: `🚨 producción` si el grupo muestra emojis. El emoji va junto a la palabra,
     nunca en su lugar, y sin U+FE0F (algunas terminales le dan otro ancho y desalinean la fila)."""
-    if not show_icons or not choice.icon:
+    if not show_icons:
         return choice.shown_label
-    return f"{choice.icon.replace(VARIATION_SELECTOR, '').strip()} {choice.shown_label}"
+    icon = (choice.icon or '').replace(VARIATION_SELECTOR, '').strip() or DEFAULT_CHOICE_ICON
+    return f"{icon} {choice.shown_label}"
 
 
 class Window(NamedTuple):

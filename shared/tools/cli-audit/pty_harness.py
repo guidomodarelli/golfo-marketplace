@@ -28,6 +28,8 @@ READ_CHUNK_BYTES = 4096
 ANSI_PATTERN = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[78]|\x1b\][^\x07]*\x07|\x1b[()][0-9A-B]")
 
 KEYS = {
+    "shift_left": "\x1b[1;2D", "shift_right": "\x1b[1;2C",
+    "left": "\x1b[D", "right": "\x1b[C",
     "up": "\x1b[A",
     "down": "\x1b[B",
     "enter": "\r",
@@ -37,6 +39,7 @@ KEYS = {
     "home": "\x1b[H", "end": "\x1b[F", "page_up": "\x1b[5~", "page_down": "\x1b[6~",
     "f3": "\x1bOR", "f4": "\x1bOS", "f5": "\x1b[15~",
     "ctrl_f2": "\x1b[1;5Q", "ctrl_f4": "\x1b[1;5S", "shift_f4": "\x1b[1;2S", "shift_f2": "\x1b[1;2Q",
+    "f1": "\x1bOP",
     "f2": "\x1bOQ",
     "ctrl_c": "\x03",
 }

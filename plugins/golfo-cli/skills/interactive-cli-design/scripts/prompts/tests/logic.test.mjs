@@ -59,10 +59,11 @@ describe('emojis de las opciones', () => {
     { value: 'produccion', label: 'producción', icon: '🚨' },
   ];
 
-  it('van todos o ninguno, y solo con color', () => {
+  it('todas las opciones llevan emoji cuando hay color', () => {
     assert.equal(choicesShowIcons(environments, true), true);
     assert.equal(choicesShowIcons(environments, false), false);
-    assert.equal(choicesShowIcons([...environments, { value: 'local' }], true), false);
+    assert.equal(choicesShowIcons([...environments, { value: 'local' }], true), true);
+    assert.equal(displayLabel({ value: 'local' }, true), '🔹 local');
     assert.equal(choicesShowIcons([], true), false);
   });
 

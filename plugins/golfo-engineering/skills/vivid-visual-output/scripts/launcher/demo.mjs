@@ -20,6 +20,7 @@ const TOOL_VERSION = '2.3.0';
 const TOOL_DESCRIPTION = 'Publica los servicios del monorepo.';
 const PROJECT_LAUNCHER_EFFECT = 'brillo';
 const THEME = createTheme(); // reemplazar por los colores del proyecto
+const PRODUCTION_CONFIRMATION = 'PROD!';
 const ENVIRONMENTS = [
   { value: 'test', label: '🧪 test', detail: 'entorno de pruebas' },
   { value: 'release', label: '📦 release', detail: 'candidato a publicar' },
@@ -123,11 +124,16 @@ function ask({ render, onKey }) {
 }
 
 function select(question, choices) {
+  const width = Math.max(...choices.map((choice) => [...choice.label].length));
   let cursor = 0;
   return ask({
     render: () => [
       `${accent('?')} ${question}`,
-      ...choices.map((choice, index) => (index === cursor ? `${accent('❯')} ${accent(choice.label)}  ${muted(choice.detail)}` : `  ${choice.label}  ${muted(choice.detail)}`)),
+      ...choices.map((choice, index) => {
+        const gap = ' '.repeat(width - [...choice.label].length + 2);
+        const label = index === cursor ? `${accent('❯')} ${accent(choice.label)}` : `  ${choice.label}`;
+        return label + gap + muted(choice.detail);
+      }),
       '',
       legend([['↑/↓', 'mover'], ['Enter', 'elegir']]),
     ],
@@ -135,6 +141,25 @@ function select(question, choices) {
       if (key === ARROW_UP) cursor = (cursor - 1 + choices.length) % choices.length;
       else if (key === ARROW_DOWN) cursor = (cursor + 1) % choices.length;
       else if (ENTER_KEYS.includes(key)) finish(choices[cursor].value, answered(question, choices[cursor].label));
+    },
+  });
+}
+
+function confirmProduction() {
+  const question = '🚨 Producción · Confirmación obligatoria';
+  let value = '';
+  let error = '';
+  return ask({
+    render: () => [accent(question), '  ' + '•'.repeat(value.length), muted(error), legend([['Enter', 'confirmar'], ['Esc', 'vaciar']])],
+    onKey: (key, finish) => {
+      error = '';
+      if (ENTER_KEYS.includes(key)) {
+        if (value === PRODUCTION_CONFIRMATION) return finish(true, answered(question, '••••••'));
+        value = '';
+        error = 'La confirmación no coincide.';
+      } else if (key === '\x1b') value = '';
+      else if (key === '\x7f' || key === '\b') value = value.slice(0, -1);
+      else if ([...key].length === 1) value += key;
     },
   });
 }
@@ -176,6 +201,7 @@ async function main() {
   keyboard.start();
   const stepMs = options.fast ? 150 : 2000;
   const environment = await select('¿En qué entorno publico?', ENVIRONMENTS);
+  if (environment === 'prod') await confirmProduction();
   await runStep(1, 3, 'Compilar paquetes', stepMs);
   await runStep(2, 3, 'Correr tests', stepMs);
   if (!(await confirm(`¿Publico en ${environment}?`))) {

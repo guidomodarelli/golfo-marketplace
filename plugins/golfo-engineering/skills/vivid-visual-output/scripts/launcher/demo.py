@@ -28,6 +28,7 @@ TOOL_VERSION = "2.3.0"
 TOOL_DESCRIPTION = "Publica los servicios del monorepo."
 PROJECT_LAUNCHER_EFFECT = "brillo"
 THEME = create_theme()  # reemplazar por los colores del proyecto
+PRODUCTION_CONFIRMATION = "PROD!"
 ENVIRONMENTS = [
     {"value": "test", "label": "🧪 test", "detail": "entorno de pruebas"},
     {"value": "release", "label": "📦 release", "detail": "candidato a publicar"},
@@ -189,15 +190,16 @@ class Demo:
         return state["value"]
 
     def select(self, question, choices):
+        width = max(len(choice["label"]) for choice in choices)
         cursor = [0]
 
         def render():
             lines = [f"{accent('?')} {question}"]
             for index, choice in enumerate(choices):
                 if index == cursor[0]:
-                    lines.append(f"{accent('❯')} {accent(choice['label'])}  {muted(choice['detail'])}")
+                    lines.append(f"{accent('❯')} {accent(choice['label'].ljust(width))}  {muted(choice['detail'])}")
                 else:
-                    lines.append(f"  {choice['label']}  {muted(choice['detail'])}")
+                    lines.append(f"  {choice['label'].ljust(width)}  {muted(choice['detail'])}")
             return [*lines, "", self.legend([("↑/↓", "mover"), ("Enter", "elegir")])]
 
         def on_key(key, finish):
@@ -207,6 +209,32 @@ class Demo:
                 cursor[0] = (cursor[0] + 1) % len(choices)
             elif key in ENTER_KEYS:
                 finish(choices[cursor[0]]["value"], self.answered(question, choices[cursor[0]]["label"]))
+
+        return self.ask(render, on_key)
+
+    def confirm_production(self):
+        question = "🚨 Producción · Confirmación obligatoria"
+        value = ""
+        error = ""
+
+        def render():
+            return [accent(question), "  " + "•" * len(value), muted(error),
+                    self.legend([("Enter", "confirmar"), ("Esc", "vaciar")])]
+
+        def on_key(key, finish):
+            nonlocal value, error
+            error = ""
+            if key in ENTER_KEYS:
+                if value == PRODUCTION_CONFIRMATION:
+                    return finish(True, self.answered(question, "••••••"))
+                value = ""
+                error = "La confirmación no coincide."
+            elif key == "\x1b":
+                value = ""
+            elif key in ("\x7f", "\b"):
+                value = value[:-1]
+            elif len(key) == 1:
+                value += key
 
         return self.ask(render, on_key)
 
@@ -248,6 +276,8 @@ class Demo:
         self.keyboard.start()
         step_ms = FAST_STEP_MS if self.options.get("fast") else STEP_MS
         environment = self.select("¿En qué entorno publico?", ENVIRONMENTS)
+        if environment == "prod":
+            self.confirm_production()
         self.run_step(1, 3, "Compilar paquetes", step_ms)
         self.run_step(2, 3, "Correr tests", step_ms)
         if not self.confirm(f"¿Publico en {environment}?"):

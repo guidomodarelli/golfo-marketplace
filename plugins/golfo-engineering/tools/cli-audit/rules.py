@@ -22,6 +22,57 @@ RULES = {
     "CLI013": ("Cambió una marca ajena al foco", "Al pulsar Espacio conservá el estado de las demás filas de la selección."),
     "CLI014": ("La lista no volvió al estado inicial", "Al alternar dos veces la misma opción restaurá las marcas y el foco."),
     "CLI015": ("La selección y el contador no coinciden", "Si se ven todas las opciones, el total debe coincidir con la cantidad de ◉."),
+    "CLI016": ("No se encontró la lista", "Usá el perfil choices sobre una lista activa con el puntero ❯."),
+    "CLI017": ("Falta la posición o la ayuda de página", "Mostrá posición/total y PgUp/PgDn al tener opciones fuera de la ventana."),
+    "CLI018": ("El contador y el desplazamiento no coinciden", "Indicá ↑ N más y ↓ N más con el total oculto en cada dirección."),
+    "CLI019": ("La tecla de página no movió el foco esperado", "Avanzá o retrocedé por el tamaño de la ventana y frená en los extremos."),
+    "CLI020": ("F1 no permite salir desde el índice", "Anunciá F1 salir y terminá con código 0 restaurando el cursor."),
+    "CLI021": ("La escala de estrellas no corresponde al valor", "Mostrá cinco posiciones, primero ★ y después ☆, y seleccioná entre una y cinco."),
+    "CLI022": ("Las flechas no ajustan de a una estrella", "Usá ← y →, respetando los extremos 1 y 5."),
+    "CLI023": ("No se confirmó la puntuación", "Al pulsar Enter mostrá el valor elegido como N/5."),
+    "CLI024": ("Pista de entrada incorrecta", "Mostrá el ejemplo en vacío, ocultalo al escribir y reponelo al borrar."),
+    "CLI025": ("Entrada sensible expuesta", "Enmascará cada carácter y omití el valor en el resumen."),
+    "CLI026": ("El campo acepta letras o no avisa", "Aceptá 0–9 y un único - inicial en integer. Conservá los ceros y avisá al descartar otro carácter."),
+    "CLI027": ("Ajuste horizontal inconsistente", "Mantené un solo segmento activo y actualizá el valor y la barra dentro de los límites."),
+    "CLI028": ("No se conserva el orden", "Mové la opción enfocada con ←/→ y conservá su foco."),
+    "CLI029": ("Confirmación ambigua", "Mostrá [s/N] y rechazá respuestas inválidas."),
+    "CLI030": ("Confirmación exacta incorrecta", "Rechazá la entrada incorrecta sin continuar y enmascará la de producción."),
+    "CLI031": ("Filtro incorrecto", "Buscá sin distinguir mayúsculas ni tildes y limpiá con Esc."),
+    "CLI032": ("Falta el valor libre", "Agregá Otro… con entrada editable y Esc para volver."),
+    "CLI033": ("Calendario sin navegación jerárquica", "Permití elegir año, mes y día con las flechas y Enter."),
+    "VIS027": ("Muestras de color incompletas", "Usá una muestra distinta por fila con nombre visible y un único foco."),
+    "CLI034": ("Interruptores inconsistentes", "Espacio cambia solo el interruptor enfocado. Distinguí sus estados por posición, color y Sí/No."),
+    "CLI035": ("Paginación incorrecta", "Mostrá la página actual y el total y permití pasar a los siguientes registros."),
+    "CLI036": ("Orden parcial o sin indicador", "Ordená la tabla completa antes de paginar e indicá la dirección en el encabezado."),
+    "CLI037": ("El árbol pierde el estado", "Plegá solo la rama enfocada. Conservá las demás y restaurá los hijos al abrir."),
+    "CLI038": ("Progreso incompleto", "Mostrá etapa, spinner, texto y porcentaje creciente. Al 100 % dejá la lista de etapas terminadas."),
+    "CLI039": ("Selección exclusiva incorrecta", "Separá el foco de la marca. Espacio selecciona una única opción en el grupo de radio."),
+    "VIS028": ("Estados indistinguibles", "Combiná un símbolo, una palabra y un color por estado."),
+    "VIS029": ("Resumen incompleto", "Destacá el resultado en el borde de una sola caja y alineá las métricas con íconos."),
+    "VIS030": ("Leyenda sí/no incompleta", "Incluí s sí, n no y el valor de Enter según el predeterminado."),
+    "CLI040": ("No se puede corregir el valor", "Mostrá el error junto al campo y conservá el texto editable hasta validarlo."),
+    "CLI041": ("La tabla no recuperó su orden", "Seleccioná una columna con ←/→ y alterná ascendente, descendente y sin ordenar. Shift+S restaura la secuencia inicial."),
+    "CLI042": ("No se pudo configurar la tabla", "Recalculá los totales al cambiar filas, columnas, tamaño y página de destino."),
+    "VIS031": ("Hexadecimal ausente, desalineado o incorrecto", "Mostrá #RRGGBB alineado y del mismo color que la muestra en truecolor."),
+    "CLI043": ("Paginación de colores incorrecta", "Mostrá posición/total y permití ir y volver con PgDn/PgUp."),
+    "CLI044": ("No hay vista previa reversible", "Abrí el alta con +, mostrá el RGB y permití volver con Esc sin guardar."),
+    "CLI045": ("Borrado de números incorrecto", "Anunciá Backspace borrar y Esc vaciar. Backspace quita un carácter y Esc borra también el signo."),
+    "CLI047": ("Falta el segmento de filas por página", "T muestra tamaños habituales y Otro… con la cantidad activa resaltada."),
+    "CLI048": ("El tamaño personalizado no se conserva", "Aplicá el entero elegido y permití desplazarse dentro de la página sin reducir su tamaño lógico."),
+    "CLI046": ("Inicio o Fin no llega al extremo", "Usá Inicio y Fin para ir a la primera y última página."),
+    "VIS032": ("Leyenda de tabla incompleta", "Mostrá los atajos de columna, orden, navegación, tamaño, filas, columnas, páginas, confirmación y salida."),
+    "VIS033": ("La tabla no identifica la columna activa o el rango", "Resaltá el título entre corchetes y los valores de la columna. Incluí los totales y el intervalo visible."),
+    "CLI049": ("Tabla no identificada", "Usá una captura de la tabla con encabezado y datos, dos espacios o separadores verticales."),
+    "VIS034": ("Columnas desalineadas", "Mantené el número de columnas y alineá cada una a izquierda o derecha por celdas visibles."),
+    "CLI050": ("El desplazamiento de página no coincide", "Mostrá ↑ N más y ↓ N más para las filas ocultas de la página actual."),
+    "VIS035": ("Leyenda alejada del nombre", "Anclá las dos columnas al borde del dibujo y no al borde de la terminal."),
+    "CLI051": ("La columna pierde su posición", "Shift+←/→ mueve la columna, su foco, su filtro y su orden."),
+    "CLI052": ("No se actualizan las columnas", "En V mové con ←/→, alterná con Espacio, aplicá con Enter y descartá con Esc."),
+    "CLI053": ("Combinación de filtros incorrecta", "Filtrá por la identidad de la columna, antes de ordenar y paginar. Permití alternar Y/O y limpiar."),
+    "VIS036": ("Leyenda extensa sin columnas", "Separá los atajos largos en columnas verticales alineadas por ancho disponible."),
+    "VIS024": ("Falta el emoji de una opción", "Anteponé un emoji a cada etiqueta en la lista con color."),
+    "VIS025": ("Las descripciones no están alineadas", "Medí las etiquetas con emoji en celdas visibles y alineá el inicio de las descripciones."),
+    "VIS026": ("El foco no usa el acento esperado", "Aplicá el color solicitado al puntero activo en truecolor."),
     "VIS001": ("Decoración en salida plana", "Desactivá ANSI, animaciones y movimientos del cursor cuando el stream no admite color."),
     "VIS002": ("Fila demasiado ancha", "Medí el ancho visible, acortá la descripción o apilá los datos antes de llegar al borde."),
     "VIS003": ("El cursor quedó oculto", "Restaurá la visibilidad del cursor en finally, también ante Ctrl+C."),
@@ -31,7 +82,7 @@ RULES = {
     "VIS007": ("Faltan controles del encabezado", "Mostrá F2 efecto, F3 modo, F4 paleta y F5 pausa en la línea del encabezado."),
     "VIS008": ("Encabezado sin movimiento comprobable", "Usá el módulo de encabezado fijo con cuadros sincronizados y activá truecolor para la prueba."),
     "VIS009": ("La pausa no detiene el encabezado", "Con F5 dejá el nombre quieto, suspendé la rotación y ofrecé reanudar."),
-    "VIS014": ("Orden del encabezado incorrecto", "Dejá una fila entre la animación y F2–F5 y reservá dos filas antes de vX.Y.Z · descripción. Solo la primera admite el aviso."),
+    "VIS014": ("Orden del encabezado incorrecto", "En terminales anchas alineá los atajos junto al nombre. En las demás dejá una fila vacía antes de la leyenda. Reservá dos filas antes de la versión."),
     "VIS015": ("Teclas sin el mismo estilo", "Usá el mismo color de texto, fondo, negrita y espacio a ambos lados en todas las teclas."),
     "VIS016": ("Cuenta regresiva incorrecta", "Mostrá los segundos restantes junto a auto, actualizalos cada segundo y ocultalos en manual."),
     "VIS019": ("Faltan combinaciones en la leyenda", "Incluí Shift+F2, Ctrl+F2, Shift+F4 y Ctrl+F4 debajo de F2–F5."),
@@ -166,29 +217,37 @@ def custom_keys(report, current, keys):
 
 def header_layout(report, current, settled=None):
     lines = current.viewport().splitlines()
-    controls = [(row, match) for row, line in enumerate(lines) for match in re.finditer(r"(?<!\+)\bF[2-5]\b", line)]
-    report.check("VIS007", {match[0] for _, match in controls} == set(FUNCTION_KEYS), "encabezado")
-    if not controls:
-        return
-    row = controls[0][0]
-    end = row
-    modifiers = []
-    while end + 1 < len(lines):
-        matches = list(re.finditer(r"\b(?:Shift|Ctrl)\+F[24]\b", lines[end + 1]))
-        if not matches:
-            break
-        end += 1
-        modifiers.extend((end, match) for match in matches)
-    report.check("VIS019", [match[0] for _, match in modifiers] == ["Shift+F2", "Ctrl+F2", "Shift+F4", "Ctrl+F4"], "leyenda")
-    # Una animación puede dejar vacía la última fila de un cuadro. En pausa se ve el nombre entero.
     stable = settled.viewport().splitlines() if settled else lines
-    ordered = ([(index, match[0]) for index, match in controls] == [(row, key) for key in FUNCTION_KEYS]
-               and row >= 2 and end < len(lines) - 3 and stable[row - 2].strip() and not lines[row - 1].strip()
-               and (not lines[end + 1].strip() or re.match(r"^\s*[✦⚠]\s+\S", lines[end + 1]))
-               and lines[row].lstrip().startswith("F2") and not lines[end + 2].strip()
-               and METADATA.match(lines[end + 3]))
+    metadata = next((index for index, line in enumerate(lines) if METADATA.match(line)), len(lines))
+    matches = [(row, match) for row, line in enumerate(lines[:metadata])
+               for match in re.finditer(r"(?<!\S)(?:(?:Shift|Ctrl)\+)?F[2-5](?=\s|$)", line)]
+    names = [match[0] for _, match in matches]
+    report.check("VIS007", all(key in names for key in FUNCTION_KEYS), "encabezado")
+    extras = ["Shift+F2", "Ctrl+F2", "Shift+F4", "Ctrl+F4"]
+    report.check("VIS019", sorted(names) == sorted([*FUNCTION_KEYS, *extras]), "leyenda")
+    if not matches:
+        report.check("VIS014", False, "encabezado")
+        return
+    row = matches[0][0]
+    end = matches[-1][0]
+    wide = current.columns >= 132
+    if wide:
+        expected = [["F2", "F4"], ["Shift+F2", "Shift+F4"], ["Ctrl+F2", "Ctrl+F4"], ["F3", "F5"]]
+        left = matches[0][1].start()
+        edge = max((len(line[:max(0, left - 1)].rstrip()) for line in stable[row:max(row, metadata - 2)]), default=0)
+        report.check("VIS035", edge > 0 and 1 <= left - edge <= 6, "leyenda", row + 1)
+        location = row == 1 and end < metadata - 2
+    else:
+        count = 4 if current.columns >= 80 else 2 if current.columns >= 44 else 1
+        keys = [*FUNCTION_KEYS, *extras]
+        expected = [keys[index:index + count] for index in range(0, len(keys), count)]
+        location = row >= 2 and stable[row - 2].strip() and not lines[row - 1].strip() and metadata == end + 3
+    actual = [[match[0] for index, match in matches if index == number] for number in range(row, end + 1)]
+    ordered = (metadata < len(lines) and metadata >= 2 and location and actual == expected
+               and not lines[metadata - 1].strip()
+               and (not lines[metadata - 2].strip() or re.match(r"^\s*[✦⚠]\s+\S", lines[metadata - 2])))
     report.check("VIS014", ordered, "encabezado", row + 1)
-    positions = [(index, *match.span()) for index, match in controls + modifiers]
+    positions = [(index, *match.span()) for index, match in matches]
     positions.extend((index, *match.span()) for index, line in enumerate(lines) if index > row + 1
                      for match in PROMPT_KEY.finditer(line))
     key_styles(report, current, positions)

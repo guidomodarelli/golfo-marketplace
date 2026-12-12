@@ -59,7 +59,13 @@ class PtyScenarios:
         process.type_text("prod")
         process.expect("Esc  limpiar")
         process.send("enter", "f2")  # justo después de responder
+        process.expect("Confirmación obligatoria")
+        process.send("prod!", "enter")
+        process.expect("La confirmación no coincide")
+        process.send("PROD!", "enter")
         process.expect("¿Qué servicios publico?")
+        self.assertNotIn("prod!", process.raw)
+        self.assertNotIn("PROD!", process.raw)
         process.expect("↓ 4 más")  # 12 opciones en una ventana de 8
         process.send("enter")
         process.expect("Marcá al menos 1.")

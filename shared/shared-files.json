@@ -3,6 +3,9 @@
   "entries": [
     { "source": "tools/cli-audit/README.md", "plugins": ["golfo-cli", "golfo-engineering"] },
     { "source": "tools/cli-audit/audit.py", "plugins": ["golfo-cli", "golfo-engineering"] },
+    { "source": "tools/cli-audit/choices.py", "plugins": ["golfo-cli", "golfo-engineering"] },
+    { "source": "tools/cli-audit/controls.py", "plugins": ["golfo-cli", "golfo-engineering"] },
+    { "source": "tools/cli-audit/tables.py", "plugins": ["golfo-cli", "golfo-engineering"] },
     { "source": "tools/cli-audit/pty_harness.py", "plugins": ["golfo-cli", "golfo-engineering"] },
     { "source": "tools/cli-audit/rules.py", "plugins": ["golfo-cli", "golfo-engineering"] },
     {

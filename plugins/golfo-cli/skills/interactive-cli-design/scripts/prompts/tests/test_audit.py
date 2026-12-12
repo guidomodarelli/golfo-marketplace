@@ -278,3 +278,98 @@ finally:
                 self.assertEqual(process.wait(), 0)
             finally:
                 process.close()
+
+    def test_choice_audit_checks_alignment_focus_color_icons_and_scroll(self):
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "choices"
+            args = ("--profile", "choices", "--accent", "#5ec4b6", "--capture", capture)
+            good = ("? Seleccioná · 3/6 · PgUp/PgDn\r\n  ↑ 2 más\r\n"
+                    "\x1b[38;2;94;196;182m❯\x1b[0m 🧭 Sol      dato A\r\n  🧪 Pruebas  dato B\r\n  ↓ 2 más")
+            capture.write_text(good, encoding="utf-8")
+            report = self.run_audit(*args)
+            self.assertTrue({"VIS024", "VIS025", "VIS026", "CLI017", "CLI018"}.issubset(report["passed"]))
+            self.assertIn("CLI019", report["unchecked"])
+            for old, new, rule in (("🧪", "sin", "VIS024"), ("Sol      ", "Sol   ", "VIS025"),
+                                   ("94;196", "93;196", "VIS026"), ("3/6", "4/6", "CLI018"),
+                                   ("↓ 2", "↓ 1", "CLI018"), ("PgUp/PgDn", "", "CLI017")):
+                capture.write_text(good.replace(old, new), encoding="utf-8")
+                invalid = self.run_audit(*args, status=1)
+                self.assertIn(rule, [item["rule"] for item in invalid["findings"]])
+                self.assertNotIn("dato A", json.dumps(invalid))
+
+    def test_rating_requires_five_ordered_positions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "stars"
+            for stars, status in (("★ ★ ☆ ☆ ☆", 0), ("★ ☆ ★ ☆ ☆", 1), ("☆ ☆ ☆ ☆ ☆", 1), ("★★★", 1)):
+                capture.write_text(stars, encoding="utf-8")
+                report = self.run_audit("--profile", "rating", "--capture", capture, status=status)
+                self.assertEqual("CLI021" in report["passed"], not status)
+                self.assertIn("CLI022", report["unchecked"])
+
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_long_menus_are_aligned_and_both_page_keys_move_the_focus(self):
+        for program, path in (("node", "node/example.mjs"), (sys.executable, "python/example.py")):
+            report = self.run_audit("--profile", "choices", "--step", "¿A qué entorno", "enter",
+                                    "--at", "¿Qué servicios", "--", program, PROMPTS / path)
+            self.assertTrue({"CLI019", "VIS024", "VIS025"}.issubset(report["passed"]))
+
+    def test_static_table_validates_alignment_without_driving_a_menu(self):
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "tabla"
+            valid = "Nombre    Total\nSol           3\nLuna         15\n"
+            capture.write_text(valid, encoding="utf-8")
+            result = self.run_audit("--profile", "table", "--capture", capture)
+            self.assertIn("VIS034", result["passed"])
+            for rule in ("CLI035", "CLI036", "CLI042", "CLI047", "VIS032"):
+                self.assertIn(rule, result["unchecked"])
+            capture.write_text(valid.replace("Luna  ", "Luna "), encoding="utf-8")
+            invalid = self.run_audit("--profile", "table", "--capture", capture, status=1)
+            self.assertIn("VIS034", [item["rule"] for item in invalid["findings"]])
+            command = "import sys; assert not sys.stdin.read(); print(" + repr(valid) + ")"
+            report = self.run_audit("--profile", "table", "--", sys.executable, "-c", command)
+            self.assertIn("CLI010", report["passed"])
+
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_invalid_controls_do_not_pass_merely_because_the_question_is_visible(self):
+        program = "import time; print('Pregunta activa', flush=True); time.sleep(15)"
+        for profile, expected in (("number", "CLI027"), ("radio", "CLI039"), ("switches", "CLI034"),
+                                  ("states", "VIS028"), ("summary", "VIS029"), ("confirm", "VIS030")):
+            with self.subTest(profile=profile):
+                result = self.run_audit("--profile", profile, "--at", "Pregunta activa",
+                                        "--", sys.executable, "-c", program, status=1)
+                self.assertIn(expected, [item["rule"] for item in result["findings"]])
+
+    def test_wizard_step_is_not_a_page_counter(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "wizard"
+            source.write_text("? [1/3] Entorno\r\n❯ 🧪 Test\r\n  📦 Local", encoding="utf-8")
+            report = self.run_audit("--profile", "choices", "--capture", source)
+            self.assertIn("CLI017", report["unchecked"])
+            self.assertIn("VIS024", report["passed"])
+
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_wide_header_keeps_controls_next_to_the_title(self):
+        report = self.run_audit("--profile", "launcher", "--columns", "220", "--at", "¿En qué entorno",
+                                "--", sys.executable, LAUNCHER / "demo.py", "--fast")
+        self.assertTrue({"VIS035", "VIS014", "VIS019"}.issubset(report["passed"]))
+
+    def test_long_legend_matches_between_languages(self):
+        sys.path.insert(0, str(PROMPTS / "python"))
+        from cli_prompts.legend import layout_legend
+        from cli_prompts.style import Painter
+        pairs = [("Inicio", "primera"), ("Fin", "última"), ("T", "tamaño"), ("G", "página"),
+                 ("Shift+S", "sin orden"), ("V", "columnas"), ("X", "limpiar"), ("F1", "salir")]
+        script = """import {layoutLegend} from './legend.mjs';
+        import {createPainter} from './style.mjs';
+        const painter = createPainter(24);
+        const [pairs, widths] = JSON.parse(process.argv[1]);
+        process.stdout.write(JSON.stringify(widths.map(width => layoutLegend(pairs, width,
+          {paintKey: painter.key, paintMuted: painter.muted}))));"""
+        widths = [36, 60, 80, 120]
+        node = subprocess.check_output(["node", "--input-type=module", "-e", script, json.dumps([pairs, widths])],
+                                       cwd=PROMPTS / "node")
+        painter = Painter(24)
+        expected = [layout_legend(pairs, width, painter.key, painter.muted) for width in widths]
+        self.assertEqual(json.loads(node), expected)
+        self.assertLess(len(expected[-1]), len(expected[0]))
+        self.assertEqual(len(expected[-1]), 2)

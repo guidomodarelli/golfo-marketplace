@@ -73,6 +73,8 @@ function firstDifference(expected, actual) {
 }
 
 const SCENARIOS = [
+  { title: 'La leyenda sigue el borde del nombre en pantalla completa', name: 'ME MANAGER', columns: 320, rows: 40,
+    steps: [['pin'], ['advance', 80], ['resize', 96, 32], ['advance', 80], ['resize', 180, 40], ['unpin']] },
   { title: 'Modales con mosaico, filtro, cancelación y confirmación sin contestar la pregunta',
     name: 'ME MANAGER', columns: 100, rows: 40,
     steps: [['pin'], ['live', ['¿Qué hago? › st', '❯ start']], ['key', '\x1b[1;5Q'], ['key', 'o'], ['key', 'l'],

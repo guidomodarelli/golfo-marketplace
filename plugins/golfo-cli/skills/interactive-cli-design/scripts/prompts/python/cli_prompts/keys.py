@@ -30,6 +30,8 @@ KEY_SEQUENCES = {
     "f2": ("\x1bOQ", "\x1b[12~", "\x1b[[B"),
     "f3": ("\x1bOR", "\x1b[13~", "\x1b[[C"),
     "f4": ("\x1bOS", "\x1b[14~", "\x1b[[D"),
+    "shift+left": ("\x1b[1;2D",),
+    "shift+right": ("\x1b[1;2C",),
     "shift+f4": ("\x1b[1;2S", "\x1b[14;2~", "\x1bO2S"),
     "ctrl+f2": ("\x1b[1;5Q", "\x1b[12;5~", "\x1bO5Q"),
     "ctrl+f4": ("\x1b[1;5S", "\x1b[14;5~", "\x1bO5S"),

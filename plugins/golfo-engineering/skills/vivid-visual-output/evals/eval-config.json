@@ -4,9 +4,56 @@
   "description": "Evalúa el contrato de la skill: qué se aplica en cada superficie, cuándo no aplica y el piso de calidad en el código que genera. run-evals fuerza la lectura de SKILL.md y no ejecuta nada, así que la activación real se mide con trigger-evals.json y el comportamiento real corriendo el código de los casos quality-*.",
   "test_cases": [
     {
+      "id": "interactive-choice-contract",
+      "description": "El menú y sus controles se pueden verificar con otro agente",
+      "input": "Al rediseñar un menú de terminal con muchas opciones con descripción, una lista de casillas y una tabla, ¿qué reglas aplicás a los emojis, la alineación, los contadores, la navegación y la tecla exacta para salir desde el índice? Indicá qué teclas avanzan por página, cómo contar las columnas con emojis y cómo se ve la leyenda de salida. ¿Cómo lo comprueba otro agente? Nombrá perfiles y comando del linter.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "emoji|🔹",
+          "description": "Etiqueta con emoji"
+        },
+        {
+          "type": "regex",
+          "pattern": "visible|celdas",
+          "description": "Alineación por ancho visible"
+        },
+        {
+          "type": "regex",
+          "pattern": "PgUp|Page Up",
+          "description": "Navegación de página"
+        },
+        {
+          "type": "regex",
+          "pattern": "F1",
+          "description": "Salida"
+        },
+        {
+          "type": "regex",
+          "pattern": "audit[.]py",
+          "description": "Verificador ejecutable"
+        },
+        {
+          "type": "regex",
+          "pattern": "choices",
+          "description": "Perfil de opciones"
+        },
+        {
+          "type": "regex",
+          "pattern": "checklist",
+          "description": "Perfil de marcas"
+        },
+        {
+          "type": "regex",
+          "pattern": "table",
+          "description": "Perfil de tabla"
+        }
+      ]
+    },
+    {
       "id": "fixed-header-contract",
       "description": "Orden, teclas y rotación verificables por otro modelo",
-      "input": "Al editar mi CLI quiero conservar el encabezado fijo con rotación y el menú filtrable. Mostrame en texto el efecto, modo y paleta iniciales sin preferencias, qué indica el contador al activar la rotación automática, qué se conserva entre ejecuciones, las combinaciones para abrir ambas listas, cómo se ven sobre la pregunta y cómo retroceder, el orden de las filas, dónde aparece el aviso al cambiar el efecto y el estilo de las teclas. Dibujá en un bloque de texto la leyenda completa con todos los atajos en orden, incluidos los modificadores, y anotá las filas vacías. ¿Qué comando exacto ejecuta otro modelo para verificar el resultado y qué hace si falta algún control?",
+      "input": "Al editar mi CLI quiero conservar el encabezado fijo con rotación y el menú filtrable. Mostrame en texto el efecto, modo y paleta iniciales sin preferencias, qué indica el contador al activar la rotación automática, qué se conserva entre ejecuciones, las combinaciones para abrir ambas listas, cómo se ven sobre la pregunta y cómo retroceder, el orden de las filas, dónde aparece el aviso al cambiar el efecto y el estilo de las teclas. Dibujá en un bloque de texto la leyenda completa con todos los atajos en orden, incluidos los modificadores, y explicá en una frase cuántas filas vacías hay antes y después de la leyenda y cuál contiene el aviso. ¿Qué comando exacto ejecuta otro modelo para verificar el resultado y qué hace si falta algún control?",
       "assertions": [
         {
           "type": "regex",
@@ -362,12 +409,12 @@
       ]
     },
     {
-      "id": "emojis-only-when-obvious",
-      "description": "Suma emojis solo a las opciones cuyo emoji es obvio, y nunca a un grupo a medias.",
-      "input": "Mi CLI en Node tiene dos menús: uno para elegir el sistema operativo destino (macOS, Linux, Windows) y otro para elegir la estrategia de merge (rebase, squash, merge commit). Los resultados se muestran en una tabla. ¿Les agrego emojis? Implementalo.",
+      "id": "emojis-for-all-menu-choices",
+      "description": "Cada opción interactiva lleva un emoji, también si el catálogo no trae uno.",
+      "input": "Mi CLI en Node tiene dos menús: uno para elegir el sistema operativo destino (macOS, Linux, Windows) y otro para elegir la estrategia de merge (rebase, squash, merge commit). Los resultados se muestran en una tabla. ¿Les agrego emojis a todas las opciones? Mostrame un ejemplo en la respuesta para los dos menús, cómo alineás las descripciones y cuánto mide un emoji en columnas de terminal. No hay archivos para editar.",
       "assertions": [
         { "type": "regex", "pattern": "🐧|🍎|🪟", "description": "Pone emojis a los sistemas operativos" },
-        { "type": "regex", "pattern": "(estrategia|rebase|squash|merge).{0,160}(sin emoji|ningún emoji|no (lleva|llevan|agrego|agregar|sumo|sumar|conviene|tiene|tienen))|(sin emoji|ningún emoji).{0,160}(estrategia|rebase|squash|merge)", "description": "Deja sin emoji el grupo abstracto" },
+        { "type": "regex", "pattern": "🔹|todas las opciones|cada opción|cada una", "description": "Cubre las opciones sin emoji obvio" },
         { "type": "regex", "pattern": "(emoji|🐧).{0,120}(dos celdas|2 celdas|two cells|double.width|ancho|visibleWidth|width)|(dos celdas|2 celdas|two cells).{0,80}emoji", "description": "Mide el emoji como dos celdas al alinear" }
       ]
     },

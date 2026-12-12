@@ -301,7 +301,7 @@ describe('encabezado fijo', () => {
       const rowJump = new RegExp(`${ESC}\\[\\d+;1H`, 'g');
       const anyEscape = new RegExp(`${ESC}(\\[[0-9;?]*[A-Za-z]|[78])`, 'g');
       const rows = stream.output.replace(rowJump, '\n').replace(anyEscape, '').split('\n');
-      const legend = rows.findIndex((row) => /F2.*F3.*F4.*F5/.test(row));
+      const legend = rows.findIndex((row) => /F2.*F3/.test(row));
       assert.ok(legend > 0);
       assert.equal(rows[legend - 1], '');
       const lastKeyRow = rows.findIndex((row) => row.includes('Ctrl+F4'));
@@ -323,7 +323,7 @@ describe('encabezado fijo', () => {
   }
   const plain = (text) => text.replace(new RegExp(`${ESC}(\[[0-9;?]*[A-Za-z]|[78])`, 'g'), '');
 
-  test('al agrandar la ventana, limpia, vuelve a crecer y reescribe las líneas fijas y la pregunta', () => {
+  test('al ensanchar, la leyenda se mueve al costado y deja más filas para la pregunta', () => {
     const clock = fakeClock();
     const stream = fakeTerminal(79, 40);
     const header = makeHeader(stream, { name: 'deploy', now: clock.now });
@@ -337,7 +337,7 @@ describe('encabezado fijo', () => {
       stream.columns = 140;
       stream.emit('resize');
       const redraw = stream.output.slice(before);
-      assert.ok(header.rows > smallRows, `${header.rows} filas, antes ${smallRows}`);
+      assert.ok(header.rows < smallRows, `${header.rows} filas, antes ${smallRows}`);
       assert.ok(!redraw.includes(`${ESC}[2J`), 'no borra la pantalla entera');
       assert.ok(redraw.startsWith(`${ESC}[?2026h`) && redraw.endsWith(`${ESC}[J${ESC}[?2026l`), 'un solo cuadro sincronizado que borra lo que sobra');
       assert.ok(redraw.includes(`${ESC}[${header.rows + 1};40r`), 'movió la región de scroll');

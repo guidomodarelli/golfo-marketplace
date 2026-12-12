@@ -74,10 +74,11 @@ class RankChoicesTest(unittest.TestCase):
 class IconTest(unittest.TestCase):
     environments = [Choice("staging", icon="🧪"), Choice("produccion", "producción", icon="🚨")]
 
-    def test_all_or_nothing_and_only_with_color(self):
+    def test_every_choice_has_an_icon_only_with_color(self):
         self.assertTrue(choices_show_icons(self.environments, True))
         self.assertFalse(choices_show_icons(self.environments, False))
-        self.assertFalse(choices_show_icons(self.environments + [Choice("local")], True))
+        self.assertTrue(choices_show_icons(self.environments + [Choice("local")], True))
+        self.assertEqual(display_label(Choice("local"), True), "🔹 local")
         self.assertFalse(choices_show_icons([], True))
 
     def test_icon_goes_next_to_the_word_without_variation_selector(self):

@@ -18,11 +18,12 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from effects import Canvas, DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LAUNCHER_EFFECTS, create_canvas, RESET, create_animation, fitting_canvas, foreground, physical_rows, visible_width
 from console import is_terminal
-from picker import HEADER_KEYS, Picker, key_rows, modal
+from picker import HEADER_KEYS, Picker, modal
 from keyboard import CTRL_F2_KEYS, CTRL_F4_KEYS, SHIFT_F4_KEYS, F2_KEYS, F3_KEYS, F4_KEYS, F5_KEYS, SHIFT_F2_KEYS
 
 # Filas que tienen que quedar libres para los pasos; si no, no se fija el encabezado.
@@ -45,13 +46,18 @@ CHIP_BACKGROUND = (44, 62, 70)
 NOTICE_MARK = "✦"
 # Ancho de la línea de meta cuando el stream no informa columnas.
 MAXIMUM_META_COLUMNS = 120
-MINIMUM_CONTROL_COLUMNS = 28  # Cuatro teclas, cuatro espacios y «auto 12s».
+MINIMUM_CONTROL_COLUMNS = 28
+SIDE_THRESHOLD = 132
+SIDE_WIDTH = 52
+SIDE_GAP = 2
+FOUR_COLUMNS = 80
+TWO_COLUMNS = 44
 WARNING_COLOR = (240, 190, 90)
 # Mientras se arrastra el borde, el encabezado se redibuja entero cada RESIZE_REDRAW_MS como mucho (la terminal ya
 # partió o unió las filas viejas y lo que quedó hay que reemplazarlo enseguida), y una vez más cuando el tamaño queda
 # quieto RESIZE_SETTLE_MS, por si el último cambio llegó en medio de un redibujo.
-RESIZE_REDRAW_MS = 50
-RESIZE_SETTLE_MS = 120
+RESIZE_REDRAW_MS = 10
+RESIZE_SETTLE_MS = 70
 # Líneas fijas que se guardan para reescribirlas después de un cambio de tamaño.
 TRANSCRIPT_MAXIMUM_LINES = 1000
 CONFIG_FILE_NAME = "launcher.json"
@@ -398,6 +404,7 @@ class PinnedHeader:
         self._transcript: List[str] = []
         self._partial_line = ""
         self._live_lines: List[str] = []
+        self._render_live = None
         self._live_rows = 0
         self._alternate = False
         self._printed_lines = 0
@@ -443,19 +450,35 @@ class PinnedHeader:
     def rows(self) -> int:
         return self._rows
 
-    def _controls(self, columns: int) -> str:
+    def _controls(self, columns: int) -> List[str]:
         """El tiempo restante comparte el reloj de rotación y se congela con F5."""
         remaining = self._remaining if self._paused else self._next_rotation - self.now()
         seconds = max(1, math.ceil(remaining / 1000))
         mode = f"auto {seconds}s" if self._automatic else "manual"
         motion = "reanudar" if self._paused else "pausar"
         palette = PALETTE_NAMES[self._palette]
-        full = f"{self._chip('F2')} {self._muted(self._effect_name)} {self._chip('F3')} {self._accent(mode)} {self._chip('F4')} {self._muted(palette)} {self._chip('F5')} {self._muted(motion)}"
-        if visible_width(full) <= columns:
-            return full
-        compact = f"{self._chip('F2')} {self._chip('F3')} {self._accent(mode)} {self._chip('F4')} {self._chip('F5')}"
-        with_motion = f"{compact} {self._muted(motion)}"
-        return with_motion if visible_width(with_motion) <= columns else compact
+        pairs = (("F2", self._effect_name), ("F3", mode), ("F4", palette), ("F5", motion), *HEADER_KEYS)
+        if columns >= SIDE_THRESHOLD:
+            groups = ((0, 2), (4, 6), (5, 7), (1, 3))
+        elif columns >= FOUR_COLUMNS:
+            groups = ((0, 1, 2, 3), (4, 5, 6, 7))
+        elif columns >= TWO_COLUMNS:
+            groups = ((0, 1), (2, 3), (4, 5), (6, 7))
+        else:
+            groups = tuple((index,) for index in range(len(pairs)))
+        available = SIDE_WIDTH - 2 if columns >= SIDE_THRESHOLD else columns
+        widths = (20, 18, 21, 18) if len(groups[0]) == 4 else (21,) * len(groups[0])
+        gap = max(1, (available - sum(widths)) // max(1, len(widths) - 1))
+        output = []
+        for group in groups:
+            cells = []
+            for index, width in zip(group, widths):
+                key, action = pairs[index]
+                label = self._accent(action) if index == 1 else self._muted(action)
+                cell = self._chip(key) + " " + label
+                cells.append(cell + " " * max(0, width - visible_width(cell)))
+            output.append((" " * gap).join(cells).rstrip())
+        return output
 
     def _metadata_lines(self, columns: int) -> List[str]:
         """Reserva filas para toda la descripción, incluso si contiene una palabra larga."""
@@ -481,7 +504,15 @@ class PinnedHeader:
             message = str(notice["short"])
             if visible_width(message) > columns:
                 message = ""
-        return [line.rstrip(" ") for line in ["", *frame, "", self._controls(columns), *key_rows(HEADER_KEYS, columns, self._chip, self._muted), message, "", *self._metadata, ""]]
+        legend = self._controls(columns)
+        lines = list(frame)
+        if columns >= SIDE_THRESHOLD:
+            lines.extend([""] * max(0, len(legend) - len(lines)))
+            for row, text in enumerate(legend):
+                lines[row] += " " * max(0, self._legend_column - visible_width(lines[row])) + text
+        else:
+            lines.extend(["", *legend])
+        return [line.rstrip(" ") for line in ["", *lines, message, "", *self._metadata, ""]]
 
     def _paint_row(self, index: int, line: str) -> str:
         tail = f"{ESCAPE}K" if visible_width(line) < (self.stream.columns or MAXIMUM_META_COLUMNS) else ""
@@ -594,9 +625,10 @@ class PinnedHeader:
             self._remember(text)
             self._write_live(text)
 
-    def live(self, lines: Sequence[str]) -> None:
+    def live(self, lines: Sequence[str], render=None) -> None:
         """Reemplaza el bloque que se redibuja en su lugar (un spinner, una pregunta); `live([])` lo borra."""
         with self._lock:
+            self._render_live = render
             self._live_lines = list(lines)
             self._write_live("")
 
@@ -619,11 +651,16 @@ class PinnedHeader:
         elegir."""
         if requested_size is None:
             requested_size = self._size if self._size is not None else LARGEST_SIZE
-        canvas = _header_canvas(self.name, effect_name, self.stream, requested_size)
+        area = self.stream
+        if (area.columns or 0) >= SIDE_THRESHOLD:
+            area = SimpleNamespace(columns=area.columns - SIDE_WIDTH, rows=area.rows)
+        canvas = _header_canvas(self.name, effect_name, area, requested_size)
         if canvas is None and self.short_name:
-            canvas = _header_canvas(self.short_name, effect_name, self.stream, requested_size)
+            canvas = _header_canvas(self.short_name, effect_name, area, requested_size)
         if canvas is None:
             return False
+        # El borde del nombre no depende de los huecos de cada cuadro ni del ancho libre a la derecha.
+        self._legend_column = max(canvas.cell_columns, canvas.margin_columns + canvas.pixel_width + SIDE_GAP)
         self._loaded_size = canvas.size
         if self._pinned:
             self._size = canvas.size
@@ -636,12 +673,13 @@ class PinnedHeader:
         if self._palette:
             gradient = [tuple(bytes.fromhex(color[1:])) for color in PALETTES[PALETTE_NAMES[self._palette]]]
             active_theme = {**self.theme, "gradient": gradient, "ember": gradient[-3:]}
-        self._animation = create_animation(effect_name, canvas, active_theme, self.random)
         self._settled = create_animation("quieto", canvas, active_theme, self.random)
+        # Al arrastrar, el degradado quieto evita iniciar ttfx para cada ancho intermedio.
+        self._animation = self._settled if self._settle_pending else create_animation(effect_name, canvas, active_theme, self.random)
         self._metadata = self._metadata_lines(self.stream.columns or MAXIMUM_META_COLUMNS)
         if not self._metadata:
             return False
-        self._rows = len(self._header_lines(self._settled.frame(0)))
+        self._rows = len(self._header_lines([""] * canvas.cell_rows))
         return True
 
     def _set_scroll_region(self) -> None:
@@ -786,6 +824,10 @@ class PinnedHeader:
             self._previous = self._header_lines(frame)
             output += "".join(self._paint_row(index, line) for index, line in enumerate(self._previous))
             output += f"{_scroll_region(self._rows + 1, self.stream.rows)}{_move_to(self._rows + 1)}"
+        if self._render_live is not None:
+            refreshed = self._render_live()
+            if refreshed is not None:
+                self._live_lines = list(refreshed)
         visible = self._live_lines
         live_rows = physical_rows(visible, self.stream.columns) if visible else 0
         tail = self._transcript_tail(max(0, (self.stream.rows or 0) - (self._rows if fits else 0) - live_rows - 1))
@@ -810,7 +852,8 @@ class PinnedHeader:
     def _animate(self) -> None:
         """Hilo del encabezado: anima mientras está fijo y, mientras se lo quiere fijo (hasta `unpin`), mira el
         tamaño de la ventana, también en pausa: Python no recibe el evento de cambio de tamaño que tiene Node."""
-        while not self._stop.wait(FRAME_MS / 1000):
+        next_frame = self.now() + FRAME_MS
+        while not self._stop.wait(RESIZE_REDRAW_MS / 1000):
             with self._lock:
                 if not self._wanted:
                     return
@@ -822,7 +865,9 @@ class PinnedHeader:
                     self._settle_pending = False
                     self._relayout()
                     continue
-                self.tick()
+                if not self._settle_pending and self.now() >= next_frame:
+                    self.tick()
+                    next_frame = self.now() + FRAME_MS
 
     def pin(self) -> bool:
         """Limpia la pantalla, fija el encabezado y empieza a animarlo. Devuelve False (sin tocar la terminal) si la

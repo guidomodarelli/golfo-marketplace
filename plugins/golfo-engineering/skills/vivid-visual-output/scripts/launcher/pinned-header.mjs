@@ -15,7 +15,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LAUNCHER_EFFECTS, createCanvas, RESET, createAnimation, fittingCanvas, foreground, physicalRows, visibleWidth } from './effects.mjs';
-import { createPicker, HEADER_KEYS, keyRows, modal } from './picker.mjs';
+import { createPicker, HEADER_KEYS, modal } from './picker.mjs';
 import { CTRL_F2_KEYS, CTRL_F4_KEYS, SHIFT_F4_KEYS, F2_KEYS, F3_KEYS, F4_KEYS, F5_KEYS, SHIFT_F2_KEYS } from './keyboard.mjs';
 
 /** Filas que tienen que quedar libres para los pasos; si no, no se fija el encabezado. */
@@ -118,6 +118,11 @@ const CHIP_BACKGROUND = [44, 62, 70];
 const NOTICE_MARK = '✦';
 // Cuatro teclas de cuatro celdas, cuatro espacios y «auto 12s».
 const MINIMUM_CONTROL_COLUMNS = 28;
+const SIDE_THRESHOLD = 132;
+const SIDE_WIDTH = 52;
+const SIDE_GAP = 2;
+const FOUR_COLUMNS = 80;
+const TWO_COLUMNS = 44;
 /** Ancho de la línea de meta cuando el stream no informa columnas. */
 const MAXIMUM_META_COLUMNS = 120;
 const WARNING_COLOR = [240, 190, 90];
@@ -126,8 +131,8 @@ const WARNING_COLOR = [240, 190, 90];
  * partió o unió las filas viejas y lo que quedó hay que reemplazarlo enseguida), y una vez más cuando el tamaño queda
  * quieto RESIZE_SETTLE_MS, por si el último cambio llegó en medio de un redibujo.
  */
-export const RESIZE_REDRAW_MS = 50;
-export const RESIZE_SETTLE_MS = 120;
+export const RESIZE_REDRAW_MS = 10;
+export const RESIZE_SETTLE_MS = 70;
 /** Líneas fijas que se guardan para reescribirlas después de un cambio de tamaño. */
 export const TRANSCRIPT_MAXIMUM_LINES = 1000;
 
@@ -265,11 +270,21 @@ export function createPinnedHeader({
     const seconds = Math.max(1, Math.ceil(remaining / 1000));
     const mode = state.automatic ? `auto ${seconds}s` : 'manual';
     const motion = state.paused ? 'reanudar' : 'pausar';
-    const full = `${chip('F2')} ${muted(state.effectName)} ${chip('F3')} ${accent(mode)} ${chip('F4')} ${muted(PALETTE_NAMES[state.palette])} ${chip('F5')} ${muted(motion)}`;
-    if (visibleWidth(full) <= columns) return full;
-    const compact = `${chip('F2')} ${chip('F3')} ${accent(mode)} ${chip('F4')} ${chip('F5')}`;
-    const withMotion = `${compact} ${muted(motion)}`;
-    return visibleWidth(withMotion) <= columns ? withMotion : compact;
+    const primary = [['F2', state.effectName], ['F3', mode], ['F4', PALETTE_NAMES[state.palette]], ['F5', motion]];
+    const pairs = [...primary, ...HEADER_KEYS];
+    const side = columns >= SIDE_THRESHOLD;
+    const groups = side ? [[0, 2], [4, 6], [5, 7], [1, 3]]
+      : columns >= FOUR_COLUMNS ? [[0, 1, 2, 3], [4, 5, 6, 7]]
+      : columns >= TWO_COLUMNS ? [[0, 1], [2, 3], [4, 5], [6, 7]] : pairs.map((_, index) => [index]);
+    const available = side ? SIDE_WIDTH - 2 : columns;
+    const widths = groups[0].length === 4 ? [20, 18, 21, 18] : groups[0].map(() => 21);
+    const gap = Math.max(1, Math.floor((available - widths.reduce((sum, width) => sum + width, 0)) / Math.max(1, widths.length - 1)));
+    return groups.map((group) => group.map((index, position) => {
+      const [key, action] = pairs[index];
+      const label = index === 1 ? accent(action) : muted(action);
+      const cell = chip(key) + ' ' + label;
+      return cell + ' '.repeat(Math.max(0, widths[position] - visibleWidth(cell)));
+    }).join(' '.repeat(gap)).trimEnd());
   }
 
   /** Partir por palabras y, para tokens largos, por puntos de código antes del borde. */
@@ -293,7 +308,15 @@ export function createPinnedHeader({
     const columns = stream.columns ?? MAXIMUM_META_COLUMNS;
     const active = state.notice && now() < state.notice.until;
     const notice = active ? [state.notice.text, state.notice.short].find((line) => visibleWidth(line) <= columns) ?? '' : '';
-    return ['', ...frame, '', controls(columns), ...keyRows(HEADER_KEYS, columns, chip, muted), notice, '', ...state.metadata, ''].map((line) => line.replace(/ +$/, ''));
+    const legend = controls(columns);
+    const lines = [...frame];
+    if (columns >= SIDE_THRESHOLD) {
+      for (const [row, text] of legend.entries()) {
+        const left = lines[row] ?? '';
+        lines[row] = left + ' '.repeat(Math.max(0, state.legendColumn - visibleWidth(left))) + text;
+      }
+    } else lines.push('', ...legend);
+    return ['', ...lines, notice, '', ...state.metadata, ''].map((line) => line.replace(/ +$/, ''));
   }
 
   // Sobrescribir primero evita un destello incluso si la terminal ignora DEC 2026.
@@ -319,11 +342,14 @@ export function createPinnedHeader({
    * tamaño 1. Cambiar de efecto conserva el tamaño; solo `relayout`, con la pantalla limpia, lo vuelve a elegir.
    */
   function load(effectName, requestedSize = state.size ?? LARGEST_SIZE) {
-    const canvas = headerCanvas(name, effectName, stream, requestedSize)
-      ?? (shortName && headerCanvas(shortName, effectName, stream, requestedSize));
+    const area = stream.columns >= SIDE_THRESHOLD ? { columns: stream.columns - SIDE_WIDTH, rows: stream.rows } : stream;
+    const canvas = headerCanvas(name, effectName, area, requestedSize)
+      ?? (shortName && headerCanvas(shortName, effectName, area, requestedSize));
     if (!canvas) return false;
     state.metadata = metadata(stream.columns ?? MAXIMUM_META_COLUMNS);
     if (!state.metadata.length) return false;
+    // El borde del nombre permanece fijo aunque un cuadro del efecto tenga espacios vacíos.
+    state.legendColumn = Math.max(canvas.cellColumns, canvas.marginColumns + canvas.pixelWidth + SIDE_GAP);
     state.loadedSize = canvas.size;
     if (state.pinned) state.size = canvas.size;
     // Otro tamaño del mismo efecto sigue en su momento (un redibujo por cambio de tamaño no reinicia la aparición);
@@ -331,9 +357,10 @@ export function createPinnedHeader({
     if (effectName !== state.effectName || !state.animation) state.startedAt = now();
     state.effectName = effectName;
     const activeTheme = paletteTheme(PALETTE_NAMES[state.palette], theme);
-    state.animation = createAnimation(effectName, canvas, activeTheme, { random });
     state.settled = createAnimation('quieto', canvas, activeTheme, { random });
-    state.rows = headerLines(state.settled.frame(0)).length;
+    // Durante el arrastre no se debe iniciar ttfx por cada ancho intermedio.
+    state.animation = state.resizing ? state.settled : createAnimation(effectName, canvas, activeTheme, { random });
+    state.rows = headerLines(Array(canvas.cellRows).fill('')).length;
     return true;
   }
 
@@ -503,7 +530,8 @@ export function createPinnedHeader({
   }
 
   /** Reemplaza el bloque que se redibuja en su lugar (un spinner, una pregunta); `live([])` lo borra. */
-  function live(lines) {
+  function live(lines, render) {
+    state.renderLive = render;
     state.liveLines = [...lines];
     writeLive('');
   }
@@ -602,6 +630,7 @@ export function createPinnedHeader({
       output += state.previous.map((line, index) => paintRow(index, line)).join('');
       output += `${SEQUENCES.scrollRegion(state.rows + 1, stream.rows)}${SEQUENCES.moveTo(state.rows + 1)}`;
     }
+    if (state.renderLive) state.liveLines = state.renderLive();
     const visible = state.liveLines;
     const liveRows = visible.length ? physicalRows(visible, stream.columns) : 0;
     const tail = transcriptTail(Math.max(0, (stream.rows ?? 0) - (fits ? state.rows : 0) - liveRows - 1));
@@ -614,9 +643,17 @@ export function createPinnedHeader({
     if (!state.wanted) return;
     // La terminal ya reacomodó lo dibujado al nuevo ancho (parte o une filas): se reemplaza enseguida, sin esperar a
     // que termine el arrastre, y una vez más al final.
+    state.resizing = true;
     if (now() - state.lastRelayoutAt >= RESIZE_REDRAW_MS) relayout();
+    else if (!state.pendingResize) {
+      state.pendingResize = setTimeout(() => {
+        state.pendingResize = null;
+        if (state.wanted) relayout();
+      }, RESIZE_REDRAW_MS);
+    }
     clearTimeout(state.resizeTimer);
     state.resizeTimer = setTimeout(() => {
+      state.resizing = false;
       if (state.wanted) relayout();
     }, RESIZE_SETTLE_MS);
   }
@@ -653,6 +690,9 @@ export function createPinnedHeader({
     state.wanted = false;
     stream.off?.('resize', onResize);
     clearTimeout(state.resizeTimer);
+    clearTimeout(state.pendingResize);
+    state.pendingResize = null;
+    state.resizing = false;
     if (wasPinned) {
       pauseAnimation();
       if (redraw && !state.alternate) draw(state.settled.frame(0));
