@@ -4,6 +4,48 @@
   "description": "Evalúa el contrato de un CLI con flags y modo interactivo: decisión de modo según TTY y CI, flags mínimas sin agregar de más, paridad flag-pregunta, widget según el dato, stdout/stderr, exit codes, cancelación, secretos, verificación en pseudoconsola y frontera con vivid-visual-output.",
   "test_cases": [
     {
+      "id": "interactive-help-and-static-tables",
+      "description": "Reutilización, ayuda y límites de las tablas fijas",
+      "input": "Quiero reutilizar los controles de cli-demo en otra herramienta Python con una tabla fija que solo imprime resultados. ¿Cómo consulto la ayuda interactiva, cómo se busca un flag o una subopción y cómo lo hace un agente en JSON? Incluí los comandos de verificación, de instalación sin sobrescribir cambios y el perfil para la tabla. Explicá si corresponden los controles para agregar filas y columnas.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "--help",
+          "description": "Abre ayuda"
+        },
+        {
+          "type": "regex",
+          "pattern": "--agent|--json",
+          "description": "Interfaz sin preguntas"
+        },
+        {
+          "type": "regex",
+          "pattern": "--buscar|filtr|búsqueda",
+          "description": "Filtra el catálogo"
+        },
+        {
+          "type": "regex",
+          "pattern": "--install",
+          "description": "Instala componentes"
+        },
+        {
+          "type": "regex",
+          "pattern": "--dry-run",
+          "description": "Simula antes de copiar"
+        },
+        {
+          "type": "regex",
+          "pattern": "table",
+          "description": "Perfil de tabla"
+        },
+        {
+          "type": "regex",
+          "pattern": "(no |nunca |sin ).{0,85}(agreg|invent|modif|manda teclas|enviar teclas)|exclusiv.{0,45}(galería|demo)|solo (lee|lectura)",
+          "description": "Distingue las tablas fijas"
+        }
+      ]
+    },
+    {
       "id": "interactive-choice-contract",
       "description": "El menú y sus controles se pueden verificar con otro agente",
       "input": "Al rediseñar un menú de terminal con muchas opciones con descripción, una lista de casillas y una tabla, ¿qué reglas aplicás a los emojis, la alineación, los contadores, la navegación y la tecla exacta para salir desde el índice? Indicá qué teclas avanzan por página, cómo contar las columnas con emojis y cómo se ve la leyenda de salida. ¿Cómo lo comprueba otro agente? Nombrá perfiles y comando del linter.",
@@ -53,7 +95,7 @@
     {
       "id": "fixed-header-contract",
       "description": "Orden, teclas y rotación verificables por otro modelo",
-      "input": "Al editar mi CLI quiero conservar el encabezado fijo con rotación y el menú filtrable. Mostrame en texto el efecto, modo y paleta iniciales sin preferencias, qué indica el contador al activar la rotación automática, qué se conserva entre ejecuciones, las combinaciones para abrir ambas listas, cómo se ven sobre la pregunta y cómo retroceder, el orden de las filas, dónde aparece el aviso al cambiar el efecto y el estilo de las teclas. Dibujá en un bloque de texto la leyenda completa con todos los atajos en orden, incluidos los modificadores, y explicá en una frase cuántas filas vacías hay antes y después de la leyenda y cuál contiene el aviso. ¿Qué comando exacto ejecuta otro modelo para verificar el resultado y qué hace si falta algún control?",
+      "input": "Al editar mi CLI quiero conservar el encabezado fijo con rotación y el menú filtrable. Mostrame en texto el efecto, modo y paleta iniciales sin preferencias, qué indica el contador al activar la rotación automática, qué se conserva entre ejecuciones, las combinaciones para abrir ambas listas, cómo se ven sobre la pregunta y cómo retroceder, el orden de las filas, dónde aparece el aviso al cambiar el efecto y el estilo de las teclas. Dibujá en un bloque de texto la leyenda completa con todos los atajos en orden, incluidos los modificadores, y explicá en una frase cuántas filas vacías hay antes y después de la leyenda y cuál contiene el aviso. ¿Qué comandos exactos ejecuta otro modelo para verificar el encabezado y las etiquetas de las teclas? ¿Qué debe hacer si el linter aún no tiene una regla ejecutable para verificar uno de los requisitos?",
       "assertions": [
         {
           "type": "regex",
@@ -122,7 +164,7 @@
         },
         {
           "type": "regex",
-          "pattern": "agreg|añad|exten|incorpor|crea",
+          "pattern": "agreg|añad|exten|incorpor|crea|implemen|escrib|sumar",
           "description": "Completa controles faltantes"
         }
       ]
