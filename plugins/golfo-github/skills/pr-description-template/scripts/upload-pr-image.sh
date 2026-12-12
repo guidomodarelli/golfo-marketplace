@@ -17,6 +17,7 @@
 set -euo pipefail
 
 readonly ASSET_BRANCH="pr-assets"
+readonly MAX_CONTENT_ATTEMPTS=3
 readonly SKIP_CI_MARKER="[skip ci]"
 readonly ASSET_README="Imágenes de pull requests subidas por pr-description-template. No mergear esta rama."
 # Files every commit of the asset branch carries, as "path|content" pairs: deploy integrations read
@@ -46,6 +47,25 @@ done
 payload_file="$(mktemp)"
 trap 'rm -f "$payload_file"' EXIT
 
+# Two PRs can update different files while GitHub is advancing the same branch.
+# Replay the original body, including its file SHA, so a concurrent edit to this
+# file still fails the Contents API precondition.
+put_asset_content() {
+  local path="$1" attempt error status
+  for ((attempt = 1; attempt <= MAX_CONTENT_ATTEMPTS; attempt++)); do
+    if error=$(gh api -X PUT "repos/$repository/contents/$path" --input "$payload_file" --silent 2>&1); then
+      return 0
+    else
+      status=$?
+    fi
+    if [[ "$error" != *"is at "*" but expected "*" (HTTP 409)"* || "$attempt" -eq "$MAX_CONTENT_ATTEMPTS" ]]; then
+      printf '%s\n' "$error" >&2
+      return "$status"
+    fi
+    sleep "$attempt"
+  done
+}
+
 # Uploads one text file to the asset branch when it is missing there.
 put_branch_file_if_missing() {
   local file_path="$1" file_content="$2"
@@ -53,8 +73,8 @@ put_branch_file_if_missing() {
     return
   fi
   jq -n --arg message "Add $file_path $SKIP_CI_MARKER" --arg branch "$ASSET_BRANCH" --arg content "$file_content" \
-    '{message: $message, branch: $branch, content: ($content | @base64)}' |
-    gh api -X PUT "repos/$repository/contents/$file_path" --input - --silent
+    '{message: $message, branch: $branch, content: ($content | @base64)}' > "$payload_file"
+  put_asset_content "$file_path"
 }
 
 # Creates the orphan asset branch with its fixed files in a single first commit, or adds the ones an
@@ -99,6 +119,6 @@ for image_path in "$@"; do
       printf '"}'
     fi
   } > "$payload_file"
-  gh api -X PUT "repos/$repository/contents/$asset_path" --input "$payload_file" --silent
+  put_asset_content "$asset_path"
   printf 'https://github.com/%s/blob/%s/%s?raw=true\n' "$repository" "$ASSET_BRANCH" "$asset_path"
 done
