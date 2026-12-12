@@ -159,7 +159,7 @@ function createNativeEffect(name, canvas, theme) {
   const still = EFFECTS.quieto.create(canvas, theme).frame(0);
   const text = still.slice(canvas.marginRows, canvas.marginRows + canvas.pixelHeight / 2)
     .map((row) => [...stripVTControlCharacters(row)].slice(canvas.marginColumns, canvas.marginColumns + canvas.pixelWidth).join('')).join('\n');
-  const animation = screensaverAnimation(name, text, canvas.cellRows, canvas.cellColumns, gradientStops(theme));
+  const animation = screensaverAnimation(name, text, canvas.cellRows, canvas.cellColumns, (ratio) => gradientColor(gradientStops(theme), ratio));
   return { frame: (time) => animation?.frame(time) ?? still };
 }
 

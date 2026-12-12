@@ -45,7 +45,7 @@ def inspect_list(report, process):
                      and preserved_marks(before, after), "mover")
 
 
-def inspect_header(report, process, prompt, initial_mode):
+def inspect_header(report, process, prompt, initial_mode, expected_effect, expected_palette):
     time.sleep(ANIMATION_SAMPLE)
     raw = process.raw
     current = ScreenEmulator(process.rows, process.columns).feed(raw)
@@ -58,6 +58,9 @@ def inspect_header(report, process, prompt, initial_mode):
 
     before = current.viewport()
     initial, manual_seconds = mode_state(before)
+    if process.columns >= 80:
+        defaults = re.search(r"\bF2\s+(\S+)\s+F3\b.*?\bF4\s+(\S+)\s+F5\b", before)
+        report.check("VIS023", defaults and defaults.groups() == (expected_effect, expected_palette), "inicio")
     report.check("VIS018", initial == initial_mode, "inicio")
     process.send("f3", pause=SETTLE)
     mode = screen(process)
@@ -133,7 +136,7 @@ def interactive(report, options, env):
         if options.profile == "checklist":
             inspect_list(report, process)
         elif options.profile == "launcher":
-            inspect_header(report, process, options.at, options.initial_mode)
+            inspect_header(report, process, options.at, options.initial_mode, options.initial_effect, options.initial_palette)
         elif options.profile == "keys":
             custom_keys(report, ScreenEmulator(process.rows, process.columns).feed(process.raw), options.key)
         elif options.profile == "no-color":
@@ -149,7 +152,7 @@ def interactive(report, options, env):
 
 
 def execute(report, options):
-    env = dict(os.environ, COLUMNS=str(options.columns), LINES=str(options.rows))
+    env = dict(os.environ, COLUMNS=str(options.columns), LINES=str(options.rows), GOLFO_LAUNCHER_READ_ONLY="1")
     if options.profile in INTERACTIVE_PROFILES:
         env.update(TERM="xterm-256color", COLORTERM="truecolor")
         for variable in ("NO_COLOR", "FORCE_COLOR", "CI"):
@@ -188,7 +191,9 @@ def main():
     parser.add_argument("--profile", choices=PROFILES)
     parser.add_argument("--rules", action="store_true", help="listar las reglas disponibles")
     parser.add_argument("--capture", type=Path, help="leer una captura UTF-8 sin ejecutar un proceso")
-    parser.add_argument("--initial-mode", choices=("auto", "manual"), default="auto", help="modo esperado del encabezado")
+    parser.add_argument("--initial-palette", default="tokyo-night", help="paleta esperada si hay una elección previa")
+    parser.add_argument("--initial-effect", default="brillo", help="efecto esperado si hay una elección previa")
+    parser.add_argument("--initial-mode", choices=("auto", "manual"), default="manual", help="modo esperado del encabezado")
     parser.add_argument("--key", action="append", default=[], help="etiqueta visible para el perfil keys (repetible)")
     parser.add_argument("--at", help="texto de la pregunta donde probar")
     parser.add_argument("--step", nargs=2, action="append", default=[], metavar=("PREGUNTA", "TECLA"))

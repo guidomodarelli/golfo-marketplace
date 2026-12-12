@@ -40,6 +40,7 @@ DISPLAY_LIMIT = 180
 DISPLAY_MARGIN = 2
 PALETTES = json.loads(Path(__file__).with_name("omarchy.json").read_text(encoding="utf-8"))
 PALETTE_NAMES = ("proyecto", *PALETTES)
+INITIAL_PALETTE = PALETTE_NAMES.index("tokyo-night")
 CHIP_BACKGROUND = (44, 62, 70)
 NOTICE_MARK = "✦"
 # Ancho de la línea de meta cuando el stream no informa columnas.
@@ -240,36 +241,41 @@ def _error_code(error: OSError) -> str:
     return errno.errorcode.get(error.errno, str(error)) if error.errno else str(error)
 
 
-def read_saved_effect(config_file: str, effects: Sequence[str] = LAUNCHER_EFFECTS,
-                      on_warning: Callable[[str], None] = lambda message: None) -> Optional[str]:
-    """El efecto guardado, o None si no hay, no se puede leer o no es uno de `effects`. `on_warning` recibe el aviso."""
+def _preferences(config_file, on_warning=lambda message: None):
+    """Acepta también archivos anteriores que solo tienen el efecto."""
+    if not config_file:
+        return {}
     try:
         with open(config_file, encoding="utf-8") as config:
-            text = config.read()
+            saved = json.load(config)
+        if isinstance(saved, dict):
+            return saved
+        on_warning(f"{config_file} no contiene preferencias válidas.")
     except FileNotFoundError:
-        return None
-    except OSError as read_error:
-        on_warning(f"No pude leer {config_file} ({_error_code(read_error)}); uso el efecto del proyecto.")
-        return None
-    try:
-        parsed = json.loads(text)
-    except ValueError as parse_error:
-        on_warning(f"{config_file} no es JSON válido ({parse_error}); uso el efecto del proyecto.")
-        return None
-    saved = parsed.get("effect") if isinstance(parsed, dict) else None
+        return {}
+    except (OSError, ValueError) as error:
+        on_warning(f"No pude leer {config_file} ({error}).")
+    return {}
+
+
+def read_saved_effect(config_file: str, effects: Sequence[str] = LAUNCHER_EFFECTS,
+                      on_warning: Callable[[str], None] = lambda message: None) -> Optional[str]:
+    """Devuelve solo efectos disponibles en la terminal actual."""
+    saved = _preferences(config_file, on_warning).get("effect")
     if saved in effects:
         return saved
-    on_warning(f"{config_file} guarda un efecto que no existe («{saved}»); uso el efecto del proyecto.")
+    if saved is not None:
+        on_warning(f"{config_file} guarda un efecto que no existe («{saved}»).")
     return None
 
 
-def save_effect(config_file: str, effect_name: str) -> None:
+def save_effect(config_file: str, effect_name: str, **settings) -> None:
     """Guarda el efecto con escritura atómica (temporal + rename): una corrida cortada no deja un JSON roto."""
     os.makedirs(os.path.dirname(config_file) or ".", exist_ok=True)
     temporary_file = f"{config_file}.{os.getpid()}.tmp"
     descriptor = os.open(temporary_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, PRIVATE_FILE_MODE)
     with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as temporary:
-        temporary.write(json.dumps({"effect": effect_name}, indent=2) + "\n")
+        temporary.write(json.dumps({**_preferences(config_file), **settings, "effect": effect_name}, indent=2) + "\n")
     os.replace(temporary_file, config_file)
 
 
@@ -348,10 +354,11 @@ class PinnedHeader:
     """El encabezado fijo. No toca el teclado: quien llama registra `header.shortcuts` en su única sesión de teclado
     (`keyboard.py`) y llama a `pin()` al arrancar y a `unpin()` al terminar o en el corte."""
 
-    def __init__(self, name: str, version: str, description: str, effect: str, config_file: Optional[str] = None,
+    def __init__(self, name: str, version: str, description: str, effect: Optional[str] = None, config_file: Optional[str] = None,
                  theme: Optional[Mapping[str, object]] = None, effects: Sequence[str] = LAUNCHER_EFFECTS, stream=None,
                  env: Mapping[str, str] = os.environ, now: Callable[[], float] = lambda: time.time() * 1000,
-                 random: Optional[Callable[[], float]] = None, automatic: bool = True, short_name: Optional[str] = None):
+                 random: Optional[Callable[[], float]] = None, automatic: Optional[bool] = None, short_name: Optional[str] = None,
+                 project_effect: str = "brillo", on_warning: Callable[[str], None] = lambda message: None):
         self.name = name
         self.short_name = short_name
         self.version = version
@@ -365,13 +372,16 @@ class PinnedHeader:
         # Reemplaza a random.random en los efectos con partículas: con seeded_random los cuadros se repiten (test de paridad).
         self.random = random
         self._paused = False
-        self._automatic = automatic
-        self._palette = 0
+        saved = _preferences(config_file, on_warning)
+        if "effect" in saved and saved["effect"] not in self.effects:
+            on_warning(f"Efecto no disponible en {config_file}: {saved['effect']}")
+        self._automatic = saved.get("mode") == "auto" if automatic is None else automatic
+        self._palette = PALETTE_NAMES.index(saved["palette"]) if saved.get("palette") in PALETTE_NAMES else INITIAL_PALETTE
         self._next_rotation = 0.0
         self._remaining = ROTATION_MS
         self._metadata: List[str] = []
         self._previous: List[str] = []
-        self._effect_name = effect
+        self._effect_name = effect or (saved["effect"] if saved.get("effect") in self.effects else project_effect)
         self._pinned = False
         self._animation = None
         self._settled = None
@@ -539,8 +549,7 @@ class PinnedHeader:
                 self._load(self._effect_name)
             elif action == "confirm":
                 self._picker = None
-                if not self._picking_palette:
-                    self._remember_effect(self._effect_name)
+                self._remember_choice("palette" if self._picking_palette else "effect")
             self._draw(self._settled.frame(0) if self._paused else self._animation.frame(self.now() - self._started_at))
             if self._picker:
                 self._write_live("")
@@ -669,19 +678,25 @@ class PinnedHeader:
             self._paused = False
             self._automatic = not self._automatic
             self._next_rotation = self.now() + ROTATION_MS
-            self._notice = None
+            self._remember_choice("mode")
             self._draw(self._animation.frame(self.now() - self._started_at))
 
     def switch_effect(self, step: int) -> None:
         self._change_variant(step, False, False)
 
-    def _remember_effect(self, next_name: str) -> None:
+    def _remember_choice(self, kind: str) -> None:
+        """Persiste el conjunto elegido al confirmar, nunca al recorrer una vista previa."""
+        palette = PALETTE_NAMES[self._palette]
+        mode = "auto" if self._automatic else "manual"
+        next_name = {"effect": self._effect_name, "palette": palette, "mode": mode}[kind]
         title = f"{self._paint(self.theme['highlight'], NOTICE_MARK)} {self._accent(next_name)}"  # type: ignore[arg-type]
         until = self.now() + SWITCH_NOTICE_MS
         try:
-            if self.config_file:
-                save_effect(self.config_file, next_name)
-            detail = f"· {EFFECTS[next_name].description}" + (" · guardado" if self.config_file else "")
+            writable = self.config_file and self.env.get("GOLFO_LAUNCHER_READ_ONLY") != "1"
+            if writable:
+                save_effect(self.config_file, self._effect_name, palette=palette, mode=mode)
+            description = f"· {EFFECTS[next_name].description}" if kind == "effect" else ""
+            detail = description + (" · guardado" if writable else "")
             self._notice = {"text": f"{title} {self._muted(detail)}", "short": title, "until": until}
         except OSError as write_error:
             warning = f"⚠ no pude guardar la elección ({_error_code(write_error)})"
@@ -705,8 +720,8 @@ class PinnedHeader:
             self._paused = False
             self._automatic = rotating
             self._notice = None
-            if not advance_palette:
-                self._remember_effect(next_name)
+            if not rotating:
+                self._remember_choice("palette" if advance_palette else "effect")
             if self._rows != previous_rows:
                 self._set_scroll_region()
             self._draw(self._animation.frame(self.now() - self._started_at))
@@ -859,7 +874,7 @@ class PinnedHeader:
         if thread is not None and thread is not threading.current_thread():
             thread.join(FRAME_MS * 5 / 1000)
 
-def create_pinned_header(name: str, version: str, description: str, effect: str, **options) -> PinnedHeader:
+def create_pinned_header(name: str, version: str, description: str, effect: Optional[str] = None, **options) -> PinnedHeader:
     """Crea el encabezado fijo, como `createPinnedHeader` de Node."""
     return PinnedHeader(name, version, description, effect, **options)
 
@@ -868,11 +883,8 @@ def create_launcher(keyboard, name: str, version: str, description: str, project
                     requested: Optional[str] = None, on_warning: Callable[[str], None] = lambda message: None,
                     **options) -> PinnedHeader:
     """Resuelve el efecto y conecta el lector existente sin iniciarlo. Usar pin y unpin en try/finally."""
-    config_file = options.get("config_file")
-    effect = project_effect
-    if requested or config_file:
-        effect = resolve_effect(config_file, project_effect, requested, options.get("effects", LAUNCHER_EFFECTS), on_warning)
-    header = create_pinned_header(name, version, description, effect, **options)
+    effect = resolve_effect("", project_effect, requested, options.get("effects", LAUNCHER_EFFECTS), on_warning) if requested else None
+    header = create_pinned_header(name, version, description, effect, project_effect=project_effect, on_warning=on_warning, **options)
     keyboard.intercept_key = header.handle_picker_key
     for shortcut in header.shortcuts:
         keyboard.add_shortcuts(shortcut["keys"], shortcut["action"])

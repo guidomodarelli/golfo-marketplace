@@ -40,14 +40,43 @@ def _capture(arguments, text):
         return data
 
 
-def screensaver_animation(name, text, rows, columns, gradient):
+# ttfx empieza abajo a la izquierda. Separamos la luz del efecto del color de cada celda.
+NEUTRAL = 128
+NEUTRAL_HEX = "808080"
+TOKEN = re.compile(r"\x1b\[([0-9;]*)m|.")
+GRAY = re.compile(r"38;2;(\d+);\1;\1")
+
+
+def _tint(line, palette):
+    column = 0
+
+    def paint(token):
+        nonlocal column
+        codes = token[1]
+        if codes is None:
+            column += 1
+            return token[0]
+        match = GRAY.fullmatch(codes)
+        if not match or column >= len(palette):
+            return token[0]
+        light = int(match[1])
+        channels = [int(0.5 + (channel * light / NEUTRAL if light <= NEUTRAL else
+                              channel + (255 - channel) * (light - NEUTRAL) / (255 - NEUTRAL)))
+                    for channel in palette[column]]
+        return f"\x1b[38;2;{';'.join(map(str, channels))}m"
+
+    return TOKEN.sub(paint, line)
+
+
+def screensaver_animation(name, text, rows, columns, color_at):
     """Devuelve una función de tiempo a filas. Solo admite SGR y texto dentro del lienzo."""
     arguments = [ENGINE, "--frame-rate", "0", "--seed", "1", "--ignore-terminal-dimensions", "--no-eol", "--no-restore-cursor",
                  "--canvas-width", str(columns), "--canvas-height", str(rows), "--anchor-text", "c", name]
     # La dirección del color es independiente del movimiento del efecto.
     gradient_option = "--text-gradient" if name == "synthgrid" else "--final-gradient"
-    arguments.extend([f"{gradient_option}-direction", "diagonal", f"{gradient_option}-stops",
-                      *(bytes(rgb).hex() for rgb in gradient)])
+    arguments.extend([f"{gradient_option}-stops", NEUTRAL_HEX, NEUTRAL_HEX])
+    palette = [[color_at((column / max(1, columns - 1) + row / max(1, rows - 1)) / 2)
+                for column in range(columns)] for row in range(rows)]
     try:
         data = _capture(arguments, text)
     except OSError:
@@ -69,6 +98,6 @@ def screensaver_animation(name, text, rows, columns, gradient):
             plain = re.sub(r"\x1b\[[0-9;]*m", "", line)
             if re.search(r"[\x00-\x1f\x7f-\x9f]", plain) or len(plain) > columns:
                 return None
-        return lines
+        return [_tint(line, palette[row]) for row, line in enumerate(lines)]
 
     return frame

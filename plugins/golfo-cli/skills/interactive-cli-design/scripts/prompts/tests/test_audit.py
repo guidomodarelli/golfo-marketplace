@@ -17,8 +17,10 @@ LAUNCHER = ENGINEERING / "skills/vivid-visual-output/scripts/launcher"
 
 class AuditTest(unittest.TestCase):
     def run_audit(self, *args, status=0, plugin="golfo-cli"):
+        config = tempfile.TemporaryDirectory()
+        self.addCleanup(config.cleanup)
         result = subprocess.run([sys.executable, ROOT / plugin / AUDIT, "--json", *args],
-                                env=dict(os.environ, PROMPTS_DEMO_AGENT="0", PROMPTS_DEMO_STEP_MS="100"),
+                                env=dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=config.name, PROMPTS_DEMO_AGENT="0", PROMPTS_DEMO_STEP_MS="100"),
                                 timeout=18, capture_output=True, encoding="utf-8")
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         self.assertTrue(result.stdout, result.stderr)
@@ -76,7 +78,7 @@ class AuditTest(unittest.TestCase):
                     process.expect("¿En qué entorno")
                     before = ScreenEmulator(40, 100).feed(process.raw).viewport().splitlines()
                     row = next(index for index, line in enumerate(before) if "F2" in line)
-                    self.assertRegex(before[row], r"auto [0-9]+s")
+                    self.assertRegex(before[row], r"F2 +brillo +F3 +manual +F4 +tokyo-night")
                     self.assertEqual(before[row - 1], "")
                     self.assertIn("Ctrl+F4", before[row + 1])
                     row += 1
@@ -94,7 +96,7 @@ class AuditTest(unittest.TestCase):
                     process.send("escape", pause=0.25)
                     restored = ScreenEmulator(40, 100).feed(process.raw).viewport()
                     self.assertNotIn("╭─", restored)
-                    self.assertIn(" F2  chispas", restored)
+                    self.assertIn(" F2  brillo", restored)
                     self.assertIn("¿En qué entorno", restored)
                     process.send("f2")
                     process.expect("guardado")
@@ -167,14 +169,42 @@ class AuditTest(unittest.TestCase):
                                     "--fast", plugin="golfo-engineering")
             self.assertIn("CLI008", report["passed"])
             if profile == "launcher":
-                self.assertTrue({"VIS009", "VIS014", "VIS015", "VIS016", "VIS019", "VIS020", "VIS021", "VIS022"}.issubset(report["passed"]))
+                self.assertTrue({"VIS009", "VIS014", "VIS015", "VIS016", "VIS019", "VIS020", "VIS021", "VIS022", "VIS023"}.issubset(report["passed"]))
 
     @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
-    def test_manual_start_requires_explicit_expectation(self):
-        args = ("--at", "¿En qué entorno", "--", sys.executable, LAUNCHER / "demo.py", "--manual", "--fast")
+    def test_saved_picker_choices_survive_restart_in_both_runtimes(self):
+        sys.path.insert(0, str(ENGINEERING / AUDIT.parent))
+        from pty_harness import PtyProcess, ScreenEmulator
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "launcher.json"
+            config.write_text('{"effect":"ola"}', encoding="utf-8")
+            env = dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=directory, TERM="xterm-256color", COLORTERM="truecolor")
+            for name in ("NO_COLOR", "CI", "FORCE_COLOR", "GOLFO_LAUNCHER_READ_ONLY"):
+                env.pop(name, None)
+            expected = [("ola", "manual", "tokyo-night"), ("brillo", "auto", "nord"), ("ola", "manual", "gruvbox")]
+            changes = [("ctrl_f2", "brillo", "enter", "ctrl_f4", "nord", "enter", "f3"),
+                       ("ctrl_f2", "ola", "enter", "ctrl_f4", "gruvbox", "enter"), ()]
+            for index, (program, script) in enumerate([("node", "demo.mjs"), (sys.executable, "demo.py"), ("node", "demo.mjs")]):
+                process = PtyProcess([program, str(LAUNCHER / script), "--fast"], env=env, columns=100, rows=40)
+                try:
+                    process.expect("¿En qué entorno")
+                    screen = ScreenEmulator(40, 100).feed(process.raw).viewport()
+                    for label in expected[index]:
+                        self.assertIn(label, screen)
+                    process.send(*changes[index])
+                    process.send("ctrl_c")
+                    self.assertEqual(process.wait(), 130)
+                    if changes[index]:
+                        self.assertEqual(json.loads(config.read_text()), dict(zip(("effect", "mode", "palette"), expected[index + 1])))
+                finally:
+                    process.close()
+
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_auto_start_requires_explicit_expectation(self):
+        args = ("--at", "¿En qué entorno", "--", sys.executable, LAUNCHER / "demo.py", "--auto", "--fast")
         report = self.run_audit("--profile", "launcher", *args, status=1)
         self.assertEqual([item["rule"] for item in report["findings"]], ["VIS018"])
-        self.run_audit("--profile", "launcher", "--initial-mode", "manual", *args)
+        self.run_audit("--profile", "launcher", "--initial-mode", "auto", *args)
 
     @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
     def test_search_gallery_without_dispatching_letters_as_shortcuts(self):

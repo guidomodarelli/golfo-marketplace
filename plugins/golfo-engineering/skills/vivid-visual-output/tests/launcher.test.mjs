@@ -197,13 +197,12 @@ describe('encabezado fijo', () => {
     const press = (key) => header.shortcuts.find(({ keys }) => keys.includes(key)).action();
     try {
       header.pin();
-      assert.match(stream.output, /auto 12s/);
+      assert.match(stream.output, /manual/);
+      assert.match(stream.output, /tokyo-night/);
       header.live(['¿Confirmás?']);
       stream.output = '';
       header.tick();
       assert.equal(stream.output, '');
-      press('\x1bOR');
-      assert.match(stream.output, /manual/);
       press('\x1bOR');
       assert.match(stream.output, /auto 12s/);
       stream.output = '';
@@ -214,16 +213,17 @@ describe('encabezado fijo', () => {
       time++;
       header.tick();
       assert.equal(header.effectName, 'chispas');
-      assert.match(stream.output, /anduril-bluechip/);
+      assert.match(stream.output, /vantablack/);
+      assert.deepEqual(JSON.parse(readFileSync(configFile, 'utf8')), { effect: 'brillo', mode: 'auto', palette: 'tokyo-night' });
       assert.ok(stream.output.startsWith(`${ESC}[?2026h`) && stream.output.endsWith(`${ESC}[?2026l`));
       assert.doesNotMatch(stream.output, /\x1b\[2[JK]|Confirmás/);
       press('\x1bOS');
       assert.match(stream.output, /manual/);
-      assert.match(stream.output, /catppuccin/);
+      assert.match(stream.output, /white/);
       time += ROTATION_MS;
       header.tick();
       assert.equal(header.effectName, 'chispas');
-      assert.equal(readSavedEffect(configFile), 'brillo');
+      assert.deepEqual(JSON.parse(readFileSync(configFile, 'utf8')), { effect: 'chispas', mode: 'manual', palette: 'white' });
     } finally {
       header.unpin();
     }

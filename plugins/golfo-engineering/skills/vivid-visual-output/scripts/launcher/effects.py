@@ -404,7 +404,7 @@ def _native_effect(name: str) -> Effect:
         still = _create_still(canvas, theme, random).frame(0)
         rows = still[canvas.margin_rows:canvas.margin_rows + canvas.pixel_height // 2]
         text = "\n".join(strip_vt_control_characters(row)[canvas.margin_columns:canvas.margin_columns + canvas.pixel_width] for row in rows)
-        native = screensaver_animation(name, text, canvas.cell_rows, canvas.cell_columns, gradient_stops(theme))
+        native = screensaver_animation(name, text, canvas.cell_rows, canvas.cell_columns, lambda ratio: gradient_color(gradient_stops(theme), ratio))
         return Animation(lambda time: (native(time) if native else None) or still)
 
     return Effect("Salvapantallas de Omarchy", create, (2, 4))

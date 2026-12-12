@@ -106,6 +106,7 @@ function headerCanvas(name, effect, stream, requestedSize) {
 }
 
 const PALETTE_NAMES = ['proyecto', ...Object.keys(PALETTES)];
+const INITIAL_PALETTE = PALETTE_NAMES.indexOf('tokyo-night');
 
 function paletteTheme(name, project) {
   if (name === 'proyecto') return project;
@@ -165,30 +166,32 @@ export function launcherConfigFile(toolName, { overrideDirectory, platform = pro
   return join(base, toolName, 'launcher.json');
 }
 
-/** El efecto guardado, o null si no hay, no se puede leer o no es uno de `effects`. `onWarning` recibe el aviso. */
+// Admitir configuraciones anteriores que solo guardaban el efecto.
+function preferences(configFile, onWarning = () => {}) {
+  if (!configFile) return {};
+  try {
+    const saved = JSON.parse(readFileSync(configFile, 'utf8'));
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) return saved;
+    onWarning(`${configFile} no contiene preferencias válidas.`);
+  } catch (error) {
+    if (error.code !== 'ENOENT') onWarning(`No pude leer ${configFile} (${error.code ?? error.message}).`);
+  }
+  return {};
+}
+
+/** Devuelve solo efectos que están disponibles en esta terminal. */
 export function readSavedEffect(configFile, { effects = LAUNCHER_EFFECTS, onWarning = () => {} } = {}) {
-  let text;
-  try {
-    text = readFileSync(configFile, 'utf8');
-  } catch (readError) {
-    if (readError.code !== 'ENOENT') onWarning(`No pude leer ${configFile} (${readError.code ?? readError.message}); uso el efecto del proyecto.`);
-    return null;
-  }
-  try {
-    const saved = JSON.parse(text).effect;
-    if (effects.includes(saved)) return saved;
-    onWarning(`${configFile} guarda un efecto que no existe («${saved}»); uso el efecto del proyecto.`);
-  } catch (parseError) {
-    onWarning(`${configFile} no es JSON válido (${parseError.message}); uso el efecto del proyecto.`);
-  }
+  const { effect } = preferences(configFile, onWarning);
+  if (effects.includes(effect)) return effect;
+  if (effect !== undefined) onWarning(`${configFile} guarda un efecto que no existe («${effect}»).`);
   return null;
 }
 
 /** Guarda el efecto con escritura atómica (temporal + rename): una corrida cortada no deja un JSON roto. */
-export function saveEffect(configFile, effectName) {
+export function saveEffect(configFile, effectName, settings = {}) {
   mkdirSync(dirname(configFile), { recursive: true });
   const temporaryFile = `${configFile}.${process.pid}.tmp`;
-  writeFileSync(temporaryFile, `${JSON.stringify({ effect: effectName }, null, 2)}\n`, { mode: 0o600 });
+  writeFileSync(temporaryFile, `${JSON.stringify({ ...preferences(configFile), ...settings, effect: effectName }, null, 2)}\n`, { mode: 0o600 });
   renameSync(temporaryFile, configFile);
 }
 
@@ -211,9 +214,8 @@ export function resolveEffect({ requested, configFile, projectEffect, effects = 
  * El llamador conserva el ciclo de vida del teclado y llama pin() y unpin() en try/finally.
  */
 export function createLauncher({ keyboard, projectEffect = 'brillo', requested, onWarning, ...options }) {
-  const { configFile, effects } = options;
-  const effect = requested || configFile ? resolveEffect({ requested, configFile, projectEffect, effects, onWarning }) : projectEffect;
-  const header = createPinnedHeader({ ...options, effect });
+  const effect = requested ? resolveEffect({ requested, effects: options.effects }) : undefined;
+  const header = createPinnedHeader({ ...options, projectEffect, effect, onWarning });
   keyboard.setInterceptor?.(header.handlePickerKey);
   for (const { keys, action } of header.shortcuts) keyboard.addShortcuts(keys, action);
   return header;
@@ -229,9 +231,11 @@ export function createPinnedHeader({
   version,
   description,
   effect,
+  projectEffect = 'brillo',
+  onWarning = () => {},
   configFile,
   theme = DEFAULT_THEME,
-  automatic = true,
+  automatic,
   effects = LAUNCHER_EFFECTS,
   stream = process.stdout,
   env = process.env,
@@ -244,9 +248,13 @@ export function createPinnedHeader({
   const accent = (text) => paint(theme.accent, text, { bold: true });
   const chip = (key) => `${ESCAPE}48;2;${CHIP_BACKGROUND.join(';')}m${ESCAPE}1m${foreground(theme.highlight)} ${key} ${RESET}`;
 
+  const saved = preferences(configFile, onWarning);
+  if (saved.effect !== undefined && !effects.includes(saved.effect)) onWarning(`Efecto no disponible en ${configFile}: ${saved.effect}`);
+  const initialEffect = effect ?? (effects.includes(saved.effect) ? saved.effect : projectEffect);
+  const palette = PALETTE_NAMES.includes(saved.palette) ? PALETTE_NAMES.indexOf(saved.palette) : INITIAL_PALETTE;
   const state = {
-    automatic, paused: false, remaining: ROTATION_MS, metadata: [], palette: 0, nextRotation: 0, previous: [],
-    effectName: effect, pinned: false, animation: null, settled: null, rows: 0, size: null, loadedSize: null, startedAt: 0, timer: null, notice: null,
+    automatic: automatic ?? (saved.mode === 'auto'), paused: false, remaining: ROTATION_MS, metadata: [], palette, nextRotation: 0, previous: [],
+    effectName: initialEffect, pinned: false, animation: null, settled: null, rows: 0, size: null, loadedSize: null, startedAt: 0, timer: null, notice: null,
     wanted: false, lastRelayoutAt: -Infinity, resizeTimer: null, transcript: [], partialLine: '', liveLines: [], liveRows: 0,
     alternate: false, printedLines: 0, linesBeforeAlternate: 0,
   };
@@ -355,7 +363,7 @@ export function createPinnedHeader({
     state.paused = false;
     state.automatic = !state.automatic;
     state.nextRotation = now() + ROTATION_MS;
-    state.notice = null;
+    rememberChoice('mode');
     draw(state.animation.frame(now() - state.startedAt));
   }
 
@@ -363,12 +371,18 @@ export function createPinnedHeader({
     changeVariant(step, false, false);
   }
 
-  function rememberEffect(nextName) {
-    const title = `${paint(theme.highlight, NOTICE_MARK)} ${accent(nextName)}`;
+  /** Solo las decisiones explícitas actualizan las preferencias. */
+  function rememberChoice(kind) {
+    const mode = state.automatic ? 'auto' : 'manual';
+    const palette = PALETTE_NAMES[state.palette];
+    const label = kind === 'effect' ? state.effectName : kind === 'palette' ? palette : mode;
+    const title = `${paint(theme.highlight, NOTICE_MARK)} ${accent(label)}`;
     const until = now() + SWITCH_NOTICE_MS;
     try {
-      if (configFile) saveEffect(configFile, nextName);
-      const detail = `· ${EFFECTS[nextName].description}${configFile ? ' · guardado' : ''}`;
+      const writable = configFile && env.GOLFO_LAUNCHER_READ_ONLY !== '1';
+      if (writable) saveEffect(configFile, state.effectName, { palette, mode });
+      const description = kind === 'effect' ? `· ${EFFECTS[state.effectName].description}` : '';
+      const detail = description + (writable ? ' · guardado' : '');
       state.notice = { text: `${title} ${muted(detail)}`, short: title, until };
     } catch (writeError) {
       const warning = `⚠ no pude guardar la elección (${writeError.code ?? writeError.message})`;
@@ -391,7 +405,7 @@ export function createPinnedHeader({
     state.paused = false;
     state.automatic = rotating;
     state.notice = null;
-    if (!advancePalette) rememberEffect(nextName);
+    if (!rotating) rememberChoice(advancePalette ? 'palette' : 'effect');
     if (state.rows !== previousRows) setScrollRegion();
     draw(state.animation.frame(now() - state.startedAt));
   }
@@ -442,7 +456,7 @@ export function createPinnedHeader({
       load(state.effectName);
     } else if (action === 'confirm') {
       picker = null;
-      if (!palette) rememberEffect(state.effectName);
+      rememberChoice(palette ? 'palette' : 'effect');
     }
     draw(state.paused ? state.settled.frame(0) : state.animation.frame(now() - state.startedAt));
     if (picker) writeLive('');

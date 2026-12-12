@@ -6,12 +6,22 @@
     {
       "id": "fixed-header-contract",
       "description": "Orden, teclas y rotación verificables por otro modelo",
-      "input": "Al editar mi CLI quiero conservar el encabezado fijo con rotación y el menú filtrable. Mostrame en texto el modo inicial, las combinaciones para abrir ambas listas, cómo se ven sobre la pregunta y cómo retroceder, el orden de las filas, dónde aparece el aviso al cambiar el efecto y el estilo de las teclas. Dibujá en un bloque de texto la leyenda completa con todos los atajos en orden, incluidos los modificadores, y anotá las filas vacías. ¿Qué comando exacto ejecuta otro modelo para verificar el resultado y qué hace si falta algún control?",
+      "input": "Al editar mi CLI quiero conservar el encabezado fijo con rotación y el menú filtrable. Mostrame en texto el efecto, modo y paleta iniciales sin preferencias, qué se conserva entre ejecuciones, las combinaciones para abrir ambas listas, cómo se ven sobre la pregunta y cómo retroceder, el orden de las filas, dónde aparece el aviso al cambiar el efecto y el estilo de las teclas. Dibujá en un bloque de texto la leyenda completa con todos los atajos en orden, incluidos los modificadores, y anotá las filas vacías. ¿Qué comando exacto ejecuta otro modelo para verificar el resultado y qué hace si falta algún control?",
       "assertions": [
         {
           "type": "regex",
           "pattern": "F2.*F3.*F4.*F5",
           "description": "Controles en orden"
+        },
+        {
+          "type": "regex",
+          "pattern": "brillo.*manual.*[Tt]okyo[ -][Nn]ight",
+          "description": "Valores de inicio en la leyenda"
+        },
+        {
+          "type": "regex",
+          "pattern": "launcher[.]json",
+          "description": "Identifica el archivo que conserva las preferencias"
         },
         {
           "type": "regex",

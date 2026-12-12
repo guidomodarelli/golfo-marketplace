@@ -10,7 +10,7 @@ import { EventEmitter } from 'node:events';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createSeededRandom, LAUNCHER_EFFECTS } from '../scripts/launcher/effects.mjs';
+import { createSeededRandom, gradientColor, LAUNCHER_EFFECTS } from '../scripts/launcher/effects.mjs';
 import { isPrintableKey, splitKeys } from '../scripts/launcher/keyboard.mjs';
 import { screensaverAnimation } from '../scripts/launcher/screensaver.mjs';
 import { createPinnedHeader } from '../scripts/launcher/pinned-header.mjs';
@@ -82,15 +82,15 @@ const SCENARIOS = [
       ['key', '\x1b[15~'], ['advance', 80], ['resize', 140, 36], ['key', '\x1b[15~'], ['unpin']] },
   { title: 'Descripción completa y cuenta regresiva al cambiar el ancho', name: 'me', columns: 40, rows: 40,
     description: 'Prepara los servicios y publica la versión seleccionada.',
-    steps: [['pin'], ['advance', 3100], ['tick'], ['resize', 80, 40], ['unpin']] },
+    steps: [['pin'], ['key', '\x1bOR'], ['advance', 3100], ['tick'], ['resize', 80, 40], ['unpin']] },
   { title: 'con 256 colores se ve la pregunta aunque no se fije el encabezado', name: 'me', columns: 100, rows: 40, depth: 8, steps: [['pin'], ['live', ['¿Continuar?']], ['unpin']] },
   { title: 'F5 detiene movimiento y rotación incluso al redimensionar', name: 'me', columns: 100, rows: 40,
-    steps: [['pin'], ['key', '\x1b[15~'], ['advance', 15000], ['tick'], ['resize', 50, 40], ['key', '\x1b[15~'], ['unpin']] },
+    steps: [['pin'], ['key', '\x1bOR'], ['key', '\x1b[15~'], ['advance', 15000], ['tick'], ['resize', 50, 40], ['key', '\x1b[15~'], ['unpin']] },
   { title: "sin ancho informado", name: "me", columns: null, rows: 40, steps: [["pin"], ["tick"], ["unpin"]] },
   {
     title: 'F3 rota todas las paletas con una pregunta abierta, F4 vuelve a manual',
     name: 'deploy', columns: 100, rows: 40,
-    steps: [['pin'], ['live', ['¿Publicar?']], ['key', '\x1bOR'], ['key', '\x1bOR'],
+    steps: [['pin'], ['live', ['¿Publicar?']], ['key', '\x1bOR'],
       ...Array.from({ length: 25 }, () => [['advance', 12000], ['tick']]).flat(),
       ['key', '\x1bOS'], ['advance', 12000], ['tick'], ['unpin']],
   },
@@ -156,7 +156,7 @@ test('el color cruza filas y columnas en diagonal, independientemente del movimi
   const columns = 85;
   const text = Array(rows).fill('█'.repeat(columns)).join('\n');
   for (const effect of ['highlight', 'synthgrid']) {
-    const animation = screensaverAnimation(effect, text, rows, columns, [[255, 0, 0], [0, 0, 255]]);
+    const animation = screensaverAnimation(effect, text, rows, columns, (ratio) => gradientColor([[255, 0, 0], [0, 0, 255]], ratio));
     // Excluir la grilla y los destellos. Solo el texto rojo → azul tiene el canal verde en cero.
     let colors;
     for (let time = 0; time < 12000; time += 40) {
@@ -169,8 +169,7 @@ test('el color cruza filas y columnas en diagonal, independientemente del movimi
       }
     }
     assert.ok(colors, `No apareció el texto completo de ${effect}`);
-    const diagonal = colors[0].some((value, index) => value !== colors.at(-1)[index]);
-    assert.ok(diagonal && new Set(colors[0]).size > 1, effect);
+    assert.deepEqual([colors[0][0], colors[0].at(-1), colors.at(-1)[0], colors.at(-1).at(-1)], [255, 128, 128, 0], effect);
   }
 });
 

@@ -16,18 +16,20 @@ Al crear o editar un CLI, conservar siempre la versión y la descripción en el 
 ```text
 <animación del nombre>
 
- F2  brillo  F3  auto 12s  F4  proyecto  F5  pausar
+ F2  brillo  F3  manual  F4  tokyo-night  F5  pausar
  Shift+F2  anterior  Ctrl+F2  efectos  Shift+F4  anterior  Ctrl+F4  paletas
 
 
 v2.3.0 · Publica los servicios del monorepo.
 ```
 
-- `VIS019` comprueba que los ocho atajos estén en la leyenda. F2 y F4 avanzan un efecto y una paleta respectivamente. Shift invierte el recorrido (`VIS020` para Shift+F4). Ctrl+F2 abre el modal de Efectos y Ctrl+F4 el de Paletas. Se superponen a la pregunta, centrados debajo del encabezado, sin reemplazar la lista original. Las flechas previsualizan, escribir filtra, Enter confirma y Esc restaura el estado previo sin perder el foco ni el filtro de la pregunta. Solo se guarda en disco el efecto confirmado. `VIS021` recorre ambos modales sin confirmar y `VIS022` comprueba el marco superpuesto.
+- `VIS019` comprueba que los ocho atajos estén en la leyenda. F2 y F4 avanzan un efecto y una paleta respectivamente. Shift invierte el recorrido (`VIS020` para Shift+F4). Ctrl+F2 abre el modal de Efectos y Ctrl+F4 el de Paletas. Se superponen a la pregunta, centrados debajo del encabezado, sin reemplazar la lista original. Las flechas previsualizan, escribir filtra, Enter confirma y Esc restaura el estado previo sin perder el foco ni el filtro de la pregunta. Cada cambio explícito guarda efecto, modo y paleta en `launcher.json`. Esc, la vista previa, la pausa y las rotaciones automáticas no escriben. `VIS021` recorre ambos modales sin confirmar y `VIS022` comprueba el marco superpuesto.
 - `VIS014` exige una fila vacía antes de la leyenda y dos después. La descripción continúa alineada si hace falta. La segunda fila siempre queda vacía. La primera queda vacía salvo al cambiar el efecto con F2 o Shift+F2. Ahí aparece temporalmente `✦ nombre del efecto` con el detalle si entra. La versión nunca se desplaza. En ventanas angostas se abrevian las acciones antes de quitar datos.
 - `VIS015` compara las teclas por celdas visibles, con el mismo texto claro, fondo, negrita y un espacio interior a cada lado. Aplicar el estilo de F2–F5 a todas las teclas de las preguntas, incluidas ↑/↓, Enter, Espacio y escribí. El perfil reconoce las acciones habituales en español. Para otras etiquetas, usar `keys` con los nombres exactos, incluyendo una tecla de referencia.
-- `VIS018` comprueba el arranque automático por defecto. Para verificar una ejecución manual explícita, pasar `--initial-mode manual` al linter. `VIS016` prueba en vivo que los segundos restantes junto a F3 bajen en automático y desaparezcan en manual. F5 congela el contador y lo reanuda desde el valor pendiente.
+- `VIS018` y `VIS023` comprueban los valores iniciales del encabezado fijo. Por defecto son brillo, modo manual y paleta Tokyo Night (`tokyo-night`). Para verificar elecciones explícitas, usar `--initial-mode auto`, `--initial-effect nombre` o `--initial-palette nombre` en el linter. `VIS016` prueba en vivo que los segundos restantes junto a F3 bajen en automático y desaparezcan en manual. F5 congela el contador y lo reanuda desde el valor pendiente.
 - Aplicar solo perfiles compatibles. Una CLI con otras convenciones puede usar `keys`, `pipe` o `json` sin adoptar los atajos del lanzador. Con `keys`, cada etiqueta solicitada debe aparecer (`VIS017`). Usar una captura si Ctrl+C o las teclas de navegación tienen efectos. Para contratos distintos, agregar un perfil o una prueba local reproducible con un caso válido y uno inválido. Documentar comando, entradas, códigos de salida y corrección en términos que otro modelo pueda usar sin esta conversación.
+
+El linter activa `GOLFO_LAUNCHER_READ_ONLY=1` en el proceso hijo para conservar las preferencias de los lanzadores compatibles. En otras implementaciones, usar una configuración temporal.
 
 ## Ejemplos
 

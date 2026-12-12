@@ -18,7 +18,7 @@ import { createLauncher, launcherConfigFile } from './pinned-header.mjs';
 const TOOL_NAME = 'release-status';
 const TOOL_VERSION = '2.3.0';
 const TOOL_DESCRIPTION = 'Publica los servicios del monorepo.';
-const PROJECT_LAUNCHER_EFFECT = 'chispas'; // el que se eligió en la galería
+const PROJECT_LAUNCHER_EFFECT = 'brillo';
 const THEME = createTheme(); // reemplazar por los colores del proyecto
 const ENVIRONMENTS = [
   { value: 'test', label: '🧪 test', detail: 'entorno de pruebas' },
@@ -41,8 +41,8 @@ const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, mil
 const USAGE = `Uso: node demo.mjs [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]
   --name <nombre>             nombre del wordmark (default: ${TOOL_NAME})
   --launcher-effect <efecto>  efecto del encabezado: ${LAUNCHER_EFFECTS.join(', ')}
-  --auto                      rota efectos y paletas por defecto (F3 modo, F2 efecto, F4 paleta, F5 pausa)
-  --manual                    arranca sin rotación
+  --auto                      rota efectos y paletas (F3 modo, F2 efecto, F4 paleta, F5 pausa)
+  --manual                    arranca sin rotación (predeterminado)
   --fast                      pasos de 150 ms (para probarlo en una pseudoconsola)
   -h, --help                  muestra esta ayuda
 Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.
@@ -70,7 +70,7 @@ const keyboard = createKeyboard({ onInterrupt: interrupt });
 let header;
 try {
   header = createLauncher({ keyboard, name: options.name, version: TOOL_VERSION, description: TOOL_DESCRIPTION,
-    theme: THEME, automatic: !options.manual, stream, requested: options['launcher-effect'], configFile, projectEffect: PROJECT_LAUNCHER_EFFECT, onWarning: (message) => process.stderr.write(`⚠ ${message}\n`) });
+    theme: THEME, automatic: options.manual ? false : options.auto, stream, requested: options['launcher-effect'], configFile, projectEffect: PROJECT_LAUNCHER_EFFECT, onWarning: (message) => process.stderr.write(`⚠ ${message}\n`) });
 } catch (effectError) {
   process.stderr.write(`✖ ${effectError.message}\n`);
   process.exit(2);

@@ -26,7 +26,7 @@ from pinned_header import create_launcher, launcher_config_file  # noqa: E402
 TOOL_NAME = "release-status"
 TOOL_VERSION = "2.3.0"
 TOOL_DESCRIPTION = "Publica los servicios del monorepo."
-PROJECT_LAUNCHER_EFFECT = "chispas"  # el que se eligió en la galería
+PROJECT_LAUNCHER_EFFECT = "brillo"
 THEME = create_theme()  # reemplazar por los colores del proyecto
 ENVIRONMENTS = [
     {"value": "test", "label": "🧪 test", "detail": "entorno de pruebas"},
@@ -44,8 +44,8 @@ USAGE = (
     "Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]\n"
     f"  --name <nombre>             nombre del wordmark (default: {TOOL_NAME})\n"
     f"  --launcher-effect <efecto>  efecto del encabezado: {', '.join(LAUNCHER_EFFECTS)}\n"
-    "  --auto                      rota efectos y paletas por defecto (F3 modo, F2 efecto, F4 paleta, F5 pausa)\n"
-    "  --manual                    arranca sin rotación\n"
+    "  --auto                      rota efectos y paletas (F3 modo, F2 efecto, F4 paleta, F5 pausa)\n"
+    "  --manual                    arranca sin rotación (predeterminado)\n"
     "  --fast                      pasos de 150 ms (para probarlo en una pseudoconsola)\n"
     "  -h, --help                  muestra esta ayuda\n"
     "Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.\n"
@@ -118,7 +118,7 @@ class Demo:
         self.keyboard = create_keyboard(on_interrupt=self.interrupt)
         try:
             self.header = create_launcher(self.keyboard, options["name"], TOOL_VERSION, TOOL_DESCRIPTION, PROJECT_LAUNCHER_EFFECT,
-                                    config_file=self.config_file, theme=THEME, automatic=not options.get("manual"), stream=stream,
+                                    config_file=self.config_file, theme=THEME, automatic=False if options.get("manual") else options.get("auto"), stream=stream,
                                     requested=option_value(options, "launcher-effect"),
                                     on_warning=lambda message: sys.stderr.write(f"⚠ {message}\n"))
         except ValueError as effect_error:
