@@ -117,7 +117,9 @@ export function detectColorDepth(stream, { toolName, env = process.env }) {
   if (env.NO_COLOR || env.TERM === 'dumb' || isFalsyFlag(forceColor)) return 1;
   if (forceColor) return { 1: 4, 2: 8, 3: 24 }[forceColor] ?? 4;
   if (isContinuousIntegration(env) || !stream.isTTY) return 1;
-  return typeof stream.getColorDepth === 'function' ? stream.getColorDepth(env) : 4;
+  // Node y Bun interpretan la presencia de CI como activa aunque el usuario la haya desactivado.
+  const { CI: _inactiveCI, ...terminalEnv } = env;
+  return typeof stream.getColorDepth === 'function' ? stream.getColorDepth(terminalEnv) : 4;
 }
 
 function colorCode(color, depth) {

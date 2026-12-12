@@ -236,6 +236,16 @@ describe('capacidades', () => {
     assert.equal(ask({ env: { AI_AGENT: 'claude-code' } }).reason, 'agent');
   });
 
+  it('una CI inactiva no llega al detector nativo ni cambia el entorno original', () => {
+    // Node y Bun desactivan el color por la mera presencia de CI, incluso si vale "false".
+    const stream = { isTTY: true, getColorDepth: (environment) => 'CI' in environment ? 1 : 8 };
+    for (const value of ['0', 'false', 'FALSE', '']) {
+      const env = Object.freeze({ CI: value, TERM: 'xterm-256color' });
+      assert.equal(detectColorDepth(stream, { toolName: 'demo', env }), 8);
+      assert.equal(detectColorDepth(stream, { toolName: 'demo', env: { ...env, NO_COLOR: '1' } }), 1);
+    }
+  });
+
   it('decide el color en el orden de vivid-visual-output', () => {
     const stream = { isTTY: true, getColorDepth: () => 24 };
     assert.equal(detectColorDepth(stream, { toolName: 'demo', env: {} }), 24);

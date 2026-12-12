@@ -161,6 +161,15 @@ class PtyScenarios:
         self.assertEqual(process.wait(), 143)
         self.assertIn("Terminado: no se cambió nada.", process.screen())
 
+    def test_disabled_ci_preserves_arrow_navigation(self):
+        process = self.start(CI="false")
+        process.expect("escribí  filtrar")
+        process.send("down", "enter")
+        process.expect("🧪 staging")
+        process.expect("¿Qué servicios publico?")
+        process.send("ctrl_c")
+        self.assertEqual(process.wait(), 130)
+
     def test_short_terminal_uses_the_numbered_menu_instead_of_arrows(self):
         # En 8 filas no entran ni 3 opciones con la pregunta, las flechas y la leyenda: va el menú numerado.
         process = self.start(rows=8)
