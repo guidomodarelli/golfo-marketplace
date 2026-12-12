@@ -4,7 +4,7 @@ description: "Provides the standard PR title and concise description template (c
 allowed-tools: Bash(gh:*) Bash(git:*) Bash(bash:*) Bash(jq:*)
 license: MIT
 metadata:
-  version: "1.12.0"
+  version: "1.12.1"
   author: "Guido Modarelli"
   category: "git-workflow"
   tags: "pull-request, template, description, screenshots"
@@ -100,7 +100,13 @@ Apply only during `full composition`. When the diff changes what a user sees (co
    - It shows only test or sample data: never personal data, emails, tokens, internal URLs or anything secret. The image is published with the repository.
    If an image fails any check, capture it again or skip it.
 5. **Stop every server you started** as soon as the last image passes the checks, before uploading, so it does not keep consuming CPU, memory or ports. This includes any server started for the base branch to capture the before image. Stop it through the same tool that launched it (`preview_stop`, `stop_terminal_tab`, `TaskStop`, or killing the process tree whose PID you recorded) and confirm the port no longer responds. Never stop a server that was already running before this skill started it: it belongs to the user. Apply the same cleanup when the capture is skipped or fails after the app was launched.
-6. **Upload** with `bash <skill-dir>/scripts/upload-pr-image.sh <owner/repo> <head-branch> <image>...`. It stores the files in the repository's orphan `pr-assets` branch through the GitHub API, under a folder named after the head branch, without touching the local checkout, and prints the URL of each file, one per line. Use the head branch name, so the links exist before the PR does. Name each file by what it shows (`before-dark.png`, `after-dark.png`).
+6. **Upload to `pr-assets` with `upload-pr-image.sh`.** In a walkthrough, show both the command and its destination (branch `pr-assets`, folder `<head-branch>`). For a live upload, run the command once with all the reviewed files.
+
+   ```bash
+   bash <skill-dir>/scripts/upload-pr-image.sh <owner/repo> <head-branch> <image>...
+   ```
+
+   The script writes to the orphan branch through the GitHub API without touching the checkout. The folder gives each PR its own links before it opens. Name files by what they show (`before-dark.png`, `after-dark.png`). The script retries when another upload moves the branch. If a conflict persists, check the remote image before trying again to avoid overwriting a concurrent edit. Use only the URLs the script prints, one per line.
 7. **Place the images** in the **Evidencia** table of the template: one row per pair, the first cell names what the row shows (theme, viewport or state), and the **Antes** and **Después** columns hold the images side by side with the same `width`, so the reviewer compares them directly. Put each URL the script prints in `<img src="<url>" alt="<antes|después> <row>" width="<same width>">`; keep the width at most 400 so two fit side by side. Add one sentence above the table saying what to look at. Delete the section when no image applies.
 
 ### Capture browser
