@@ -111,6 +111,12 @@ describe('teclas', () => {
     assert.equal(rest, '');
   });
 
+  it('reconoce combinaciones partidas para efectos y paletas', () => {
+    for (const [sequence, name] of [['\x1b[1;2S', 'shift+f4'], ['\x1b[1;5S', 'ctrl+f4'], ['\x1b[1;5Q', 'ctrl+f2']]) {
+      const { rest } = splitKeys(sequence.slice(0, -1));
+      assert.equal(splitKeys(rest + sequence.at(-1)).keys[0].name, name);
+    }
+  });
   it('separa F3 y F4 partidos sin contaminar el filtro', () => {
     for (const pair of ['\x1bOR\x1bOS', '\x1b[13~\x1b[14~', '\x1b[[C\x1b[[D']) {
       const { keys, rest } = splitKeys('a' + pair.slice(0, -1));

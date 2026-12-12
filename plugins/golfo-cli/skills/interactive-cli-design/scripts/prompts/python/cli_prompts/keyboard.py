@@ -68,6 +68,11 @@ class Keyboard:
             descriptor = self.input_stream.fileno()
             self._previous_mode = termios.tcgetattr(descriptor)
             tty.setcbreak(descriptor, termios.TCSANOW)
+            # SIGINT puede vaciar la cola en medio de una escritura DEC 2026. Restauramos el modo al salir.
+            if hasattr(termios, "NOFLSH"):
+                mode = termios.tcgetattr(descriptor)
+                mode[3] |= termios.NOFLSH
+                termios.tcsetattr(descriptor, termios.TCSANOW, mode)
         else:
             current = _windows_console_mode()
             if current is not None:

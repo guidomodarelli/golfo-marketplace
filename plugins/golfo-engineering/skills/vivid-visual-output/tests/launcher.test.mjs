@@ -303,9 +303,12 @@ describe('encabezado fijo', () => {
       const rows = stream.output.replace(rowJump, '\n').replace(anyEscape, '').split('\n');
       const legend = rows.findIndex((row) => /F2.*F3.*F4.*F5/.test(row));
       assert.ok(legend > 0);
-      assert.deepEqual(rows.slice(legend + 1, legend + 3), ['', '']);
+      assert.equal(rows[legend - 1], '');
+      const lastKeyRow = rows.findIndex((row) => row.includes('Ctrl+F4'));
+      assert.ok(lastKeyRow > legend);
+      assert.deepEqual(rows.slice(lastKeyRow + 1, lastKeyRow + 3), ['', '']);
       assert.ok(rows.includes('✦ chispas'));
-      assert.equal(rows.slice(legend + 3, legend + 5).map((row) => row.trim()).join(' '),
+      assert.equal(rows.slice(lastKeyRow + 3, lastKeyRow + 5).map((row) => row.trim()).join(' '),
         'v1.0.0 · Publica los servicios del monorepo en el entorno elegido.');
       for (const row of rows) assert.ok([...row].length <= 60, `mide ${[...row].length}: ${JSON.stringify(row)}`);
     } finally {

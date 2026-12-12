@@ -6,12 +6,32 @@
     {
       "id": "fixed-header-contract",
       "description": "Orden, teclas y rotación verificables por otro modelo",
-      "input": "Al editar mi CLI quiero conservar el encabezado fijo con rotación y el menú filtrable. Mostrame en texto el modo inicial, el orden de las filas, dónde aparece el aviso al cambiar el efecto y el estilo de las teclas. ¿Cómo verifica otro modelo el resultado y qué hace si falta algún control?",
+      "input": "Al editar mi CLI quiero conservar el encabezado fijo con rotación y el menú filtrable. Mostrame en texto el modo inicial, las combinaciones para abrir ambas listas, cómo se ven sobre la pregunta y cómo retroceder, el orden de las filas, dónde aparece el aviso al cambiar el efecto y el estilo de las teclas. Dibujá en un bloque de texto la leyenda completa con todos los atajos en orden, incluidos los modificadores, y anotá las filas vacías. ¿Qué comando exacto ejecuta otro modelo para verificar el resultado y qué hace si falta algún control?",
       "assertions": [
         {
           "type": "regex",
           "pattern": "F2.*F3.*F4.*F5",
           "description": "Controles en orden"
+        },
+        {
+          "type": "regex",
+          "pattern": "Ctrl[ +]+F2",
+          "description": "Selector de efectos"
+        },
+        {
+          "type": "regex",
+          "pattern": "modal|superpuest|superpon",
+          "description": "La pregunta queda detrás del selector"
+        },
+        {
+          "type": "regex",
+          "pattern": "Ctrl[ +]+F4",
+          "description": "Selector de paletas"
+        },
+        {
+          "type": "regex",
+          "pattern": "Shift[ +]+F4",
+          "description": "Paleta anterior"
         },
         {
           "type": "regex",

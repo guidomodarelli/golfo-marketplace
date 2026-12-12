@@ -123,6 +123,7 @@ class Showcase:
         if self.interactive:
             self.header = create_pinned_header(TOOL_NAME, TOOL_VERSION, TOOL_DESCRIPTION, LAUNCHER_EFFECT, theme=LAUNCHER_THEME, stream=self.stream)
             self.keyboard = create_keyboard(on_interrupt=self.interrupt)
+            self.keyboard.intercept_key = self.header.handle_picker_key
             for shortcut in self.header.shortcuts:
                 self.keyboard.add_shortcuts(shortcut["keys"], shortcut["action"])
 

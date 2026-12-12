@@ -40,7 +40,7 @@ class AuditTest(unittest.TestCase):
             snapshot = Path(directory) / "keys"
             args = ("--profile", "keys", "--key", "Tab", "--key", "Return", "--capture", snapshot)
             style = "\x1b[1;48;2;0;12;34;38;5;252m"
-            first = style + " Tab \x1b[0m next "
+            first = style + " Ctrl+Tab \x1b[0m " + style + " Tab \x1b[0m next "
             for second, expected in [(style + " Return ", None), (style + "Return", "VIS015"),
                                      (style + "\x1b[22m Return ", "VIS015"),
                                      (style + "\x1b[44m Return ", "VIS015"),
@@ -77,13 +77,30 @@ class AuditTest(unittest.TestCase):
                     before = ScreenEmulator(40, 100).feed(process.raw).viewport().splitlines()
                     row = next(index for index, line in enumerate(before) if "F2" in line)
                     self.assertRegex(before[row], r"auto [0-9]+s")
+                    self.assertEqual(before[row - 1], "")
+                    self.assertIn("Ctrl+F4", before[row + 1])
+                    row += 1
                     self.assertEqual(before[row + 1:row + 3], ["", ""])
                     self.assertIn("v2.3.0 · Publica", before[row + 3])
+                    process.send("ctrl_f2")
+                    process.expect("Efectos")
+                    process.send("ola")
+                    view = ScreenEmulator(40, 100).feed(process.raw).viewport()
+                    self.assertIn("╭─", view)
+                    self.assertIn("❯ ola", view)
+                    self.assertIn(" F2  ola", view)
+                    self.assertIn("¿En qué entorno", view)
+                    self.assertFalse((Path(directory) / "launcher.json").exists())
+                    process.send("escape", pause=0.25)
+                    restored = ScreenEmulator(40, 100).feed(process.raw).viewport()
+                    self.assertNotIn("╭─", restored)
+                    self.assertIn(" F2  chispas", restored)
+                    self.assertIn("¿En qué entorno", restored)
                     process.send("f2")
                     process.expect("guardado")
                     after = ScreenEmulator(40, 100).feed(process.raw).viewport().splitlines()
-                    self.assertIn("manual", after[row])
-                    self.assertTrue(after[row + 1].startswith("✦ " + after[row].split()[1]))
+                    self.assertIn("manual", after[row - 1])
+                    self.assertTrue(after[row + 1].startswith("✦ " + after[row - 1].split()[1]))
                     self.assertEqual(after[row + 2:row + 4], before[row + 2:row + 4])
                     process.send("ctrl_c")
                     self.assertEqual(process.wait(), 130)
@@ -150,7 +167,7 @@ class AuditTest(unittest.TestCase):
                                     "--fast", plugin="golfo-engineering")
             self.assertIn("CLI008", report["passed"])
             if profile == "launcher":
-                self.assertTrue({"VIS009", "VIS014", "VIS015", "VIS016"}.issubset(report["passed"]))
+                self.assertTrue({"VIS009", "VIS014", "VIS015", "VIS016", "VIS019", "VIS020", "VIS021", "VIS022"}.issubset(report["passed"]))
 
     @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
     def test_manual_start_requires_explicit_expectation(self):

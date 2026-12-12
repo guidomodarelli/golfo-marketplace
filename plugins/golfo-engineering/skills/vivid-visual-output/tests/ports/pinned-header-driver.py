@@ -65,7 +65,8 @@ def run(scenario):
         elif command == "tick":
             header.tick()
         elif command == "key":
-            next(shortcut for shortcut in header.shortcuts if step[1] in shortcut["keys"])["action"]()
+            if not header.handle_picker_key(step[1]):
+                next(shortcut for shortcut in header.shortcuts if step[1] in shortcut["keys"])["action"]()
         elif command == "switch":
             header.switch_effect(step[1])
         elif command == "unpin":

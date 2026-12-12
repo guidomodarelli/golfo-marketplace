@@ -30,6 +30,9 @@ KEY_SEQUENCES = {
     "f2": ("\x1bOQ", "\x1b[12~", "\x1b[[B"),
     "f3": ("\x1bOR", "\x1b[13~", "\x1b[[C"),
     "f4": ("\x1bOS", "\x1b[14~", "\x1b[[D"),
+    "shift+f4": ("\x1b[1;2S", "\x1b[14;2~", "\x1bO2S"),
+    "ctrl+f2": ("\x1b[1;5Q", "\x1b[12;5~", "\x1bO5Q"),
+    "ctrl+f4": ("\x1b[1;5S", "\x1b[14;5~", "\x1bO5S"),
     "shift+f2": ("\x1b[1;2Q", "\x1b[12;2~", "\x1bO2Q"),
 }
 NAME_BY_SEQUENCE = {sequence: name for name, sequences in KEY_SEQUENCES.items() for sequence in sequences}
@@ -37,6 +40,7 @@ NAME_BY_SEQUENCE = {sequence: name for name, sequences in KEY_SEQUENCES.items() 
 WINDOWS_EXTENDED_KEY_PREFIXES = ("\x00", "\xe0")
 WINDOWS_EXTENDED_KEYS = {
     "H": "up", "P": "down", "M": "right", "K": "left", "I": "pageUp", "Q": "pageDown", "?": "f5", "G": "home", "O": "end", "S": "delete",
+    "W": "shift+f4", "_": "ctrl+f2", "a": "ctrl+f4",
     ";": "f1", "<": "f2", "=": "f3", ">": "f4", "U": "shift+f2",
 }
 

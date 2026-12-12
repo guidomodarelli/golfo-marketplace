@@ -94,7 +94,10 @@ const header = interactive
   ? createPinnedHeader({ name: TOOL_NAME, version: TOOL_VERSION, description: TOOL_DESCRIPTION, effect: LAUNCHER_EFFECT, theme: LAUNCHER_THEME, stream })
   : null;
 const keyboard = interactive ? createKeyboard({ onInterrupt: interrupt }) : null;
-if (header) for (const { keys, action } of header.shortcuts) keyboard.addShortcuts(keys, action);
+if (header) {
+  keyboard.setInterceptor(header.handlePickerKey);
+  for (const { keys, action } of header.shortcuts) keyboard.addShortcuts(keys, action);
+}
 
 function restoreTerminal() {
   keyboard?.stop();

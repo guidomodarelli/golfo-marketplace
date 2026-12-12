@@ -15,7 +15,8 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LAUNCHER_EFFECTS, createCanvas, RESET, createAnimation, fittingCanvas, foreground, physicalRows, visibleWidth } from './effects.mjs';
-import { F2_KEYS, F3_KEYS, F4_KEYS, F5_KEYS, SHIFT_F2_KEYS } from './keyboard.mjs';
+import { createPicker, HEADER_KEYS, keyRows, modal } from './picker.mjs';
+import { CTRL_F2_KEYS, CTRL_F4_KEYS, SHIFT_F4_KEYS, F2_KEYS, F3_KEYS, F4_KEYS, F5_KEYS, SHIFT_F2_KEYS } from './keyboard.mjs';
 
 /** Filas que tienen que quedar libres para los pasos; si no, no se fija el encabezado. */
 export const MINIMUM_SCROLL_ROWS = 8;
@@ -45,10 +46,31 @@ const LARGEST_SIZE = DISPLAY_SIZES.length + 1;
 const DISPLAY_LIMIT = 180;
 const DISPLAY_MARGIN = 2;
 
+/** Conserva las esquinas del relieve. Solo ensancha el espacio entre letras. */
+function shadowCanvas(name, stream, requestedSize) {
+  const letters = [...name.toUpperCase()].map((letter) => DISPLAY_FONT.shadow[letter]);
+  if (!letters.length || letters.some((letter) => !letter) || requestedSize < 3) return null;
+  const height = letters[0].length;
+  if (height * 3 > stream.rows) return null;
+  const width = Math.min(stream.columns || 80, DISPLAY_LIMIT);
+  const natural = letters.reduce((total, letter) => total + letter[0].length, 0);
+  if (natural > width) return null;
+  const margin = Math.min(DISPLAY_MARGIN, Math.floor((width - natural) / 2));
+  const gap = Math.min(2, Math.floor((width - natural - 2 * margin) / Math.max(1, letters.length - 1)));
+  const glyphs = letters[0].map((_, row) => letters.map((letter) => letter[row]).join(' '.repeat(gap)));
+  const pixels = glyphs.flatMap((line) => {
+    const mask = [...line].map((cell) => cell !== ' ');
+    return [mask, mask];
+  });
+  return { ...createCanvas(pixels, 0, margin, 3), glyphs };
+}
+
 /** Escala la máscara de 5×7 antes de animarla. Deja al menos dos tercios del alto fuera del dibujo. */
 function headerCanvas(name, effect, stream, requestedSize) {
   const width = Math.min(stream.columns || 80, DISPLAY_LIMIT) - 2 * DISPLAY_MARGIN;
-  const glyphs = [...name.toLowerCase()].map((letter) => DISPLAY_FONT[letter]);
+  const shadow = shadowCanvas(name, stream, requestedSize);
+  if (shadow) return shadow;
+  const glyphs = [...name.toLowerCase()].map((letter) => DISPLAY_FONT.compact[letter]);
   if (!glyphs.length || glyphs.some((glyph) => !glyph)) return null;
   const units = (glyphs[0][0].length + 1) * glyphs.length - 1;
   for (let size = requestedSize; size > 1; size--) {
@@ -174,6 +196,7 @@ export function createLauncher({ keyboard, projectEffect = 'brillo', requested, 
   const { configFile, effects } = options;
   const effect = requested || configFile ? resolveEffect({ requested, configFile, projectEffect, effects, onWarning }) : projectEffect;
   const header = createPinnedHeader({ ...options, effect });
+  keyboard.setInterceptor?.(header.handlePickerKey);
   for (const { keys, action } of header.shortcuts) keyboard.addShortcuts(keys, action);
   return header;
 }
@@ -244,7 +267,7 @@ export function createPinnedHeader({
     const columns = stream.columns ?? MAXIMUM_META_COLUMNS;
     const active = state.notice && now() < state.notice.until;
     const notice = active ? [state.notice.text, state.notice.short].find((line) => visibleWidth(line) <= columns) ?? '' : '';
-    return ['', ...frame, controls(columns), notice, '', ...state.metadata, ''].map((line) => line.replace(/ +$/, ''));
+    return ['', ...frame, '', controls(columns), ...keyRows(HEADER_KEYS, columns, chip, muted), notice, '', ...state.metadata, ''].map((line) => line.replace(/ +$/, ''));
   }
 
   // Sobrescribir primero evita un destello incluso si la terminal ignora DEC 2026.
@@ -335,13 +358,13 @@ export function createPinnedHeader({
     }
   }
 
-  function changeVariant(step, advancePalette, rotating) {
+  function changeVariant(step, advancePalette, rotating, direction = 1) {
     if (!state.pinned) return;
     const index = effects.indexOf(state.effectName);
     const nextName = effects[(index + step + effects.length) % effects.length];
     const previousRows = state.rows;
     const previousPalette = state.palette;
-    if (advancePalette) state.palette = (previousPalette + 1) % PALETTE_NAMES.length;
+    if (advancePalette) state.palette = (previousPalette + direction + PALETTE_NAMES.length) % PALETTE_NAMES.length;
     if (!load(nextName)) {
       state.palette = previousPalette;
       return;
@@ -358,9 +381,67 @@ export function createPinnedHeader({
   // ── Lo que se ve debajo: líneas fijas y el bloque vivo ─────────────────────────────────────────────────────
   const eraseLive = () => (state.liveRows > 1 ? `\r${ESCAPE}${state.liveRows - 1}A${ESCAPE}0J` : `\r${ESCAPE}0J`);
 
-  function drawLive() {
-    state.liveRows = state.liveLines.length ? physicalRows(state.liveLines, stream.columns) : 0;
-    return state.liveLines.join('\n');
+  let picker = null;
+
+  function restorePicker() {
+    const { original } = picker;
+    picker = null;
+    state.palette = original.palette;
+    state.effectName = original.effect;
+    state.automatic = original.automatic;
+    state.paused = original.paused;
+    state.remaining = original.remaining;
+    state.nextRotation = now() + original.remaining;
+  }
+
+  function openPicker(palette) {
+    if (!state.pinned || picker) return;
+    const choices = palette ? PALETTE_NAMES : effects;
+    const selected = palette ? choices[state.palette] : state.effectName;
+    picker = {
+      menu: createPicker(palette ? 'Paletas' : 'Efectos', choices, selected), palette,
+      original: { palette: state.palette, effect: state.effectName, automatic: state.automatic, paused: state.paused,
+        remaining: state.paused ? state.remaining : Math.max(0, state.nextRotation - now()) },
+    };
+    state.automatic = state.paused = false;
+    state.notice = null;
+    draw(state.animation.frame(now() - state.startedAt));
+    writeLive('');
+  }
+
+  /** Intercepta solo mientras la lista está abierta. Confirmar es la única operación que guarda el efecto. */
+  function handlePickerKey(sequence) {
+    if (!picker) return false;
+    const { menu, palette } = picker;
+    const action = menu.input(sequence);
+    if (action === 'ignore') return true;
+    if (action === 'preview' && menu.selected) {
+      if (palette) state.palette = PALETTE_NAMES.indexOf(menu.selected);
+      load(palette ? state.effectName : menu.selected);
+    } else if (action === 'cancel') {
+      restorePicker();
+      state.startedAt = now();
+      load(state.effectName);
+    } else if (action === 'confirm') {
+      picker = null;
+      if (!palette) rememberEffect(state.effectName);
+    }
+    draw(state.paused ? state.settled.frame(0) : state.animation.frame(now() - state.startedAt));
+    if (picker) writeLive('');
+    else relayout(false);
+    return true;
+  }
+
+  function overlay() {
+    if (!picker || !state.pinned) return '';
+    const box = modal(picker.menu, stream.columns ?? MAXIMUM_META_COLUMNS, stream.rows, state.rows,
+      { chip, muted, accent, visibleWidth, moveTo: SEQUENCES.moveTo });
+    return SEQUENCES.saveCursor + box + SEQUENCES.restoreCursor;
+  }
+
+  function drawLive(lines = state.liveLines) {
+    state.liveRows = lines.length ? physicalRows(lines, stream.columns) : 0;
+    return lines.join('\n');
   }
 
   function remember(text) {
@@ -376,7 +457,7 @@ export function createPinnedHeader({
       if (text) stream.write(text);
       return;
     }
-    const body = `${eraseLive()}${text}${drawLive()}`;
+    const body = `${eraseLive()}${text}${drawLive()}${overlay()}`;
     stream.write(state.alternate ? `${SEQUENCES.beginSynchronizedUpdate}${body}${SEQUENCES.endSynchronizedUpdate}` : body);
   }
 
@@ -471,14 +552,15 @@ export function createPinnedHeader({
    * encabezado no entra, queda en pausa (solo lo de debajo, sin región de scroll) y vuelve en el próximo cambio de
    * tamaño que le deje lugar.
    */
-  function relayout() {
+  function relayout(measure = true) {
     state.lastRelayoutAt = now();
     state.previous = [];
-    const fits = loadLargestFitting();
+    const fits = measure ? loadLargestFitting() : state.pinned;
     // Si el encabezado nunca apareció y sigue sin entrar, la pantalla normal queda como está: el script escribe ahí
     // sin redibujo, y `unpin()` no tiene nada que devolver (ni el cursor).
     if (!fits && !state.alternate) return;
     if (fits && !state.pinned) startAnimation();
+    if (!fits && picker) restorePicker();
     if (!fits && state.pinned) pauseAnimation();
     const row = (line) => `${SEQUENCES.clearLine}${line}`;
     let output = `${SEQUENCES.beginSynchronizedUpdate}${fits ? enterAlternateScreen() : ''}`;
@@ -488,11 +570,12 @@ export function createPinnedHeader({
       output += state.previous.map((line, index) => paintRow(index, line)).join('');
       output += `${SEQUENCES.scrollRegion(state.rows + 1, stream.rows)}${SEQUENCES.moveTo(state.rows + 1)}`;
     }
-    const liveRows = state.liveLines.length ? physicalRows(state.liveLines, stream.columns) : 0;
+    const visible = state.liveLines;
+    const liveRows = visible.length ? physicalRows(visible, stream.columns) : 0;
     const tail = transcriptTail(Math.max(0, (stream.rows ?? 0) - (fits ? state.rows : 0) - liveRows - 1));
     output += tail.map((line) => `${row(line)}\n`).join('') + row(state.partialLine);
-    const live = state.liveLines.length ? `${SEQUENCES.clearLine}${drawLive().split('\n').join(`\n${SEQUENCES.clearLine}`)}` : drawLive();
-    stream.write(`${output}${live}${SEQUENCES.eraseBelow}${SEQUENCES.endSynchronizedUpdate}`);
+    const live = visible.length ? `${SEQUENCES.clearLine}${drawLive().split('\n').join(`\n${SEQUENCES.clearLine}`)}` : drawLive();
+    stream.write(`${output}${live}${SEQUENCES.eraseBelow}${overlay()}${SEQUENCES.endSynchronizedUpdate}`);
   }
 
   function onResize() {
@@ -533,6 +616,7 @@ export function createPinnedHeader({
    * el tamaño de la ventana. Se puede llamar varias veces.
    */
   function unpin({ redraw = true } = {}) {
+    if (picker) restorePicker();
     const wasPinned = state.pinned;
     state.wanted = false;
     stream.off?.('resize', onResize);
@@ -550,6 +634,7 @@ export function createPinnedHeader({
     pin,
     unpin,
     switchEffect,
+    handlePickerKey,
     tick,
     print,
     live,
@@ -568,6 +653,9 @@ export function createPinnedHeader({
     shortcuts: [
       { keys: F5_KEYS, action: togglePause },
       { keys: F3_KEYS, action: toggleMode },
+      { keys: CTRL_F2_KEYS, action: () => openPicker(false) },
+      { keys: CTRL_F4_KEYS, action: () => openPicker(true) },
+      { keys: SHIFT_F4_KEYS, action: () => changeVariant(0, true, false, -1) },
       { keys: F4_KEYS, action: () => changeVariant(0, true, false) },
       { keys: F2_KEYS, action: () => switchEffect(1) },
       { keys: SHIFT_F2_KEYS, action: () => switchEffect(-1) },

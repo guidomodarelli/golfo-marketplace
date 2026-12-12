@@ -27,6 +27,9 @@ F5_KEYS: Tuple[str, ...] = ("\x1b[15~", "\x1b[[E")
 F4_KEYS: Tuple[str, ...] = ("\x1bOS", "\x1b[14~", "\x1b[[D")
 # Shift+F2 según la terminal.
 SHIFT_F2_KEYS: Tuple[str, ...] = ("\x1b[1;2Q", "\x1b[12;2~", "\x1bO2Q")
+SHIFT_F4_KEYS: Tuple[str, ...] = ("\x1b[1;2S", "\x1b[14;2~", "\x1bO2S")
+CTRL_F2_KEYS: Tuple[str, ...] = ("\x1b[1;5Q", "\x1b[12;5~", "\x1bO5Q")
+CTRL_F4_KEYS: Tuple[str, ...] = ("\x1b[1;5S", "\x1b[14;5~", "\x1bO5S")
 INTERRUPT_KEY = "\x03"
 ENTER_KEYS: Tuple[str, ...] = ("\r", "\n")
 # Cuánto se espera el resto de una secuencia antes de tomarla como un Esc solo.
@@ -41,6 +44,7 @@ WINDOWS_EXTENDED_PREFIXES = ("\x00", "\xe0")
 WINDOWS_KEY_SEQUENCES: Dict[str, str] = {
     "H": "\x1b[A", "P": "\x1b[B", "M": "\x1b[C", "K": "\x1b[D", "G": "\x1b[H", "O": "\x1b[F",
     "I": "\x1b[5~", "Q": "\x1b[6~", "R": "\x1b[2~", "S": "\x1b[3~",
+    "W": "\x1b[1;2S", "_": "\x1b[1;5Q", "a": "\x1b[1;5S",
     ";": "\x1bOP", "<": "\x1bOQ", "=": "\x1bOR", ">": "\x1bOS", "?": "\x1b[15~", "U": "\x1b[1;2Q",
 }
 
@@ -118,6 +122,7 @@ class Keyboard:
         self._is_tty = is_tty
         self._shortcuts: Dict[str, Callable[[str], None]] = {}
         self._active_prompt = None
+        self.intercept_key = None
         self._pending_input = ""
         self._escape_timer: Optional[threading.Timer] = None
         self._lock = threading.RLock()
@@ -144,6 +149,8 @@ class Keyboard:
             if key == INTERRUPT_KEY:
                 if self.on_interrupt:
                     self.on_interrupt()
+                return
+            if self.intercept_key and self.intercept_key(key):
                 return
             shortcut = self._shortcuts.get(key)
             if shortcut:

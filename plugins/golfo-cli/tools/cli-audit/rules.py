@@ -31,9 +31,13 @@ RULES = {
     "VIS007": ("Faltan controles del encabezado", "Mostrá F2 efecto, F3 modo, F4 paleta y F5 pausa en la línea del encabezado."),
     "VIS008": ("Encabezado sin movimiento comprobable", "Usá el módulo de encabezado fijo con cuadros sincronizados y activá truecolor para la prueba."),
     "VIS009": ("La pausa no detiene el encabezado", "Con F5 dejá el nombre quieto, suspendé la rotación y ofrecé reanudar."),
-    "VIS014": ("Orden del encabezado incorrecto", "Ubicá F2, F3, F4 y F5 justo debajo de la animación y reservá dos filas antes de vX.Y.Z · descripción. Solo la primera admite el aviso."),
+    "VIS014": ("Orden del encabezado incorrecto", "Dejá una fila entre la animación y F2–F5 y reservá dos filas antes de vX.Y.Z · descripción. Solo la primera admite el aviso."),
     "VIS015": ("Teclas sin el mismo estilo", "Usá el mismo color de texto, fondo, negrita y espacio a ambos lados en todas las teclas."),
     "VIS016": ("Cuenta regresiva incorrecta", "Mostrá los segundos restantes junto a auto, actualizalos cada segundo y ocultalos en manual."),
+    "VIS019": ("Faltan combinaciones en la leyenda", "Incluí Shift+F2, Ctrl+F2, Shift+F4 y Ctrl+F4 debajo de F2–F5."),
+    "VIS020": ("Shift+F4 no recuperó la paleta", "Recorré el catálogo en sentido inverso con Shift+F4."),
+    "VIS021": ("El selector no muestra la vista previa o no vuelve", "Ctrl+F2 y Ctrl+F4 abren listas. ↑/↓ previsualizan y Esc restaura la selección sin contestar la pregunta."),
+    "VIS022": ("El selector no se superpone como modal", "Mostrá la lista en un marco centrado debajo del encabezado, sobre la pregunta existente."),
     "VIS018": ("Modo inicial inesperado", "Iniciá en auto salvo elección manual explícita. Verificá --initial-mode."),
     "VIS017": ("Falta una tecla solicitada", "Comprobá el estado de la pregunta y las etiquetas indicadas con --key."),
     "VIS012": ("F3 no alternó el modo", "Conectá F3 a la sesión del encabezado y mostrá manual o auto según el estado actual."),
@@ -152,7 +156,7 @@ def custom_keys(report, current, keys):
     lines = current.viewport().splitlines()
     positions = []
     for key in keys:
-        pattern = re.compile(r"(?<!\w)" + re.escape(key) + r"(?!\w)")
+        pattern = re.compile(r"(?<![\w+])" + re.escape(key) + r"(?![\w+])")
         found = [(row, *match.span()) for row, line in enumerate(lines) for match in pattern.finditer(line)]
         report.check("VIS017", bool(found), "teclas")
         positions.extend(found)
@@ -161,20 +165,29 @@ def custom_keys(report, current, keys):
 
 def header_layout(report, current, settled=None):
     lines = current.viewport().splitlines()
-    controls = [(row, match) for row, line in enumerate(lines) for match in re.finditer(r"\bF[2-5]\b", line)]
+    controls = [(row, match) for row, line in enumerate(lines) for match in re.finditer(r"(?<!\+)\bF[2-5]\b", line)]
     report.check("VIS007", {match[0] for _, match in controls} == set(FUNCTION_KEYS), "encabezado")
     if not controls:
         return
     row = controls[0][0]
+    end = row
+    modifiers = []
+    while end + 1 < len(lines):
+        matches = list(re.finditer(r"\b(?:Shift|Ctrl)\+F[24]\b", lines[end + 1]))
+        if not matches:
+            break
+        end += 1
+        modifiers.extend((end, match) for match in matches)
+    report.check("VIS019", [match[0] for _, match in modifiers] == ["Shift+F2", "Ctrl+F2", "Shift+F4", "Ctrl+F4"], "leyenda")
     # Una animación puede dejar vacía la última fila de un cuadro. En pausa se ve el nombre entero.
     stable = settled.viewport().splitlines() if settled else lines
     ordered = ([(index, match[0]) for index, match in controls] == [(row, key) for key in FUNCTION_KEYS]
-               and 0 < row < len(lines) - 3 and stable[row - 1].strip()
-               and (not lines[row + 1].strip() or re.match(r"^\s*[✦⚠]\s+\S", lines[row + 1]))
-               and lines[row].lstrip().startswith("F2") and not lines[row + 2].strip()
-               and METADATA.match(lines[row + 3]))
+               and row >= 2 and end < len(lines) - 3 and stable[row - 2].strip() and not lines[row - 1].strip()
+               and (not lines[end + 1].strip() or re.match(r"^\s*[✦⚠]\s+\S", lines[end + 1]))
+               and lines[row].lstrip().startswith("F2") and not lines[end + 2].strip()
+               and METADATA.match(lines[end + 3]))
     report.check("VIS014", ordered, "encabezado", row + 1)
-    positions = [(index, *match.span()) for index, match in controls]
+    positions = [(index, *match.span()) for index, match in controls + modifiers]
     positions.extend((index, *match.span()) for index, line in enumerate(lines) if index > row + 1
                      for match in PROMPT_KEY.finditer(line))
     key_styles(report, current, positions)

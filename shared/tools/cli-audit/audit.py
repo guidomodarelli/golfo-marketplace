@@ -80,6 +80,24 @@ def inspect_header(report, process, prompt, initial_mode):
         process.send("f4", pause=SETTLE)
         changed = palette(screen(process))
         report.check("VIS013", changed and changed != palette(mode), "paleta")
+        process.send("shift_f4", pause=SETTLE)
+        report.check("VIS020", palette(screen(process)) == palette(mode), "paleta anterior")
+        for key, title, start, stop in (("ctrl_f2", "Efectos", "F2", "F3"), ("ctrl_f4", "Paletas", "F4", "F5")):
+            def selection(snapshot):
+                return snapshot.partition(start)[2].partition(stop)[0].strip()
+            original = selection(screen(process))
+            process.send(key, pause=SETTLE)
+            opened = screen(process)
+            title_row = next((line for line in opened.splitlines() if title in line and "│" in line), "")
+            report.check("VIS022", all(corner in opened for corner in "╭╮╰╯") and title_row.count("│") >= 2, key)
+            if title not in opened:
+                report.check("VIS021", False, key)
+                break
+            process.send("down", pause=SETTLE)
+            preview = selection(screen(process))
+            process.send("escape", pause=SETTLE)
+            restored = screen(process)
+            report.check("VIS021", preview != original and selection(restored) == original and prompt in restored, key)
     process.send("f5", pause=SETTLE)
     settled = ScreenEmulator(process.rows, process.columns).feed(process.raw)
     launcher(report, raw, current, settled)

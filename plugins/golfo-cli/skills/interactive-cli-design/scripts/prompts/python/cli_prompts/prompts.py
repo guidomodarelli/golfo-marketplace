@@ -125,7 +125,7 @@ class PromptSession:
     def __init__(self, tool_name: str, no_input: bool = False, shortcuts: Sequence[Shortcut] = (),
                  theme: Optional[Dict] = None, reserved_rows: int = 0,
                  on_interrupt: Optional[Callable[[], Optional[str]]] = None, messages: Optional[Dict] = None,
-                 input_stream=None, output_stream=None, environment=None):
+                 input_stream=None, output_stream=None, environment=None, intercept_key: Optional[Callable[[str], bool]] = None):
         if not tool_name:
             raise TypeError("PromptSession: falta tool_name, que decide la variable <TOOL>_AGENT")
         self.input_stream = input_stream or sys.stdin
@@ -141,6 +141,7 @@ class PromptSession:
         self.painter = Painter(self._depth, theme or DEFAULT_THEME)
         self.mode = "none" if not self.can_prompt else ("plain" if self.painter.plain else "rich")
         self.shortcuts = list(shortcuts)
+        self.intercept_key = intercept_key
         self.reserved_rows = reserved_rows
         self.on_interrupt = on_interrupt
         self._lock = threading.RLock()
@@ -301,6 +302,8 @@ class PromptSession:
         if key.name == "interrupt":
             self._interrupt_requested = True  # la pregunta abierta lo ve aunque SIGINT esté ignorada
             _thread.interrupt_main()  # corta también un paso que no está leyendo teclas
+            return
+        if self.intercept_key and self.intercept_key(key.name if key.name != "character" else key.text):
             return
         for shortcut in self.shortcuts:
             if key.name in shortcut.keys or key.sequence in shortcut.keys:

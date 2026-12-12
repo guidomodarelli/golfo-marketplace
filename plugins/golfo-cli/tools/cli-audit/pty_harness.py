@@ -36,6 +36,7 @@ KEYS = {
     "space": " ",
     "home": "\x1b[H", "end": "\x1b[F", "page_up": "\x1b[5~", "page_down": "\x1b[6~",
     "f3": "\x1bOR", "f4": "\x1bOS", "f5": "\x1b[15~",
+    "ctrl_f2": "\x1b[1;5Q", "ctrl_f4": "\x1b[1;5S", "shift_f4": "\x1b[1;2S", "shift_f2": "\x1b[1;2Q",
     "f2": "\x1bOQ",
     "ctrl_c": "\x03",
 }

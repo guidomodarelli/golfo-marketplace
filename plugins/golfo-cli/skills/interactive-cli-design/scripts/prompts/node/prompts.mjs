@@ -136,6 +136,7 @@ export class PromptUnavailableError extends Error {
  * @param {string} options.toolName Nombre del CLI: decide `<TOOL>_AGENT`.
  * @param {boolean} [options.noInput] Valor de `--no-input`.
  * @param {Shortcut[]} [options.shortcuts]
+ * @param {(key: string) => boolean} [options.interceptKey] Consume teclas mientras se elige un efecto o una paleta.
  * @param {object} [options.theme] Tema con la forma de `DEFAULT_THEME` (el carácter del proyecto).
  * @param {number} [options.reservedRows] Filas ocupadas arriba (un encabezado fijo), para la ventana.
  * @param {() => string | void} [options.onInterrupt] Antes de salir con 130 o 143: limpia y puede devolver el
@@ -151,6 +152,7 @@ export function createPromptSession({
   toolName,
   noInput = false,
   shortcuts = [],
+  interceptKey,
   theme = DEFAULT_THEME,
   reservedRows = 0,
   onInterrupt,
@@ -201,6 +203,7 @@ export function createPromptSession({
   // ── Teclado ─────────────────────────────────────────────────────────────────────────────────────────────────
   function dispatchKey(key) {
     if (key.name === 'interrupt') return interrupt(EXIT_INTERRUPTED);
+    if (interceptKey?.(key.sequence)) return undefined;
     const shortcut = shortcuts.find((candidate) => candidate.keys.includes(key.name) || candidate.keys.includes(key.sequence));
     if (shortcut) {
       shortcut.action(session);

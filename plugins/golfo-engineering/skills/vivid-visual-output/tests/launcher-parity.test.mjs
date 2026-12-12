@@ -44,7 +44,9 @@ function runNode(scenario) {
       else if (command === 'live') header.live(values[0]);
       else if (command === 'resize') { [stream.columns, stream.rows] = values; stream.emit('resize'); }
       else if (command === 'tick') header.tick();
-      else if (command === 'key') header.shortcuts.find(({ keys }) => keys.includes(values[0])).action();
+      else if (command === 'key') {
+        if (!header.handlePickerKey(values[0])) header.shortcuts.find(({ keys }) => keys.includes(values[0])).action();
+      }
       else if (command === 'switch') header.switchEffect(values[0]);
       else if (command === 'unpin') header.unpin();
       else throw new Error(`launcher-parity: paso desconocido ${command}`);
@@ -70,6 +72,10 @@ function firstDifference(expected, actual) {
 }
 
 const SCENARIOS = [
+  { title: 'Modales con sombra, filtro, cancelación y confirmación sin contestar la pregunta',
+    name: 'ME MANAGER', columns: 100, rows: 40,
+    steps: [['pin'], ['live', ['¿Qué hago? › st', '❯ start']], ['key', '\x1b[1;5Q'], ['key', 'o'], ['key', 'l'],
+      ['key', 'a'], ['key', '\x1b'], ['key', '\x1b[1;5S'], ['key', '\x1b[B'], ['key', '\r'], ['key', '\x1b[1;2S'], ['unpin']] },
   { title: 'Nombre completo, alias y vuelta al nombre con los controles activos', name: 'ME MANAGER', shortName: 'me',
     columns: 140, rows: 36, steps: [['pin'], ['live', ['¿Qué hago?']], ['advance', 80], ['resize', 30, 24],
       ['key', '\x1b[15~'], ['advance', 80], ['resize', 140, 36], ['key', '\x1b[15~'], ['unpin']] },

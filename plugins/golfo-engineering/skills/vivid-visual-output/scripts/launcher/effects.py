@@ -138,6 +138,7 @@ class Canvas:
     margin_rows: int
     margin_columns: int
     size: int = 1
+    glyphs: Tuple[str, ...] = ()
 
     @property
     def pixel_height(self) -> int:
@@ -178,7 +179,10 @@ def render_frame(canvas: Canvas, pixel_color: PixelColor, particle_at: Callable[
             top_y = (row - canvas.margin_rows) * 2
             top = pixel_color(x, top_y) if canvas.lit(x, top_y) else None
             bottom = pixel_color(x, top_y + 1) if canvas.lit(x, top_y + 1) else None
-            if top and bottom:
+            if canvas.glyphs and (top or bottom):
+                glyph = canvas.glyphs[row - canvas.margin_rows][x]
+                cells.append(f"{foreground(top or bottom)}{glyph}{RESET}")
+            elif top and bottom:
                 cells.append(f"{foreground(top)}█{RESET}" if tuple(top) == tuple(bottom) else f"{foreground(top)}{_background(bottom)}▀{RESET}")
             elif top:
                 cells.append(f"{foreground(top)}▀{RESET}")
@@ -199,7 +203,7 @@ def gradient_color(stops: Sequence[Sequence[int]], ratio: float) -> Rgb:
 
 
 def _gradient_at(canvas: Canvas, theme: Mapping[str, object], x: int, y: int) -> Rgb:
-    return gradient_color(gradient_stops(theme), (x + y) / (canvas.pixel_width + canvas.pixel_height))
+    return gradient_color(gradient_stops(theme), (x / max(1, canvas.pixel_width - 1) + y / max(1, canvas.pixel_height - 1)) / 2)
 
 
 class Animation:
