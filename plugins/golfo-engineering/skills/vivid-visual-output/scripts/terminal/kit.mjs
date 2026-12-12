@@ -79,7 +79,13 @@ export function detectColorDepth(stream, env = process.env) {
   if (forceColor) return { 1: 4, 2: 8, 3: 24 }[forceColor] ?? 4;
   const continuousIntegration = (env.CI ?? '').toLowerCase();
   if ((continuousIntegration && continuousIntegration !== '0' && continuousIntegration !== 'false') || !stream.isTTY) return 1;
-  return stream.getColorDepth?.(env) ?? 4;
+  // El detector nativo comprueba la presencia de CI, incluso si vale 0 o false.
+  let terminalEnv = env;
+  if ('CI' in env) {
+    terminalEnv = { ...env };
+    delete terminalEnv.CI;
+  }
+  return stream.getColorDepth?.(terminalEnv) ?? 4;
 }
 
 /**

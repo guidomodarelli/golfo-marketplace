@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { WriteStream } from 'node:tty';
 import { fileURLToPath } from 'node:url';
 import * as kit from '../scripts/terminal/kit.mjs';
 import { buildWidthData, formatWidthData } from '../scripts/terminal/build-width-data.mjs';
@@ -139,6 +140,20 @@ describe('tablas, recuadros y carteles', () => {
 });
 
 describe('detección', () => {
+  const terminal = { isTTY: true, getColorDepth: WriteStream.prototype.getColorDepth };
+  const environment = { TERM: 'xterm-256color' };
+
+  for (const value of ['0', 'false', 'False', '']) {
+    test(`CI=${value} conserva el color de la terminal sin modificar el entorno`, () => {
+      const disabled = Object.freeze({ ...environment, CI: value });
+      assert.equal(kit.detectColorDepth(terminal, disabled), terminal.getColorDepth(environment));
+    });
+  }
+
+  test('CI activa conserva texto plano aunque la terminal tenga color', () => {
+    assert.equal(kit.detectColorDepth(terminal, { ...environment, CI: 'true', GITHUB_ACTIONS: 'true' }), 1);
+  });
+
   test('bajo un agente no hay color aunque se fuerce', () => {
     assert.equal(kit.detectColorDepth(fakeStream(), { CLAUDECODE: '1', FORCE_COLOR: '3' }), 1);
     assert.equal(kit.detectColorDepth(fakeStream({ isTTY: false }), { FORCE_COLOR: '2' }), 8);
