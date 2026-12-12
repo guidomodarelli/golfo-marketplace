@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSeededRandom, LAUNCHER_EFFECTS } from '../scripts/launcher/effects.mjs';
 import { isPrintableKey, splitKeys } from '../scripts/launcher/keyboard.mjs';
+import { screensaverAnimation } from '../scripts/launcher/screensaver.mjs';
 import { createPinnedHeader } from '../scripts/launcher/pinned-header.mjs';
 
 const TESTS_DIRECTORY = dirname(fileURLToPath(import.meta.url));
@@ -150,6 +151,29 @@ describe('paridad del encabezado fijo Node ↔ Python', () => {
 });
 
 const engine = spawnSync('ttfx', ['--help'], { encoding: 'utf8' });
+test('el color cruza filas y columnas en diagonal, independientemente del movimiento', { skip: engine.error?.code === 'ENOENT' }, () => {
+  const rows = 7;
+  const columns = 85;
+  const text = Array(rows).fill('█'.repeat(columns)).join('\n');
+  for (const effect of ['highlight', 'synthgrid']) {
+    const animation = screensaverAnimation(effect, text, rows, columns, [[255, 0, 0], [0, 0, 255]]);
+    // Excluir la grilla y los destellos. Solo el texto rojo → azul tiene el canal verde en cero.
+    let colors;
+    for (let time = 0; time < 12000; time += 40) {
+      const frame = animation.frame(time);
+      if (!frame) continue;
+      const sample = frame.map((line) => [...line.matchAll(/38;2;(\d+);0;\d+m/g)].map((match) => Number(match[1])));
+      if (sample.every((line) => line.length === columns)) {
+        colors = sample;
+        break;
+      }
+    }
+    assert.ok(colors, `No apareció el texto completo de ${effect}`);
+    const diagonal = colors[0].some((value, index) => value !== colors.at(-1)[index]);
+    assert.ok(diagonal && new Set(colors[0]).size > 1, effect);
+  }
+});
+
 test('el catálogo completo de ttfx anima el mismo nombre en los dos lenguajes', { skip: engine.error?.code === 'ENOENT' }, () => {
   assert.equal(engine.status, 0);
   const names = [...engine.stdout.matchAll(/^  ([a-z]+) +/gm)].map((match) => match[1]).filter((name) => name !== 'help');

@@ -44,8 +44,10 @@ def screensaver_animation(name, text, rows, columns, gradient):
     """Devuelve una función de tiempo a filas. Solo admite SGR y texto dentro del lienzo."""
     arguments = [ENGINE, "--frame-rate", "0", "--seed", "1", "--ignore-terminal-dimensions", "--no-eol", "--no-restore-cursor",
                  "--canvas-width", str(columns), "--canvas-height", str(rows), "--anchor-text", "c", name]
-    if name != "synthgrid":
-        arguments.extend(["--final-gradient-stops", *(bytes(rgb).hex() for rgb in gradient)])
+    # La dirección del color es independiente del movimiento del efecto.
+    gradient_option = "--text-gradient" if name == "synthgrid" else "--final-gradient"
+    arguments.extend([f"{gradient_option}-direction", "diagonal", f"{gradient_option}-stops",
+                      *(bytes(rgb).hex() for rgb in gradient)])
     try:
         data = _capture(arguments, text)
     except OSError:

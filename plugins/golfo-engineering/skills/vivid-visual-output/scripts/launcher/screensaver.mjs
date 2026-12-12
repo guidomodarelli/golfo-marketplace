@@ -29,7 +29,9 @@ function frameLines(frame, rows, columns) {
 export function screensaverAnimation(name, text, rows, columns, gradient) {
   const args = ['--frame-rate', '0', '--seed', '1', '--ignore-terminal-dimensions', '--no-eol', '--no-restore-cursor',
     '--canvas-width', String(columns), '--canvas-height', String(rows), '--anchor-text', 'c', name];
-  if (name !== 'synthgrid') args.push('--final-gradient-stops', ...gradient.map((rgb) => Buffer.from(rgb).toString('hex')));
+  // El color del texto es independiente de la dirección en que se mueve el efecto.
+  const gradientOption = name === 'synthgrid' ? '--text-gradient' : '--final-gradient';
+  args.push(`${gradientOption}-direction`, 'diagonal', `${gradientOption}-stops`, ...gradient.map((rgb) => Buffer.from(rgb).toString('hex')));
   const result = spawnSync('ttfx', args, { ...OPTIONS, input: text, maxBuffer: MAX_BYTES });
   const marker = Buffer.from(`\x1b8\x1b7\x1b[${rows}A`);
   const data = result.stdout?.subarray(0, MAX_BYTES) ?? Buffer.alloc(0);
