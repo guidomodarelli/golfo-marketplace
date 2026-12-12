@@ -25,11 +25,37 @@ function frameLines(frame, rows, columns) {
   return lines;
 }
 
+// ttfx interpreta «diagonal» de abajo hacia arriba. Separar su luz del color de la letra.
+const NEUTRAL = 128;
+const NEUTRAL_HEX = '808080';
+const TOKEN = /\x1b\[([0-9;]*)m|./gu;
+
+function tint(line, palette) {
+  let column = 0;
+  return line.replace(TOKEN, (token, codes) => {
+    if (codes === undefined) {
+      column++;
+      return token;
+    }
+    const match = /^38;2;(\d+);\1;\1$/.exec(codes);
+    if (!match || !palette[column]) return token;
+    const light = Number(match[1]);
+    const channels = palette[column].map((channel) => Math.round(light <= NEUTRAL
+      ? channel * light / NEUTRAL
+      : channel + (255 - channel) * (light - NEUTRAL) / (255 - NEUTRAL)));
+    return `\x1b[38;2;${channels.join(';')}m`;
+  });
+}
+
 /** Captura una vuelta acotada, también para matrix y thunderstorm que usan tiempo de pared. */
-export function screensaverAnimation(name, text, rows, columns, gradient) {
+export function screensaverAnimation(name, text, rows, columns, colorAt) {
   const args = ['--frame-rate', '0', '--seed', '1', '--ignore-terminal-dimensions', '--no-eol', '--no-restore-cursor',
     '--canvas-width', String(columns), '--canvas-height', String(rows), '--anchor-text', 'c', name];
-  if (name !== 'synthgrid') args.push('--final-gradient-stops', ...gradient.map((rgb) => Buffer.from(rgb).toString('hex')));
+  // El color del texto es independiente de la dirección en que se mueve el efecto.
+  const gradientOption = name === 'synthgrid' ? '--text-gradient' : '--final-gradient';
+  args.push(`${gradientOption}-stops`, NEUTRAL_HEX, NEUTRAL_HEX);
+  const palette = Array.from({ length: rows }, (_, row) => Array.from({ length: columns }, (_, column) =>
+    colorAt((column / Math.max(1, columns - 1) + row / Math.max(1, rows - 1)) / 2)));
   const result = spawnSync('ttfx', args, { ...OPTIONS, input: text, maxBuffer: MAX_BYTES });
   const marker = Buffer.from(`\x1b8\x1b7\x1b[${rows}A`);
   const data = result.stdout?.subarray(0, MAX_BYTES) ?? Buffer.alloc(0);
@@ -41,7 +67,8 @@ export function screensaverAnimation(name, text, rows, columns, gradient) {
   return {
     frame(time) {
       const index = Math.floor((Math.floor(time / FRAME_INTERVAL_MS) % count) * (offsets.length - 1) / count);
-      return frameLines(data.toString('utf8', offsets[index] + marker.length, offsets[index + 1]), rows, columns);
+      const lines = frameLines(data.toString('utf8', offsets[index] + marker.length, offsets[index + 1]), rows, columns);
+      return lines?.map((line, row) => tint(line, palette[row])) ?? null;
     },
   };
 }

@@ -26,6 +26,7 @@ SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 SPINNER_INTERVAL_SECONDS = 0.09
 COMMAND_INDENT = "  "
 TAG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]*$", re.IGNORECASE)
+PRODUCTION_CONFIRMATION = "PROD!"
 ENVIRONMENTS = [
     Choice("desarrollo", "desarrollo", "local, sin datos reales", icon="💻"),
     Choice("staging", "staging", "copia de producción", icon="🧪"),
@@ -192,6 +193,9 @@ def main(argv):
 
             environment = flags.environment or ask(lambda: session.select(
                 "¿A qué entorno publico?", ENVIRONMENTS, flag="--environment"))
+            if not flags.environment and environment == "produccion":
+                session.secret("🚨 Producción · Confirmación obligatoria",
+                               validate=lambda value: None if value == PRODUCTION_CONFIRMATION else "La confirmación no coincide.")
             services = flags.services or ask(lambda: session.multiselect(
                 "¿Qué servicios publico?", SERVICES, minimum=1, flag="--services"))
             tag = flags.tag or ask(lambda: session.select(

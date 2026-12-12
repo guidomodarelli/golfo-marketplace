@@ -3,7 +3,7 @@
 (también mientras se responde una pregunta) y pasos con spinner que hacen scroll debajo. Las preguntas se dibujan con
 la misma sesión de teclado, sin `input()`. Versión de Python de `demo.mjs`, con el mismo recorrido y la misma salida.
 
-Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto] [--fast]
+Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]
   --fast   pasos de 150 ms (para probarlo en una pseudoconsola)
 Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.
 """
@@ -26,8 +26,9 @@ from pinned_header import create_launcher, launcher_config_file  # noqa: E402
 TOOL_NAME = "release-status"
 TOOL_VERSION = "2.3.0"
 TOOL_DESCRIPTION = "Publica los servicios del monorepo."
-PROJECT_LAUNCHER_EFFECT = "chispas"  # el que se eligió en la galería
+PROJECT_LAUNCHER_EFFECT = "brillo"
 THEME = create_theme()  # reemplazar por los colores del proyecto
+PRODUCTION_CONFIRMATION = "PROD!"
 ENVIRONMENTS = [
     {"value": "test", "label": "🧪 test", "detail": "entorno de pruebas"},
     {"value": "release", "label": "📦 release", "detail": "candidato a publicar"},
@@ -38,13 +39,14 @@ ARROW_DOWN = "\x1b[B"
 SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 SPINNER_INTERVAL_MS = 80
 COLORS = {"success": (120, 210, 140), "chip": (44, 62, 70)}
-OPTIONS = {"name": {"type": "string", "default": TOOL_NAME}, "launcher-effect": {"type": "string"}, "auto": {"type": "boolean"}, "fast": {"type": "boolean"},
+OPTIONS = {"name": {"type": "string", "default": TOOL_NAME}, "launcher-effect": {"type": "string"}, "auto": {"type": "boolean"}, "manual": {"type": "boolean"}, "fast": {"type": "boolean"},
            "help": {"type": "boolean", "short": "h"}}
 USAGE = (
-    "Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto] [--fast]\n"
+    "Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]\n"
     f"  --name <nombre>             nombre del wordmark (default: {TOOL_NAME})\n"
     f"  --launcher-effect <efecto>  efecto del encabezado: {', '.join(LAUNCHER_EFFECTS)}\n"
     "  --auto                      rota efectos y paletas (F3 modo, F2 efecto, F4 paleta, F5 pausa)\n"
+    "  --manual                    arranca sin rotación (predeterminado)\n"
     "  --fast                      pasos de 150 ms (para probarlo en una pseudoconsola)\n"
     "  -h, --help                  muestra esta ayuda\n"
     "Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.\n"
@@ -100,6 +102,8 @@ def parse_options(argv):
         if values.get("help"):
             sys.stdout.write(USAGE)
             sys.exit(0)
+        if values.get("manual") and values.get("auto"):
+            raise ArgumentError("Elegí --auto o --manual.")
         if not can_draw_wordmark(values["name"]):
             raise ArgumentError(f"--name «{values['name']}» tiene caracteres que la fuente no dibuja.")
         return values
@@ -115,7 +119,7 @@ class Demo:
         self.keyboard = create_keyboard(on_interrupt=self.interrupt)
         try:
             self.header = create_launcher(self.keyboard, options["name"], TOOL_VERSION, TOOL_DESCRIPTION, PROJECT_LAUNCHER_EFFECT,
-                                    config_file=self.config_file, theme=THEME, automatic=options.get("auto", False), stream=stream,
+                                    config_file=self.config_file, theme=THEME, automatic=False if options.get("manual") else options.get("auto"), stream=stream,
                                     requested=option_value(options, "launcher-effect"),
                                     on_warning=lambda message: sys.stderr.write(f"⚠ {message}\n"))
         except ValueError as effect_error:
@@ -144,7 +148,7 @@ class Demo:
 
     # ── Preguntas con la misma sesión de teclado ────────────────────────────────────────────────────────────
     def legend(self, pairs):
-        # F2 no va acá: lo anuncia la línea de meta, debajo del encabezado.
+        # F2 se anuncia en la leyenda superior, debajo de la animación.
         return "   ".join(f"{chip(key)} {muted(label)}" for key, label in pairs)
 
     def answered(self, question, answer):
@@ -186,15 +190,16 @@ class Demo:
         return state["value"]
 
     def select(self, question, choices):
+        width = max(len(choice["label"]) for choice in choices)
         cursor = [0]
 
         def render():
             lines = [f"{accent('?')} {question}"]
             for index, choice in enumerate(choices):
                 if index == cursor[0]:
-                    lines.append(f"{accent('❯')} {accent(choice['label'])}  {muted(choice['detail'])}")
+                    lines.append(f"{accent('❯')} {accent(choice['label'].ljust(width))}  {muted(choice['detail'])}")
                 else:
-                    lines.append(f"  {choice['label']}  {muted(choice['detail'])}")
+                    lines.append(f"  {choice['label'].ljust(width)}  {muted(choice['detail'])}")
             return [*lines, "", self.legend([("↑/↓", "mover"), ("Enter", "elegir")])]
 
         def on_key(key, finish):
@@ -204,6 +209,32 @@ class Demo:
                 cursor[0] = (cursor[0] + 1) % len(choices)
             elif key in ENTER_KEYS:
                 finish(choices[cursor[0]]["value"], self.answered(question, choices[cursor[0]]["label"]))
+
+        return self.ask(render, on_key)
+
+    def confirm_production(self):
+        question = "🚨 Producción · Confirmación obligatoria"
+        value = ""
+        error = ""
+
+        def render():
+            return [accent(question), "  " + "•" * len(value), muted(error),
+                    self.legend([("Enter", "confirmar"), ("Esc", "vaciar")])]
+
+        def on_key(key, finish):
+            nonlocal value, error
+            error = ""
+            if key in ENTER_KEYS:
+                if value == PRODUCTION_CONFIRMATION:
+                    return finish(True, self.answered(question, "••••••"))
+                value = ""
+                error = "La confirmación no coincide."
+            elif key == "\x1b":
+                value = ""
+            elif key in ("\x7f", "\b"):
+                value = value[:-1]
+            elif len(key) == 1:
+                value += key
 
         return self.ask(render, on_key)
 
@@ -245,6 +276,8 @@ class Demo:
         self.keyboard.start()
         step_ms = FAST_STEP_MS if self.options.get("fast") else STEP_MS
         environment = self.select("¿En qué entorno publico?", ENVIRONMENTS)
+        if environment == "prod":
+            self.confirm_production()
         self.run_step(1, 3, "Compilar paquetes", step_ms)
         self.run_step(2, 3, "Correr tests", step_ms)
         if not self.confirm(f"¿Publico en {environment}?"):

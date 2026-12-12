@@ -10,8 +10,9 @@ import { EventEmitter } from 'node:events';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createSeededRandom } from '../scripts/launcher/effects.mjs';
+import { createSeededRandom, gradientColor, LAUNCHER_EFFECTS } from '../scripts/launcher/effects.mjs';
 import { isPrintableKey, splitKeys } from '../scripts/launcher/keyboard.mjs';
+import { screensaverAnimation } from '../scripts/launcher/screensaver.mjs';
 import { createPinnedHeader } from '../scripts/launcher/pinned-header.mjs';
 
 const TESTS_DIRECTORY = dirname(fileURLToPath(import.meta.url));
@@ -33,7 +34,7 @@ function runNode(scenario) {
     write(text) { this.output += text; return true; },
   });
   const header = createPinnedHeader({
-    name: scenario.name, version: '1.0.0', description: 'Prueba.', effect: scenario.effect ?? 'brillo', stream, env: {}, now: () => time,
+    name: scenario.name, shortName: scenario.shortName, version: '1.0.0', description: scenario.description ?? 'Prueba.', effect: scenario.effect ?? 'brillo', stream, env: {}, now: () => time,
     random: createSeededRandom(scenario.seed ?? 7),
   });
   try {
@@ -44,7 +45,9 @@ function runNode(scenario) {
       else if (command === 'live') header.live(values[0]);
       else if (command === 'resize') { [stream.columns, stream.rows] = values; stream.emit('resize'); }
       else if (command === 'tick') header.tick();
-      else if (command === 'key') header.shortcuts.find(({ keys }) => keys.includes(values[0])).action();
+      else if (command === 'key') {
+        if (!header.handlePickerKey(values[0])) header.shortcuts.find(({ keys }) => keys.includes(values[0])).action();
+      }
       else if (command === 'switch') header.switchEffect(values[0]);
       else if (command === 'unpin') header.unpin();
       else throw new Error(`launcher-parity: paso desconocido ${command}`);
@@ -70,6 +73,18 @@ function firstDifference(expected, actual) {
 }
 
 const SCENARIOS = [
+  { title: 'La leyenda sigue el borde del nombre en pantalla completa', name: 'ME MANAGER', columns: 320, rows: 40,
+    steps: [['pin'], ['advance', 80], ['resize', 96, 32], ['advance', 80], ['resize', 180, 40], ['unpin']] },
+  { title: 'Modales con mosaico, filtro, cancelación y confirmación sin contestar la pregunta',
+    name: 'ME MANAGER', columns: 100, rows: 40,
+    steps: [['pin'], ['live', ['¿Qué hago? › st', '❯ start']], ['key', '\x1b[1;5Q'], ['key', 'o'], ['key', 'l'],
+      ['key', 'a'], ['key', '\x1b'], ['key', '\x1b[1;5S'], ['key', '\x1b[B'], ['key', '\r'], ['key', '\x1b[1;2S'], ['unpin']] },
+  { title: 'Nombre completo, alias y vuelta al nombre con los controles activos', name: 'ME MANAGER', shortName: 'me',
+    columns: 140, rows: 36, steps: [['pin'], ['live', ['¿Qué hago?']], ['advance', 80], ['resize', 30, 24],
+      ['key', '\x1b[15~'], ['advance', 80], ['resize', 140, 36], ['key', '\x1b[15~'], ['unpin']] },
+  { title: 'Descripción completa y cuenta regresiva al cambiar el ancho', name: 'me', columns: 40, rows: 40,
+    description: 'Prepara los servicios y publica la versión seleccionada.',
+    steps: [['pin'], ['key', '\x1bOR'], ['advance', 3100], ['tick'], ['resize', 80, 40], ['unpin']] },
   { title: 'con 256 colores se ve la pregunta aunque no se fije el encabezado', name: 'me', columns: 100, rows: 40, depth: 8, steps: [['pin'], ['live', ['¿Continuar?']], ['unpin']] },
   { title: 'F5 detiene movimiento y rotación incluso al redimensionar', name: 'me', columns: 100, rows: 40,
     steps: [['pin'], ['key', '\x1bOR'], ['key', '\x1b[15~'], ['advance', 15000], ['tick'], ['resize', 50, 40], ['key', '\x1b[15~'], ['unpin']] },
@@ -128,6 +143,7 @@ describe('paridad del encabezado fijo Node ↔ Python', () => {
   for (const scenario of SCENARIOS) {
     test(scenario.title, () => {
       const nodeOutput = runNode(scenario);
+      if (scenario.name === 'ME MANAGER') assert.match(nodeOutput, /[\u{1fb00}-\u{1fb3b}]/u);
       if (scenario.depth === 8) assert.match(nodeOutput, /¿Continuar/);
       const pythonOutput = runPython(scenario);
       assert.ok(nodeOutput.length > 0, 'Node escribió algo');
@@ -137,15 +153,43 @@ describe('paridad del encabezado fijo Node ↔ Python', () => {
 });
 
 const engine = spawnSync('ttfx', ['--help'], { encoding: 'utf8' });
+test('el color cruza filas y columnas en diagonal, independientemente del movimiento', { skip: engine.error?.code === 'ENOENT' }, () => {
+  const rows = 7;
+  const columns = 85;
+  const text = Array(rows).fill('█'.repeat(columns)).join('\n');
+  for (const effect of ['highlight', 'synthgrid']) {
+    const animation = screensaverAnimation(effect, text, rows, columns, (ratio) => gradientColor([[255, 0, 0], [0, 0, 255]], ratio));
+    // Excluir la grilla y los destellos. Solo el texto rojo → azul tiene el canal verde en cero.
+    let colors;
+    for (let time = 0; time < 12000; time += 40) {
+      const frame = animation.frame(time);
+      if (!frame) continue;
+      const sample = frame.map((line) => [...line.matchAll(/38;2;(\d+);0;\d+m/g)].map((match) => Number(match[1])));
+      if (sample.every((line) => line.length === columns)) {
+        colors = sample;
+        break;
+      }
+    }
+    assert.ok(colors, `No apareció el texto completo de ${effect}`);
+    assert.deepEqual([colors[0][0], colors[0].at(-1), colors.at(-1)[0], colors.at(-1).at(-1)], [255, 128, 128, 0], effect);
+  }
+});
+
 test('el catálogo completo de ttfx anima el mismo nombre en los dos lenguajes', { skip: engine.error?.code === 'ENOENT' }, () => {
   assert.equal(engine.status, 0);
   const names = [...engine.stdout.matchAll(/^  ([a-z]+) +/gm)].map((match) => match[1]).filter((name) => name !== 'help');
   assert.ok(names.includes('matrix') && names.includes('thunderstorm'));
-  for (const effect of names) {
-    const scenario = { name: 'emu', effect, columns: 100, rows: 40,
-      steps: [['pin'], ['advance', 440], ['tick'], ['advance', 1520], ['tick'], ['advance', 4000], ['tick'], ['unpin']] };
+  for (const effect of LAUNCHER_EFFECTS) {
+    const scenario = { name: 'EMULADOR', effect, columns: 100, rows: 40,
+      steps: [['pin'], ['advance', 440], ['tick'], ['advance', 1520], ['tick'], ['advance', 4000], ['tick'],
+        ...Array.from({ length: 6 }, () => [['advance', 40], ['tick']]).flat(), ['unpin']] };
     const output = runNode(scenario);
-    assert.ok(output.split('\x1b[?2026h').length > 2, `${effect} no generó movimiento`);
+    // Solo cuentan escrituras sobre el nombre. El contador de F3 puede cambiar en el mismo cuadro.
+    const updates = output.split('\x1b[?2026h').slice(2);
+    const drawingRows = [...output.slice(0, output.indexOf(' F2 ')).matchAll(/\x1b\[(\d+);1H/g)];
+    const legend = Number(drawingRows.at(-1)[1]);
+    assert.ok(updates.some((frame) => [...frame.matchAll(/\x1b\[(\d+);1H/g)].some((match) =>
+      Number(match[1]) > 1 && Number(match[1]) < legend - 1)), `${effect} no generó movimiento`);
     const python = runPython(scenario);
     if (output !== python) assert.fail(`${effect}: ${firstDifference(output, python)}`);
   }

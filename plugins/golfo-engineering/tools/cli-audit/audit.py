@@ -3,22 +3,69 @@
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-from pty_harness import KEYS, PTY_UNAVAILABLE_REASON, PtyProcess, ScreenEmulator
-from rules import BEGIN, BOX, RULES, Report, checklist, focused, launcher, machine, plain, preserved_marks, terminal, toggled
+from tables import fixed_table
+from choices import choices
+from controls import CONTROL_PROFILES, inspect_control
+from pty_harness import KEYS, PTY_UNAVAILABLE_REASON, PtyProcess, ScreenEmulator, strip_ansi
+from rules import BEGIN, BOX, RULES, Report, checklist, custom_keys, focused, launcher, machine, plain, preserved_marks, terminal, toggled
 
-PROFILES = ("checklist", "launcher", "prompt256", "no-color", "pipe", "json", "ci", "dumb", "agent")
+INTERACTIVE_PROFILES = ("checklist", "launcher", "prompt256", "no-color", "keys", "choices", "menu", "rating", *CONTROL_PROFILES)
+PROFILES = (*INTERACTIVE_PROFILES, "table", "pipe", "json", "ci", "dumb", "agent")
 SETTLE = 0.18
 ANIMATION_SAMPLE = 0.45
+COUNTDOWN_SAMPLE = 1.1
 
 
 def screen(process):
     """Solo el área visible, sin historial ni prompts ya borrados."""
     return ScreenEmulator(process.rows, process.columns).feed(process.raw).viewport()
+
+
+def rating(report, snapshot):
+    """Solo cuenta la escala completa en orden. No confundir íconos sueltos con la puntuación."""
+    match = next((line.strip().replace(" ", "") for line in snapshot.splitlines()
+                  if re.fullmatch(r"[★☆ ]+", line) and "★" in line), "")
+    valid = len(match) == 5 and re.fullmatch(r"★+☆*", match)
+    report.check("CLI021", valid, "estrellas")
+    return match.count("★") if valid else None
+
+
+def inspect_rating(report, process):
+    value = rating(report, screen(process))
+    for key, delta in (("left", -1), ("right", 1), ("left", -1)):
+        if value is None:
+            return
+        process.send(key, pause=SETTLE)
+        expected = min(5, max(1, value + delta))
+        value = rating(report, screen(process))
+        report.check("CLI022", value == expected, key)
+    if value is not None:
+        offset = len(process.raw)
+        process.send("enter", pause=SETTLE)
+        report.check("CLI023", f"{value}/5" in strip_ansi(process.raw[offset:]), "confirmar")
+
+
+def inspect_choices(report, process, accent):
+    """Prueba el desplazamiento sin aceptar ninguna opción."""
+    def snapshot():
+        return ScreenEmulator(process.rows, process.columns).feed(process.raw)
+    state = choices(report, snapshot(), "opciones", accent)
+    if not state:
+        return
+    for key, direction in (("page_down", 1), ("page_up", -1)):
+        position, total, count = state
+        process.send(key, pause=SETTLE)
+        state = choices(report, snapshot(), key, accent)
+        expected = min(total, max(1, position + direction * count))
+        report.check("CLI019", state and state[:2] == (expected, total), key)
+        if not state:
+            return
 
 
 def inspect_list(report, process):
@@ -42,28 +89,64 @@ def inspect_list(report, process):
                      and preserved_marks(before, after), "mover")
 
 
-def inspect_header(report, process, prompt):
+def inspect_header(report, process, prompt, initial_mode, expected_effect, expected_palette):
     time.sleep(ANIMATION_SAMPLE)
-    launcher(report, process.raw)
-    def mode_name(snapshot):
-        for line in snapshot.splitlines():
-            if "F3" in line and "F4" in line:
-                return line.split("F3", 1)[1].split("F4", 1)[0].strip()
-        return ""
-    before = screen(process)
+    raw = process.raw
+    current = ScreenEmulator(process.rows, process.columns).feed(raw)
+
+    def mode_state(snapshot):
+        match = re.search(r"(?<!\+)\bF3 +(manual|auto)(?: +(\d+)s)?", snapshot)
+        if not match:
+            return "", None
+        return match[1], int(match[2]) if match[2] else None
+
+    def choice(snapshot, key):
+        match = re.search(r"(?<!\+)\b" + key + r" +(\S+)", snapshot)
+        return match[1] if match else ""
+
+    before = current.viewport()
+    initial, manual_seconds = mode_state(before)
+    if process.columns >= 80:
+        defaults = choice(before, "F2"), choice(before, "F4")
+        report.check("VIS023", defaults == (expected_effect, expected_palette), "inicio")
+    report.check("VIS018", initial == initial_mode, "inicio")
     process.send("f3", pause=SETTLE)
     mode = screen(process)
-    report.check("VIS012", {mode_name(before), mode_name(mode)} == {"manual", "auto"}, "modo")
+    following, remaining = mode_state(mode)
+    report.check("VIS012", {initial, following} == {"manual", "auto"}, "modo")
+    if initial == "auto":
+        process.send("f3", pause=SETTLE)
+        mode = screen(process)
+        manual_seconds = remaining
+        _, remaining = mode_state(mode)
+    time.sleep(COUNTDOWN_SAMPLE)
+    _, after = mode_state(screen(process))
+    report.check("VIS016", manual_seconds is None and remaining and after and 0 < after < remaining, "rotación")
     if process.columns >= 80:
         def palette(text):
-            for line in text.splitlines():
-                if "F4" in line and "F5" in line:
-                    return line.split("F4", 1)[1].split("F5", 1)[0].strip()
-            return ""
+            return choice(text, "F4")
         process.send("f4", pause=SETTLE)
         changed = palette(screen(process))
         report.check("VIS013", changed and changed != palette(mode), "paleta")
+        process.send("shift_f4", pause=SETTLE)
+        report.check("VIS020", palette(screen(process)) == palette(mode), "paleta anterior")
+        for key, title, control in (("ctrl_f2", "Efectos", "F2"), ("ctrl_f4", "Paletas", "F4")):
+            original = choice(screen(process), control)
+            process.send(key, pause=SETTLE)
+            opened = screen(process)
+            title_row = next((line for line in opened.splitlines() if title in line and "│" in line), "")
+            report.check("VIS022", all(corner in opened for corner in "╭╮╰╯") and title_row.count("│") >= 2, key)
+            if title not in opened:
+                report.check("VIS021", False, key)
+                break
+            process.send("down", pause=SETTLE)
+            preview = choice(screen(process), control)
+            process.send("escape", pause=SETTLE)
+            restored = screen(process)
+            report.check("VIS021", preview != original and choice(restored, control) == original and prompt in restored, key)
     process.send("f5", pause=SETTLE)
+    settled = ScreenEmulator(process.rows, process.columns).feed(process.raw)
+    launcher(report, raw, current, settled)
     offset = len(process.raw)
     time.sleep(ANIMATION_SAMPLE)
     report.check("VIS009", "reanudar" in screen(process) and BEGIN + "\x1b7" not in process.raw[offset:], "pausa")
@@ -93,15 +176,27 @@ def interactive(report, options, env):
         report.check("CLI012", visible, "pregunta")
         if not visible:
             return
-        if options.profile == "checklist":
+        if options.profile in CONTROL_PROFILES:
+            inspect_control(report, process, options, SETTLE)
+        elif options.profile == "rating":
+            inspect_rating(report, process)
+        elif options.profile in ("choices", "menu"):
+            inspect_choices(report, process, options.accent)
+        elif options.profile == "checklist":
             inspect_list(report, process)
         elif options.profile == "launcher":
-            inspect_header(report, process, options.at)
+            inspect_header(report, process, options.at, options.initial_mode, options.initial_effect, options.initial_palette)
+        elif options.profile == "keys":
+            custom_keys(report, ScreenEmulator(process.rows, process.columns).feed(process.raw), options.key)
         elif options.profile == "no-color":
             plain(report, process.raw, options.columns, "NO_COLOR")
-        process.send("ctrl_c")
+        menu = options.profile == "menu"
+        if menu:
+            report.check("CLI020", re.search(r"F1\s+salir", screen(process)), "leyenda")
+        process.send("f1" if menu else "ctrl_c")
         try:
-            report.check("CLI008", process.wait(options.timeout) == 130, "cancelar", actual=process.exit_code)
+            report.check("CLI020" if menu else "CLI008", process.wait(options.timeout) == (0 if menu else 130),
+                         "salir" if menu else "cancelar", actual=process.exit_code)
         except AssertionError:
             report.check("CLI011", False, "cancelar")
         terminal(report, process.raw)
@@ -110,8 +205,8 @@ def interactive(report, options, env):
 
 
 def execute(report, options):
-    env = dict(os.environ, COLUMNS=str(options.columns), LINES=str(options.rows))
-    if options.profile in ("checklist", "launcher", "prompt256", "no-color"):
+    env = dict(os.environ, COLUMNS=str(options.columns), LINES=str(options.rows), GOLFO_LAUNCHER_READ_ONLY="1")
+    if options.profile in INTERACTIVE_PROFILES:
         env.update(TERM="xterm-256color", COLORTERM="truecolor")
         for variable in ("NO_COLOR", "FORCE_COLOR", "CI"):
             env.pop(variable, None)
@@ -136,7 +231,9 @@ def execute(report, options):
         result = subprocess.run(options.command, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=options.timeout)
         status = result.returncode
         output = result.stdout.decode("utf-8", errors="replace")
-        if options.profile == "json":
+        if options.profile == "table":
+            fixed_table(report, output)
+        elif options.profile == "json":
             machine(report, output)
         else:
             plain(report, output, options.columns, "stdout")
@@ -149,7 +246,15 @@ def main():
     parser.add_argument("--profile", choices=PROFILES)
     parser.add_argument("--rules", action="store_true", help="listar las reglas disponibles")
     parser.add_argument("--capture", type=Path, help="leer una captura UTF-8 sin ejecutar un proceso")
+    parser.add_argument("--accent", help="color del foco en choices o menu, como #5EC4B6")
+    parser.add_argument("--initial-palette", default="tokyo-night", help="paleta esperada si hay una elección previa")
+    parser.add_argument("--initial-effect", default="brillo", help="efecto esperado si hay una elección previa")
+    parser.add_argument("--initial-mode", choices=("auto", "manual"), default="manual", help="modo esperado del encabezado")
+    parser.add_argument("--key", action="append", default=[], help="etiqueta visible para el perfil keys (repetible)")
     parser.add_argument("--at", help="texto de la pregunta donde probar")
+    parser.add_argument("--hint", help="placeholder esperado en el campo vacío")
+    parser.add_argument("--query", help="texto de prueba para filtrar")
+    parser.add_argument("--match", help="etiqueta que debe coincidir")
     parser.add_argument("--step", nargs=2, action="append", default=[], metavar=("PREGUNTA", "TECLA"))
     parser.add_argument("--columns", type=int, default=100)
     parser.add_argument("--rows", type=int, default=40)
@@ -167,9 +272,21 @@ def main():
         parser.error("indicá --profile y una sola fuente, --capture archivo o -- comando")
     if not (1 <= options.columns <= 1000 and 1 <= options.rows <= 500 and 0 < options.timeout <= 120):
         parser.error("usá 1–1000 columnas, 1–500 filas y un plazo de hasta 120 segundos")
-    if options.capture and options.profile == "prompt256":
-        parser.error("prompt256 requiere una terminal real")
-    if options.command and options.profile in PROFILES[:4] and not options.at:
+    if options.accent is not None:
+        if options.profile not in ("choices", "menu") or not re.fullmatch(r"#[0-9a-fA-F]{6}", options.accent):
+            parser.error("--accent requiere choices o menu y un valor #RRGGBB")
+        options.accent = tuple(bytes.fromhex(options.accent[1:]))
+    if options.capture and options.profile in (*CONTROL_PROFILES, "prompt256"):
+        parser.error(f"{options.profile} requiere una terminal real")
+    if options.profile == "placeholder" and not options.hint:
+        parser.error("placeholder requiere --hint")
+    if options.profile == "search" and (not options.match or not options.query or not options.query.isalnum() or options.query in KEYS):
+        parser.error("search requiere --query alfanumérica y --match")
+    if options.key and options.profile != "keys":
+        parser.error("--key solo corresponde al perfil keys")
+    if options.profile == "keys" and (not options.key or any(not key.strip() for key in options.key)):
+        parser.error("keys necesita al menos una etiqueta --key")
+    if options.command and options.profile in INTERACTIVE_PROFILES and not options.at:
         parser.error("indicá --at con la pregunta esperada")
     if any(key not in KEYS or not prompt for prompt, key in options.step):
         parser.error("cada paso necesita texto y una tecla de " + ", ".join(KEYS))
@@ -177,10 +294,18 @@ def main():
     try:
         if options.capture:
             raw = options.capture.read_bytes().decode("utf-8")
-            if options.profile == "checklist":
+            if options.profile == "table":
+                fixed_table(report, raw)
+            elif options.profile == "rating":
+                rating(report, ScreenEmulator(options.rows, options.columns).feed(raw).viewport())
+            elif options.profile in ("choices", "menu"):
+                choices(report, ScreenEmulator(options.rows, options.columns).feed(raw), "captura", options.accent)
+            elif options.profile == "checklist":
                 checklist(report, ScreenEmulator(options.rows, options.columns).feed(raw))
             elif options.profile == "launcher":
-                launcher(report, raw)
+                launcher(report, raw, ScreenEmulator(options.rows, options.columns).feed(raw))
+            elif options.profile == "keys":
+                custom_keys(report, ScreenEmulator(options.rows, options.columns).feed(raw), options.key)
             elif options.profile == "json":
                 machine(report, raw)
             else:

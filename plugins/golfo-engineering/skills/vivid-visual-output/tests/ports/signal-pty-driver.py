@@ -60,8 +60,12 @@ def main():
         output += read_available(leader, 0.2)
     reached = expected_text in output
     process.send_signal(getattr(signal, signal_name))
+    # El último cuadro puede superar la capacidad de la PTY. Leer hasta que termine el hijo.
+    deadline = time.monotonic() + WAIT_SECONDS
+    while process.poll() is None and time.monotonic() < deadline:
+        output += read_available(leader, 0.05)
     try:
-        status = process.wait(timeout=WAIT_SECONDS)
+        status = process.wait(timeout=0)
     except subprocess.TimeoutExpired:
         process.kill()
         status = process.wait()

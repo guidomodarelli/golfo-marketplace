@@ -4,7 +4,7 @@
  * momento (también mientras se responde una pregunta) y pasos con spinner que hacen scroll debajo. Las preguntas
  * se dibujan con la misma sesión de teclado, sin `readline`.
  *
- * Uso: node demo.mjs [--name <nombre>] [--launcher-effect <efecto>] [--auto] [--fast]
+ * Uso: node demo.mjs [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]
  *   --fast   pasos de 150 ms (para probarlo en una pseudoconsola)
  * Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.
  */
@@ -18,8 +18,9 @@ import { createLauncher, launcherConfigFile } from './pinned-header.mjs';
 const TOOL_NAME = 'release-status';
 const TOOL_VERSION = '2.3.0';
 const TOOL_DESCRIPTION = 'Publica los servicios del monorepo.';
-const PROJECT_LAUNCHER_EFFECT = 'chispas'; // el que se eligió en la galería
+const PROJECT_LAUNCHER_EFFECT = 'brillo';
 const THEME = createTheme(); // reemplazar por los colores del proyecto
+const PRODUCTION_CONFIRMATION = 'PROD!';
 const ENVIRONMENTS = [
   { value: 'test', label: '🧪 test', detail: 'entorno de pruebas' },
   { value: 'release', label: '📦 release', detail: 'candidato a publicar' },
@@ -38,10 +39,11 @@ const accent = (text) => paint(THEME.accent, text, { bold: true });
 const chip = (key) => `${ESCAPE}48;2;${COLORS.chip.join(';')}m${ESCAPE}1m${foreground(THEME.highlight)} ${key} ${RESET}`;
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
-const USAGE = `Uso: node demo.mjs [--name <nombre>] [--launcher-effect <efecto>] [--auto] [--fast]
+const USAGE = `Uso: node demo.mjs [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]
   --name <nombre>             nombre del wordmark (default: ${TOOL_NAME})
   --launcher-effect <efecto>  efecto del encabezado: ${LAUNCHER_EFFECTS.join(', ')}
   --auto                      rota efectos y paletas (F3 modo, F2 efecto, F4 paleta, F5 pausa)
+  --manual                    arranca sin rotación (predeterminado)
   --fast                      pasos de 150 ms (para probarlo en una pseudoconsola)
   -h, --help                  muestra esta ayuda
 Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.
@@ -49,11 +51,12 @@ Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efec
 
 function parseOptions() {
   try {
-    const { values } = parseArgs({ options: { name: { type: 'string', default: TOOL_NAME }, 'launcher-effect': { type: 'string' }, auto: { type: 'boolean' }, fast: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+    const { values } = parseArgs({ options: { name: { type: 'string', default: TOOL_NAME }, 'launcher-effect': { type: 'string' }, auto: { type: 'boolean' }, manual: { type: 'boolean' }, fast: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
     if (values.help) {
       process.stdout.write(USAGE);
       process.exit(0);
     }
+    if (values.manual && values.auto) throw new Error('Elegí --auto o --manual.');
     if (!canDrawWordmark(values.name)) throw new Error(`--name «${values.name}» tiene caracteres que la fuente no dibuja.`);
     return values;
   } catch (parseError) {
@@ -68,7 +71,7 @@ const keyboard = createKeyboard({ onInterrupt: interrupt });
 let header;
 try {
   header = createLauncher({ keyboard, name: options.name, version: TOOL_VERSION, description: TOOL_DESCRIPTION,
-    theme: THEME, automatic: options.auto, stream, requested: options['launcher-effect'], configFile, projectEffect: PROJECT_LAUNCHER_EFFECT, onWarning: (message) => process.stderr.write(`⚠ ${message}\n`) });
+    theme: THEME, automatic: options.manual ? false : options.auto, stream, requested: options['launcher-effect'], configFile, projectEffect: PROJECT_LAUNCHER_EFFECT, onWarning: (message) => process.stderr.write(`⚠ ${message}\n`) });
 } catch (effectError) {
   process.stderr.write(`✖ ${effectError.message}\n`);
   process.exit(2);
@@ -87,6 +90,7 @@ function interrupt() {
 }
 
 // ── Preguntas con la misma sesión de teclado ────────────────────────────────────────────────────────────────
+// F2 se anuncia en la leyenda superior, debajo de la animación.
 const legend = (pairs) => pairs.map(([key, label]) => `${chip(key)} ${muted(label)}`).join('   ');
 const answered = (question, answer) => `${paint(COLORS.success, '✓')} ${question} ${muted('›')} ${accent(answer)}`;
 
@@ -120,11 +124,16 @@ function ask({ render, onKey }) {
 }
 
 function select(question, choices) {
+  const width = Math.max(...choices.map((choice) => [...choice.label].length));
   let cursor = 0;
   return ask({
     render: () => [
       `${accent('?')} ${question}`,
-      ...choices.map((choice, index) => (index === cursor ? `${accent('❯')} ${accent(choice.label)}  ${muted(choice.detail)}` : `  ${choice.label}  ${muted(choice.detail)}`)),
+      ...choices.map((choice, index) => {
+        const gap = ' '.repeat(width - [...choice.label].length + 2);
+        const label = index === cursor ? `${accent('❯')} ${accent(choice.label)}` : `  ${choice.label}`;
+        return label + gap + muted(choice.detail);
+      }),
       '',
       legend([['↑/↓', 'mover'], ['Enter', 'elegir']]),
     ],
@@ -132,6 +141,25 @@ function select(question, choices) {
       if (key === ARROW_UP) cursor = (cursor - 1 + choices.length) % choices.length;
       else if (key === ARROW_DOWN) cursor = (cursor + 1) % choices.length;
       else if (ENTER_KEYS.includes(key)) finish(choices[cursor].value, answered(question, choices[cursor].label));
+    },
+  });
+}
+
+function confirmProduction() {
+  const question = '🚨 Producción · Confirmación obligatoria';
+  let value = '';
+  let error = '';
+  return ask({
+    render: () => [accent(question), '  ' + '•'.repeat(value.length), muted(error), legend([['Enter', 'confirmar'], ['Esc', 'vaciar']])],
+    onKey: (key, finish) => {
+      error = '';
+      if (ENTER_KEYS.includes(key)) {
+        if (value === PRODUCTION_CONFIRMATION) return finish(true, answered(question, '••••••'));
+        value = '';
+        error = 'La confirmación no coincide.';
+      } else if (key === '\x1b') value = '';
+      else if (key === '\x7f' || key === '\b') value = value.slice(0, -1);
+      else if ([...key].length === 1) value += key;
     },
   });
 }
@@ -173,6 +201,7 @@ async function main() {
   keyboard.start();
   const stepMs = options.fast ? 150 : 2000;
   const environment = await select('¿En qué entorno publico?', ENVIRONMENTS);
+  if (environment === 'prod') await confirmProduction();
   await runStep(1, 3, 'Compilar paquetes', stepMs);
   await runStep(2, 3, 'Correr tests', stepMs);
   if (!(await confirm(`¿Publico en ${environment}?`))) {

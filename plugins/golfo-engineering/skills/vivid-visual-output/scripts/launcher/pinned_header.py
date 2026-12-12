@@ -12,36 +12,52 @@ Cuándo usarlo y qué no hacer: references/launcher.md («Encabezado fijo y F2»
 """
 
 import json
+import math
 import os
 import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from effects import DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LARGEST_SIZE, LAUNCHER_EFFECTS, RESET, create_animation, fitting_canvas, foreground, physical_rows, visible_width
+from effects import Canvas, DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LAUNCHER_EFFECTS, create_canvas, RESET, create_animation, fitting_canvas, foreground, physical_rows, visible_width
 from console import is_terminal
-from keyboard import F2_KEYS, F3_KEYS, F4_KEYS, F5_KEYS, SHIFT_F2_KEYS
+from picker import HEADER_KEYS, Picker, modal
+from keyboard import CTRL_F2_KEYS, CTRL_F4_KEYS, SHIFT_F4_KEYS, F2_KEYS, F3_KEYS, F4_KEYS, F5_KEYS, SHIFT_F2_KEYS
 
 # Filas que tienen que quedar libres para los pasos; si no, no se fija el encabezado.
 MINIMUM_SCROLL_ROWS = 8
-# Cuánto se ve el aviso del efecto elegido en la línea de meta.
+# Cuánto se ve el aviso del efecto elegido debajo de la leyenda.
 SWITCH_NOTICE_MS = 1800
 # Profundidad de color que pide el degradé del encabezado (color de 24 bits).
 REQUIRED_COLOR_DEPTH = 24
 ROTATION_MS = 12000
+DISPLAY_FONT = json.loads(Path(__file__).with_name("display-font.json").read_text(encoding="utf-8"))
+# Filas de terminal, escala horizontal mínima y máxima.
+DISPLAY_SIZES = ((4, 1, 3), (7, 1.5, 6), (10, 3, 9))
+LARGEST_SIZE = len(DISPLAY_SIZES) + 1
+DISPLAY_LIMIT = 180
+DISPLAY_MARGIN = 2
 PALETTES = json.loads(Path(__file__).with_name("omarchy.json").read_text(encoding="utf-8"))
 PALETTE_NAMES = ("proyecto", *PALETTES)
+INITIAL_PALETTE = PALETTE_NAMES.index("tokyo-night")
 CHIP_BACKGROUND = (44, 62, 70)
 NOTICE_MARK = "✦"
 # Ancho de la línea de meta cuando el stream no informa columnas.
 MAXIMUM_META_COLUMNS = 120
+MINIMUM_CONTROL_COLUMNS = 28
+SIDE_THRESHOLD = 132
+SIDE_WIDTH = 52
+SIDE_GAP = 2
+FOUR_COLUMNS = 80
+TWO_COLUMNS = 44
 WARNING_COLOR = (240, 190, 90)
 # Mientras se arrastra el borde, el encabezado se redibuja entero cada RESIZE_REDRAW_MS como mucho (la terminal ya
 # partió o unió las filas viejas y lo que quedó hay que reemplazarlo enseguida), y una vez más cuando el tamaño queda
 # quieto RESIZE_SETTLE_MS, por si el último cambio llegó en medio de un redibujo.
-RESIZE_REDRAW_MS = 50
-RESIZE_SETTLE_MS = 120
+RESIZE_REDRAW_MS = 10
+RESIZE_SETTLE_MS = 70
 # Líneas fijas que se guardan para reescribirlas después de un cambio de tamaño.
 TRANSCRIPT_MAXIMUM_LINES = 1000
 CONFIG_FILE_NAME = "launcher.json"
@@ -231,36 +247,41 @@ def _error_code(error: OSError) -> str:
     return errno.errorcode.get(error.errno, str(error)) if error.errno else str(error)
 
 
-def read_saved_effect(config_file: str, effects: Sequence[str] = LAUNCHER_EFFECTS,
-                      on_warning: Callable[[str], None] = lambda message: None) -> Optional[str]:
-    """El efecto guardado, o None si no hay, no se puede leer o no es uno de `effects`. `on_warning` recibe el aviso."""
+def _preferences(config_file, on_warning=lambda message: None):
+    """Acepta también archivos anteriores que solo tienen el efecto."""
+    if not config_file:
+        return {}
     try:
         with open(config_file, encoding="utf-8") as config:
-            text = config.read()
+            saved = json.load(config)
+        if isinstance(saved, dict):
+            return saved
+        on_warning(f"{config_file} no contiene preferencias válidas.")
     except FileNotFoundError:
-        return None
-    except OSError as read_error:
-        on_warning(f"No pude leer {config_file} ({_error_code(read_error)}); uso el efecto del proyecto.")
-        return None
-    try:
-        parsed = json.loads(text)
-    except ValueError as parse_error:
-        on_warning(f"{config_file} no es JSON válido ({parse_error}); uso el efecto del proyecto.")
-        return None
-    saved = parsed.get("effect") if isinstance(parsed, dict) else None
+        return {}
+    except (OSError, ValueError) as error:
+        on_warning(f"No pude leer {config_file} ({error}).")
+    return {}
+
+
+def read_saved_effect(config_file: str, effects: Sequence[str] = LAUNCHER_EFFECTS,
+                      on_warning: Callable[[str], None] = lambda message: None) -> Optional[str]:
+    """Devuelve solo efectos disponibles en la terminal actual."""
+    saved = _preferences(config_file, on_warning).get("effect")
     if saved in effects:
         return saved
-    on_warning(f"{config_file} guarda un efecto que no existe («{saved}»); uso el efecto del proyecto.")
+    if saved is not None:
+        on_warning(f"{config_file} guarda un efecto que no existe («{saved}»).")
     return None
 
 
-def save_effect(config_file: str, effect_name: str) -> None:
+def save_effect(config_file: str, effect_name: str, **settings) -> None:
     """Guarda el efecto con escritura atómica (temporal + rename): una corrida cortada no deja un JSON roto."""
     os.makedirs(os.path.dirname(config_file) or ".", exist_ok=True)
     temporary_file = f"{config_file}.{os.getpid()}.tmp"
     descriptor = os.open(temporary_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, PRIVATE_FILE_MODE)
     with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as temporary:
-        temporary.write(json.dumps({"effect": effect_name}, indent=2) + "\n")
+        temporary.write(json.dumps({**_preferences(config_file), **settings, "effect": effect_name}, indent=2) + "\n")
     os.replace(temporary_file, config_file)
 
 
@@ -275,15 +296,77 @@ def resolve_effect(config_file: str, project_effect: str, requested: Optional[st
     return read_saved_effect(config_file, effects, on_warning) or project_effect
 
 
+def _sextant(bits: int) -> str:
+    """Los patrones vacío, izquierdo, derecho y lleno ya existían antes de los sextantes."""
+    if bits in (0, 21, 42, 63):
+        return {0: " ", 21: "▌", 42: "▐", 63: "█"}[bits]
+    return chr(0x1FB00 + bits - 1 - (bits > 21) - (bits > 42))
+
+
+def _mosaic_canvas(name, stream, requested_size):
+    """Cada celda del mosaico reúne 2×3 puntos y conserva su color durante la animación."""
+    letters = [DISPLAY_FONT["mosaic"].get(letter) for letter in name.lower()]
+    if not letters or not all(letters):
+        return None
+    source = ["00".join(row) for row in zip(*letters)]
+    width = min(stream.columns or 80, DISPLAY_LIMIT) - 2 * DISPLAY_MARGIN
+    for size in range(requested_size, 1, -1):
+        rows = DISPLAY_SIZES[size - 2][0]
+        if rows * 3 > (stream.rows or 0) or width < rows * len(letters) * 0.9:
+            continue
+        columns = min(width, math.ceil(len(source[0]) * rows / 14))
+        glyphs = []
+        for row in range(rows):
+            line = []
+            for column in range(columns):
+                bits = 0
+                for i in range(6):
+                    y = int((row * 3 + i // 2 + 0.5) * len(source) / (rows * 3))
+                    x = int((column * 2 + i % 2 + 0.5) * len(source[0]) / (columns * 2))
+                    if source[y][x] == "1":
+                        bits |= 1 << i
+                line.append(_sextant(bits))
+            glyphs.append("".join(line))
+        pixels = tuple(tuple(cell != " " for cell in line) for line in glyphs for _ in range(2))
+        return Canvas(pixels, 0, DISPLAY_MARGIN, size, tuple(glyphs))
+    return None
+
+
+def _header_canvas(name, effect, stream, requested_size):
+    """Escala la misma máscara para los efectos propios y los de ttfx, también al redimensionar."""
+    width = min(stream.columns or 80, DISPLAY_LIMIT) - 2 * DISPLAY_MARGIN
+    mosaic = _mosaic_canvas(name, stream, requested_size)
+    if mosaic:
+        return mosaic
+    glyphs = [DISPLAY_FONT["compact"].get(letter) for letter in name.lower()]
+    if not glyphs or not all(glyphs):
+        return None
+    units = (len(glyphs[0][0]) + 1) * len(glyphs) - 1
+    for size in range(requested_size, 1, -1):
+        rows, minimum, maximum = DISPLAY_SIZES[size - 2]
+        pixel_width = min(maximum * units, width)
+        if pixel_width < minimum * units or rows * 3 > (stream.rows or 0):
+            continue
+        pixels = []
+        for index in range(rows * 2):
+            source = index * len(glyphs[0]) // (rows * 2)
+            bits = "0".join(glyph[source] for glyph in glyphs)
+            pixels.append([bits[column * units // pixel_width] == "1" for column in range(pixel_width)])
+        return create_canvas(pixels, 0, DISPLAY_MARGIN, size)
+    return fitting_canvas(name, effect, terminal_columns=stream.columns, uniform_size=True, compact=True, requested_size=1)
+
+
 class PinnedHeader:
     """El encabezado fijo. No toca el teclado: quien llama registra `header.shortcuts` en su única sesión de teclado
     (`keyboard.py`) y llama a `pin()` al arrancar y a `unpin()` al terminar o en el corte."""
 
-    def __init__(self, name: str, version: str, description: str, effect: str, config_file: Optional[str] = None,
+    def __init__(self, name: str, version: str, description: str, effect: Optional[str] = None, config_file: Optional[str] = None,
                  theme: Optional[Mapping[str, object]] = None, effects: Sequence[str] = LAUNCHER_EFFECTS, stream=None,
                  env: Mapping[str, str] = os.environ, now: Callable[[], float] = lambda: time.time() * 1000,
-                 random: Optional[Callable[[], float]] = None, automatic: bool = False):
+                 random: Optional[Callable[[], float]] = None, automatic: Optional[bool] = None, short_name: Optional[str] = None,
+                 project_effect: str = "brillo", on_warning: Callable[[str], None] = lambda message: None):
         self.name = name
+        self.short_name = short_name
         self.version = version
         self.description = description
         self.config_file = config_file
@@ -295,11 +378,16 @@ class PinnedHeader:
         # Reemplaza a random.random en los efectos con partículas: con seeded_random los cuadros se repiten (test de paridad).
         self.random = random
         self._paused = False
-        self._automatic = automatic
-        self._palette = 0
+        saved = _preferences(config_file, on_warning)
+        if "effect" in saved and saved["effect"] not in self.effects:
+            on_warning(f"Efecto no disponible en {config_file}: {saved['effect']}")
+        self._automatic = saved.get("mode") == "auto" if automatic is None else automatic
+        self._palette = PALETTE_NAMES.index(saved["palette"]) if saved.get("palette") in PALETTE_NAMES else INITIAL_PALETTE
         self._next_rotation = 0.0
+        self._remaining = ROTATION_MS
+        self._metadata: List[str] = []
         self._previous: List[str] = []
-        self._effect_name = effect
+        self._effect_name = effect or (saved["effect"] if saved.get("effect") in self.effects else project_effect)
         self._pinned = False
         self._animation = None
         self._settled = None
@@ -316,6 +404,7 @@ class PinnedHeader:
         self._transcript: List[str] = []
         self._partial_line = ""
         self._live_lines: List[str] = []
+        self._render_live = None
         self._live_rows = 0
         self._alternate = False
         self._printed_lines = 0
@@ -323,7 +412,11 @@ class PinnedHeader:
         self._lock = threading.RLock()
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
+        self._picker = None
         self.shortcuts = [
+            {"keys": CTRL_F2_KEYS, "action": lambda key=None: self._open_picker(False)},
+            {"keys": CTRL_F4_KEYS, "action": lambda key=None: self._open_picker(True)},
+            {"keys": SHIFT_F4_KEYS, "action": lambda key=None: self._change_variant(0, True, False, -1)},
             {"keys": F5_KEYS, "action": lambda key=None: self.toggle_pause()},
             {"keys": F3_KEYS, "action": lambda key=None: self.toggle_mode()},
             {"keys": F4_KEYS, "action": lambda key=None: self._change_variant(0, True, False)},
@@ -357,30 +450,69 @@ class PinnedHeader:
     def rows(self) -> int:
         return self._rows
 
-    def meta_line(self) -> str:
-        """La línea de meta, en una sola fila física: con el aviso o el chip de F2 si entran, sin la descripción si
-        hace falta, y si ni así entra, solo la versión. Si ocupara más de una fila, la terminal la partiría y la fila
-        de más caería en la región de scroll, donde cada cuadro pisaría la pregunta o el paso de abajo."""
-        notice = self._notice if self._notice and self.now() < self._notice["until"] else None  # type: ignore[operator]
-        mode = "auto" if self._automatic else "manual"
+    def _controls(self, columns: int) -> List[str]:
+        """El tiempo restante comparte el reloj de rotación y se congela con F5."""
+        remaining = self._remaining if self._paused else self._next_rotation - self.now()
+        seconds = max(1, math.ceil(remaining / 1000))
+        mode = f"auto {seconds}s" if self._automatic else "manual"
         motion = "reanudar" if self._paused else "pausar"
         palette = PALETTE_NAMES[self._palette]
-        suffix = notice or {
-            "plain": f" F2  {self._effect_name}  F3  {mode}  F4  {palette}  F5  {motion}",
-            "text": f"{self._chip('F2')} {self._muted(self._effect_name)} {self._chip('F3')} {self._accent(mode)} {self._chip('F4')} {self._muted(palette)} {self._chip('F5')} {self._muted(motion)}",
-        }
-        compact = {"plain": f"  F2 F3 {mode} F4 F5 {motion}", "text": f"  {self._muted('F2 F3')} {self._accent(mode)} {self._muted('F4 F5')} {self._muted(motion)}"}
-        version_part = {"plain": f"v{self.version}", "text": self._accent(f"v{self.version}")}
-        description_part = {"plain": f" · {self.description}", "text": f" {self._muted(f'· {self.description}')}"}
-        suffix_part = {"plain": f"   {suffix['plain']}", "text": f"   {suffix['text']}"}
-        candidates = [[version_part, description_part, suffix_part], [version_part, suffix_part], [version_part, compact], [version_part, description_part], [version_part]]
-        columns = self.stream.columns or MAXIMUM_META_COLUMNS
-        fitting = next((parts for parts in candidates if sum(len(part["plain"]) for part in parts) <= columns), [version_part])
-        return "".join(part["text"] for part in fitting)  # type: ignore[misc]
+        pairs = (("F2", self._effect_name), ("F3", mode), ("F4", palette), ("F5", motion), *HEADER_KEYS)
+        if columns >= SIDE_THRESHOLD:
+            groups = ((0, 2), (4, 6), (5, 7), (1, 3))
+        elif columns >= FOUR_COLUMNS:
+            groups = ((0, 1, 2, 3), (4, 5, 6, 7))
+        elif columns >= TWO_COLUMNS:
+            groups = ((0, 1), (2, 3), (4, 5), (6, 7))
+        else:
+            groups = tuple((index,) for index in range(len(pairs)))
+        available = SIDE_WIDTH - 2 if columns >= SIDE_THRESHOLD else columns
+        widths = (20, 18, 21, 18) if len(groups[0]) == 4 else (21,) * len(groups[0])
+        gap = max(1, (available - sum(widths)) // max(1, len(widths) - 1))
+        output = []
+        for group in groups:
+            cells = []
+            for index, width in zip(group, widths):
+                key, action = pairs[index]
+                label = self._accent(action) if index == 1 else self._muted(action)
+                cell = self._chip(key) + " " + label
+                cells.append(cell + " " * max(0, width - visible_width(cell)))
+            output.append((" " * gap).join(cells).rstrip())
+        return output
+
+    def _metadata_lines(self, columns: int) -> List[str]:
+        """Reserva filas para toda la descripción, incluso si contiene una palabra larga."""
+        prefix = f"v{self.version} · "
+        width = columns - visible_width(prefix)
+        if width < 1 or columns < MINIMUM_CONTROL_COLUMNS:
+            return []
+        lines = []
+        rest = " ".join(self.description.split())
+        while rest or not lines:
+            space = rest.rfind(" ", 0, width + 1) if len(rest) > width else -1
+            limit = space if space > 0 else width
+            indent = " " * visible_width(prefix) if lines else f"{self._accent(f'v{self.version}')} {self._muted('·')} "
+            lines.append(indent + self._muted(rest[:limit]))
+            rest = rest[limit:].lstrip()
+        return lines
 
     def _header_lines(self, frame: List[str]) -> List[str]:
-        # Sin espacios al final: una fila más corta que la ventana es una fila menos que la terminal parte al achicarla.
-        return [line.rstrip(" ") for line in ["", *frame, self.meta_line(), ""]]
+        columns = self.stream.columns or MAXIMUM_META_COLUMNS
+        notice = self._notice
+        message = str(notice["text"]) if notice and self.now() < notice["until"] else ""  # type: ignore[operator]
+        if notice and visible_width(message) > columns:
+            message = str(notice["short"])
+            if visible_width(message) > columns:
+                message = ""
+        legend = self._controls(columns)
+        lines = list(frame)
+        if columns >= SIDE_THRESHOLD:
+            lines.extend([""] * max(0, len(legend) - len(lines)))
+            for row, text in enumerate(legend):
+                lines[row] += " " * max(0, self._legend_column - visible_width(lines[row])) + text
+        else:
+            lines.extend(["", *legend])
+        return [line.rstrip(" ") for line in ["", *lines, message, "", *self._metadata, ""]]
 
     def _paint_row(self, index: int, line: str) -> str:
         tail = f"{ESCAPE}K" if visible_width(line) < (self.stream.columns or MAXIMUM_META_COLUMNS) else ""
@@ -410,16 +542,70 @@ class PinnedHeader:
     def _erase_live(self) -> str:
         return f"\r{ESCAPE}{self._live_rows - 1}A{ESCAPE}0J" if self._live_rows > 1 else f"\r{ESCAPE}0J"
 
+    def _restore_picker(self) -> None:
+        self._picker = None
+        self._palette, self._effect_name, self._automatic, self._paused, self._remaining = self._original
+        self._next_rotation = self.now() + self._remaining
+
+    def _open_picker(self, palette: bool) -> None:
+        with self._lock:
+            if not self._pinned or self._picker:
+                return
+            choices = PALETTE_NAMES if palette else self.effects
+            selected = choices[self._palette] if palette else self._effect_name
+            self._picker = Picker("Paletas" if palette else "Efectos", choices, selected)
+            self._picking_palette = palette
+            remaining = self._remaining if self._paused else max(0, self._next_rotation - self.now())
+            self._original = (self._palette, self._effect_name, self._automatic, self._paused, remaining)
+            self._automatic = self._paused = False
+            self._notice = None
+            self._draw(self._animation.frame(self.now() - self._started_at))
+            self._write_live("")
+
+    def handle_picker_key(self, sequence: str) -> bool:
+        """Mientras se elige, la pregunta conserva su filtro y su foco. Solo Enter guarda un efecto."""
+        with self._lock:
+            if not self._picker:
+                return False
+            action = self._picker.input(sequence)
+            if action == "ignore":
+                return True
+            if action == "preview" and self._picker.selected:
+                if self._picking_palette:
+                    self._palette = PALETTE_NAMES.index(self._picker.selected)
+                self._load(self._effect_name if self._picking_palette else self._picker.selected)
+            elif action == "cancel":
+                self._restore_picker()
+                self._started_at = self.now()
+                self._load(self._effect_name)
+            elif action == "confirm":
+                self._picker = None
+                self._remember_choice("palette" if self._picking_palette else "effect")
+            self._draw(self._settled.frame(0) if self._paused else self._animation.frame(self.now() - self._started_at))
+            if self._picker:
+                self._write_live("")
+            else:
+                self._relayout(measure=False)
+            return True
+
+    def _overlay(self) -> str:
+        if not self._picker or not self._pinned:
+            return ""
+        box = modal(self._picker, self.stream.columns or MAXIMUM_META_COLUMNS, self.stream.rows, self._rows,
+                    self._chip, self._muted, self._accent, visible_width, _move_to)
+        return SEQUENCES["save_cursor"] + box + SEQUENCES["restore_cursor"]
+
     def _draw_live(self) -> str:
-        self._live_rows = physical_rows(self._live_lines, self.stream.columns) if self._live_lines else 0
-        return "\n".join(self._live_lines)
+        lines = self._live_lines
+        self._live_rows = physical_rows(lines, self.stream.columns) if lines else 0
+        return "\n".join(lines)
 
     def _write_live(self, text: str) -> None:
         if not self._alternate and (not self.stream.is_tty or self.env.get("NO_COLOR") or self.env.get("TERM") == "dumb"):
             if text:
                 self.stream.write(text)
             return
-        body = f"{self._erase_live()}{text}{self._draw_live()}"
+        body = f"{self._erase_live()}{text}{self._draw_live()}{self._overlay()}"
         if self._alternate:
             body = f"{SEQUENCES['begin_synchronized_update']}{body}{SEQUENCES['end_synchronized_update']}"
         self.stream.write(body)
@@ -439,9 +625,10 @@ class PinnedHeader:
             self._remember(text)
             self._write_live(text)
 
-    def live(self, lines: Sequence[str]) -> None:
+    def live(self, lines: Sequence[str], render=None) -> None:
         """Reemplaza el bloque que se redibuja en su lugar (un spinner, una pregunta); `live([])` lo borra."""
         with self._lock:
+            self._render_live = render
             self._live_lines = list(lines)
             self._write_live("")
 
@@ -464,9 +651,16 @@ class PinnedHeader:
         elegir."""
         if requested_size is None:
             requested_size = self._size if self._size is not None else LARGEST_SIZE
-        canvas = fitting_canvas(self.name, effect_name, terminal_columns=self.stream.columns, uniform_size=True, requested_size=requested_size)
+        area = self.stream
+        if (area.columns or 0) >= SIDE_THRESHOLD:
+            area = SimpleNamespace(columns=area.columns - SIDE_WIDTH, rows=area.rows)
+        canvas = _header_canvas(self.name, effect_name, area, requested_size)
+        if canvas is None and self.short_name:
+            canvas = _header_canvas(self.short_name, effect_name, area, requested_size)
         if canvas is None:
             return False
+        # El borde del nombre no depende de los huecos de cada cuadro ni del ancho libre a la derecha.
+        self._legend_column = max(canvas.cell_columns, canvas.margin_columns + canvas.pixel_width + SIDE_GAP)
         self._loaded_size = canvas.size
         if self._pinned:
             self._size = canvas.size
@@ -479,9 +673,13 @@ class PinnedHeader:
         if self._palette:
             gradient = [tuple(bytes.fromhex(color[1:])) for color in PALETTES[PALETTE_NAMES[self._palette]]]
             active_theme = {**self.theme, "gradient": gradient, "ember": gradient[-3:]}
-        self._animation = create_animation(effect_name, canvas, active_theme, self.random)
         self._settled = create_animation("quieto", canvas, active_theme, self.random)
-        self._rows = len(self._header_lines(self._settled.frame(0)))
+        # Al arrastrar, el degradado quieto evita iniciar ttfx para cada ancho intermedio.
+        self._animation = self._settled if self._settle_pending else create_animation(effect_name, canvas, active_theme, self.random)
+        self._metadata = self._metadata_lines(self.stream.columns or MAXIMUM_META_COLUMNS)
+        if not self._metadata:
+            return False
+        self._rows = len(self._header_lines([""] * canvas.cell_rows))
         return True
 
     def _set_scroll_region(self) -> None:
@@ -505,7 +703,10 @@ class PinnedHeader:
             self._paused = not self._paused
             self._notice = None
             self._started_at = self.now()
-            self._next_rotation = self.now() + ROTATION_MS
+            if self._paused:
+                self._remaining = max(0, self._next_rotation - self.now())
+            else:
+                self._next_rotation = self.now() + self._remaining
             self._draw(self._settled.frame(0) if self._paused else self._animation.frame(0))
 
     def toggle_mode(self) -> None:
@@ -515,14 +716,32 @@ class PinnedHeader:
             self._paused = False
             self._automatic = not self._automatic
             self._next_rotation = self.now() + ROTATION_MS
-            self._notice = None
+            self._remember_choice("mode")
             self._draw(self._animation.frame(self.now() - self._started_at))
 
     def switch_effect(self, step: int) -> None:
         self._change_variant(step, False, False)
 
-    def _change_variant(self, step: int, advance_palette: bool, rotating: bool) -> None:
-        """El efecto siguiente (1) o el anterior (-1), en círculo; lo guarda y avisa en la línea de meta."""
+    def _remember_choice(self, kind: str) -> None:
+        """Persiste el conjunto elegido al confirmar, nunca al recorrer una vista previa."""
+        palette = PALETTE_NAMES[self._palette]
+        mode = "auto" if self._automatic else "manual"
+        next_name = {"effect": self._effect_name, "palette": palette, "mode": mode}[kind]
+        title = f"{self._paint(self.theme['highlight'], NOTICE_MARK)} {self._accent(next_name)}"  # type: ignore[arg-type]
+        until = self.now() + SWITCH_NOTICE_MS
+        try:
+            writable = self.config_file and self.env.get("GOLFO_LAUNCHER_READ_ONLY") != "1"
+            if writable:
+                save_effect(self.config_file, self._effect_name, palette=palette, mode=mode)
+            description = f"· {EFFECTS[next_name].description}" if kind == "effect" else ""
+            detail = description + (" · guardado" if writable else "")
+            self._notice = {"text": f"{title} {self._muted(detail)}", "short": title, "until": until}
+        except OSError as write_error:
+            warning = f"⚠ no pude guardar la elección ({_error_code(write_error)})"
+            self._notice = {"text": self._paint(WARNING_COLOR, warning), "short": self._paint(WARNING_COLOR, "⚠ sin guardar"), "until": until}
+
+    def _change_variant(self, step: int, advance_palette: bool, rotating: bool, direction: int = 1) -> None:
+        """El efecto siguiente (1) o el anterior (-1), en círculo; lo guarda y avisa debajo de la leyenda."""
         with self._lock:
             if not self._pinned:
                 return
@@ -531,7 +750,7 @@ class PinnedHeader:
             previous_rows = self._rows
             previous_palette = self._palette
             if advance_palette:
-                self._palette = (previous_palette + 1) % len(PALETTE_NAMES)
+                self._palette = (previous_palette + direction) % len(PALETTE_NAMES)
             if not self._load(next_name):
                 self._palette = previous_palette
                 return
@@ -539,18 +758,8 @@ class PinnedHeader:
             self._paused = False
             self._automatic = rotating
             self._notice = None
-            if not advance_palette and self.config_file:
-                try:
-                    save_effect(self.config_file, next_name)
-                    detail = f"· {EFFECTS[next_name].description} · guardado"
-                    self._notice = {
-                        "plain": f"{NOTICE_MARK} {next_name} {detail}",
-                        "text": f"{self._paint(self.theme['highlight'], NOTICE_MARK)} {self._accent(next_name)} {self._muted(detail)}",  # type: ignore[arg-type]
-                        "until": self.now() + SWITCH_NOTICE_MS,
-                    }
-                except OSError as write_error:
-                    warning = f"⚠ no pude guardar la elección ({_error_code(write_error)})"
-                    self._notice = {"plain": warning, "text": self._paint(WARNING_COLOR, warning), "until": self.now() + SWITCH_NOTICE_MS}
+            if not rotating:
+                self._remember_choice("palette" if advance_palette else "effect")
             if self._rows != previous_rows:
                 self._set_scroll_region()
             self._draw(self._animation.frame(self.now() - self._started_at))
@@ -586,7 +795,7 @@ class PinnedHeader:
         lines = [*header, *self._transcript[len(self._transcript) - pending:]]
         return f"{SEQUENCES['leave_alternate_screen']}{''.join(f'{line}' + chr(10) for line in lines)}{self._partial_line}"
 
-    def _relayout(self) -> None:
+    def _relayout(self, measure: bool = True) -> None:
         """Redibuja todo en una sola escritura: el encabezado al tamaño más grande que entra, debajo las últimas líneas
         fijas y el bloque vivo. No borra la pantalla entera (en Windows, `ESC[2J` pasa por ConPTY y se ve en blanco en
         medio del arrastre): las filas del encabezado se sobrescriben y al final se borra lo que sobra. Si el
@@ -594,7 +803,7 @@ class PinnedHeader:
         tamaño que le deje lugar."""
         self._last_relayout_at = self.now()
         self._previous = []
-        fits = self._load_largest_fitting()
+        fits = self._load_largest_fitting() if measure else self._pinned
         # Si el encabezado nunca apareció y sigue sin entrar, la pantalla normal queda como está: el script escribe ahí
         # sin redibujo, y `unpin()` no tiene nada que devolver (ni el cursor).
         if not fits and not self._alternate:
@@ -602,6 +811,8 @@ class PinnedHeader:
         if fits and not self._pinned:
             self._next_rotation = self.now() + ROTATION_MS
             self._pinned = True
+        if not fits and self._picker:
+            self._restore_picker()
         if not fits and self._pinned:
             self._pinned = False
             self._notice = None
@@ -613,13 +824,18 @@ class PinnedHeader:
             self._previous = self._header_lines(frame)
             output += "".join(self._paint_row(index, line) for index, line in enumerate(self._previous))
             output += f"{_scroll_region(self._rows + 1, self.stream.rows)}{_move_to(self._rows + 1)}"
-        live_rows = physical_rows(self._live_lines, self.stream.columns) if self._live_lines else 0
+        if self._render_live is not None:
+            refreshed = self._render_live()
+            if refreshed is not None:
+                self._live_lines = list(refreshed)
+        visible = self._live_lines
+        live_rows = physical_rows(visible, self.stream.columns) if visible else 0
         tail = self._transcript_tail(max(0, (self.stream.rows or 0) - (self._rows if fits else 0) - live_rows - 1))
         output += "".join(f"{clear_line}{line}\n" for line in tail) + f"{clear_line}{self._partial_line}"
         live = self._draw_live()
-        if self._live_lines:
+        if visible:
             live = clear_line + live.replace("\n", f"\n{clear_line}")
-        self.stream.write(f"{output}{live}{SEQUENCES['erase_below']}{SEQUENCES['end_synchronized_update']}")
+        self.stream.write(f"{output}{live}{SEQUENCES['erase_below']}{self._overlay()}{SEQUENCES['end_synchronized_update']}")
 
     def on_resize(self) -> None:
         """Se llama cuando cambia el tamaño de la ventana (el hilo de la animación lo detecta solo). La terminal ya
@@ -636,7 +852,8 @@ class PinnedHeader:
     def _animate(self) -> None:
         """Hilo del encabezado: anima mientras está fijo y, mientras se lo quiere fijo (hasta `unpin`), mira el
         tamaño de la ventana, también en pausa: Python no recibe el evento de cambio de tamaño que tiene Node."""
-        while not self._stop.wait(FRAME_MS / 1000):
+        next_frame = self.now() + FRAME_MS
+        while not self._stop.wait(RESIZE_REDRAW_MS / 1000):
             with self._lock:
                 if not self._wanted:
                     return
@@ -648,7 +865,9 @@ class PinnedHeader:
                     self._settle_pending = False
                     self._relayout()
                     continue
-                self.tick()
+                if not self._settle_pending and self.now() >= next_frame:
+                    self.tick()
+                    next_frame = self.now() + FRAME_MS
 
     def pin(self) -> bool:
         """Limpia la pantalla, fija el encabezado y empieza a animarlo. Devuelve False (sin tocar la terminal) si la
@@ -666,9 +885,7 @@ class PinnedHeader:
                 self._stop.clear()
                 self._thread = threading.Thread(target=self._animate, name="vivid-pinned-header", daemon=True)
                 self._thread.start()
-            if not self._load(self._effect_name):
-                return False
-            if (self.stream.rows or 0) - self._rows < MINIMUM_SCROLL_ROWS:
+            if not self._load_largest_fitting():
                 return False
             self._previous = []
             self._next_rotation = self.now() + ROTATION_MS
@@ -682,6 +899,8 @@ class PinnedHeader:
         """Suelta el encabezado para siempre: deja el degradé quieto, devuelve el scroll normal y el cursor, y deja de
         mirar el tamaño de la ventana. Se puede llamar varias veces."""
         with self._lock:
+            if self._picker:
+                self._restore_picker()
             was_pinned = self._pinned
             self._wanted = False
             self._settle_pending = False
@@ -700,7 +919,7 @@ class PinnedHeader:
         if thread is not None and thread is not threading.current_thread():
             thread.join(FRAME_MS * 5 / 1000)
 
-def create_pinned_header(name: str, version: str, description: str, effect: str, **options) -> PinnedHeader:
+def create_pinned_header(name: str, version: str, description: str, effect: Optional[str] = None, **options) -> PinnedHeader:
     """Crea el encabezado fijo, como `createPinnedHeader` de Node."""
     return PinnedHeader(name, version, description, effect, **options)
 
@@ -709,11 +928,9 @@ def create_launcher(keyboard, name: str, version: str, description: str, project
                     requested: Optional[str] = None, on_warning: Callable[[str], None] = lambda message: None,
                     **options) -> PinnedHeader:
     """Resuelve el efecto y conecta el lector existente sin iniciarlo. Usar pin y unpin en try/finally."""
-    config_file = options.get("config_file")
-    effect = project_effect
-    if requested or config_file:
-        effect = resolve_effect(config_file, project_effect, requested, options.get("effects", LAUNCHER_EFFECTS), on_warning)
-    header = create_pinned_header(name, version, description, effect, **options)
+    effect = resolve_effect("", project_effect, requested, options.get("effects", LAUNCHER_EFFECTS), on_warning) if requested else None
+    header = create_pinned_header(name, version, description, effect, project_effect=project_effect, on_warning=on_warning, **options)
+    keyboard.intercept_key = header.handle_picker_key
     for shortcut in header.shortcuts:
         keyboard.add_shortcuts(shortcut["keys"], shortcut["action"])
     return header

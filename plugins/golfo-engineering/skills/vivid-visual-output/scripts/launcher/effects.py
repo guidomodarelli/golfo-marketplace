@@ -138,6 +138,7 @@ class Canvas:
     margin_rows: int
     margin_columns: int
     size: int = 1
+    glyphs: Tuple[str, ...] = ()
 
     @property
     def pixel_height(self) -> int:
@@ -178,7 +179,10 @@ def render_frame(canvas: Canvas, pixel_color: PixelColor, particle_at: Callable[
             top_y = (row - canvas.margin_rows) * 2
             top = pixel_color(x, top_y) if canvas.lit(x, top_y) else None
             bottom = pixel_color(x, top_y + 1) if canvas.lit(x, top_y + 1) else None
-            if top and bottom:
+            if canvas.glyphs and (top or bottom):
+                glyph = canvas.glyphs[row - canvas.margin_rows][x]
+                cells.append(f"{foreground(mix(top, bottom, 0.5) if top and bottom else top or bottom)}{glyph}{RESET}")
+            elif top and bottom:
                 cells.append(f"{foreground(top)}█{RESET}" if tuple(top) == tuple(bottom) else f"{foreground(top)}{_background(bottom)}▀{RESET}")
             elif top:
                 cells.append(f"{foreground(top)}▀{RESET}")
@@ -199,7 +203,7 @@ def gradient_color(stops: Sequence[Sequence[int]], ratio: float) -> Rgb:
 
 
 def _gradient_at(canvas: Canvas, theme: Mapping[str, object], x: int, y: int) -> Rgb:
-    return gradient_color(gradient_stops(theme), (x + y) / (canvas.pixel_width + canvas.pixel_height))
+    return gradient_color(gradient_stops(theme), (x / max(1, canvas.pixel_width - 1) + y / max(1, canvas.pixel_height - 1)) / 2)
 
 
 class Animation:
@@ -400,7 +404,7 @@ def _native_effect(name: str) -> Effect:
         still = _create_still(canvas, theme, random).frame(0)
         rows = still[canvas.margin_rows:canvas.margin_rows + canvas.pixel_height // 2]
         text = "\n".join(strip_vt_control_characters(row)[canvas.margin_columns:canvas.margin_columns + canvas.pixel_width] for row in rows)
-        native = screensaver_animation(name, text, canvas.cell_rows, canvas.cell_columns, gradient_stops(theme))
+        native = screensaver_animation(name, text, canvas.cell_rows, canvas.cell_columns, lambda ratio: gradient_color(gradient_stops(theme), ratio))
         return Animation(lambda time: (native(time) if native else None) or still)
 
     return Effect("Salvapantallas de Omarchy", create, (2, 4))

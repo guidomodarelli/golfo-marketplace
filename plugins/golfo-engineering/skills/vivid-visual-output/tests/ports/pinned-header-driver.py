@@ -45,8 +45,8 @@ def run(scenario):
     stream = FakeTerminal(scenario["columns"], scenario["rows"])
     stream.get_color_depth = lambda env: scenario.get("depth", 24)
     clock = [float(scenario.get("start", 1000))]
-    header = create_pinned_header(scenario["name"], "1.0.0", "Prueba.", scenario.get("effect", "brillo"),
-                                  stream=stream, env={}, now=lambda: clock[0],
+    header = create_pinned_header(scenario["name"], "1.0.0", scenario.get("description", "Prueba."), scenario.get("effect", "brillo"),
+                                  short_name=scenario.get("shortName"), stream=stream, env={}, now=lambda: clock[0],
                                   random=seeded_random(scenario.get("seed", 7)))
     header._animate = lambda: None
     for step in scenario["steps"]:
@@ -65,7 +65,8 @@ def run(scenario):
         elif command == "tick":
             header.tick()
         elif command == "key":
-            next(shortcut for shortcut in header.shortcuts if step[1] in shortcut["keys"])["action"]()
+            if not header.handle_picker_key(step[1]):
+                next(shortcut for shortcut in header.shortcuts if step[1] in shortcut["keys"])["action"]()
         elif command == "switch":
             header.switch_effect(step[1])
         elif command == "unpin":

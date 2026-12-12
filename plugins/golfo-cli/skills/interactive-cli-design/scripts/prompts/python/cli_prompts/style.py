@@ -8,6 +8,7 @@ from typing import Dict, Mapping, NamedTuple, Optional
 
 ESCAPE = "\x1b["
 RESET = f"{ESCAPE}0m"
+KEY_STYLE = f"{ESCAPE}48;2;44;62;70m{ESCAPE}1m{ESCAPE}38;2;236;246;255m"
 BOLD = f"{ESCAPE}1m"
 
 DEFAULT_THEME = {
@@ -163,4 +164,6 @@ class Painter:
 
     def key(self, key: str) -> str:
         """Chip de una tecla de la leyenda (`vivid-visual-output`, «Leyenda de teclas»)."""
+        if self.depth == 24:
+            return f"{KEY_STYLE} {key} {RESET}"
         return f"[{key}]" if self.plain else self.paint("accent", f" {key} ", bold=True)

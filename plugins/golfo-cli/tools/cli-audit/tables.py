@@ -1,0 +1,42 @@
+"""Auditoría de tablas impresas. Esta ruta no genera pulsaciones de teclado."""
+import re
+
+from choices import width
+from pty_harness import strip_ansi
+
+SEPARATOR = re.compile(r" {2,}|[│|]")
+DIVIDER = re.compile(r"[\s─━┼┬┴┌┐└┘├┤│+|=-]+")
+
+
+def columns(line):
+    """Pares de coordenadas en celdas visibles, tanto para texto como para cifras a la derecha."""
+    spans = []
+    offset = 0
+    for separator in SEPARATOR.finditer(line + "  "):
+        cell = line[offset:separator.start()]
+        if cell.strip():
+            start = offset + len(cell) - len(cell.lstrip())
+            spans.append((width(line[:start]), width(line[:offset + len(cell.rstrip())])))
+        offset = separator.end()
+    return spans
+
+
+def fixed_table(report, raw):
+    """Acepta una tabla con encabezado y filas alineadas a izquierda o derecha, sin exigir interacción."""
+    matrix = []
+    for row, line in enumerate(strip_ansi(raw).expandtabs(8).splitlines(), 1):
+        if not line.strip() or DIVIDER.fullmatch(line):
+            continue
+        cells = columns(line)
+        if len(cells) > 1:
+            matrix.append((row, cells))
+    report.check("CLI049", len(matrix) >= 2, "tabla")
+    if len(matrix) < 2:
+        return
+    count = len(matrix[0][1])
+    for row, cells in matrix:
+        report.check("VIS034", len(cells) == count, "columnas", row)
+    for index in range(count):
+        bounds = [cells[index] for _, cells in matrix if len(cells) == count]
+        starts, ends = zip(*bounds)
+        report.check("VIS034", len(set(starts)) == 1 or len(set(ends)) == 1, "alineación", actual=index + 1)

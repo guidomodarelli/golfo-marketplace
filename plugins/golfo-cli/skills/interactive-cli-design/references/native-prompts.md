@@ -86,7 +86,7 @@ Cada fila se copia tal cual dentro del `try`/`finally` (Node) o el `with session
 | Escribir el nombre para confirmar | `await session.typedConfirmation({ message: 'Escribí «billing» para borrar', expected: 'billing', flag: '--confirm billing' })` | `session.typed_confirmation("Escribí «billing» para borrar", "billing", flag="--confirm billing")` |
 | Atajo global | `createPromptSession({ toolName, shortcuts: [{ keys: ['f2'], legend: ['F2', 'tema'], action: nextTheme }] })` | `PromptSession(tool_name, shortcuts=[Shortcut(("f2",), next_theme, ("F2", "tema"))])` |
 
-`validate` devuelve el mensaje de error o nada, y es la misma función que valida el flag. `flag` es el que nombra el error cuando no se puede preguntar. `icon` es opcional: va solo cuando el valor tiene un emoji obvio (una bandera para un país, `🧪` para test, `🚨` para producción) y lo pone el componente según «Emojis» de `vivid-visual-output` (`references/terminal.md`).
+`validate` devuelve el error o nada y comparte la validación del flag. `flag` identifica el dato faltante. Usá `icon` para el emoji de cada opción.
 
 ### Qué garantizan
 
@@ -96,7 +96,7 @@ Cada fila se copia tal cual dentro del `try`/`finally` (Node) o el `with session
 - **Cada respuesta queda en una línea** `✓ pregunta › respuesta` (sin color, `+ pregunta: respuesta`); la lista, la leyenda y los errores se borran al responder; el secreto se resume como `••••••`.
 - **Ctrl+C** borra la pregunta abierta, restaura cursor y modo, dice «Cancelado: no se cambió nada.» (o lo que devuelva `onInterrupt` / `on_interrupt`) y sale con 130; el segundo Ctrl+C se ignora; SIGTERM sale con 143; en Windows, Ctrl+Break cuenta como Ctrl+C.
 - **Windows:** Node toma el modo crudo una sola vez y nunca usa `readline`; Python lee con `msvcrt` y apaga `ENABLE_PROCESSED_INPUT` mientras dura la sesión, así Ctrl+C llega como tecla aunque el proceso padre ignore la señal.
-- **Emojis de las opciones:** el componente muestra `icon` solo si todas las opciones del grupo traen uno y hay color, lo pone junto a la palabra (nunca en su lugar), le saca U+FE0F y mide el ancho en graphemes. Sin color, o con `NO_COLOR`, queda la palabra sola. El filtro no mira el emoji y la respuesta va con el `value`.
+- **Emojis de las opciones.** El componente aplica [el contrato de los selectores](../../../tools/cli-audit/README.md#controles-interactivos). El filtro ignora el emoji y la respuesta entrega el `value`.
 - **Color y forma** según `vivid-visual-output` (`references/terminal.md`): mismo orden de capacidades (`NO_COLOR`, `FORCE_COLOR`, CI, agente) y mismo formato de tema que su kit.
 
 ### Adaptarlos al proyecto
@@ -189,7 +189,7 @@ Sin color (o donde no se puede redibujar) no se borran líneas: las opciones van
 
 ## Teclas globales: una sola sesión de teclado
 
-Con encabezado fijo, registrar todos los pares de `header.shortcuts` en el único lector. En Node, pasar sus secuencias a `shortcuts` de la sesión. En Python, adaptar cada diccionario con `Shortcut((describe_key(item["keys"][0]).name,), item["action"])`. El nombre normalizado también funciona con los códigos de `msvcrt` en Windows. Si ya se usa el lector del lanzador, seguir la demo de `vivid-visual-output` (plugin `golfo-engineering`, `references/launcher.md`), sin abrir otra sesión. F2, F3, F4 y F5 actúan arriba incluso dentro de un filtro. Verificar que una tecla partida entre lecturas conserve texto, selección y foco. Los prompts sobrescriben cada fila antes de borrar el sobrante para evitar parpadeos.
+Con encabezado fijo, registrar todos los pares de `header.shortcuts` en el único lector. En Node, pasar sus secuencias a `shortcuts` de la sesión y `interceptKey: header.handlePickerKey` junto con `surface: header`. En Python, pasar `intercept_key=header.handle_picker_key, surface=header` para que los selectores de Ctrl+F2 y Ctrl+F4 conserven el filtro y el foco de la pregunta. En Python, adaptar cada diccionario con `Shortcut((describe_key(item["keys"][0]).name,), item["action"])`. El nombre normalizado también funciona con los códigos de `msvcrt` en Windows. Si ya se usa el lector del lanzador, seguir la demo de `vivid-visual-output` (plugin `golfo-engineering`, `references/launcher.md`), sin abrir otra sesión. F2, F3, F4 y F5 actúan arriba incluso dentro de un filtro. Verificar que una tecla partida entre lecturas conserve texto, selección y foco. Los prompts sobrescriben cada fila antes de borrar el sobrante para evitar parpadeos.
 
 Un atajo que vale en todo el script (F2 para cambiar el encabezado, `?` para la ayuda) necesita que el teclado se lea siempre, también mientras corre un paso o se responde una pregunta:
 
@@ -197,7 +197,7 @@ Un atajo que vale en todo el script (F2 para cambiar el encabezado, `?` para la 
 - **Un solo lector reparte las teclas:** Ctrl+C corta, los atajos van a su acción y el resto a la pregunta abierta; sin pregunta abierta se descartan.
 - **Las preguntas son estados que reciben teclas**, no llamadas a `input()` o a `readline`. Así el atajo anda en medio de una pregunta y la pregunta se redibuja después.
 - **El atajo no ensucia la pregunta:** si dibuja en otra zona, guarda y restaura el cursor (`ESC 7` / `ESC 8`).
-- **Se anuncia en la zona sobre la que actúa:** el atajo del encabezado (F2), en la línea de meta debajo del encabezado y nunca en la leyenda de las preguntas; otro atajo global (`?` ayuda, F2 acento sin encabezado), al final de la leyenda de cada pregunta.
+- **Se anuncia en la zona sobre la que actúa:** los atajos del encabezado (F2–F5), en su propia fila según el [contrato del encabezado fijo](../../../tools/cli-audit/README.md#contrato-del-encabezado-fijo) y nunca en la leyenda de las preguntas; otro atajo global (`?` ayuda, F2 acento sin encabezado), al final de la leyenda de cada pregunta.
 
 **Por qué no alternar modos (Node en Windows).** Apagar el modo crudo, preguntar con `readline` y volver a prenderlo deja a stdin sin entregar teclas después de la pregunta: `isRaw` y `readableFlowing` dicen que todo está bien, pero no llega ningún `data`. Reproducido en una ConPTY con Node 24 y un script mínimo: la tecla llega si el script nunca apagó el modo crudo, o si lo apagó pero leyó sin `readline`; con el ciclo completo no llega. Los módulos de Node siguen esta regla (`keyboard.mjs`) y juntan una secuencia partida entre dos lecturas (F2 llega como `O` + `Q`) antes de despacharla, con una espera corta para el Esc solo (`createKeyDecoder`); en Python, `keyboard.py` usa un solo hilo lector para toda la corrida.
 

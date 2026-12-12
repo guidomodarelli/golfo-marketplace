@@ -22,6 +22,7 @@ export function createKeyboard({ input = process.stdin, onKey, onEnd = () => {},
     start() {
       if (active) return;
       active = true;
+      // En crudo Ctrl+C llega como tecla y no descarta los bytes finales del cuadro.
       input.setRawMode(true);
       input.setEncoding('utf8');
       input.on('data', onData);

@@ -23,6 +23,7 @@ const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', 
 const SPINNER_INTERVAL_MS = 90;
 const COMMAND_INDENT = '  ';
 const TAG_PATTERN = /^[a-z0-9][a-z0-9._-]*$/i;
+const PRODUCTION_CONFIRMATION = 'PROD!';
 const ENVIRONMENTS = [
   { value: 'desarrollo', label: 'desarrollo', description: 'local, sin datos reales', icon: '💻' },
   { value: 'staging', label: 'staging', description: 'copia de producción', icon: '🧪' },
@@ -203,6 +204,12 @@ async function main() {
       return prompt();
     };
     const environment = flags.environment ?? (await ask(() => session.select({ message: '¿A qué entorno publico?', choices: ENVIRONMENTS, flag: '--environment' })));
+    if (!flags.environment && environment === 'produccion') {
+      await session.secret({
+        message: '🚨 Producción · Confirmación obligatoria',
+        validate: (value) => value === PRODUCTION_CONFIRMATION ? undefined : 'La confirmación no coincide.',
+      });
+    }
     const services = flags.services ?? (await ask(() => session.multiselect({ message: '¿Qué servicios publico?', choices: SERVICES, minimum: 1, flag: '--services' })));
     const tag = flags.tag ?? (await ask(() => session.select({ message: '¿Con qué etiqueta?', choices: TAGS, other: { placeholder: 'por ejemplo, 2.3.0-rc1', validate: validateTag }, flag: '--tag' })));
     const message = flags.message ?? (await ask(() => session.text({ message: 'Mensaje del release', placeholder: 'qué cambia, en una línea', validate: validateMessage, flag: '--message' })));

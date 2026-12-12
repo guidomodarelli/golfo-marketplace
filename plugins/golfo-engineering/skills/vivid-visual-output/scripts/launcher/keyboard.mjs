@@ -15,6 +15,9 @@ export const F5_KEYS = Object.freeze(['\x1b[15~', '\x1b[[E']);
 export const F4_KEYS = Object.freeze(['\x1bOS', '\x1b[14~', '\x1b[[D']);
 /** Shift+F2 según la terminal. */
 export const SHIFT_F2_KEYS = Object.freeze(['\x1b[1;2Q', '\x1b[12;2~', '\x1bO2Q']);
+export const SHIFT_F4_KEYS = Object.freeze(['\x1b[1;2S', '\x1b[14;2~', '\x1bO2S']);
+export const CTRL_F2_KEYS = Object.freeze(['\x1b[1;5Q', '\x1b[12;5~', '\x1bO5Q']);
+export const CTRL_F4_KEYS = Object.freeze(['\x1b[1;5S', '\x1b[14;5~', '\x1bO5S']);
 export const INTERRUPT_KEY = '\x03';
 export const ENTER_KEYS = Object.freeze(['\r', '\n']);
 /** Cuánto se espera el resto de una secuencia antes de tomarla como un Esc solo. */
@@ -48,6 +51,7 @@ export const isPrintableKey = (key) => key.length >= 1 && !key.startsWith('\x1b'
 export function createKeyboard({ input = process.stdin, onInterrupt, escapeTimeoutMs = ESCAPE_TIMEOUT_MS } = {}) {
   const shortcuts = new Map();
   let activePrompt = null;
+  let interceptKey;
   let pendingInput = '';
   let escapeTimer = null;
   let listening = false;
@@ -57,6 +61,7 @@ export function createKeyboard({ input = process.stdin, onInterrupt, escapeTimeo
       onInterrupt?.();
       return;
     }
+    if (interceptKey?.(key)) return;
     const shortcut = shortcuts.get(key);
     if (shortcut) {
       shortcut(key);
@@ -88,6 +93,7 @@ export function createKeyboard({ input = process.stdin, onInterrupt, escapeTimeo
     addShortcuts(keys, action) {
       for (const key of keys) shortcuts.set(key, action);
     },
+    setInterceptor(handler) { interceptKey = handler; },
     setActivePrompt(prompt) {
       activePrompt = prompt;
     },

@@ -28,6 +28,8 @@ READ_CHUNK_BYTES = 4096
 ANSI_PATTERN = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[78]|\x1b\][^\x07]*\x07|\x1b[()][0-9A-B]")
 
 KEYS = {
+    "shift_left": "\x1b[1;2D", "shift_right": "\x1b[1;2C",
+    "left": "\x1b[D", "right": "\x1b[C",
     "up": "\x1b[A",
     "down": "\x1b[B",
     "enter": "\r",
@@ -36,6 +38,8 @@ KEYS = {
     "space": " ",
     "home": "\x1b[H", "end": "\x1b[F", "page_up": "\x1b[5~", "page_down": "\x1b[6~",
     "f3": "\x1bOR", "f4": "\x1bOS", "f5": "\x1b[15~",
+    "ctrl_f2": "\x1b[1;5Q", "ctrl_f4": "\x1b[1;5S", "shift_f4": "\x1b[1;2S", "shift_f2": "\x1b[1;2Q",
+    "f1": "\x1bOP",
     "f2": "\x1bOQ",
     "ctrl_c": "\x03",
 }
@@ -62,7 +66,8 @@ class ScreenEmulator:
         self.screen = [[" "] * columns for _ in range(rows)]
         self.row = self.column = 0
         self.saved = (0, 0)
-        self.foreground = False
+        self.foreground = self.background = None
+        self.bold = False
 
     def _line_feed(self) -> None:
         if self.row == self.rows - 1:
@@ -75,7 +80,10 @@ class ScreenEmulator:
         if self.column >= self.columns:
             self.column = 0
             self._line_feed()
-        self.screen[self.row][self.column] = ColoredCell(character) if self.foreground else character
+        if self.foreground:
+            character = ColoredCell(character)
+            character.style = (self.foreground, self.background, self.bold)
+        self.screen[self.row][self.column] = character
         self.column += 1
 
     def _clear(self, row: int, start: int, end: int) -> None:
@@ -114,17 +122,23 @@ class ScreenEmulator:
         if final == "m":
             codes = iter(numbers or [0])
             for code in codes:
-                if code in (0, 39):
-                    self.foreground = False
-                elif 30 <= code <= 37 or 90 <= code <= 97:
-                    self.foreground = True
+                if code == 0:
+                    self.foreground = self.background = None
+                    self.bold = False
+                elif code in (1, 22):
+                    self.bold = code == 1
+                elif code == 39 or 30 <= code <= 37 or 90 <= code <= 97:
+                    self.foreground = None if code == 39 else code
+                elif code == 49 or 40 <= code <= 47 or 100 <= code <= 107:
+                    self.background = None if code == 49 else code
                 elif code in (38, 48, 58):
-                    # Los componentes RGB (incluido 0) son datos del color, no nuevos códigos SGR.
+                    # Los canales RGB, incluido el cero, son datos y no instrucciones SGR.
                     mode = next(codes, None)
-                    for _ in range({2: 3, 5: 1}.get(mode, 0)):
-                        next(codes, None)
+                    color = tuple(next(codes, None) for _ in range({2: 3, 5: 1}.get(mode, 0)))
                     if code == 38:
-                        self.foreground = mode in (2, 5)
+                        self.foreground = color
+                    elif code == 48:
+                        self.background = color
         elif final == "A":
             self.row = max(0, self.row - count)
         elif final == "B":
@@ -352,6 +366,9 @@ class PtyProcess:
             else:
                 if self._process.poll() is None:
                     self._process.kill()
+                # Evitar que el lector que seguía en select consuma datos de otro descriptor reutilizado.
+                self._process.wait()
+                self._finished.wait(2)
                 os.close(self._master)
         except OSError:
             pass

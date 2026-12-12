@@ -131,7 +131,9 @@ export function renderFrame(canvas, pixelColor, particleAt = () => null) {
       const topY = (row - canvas.marginRows) * 2;
       const top = canvas.lit(x, topY) ? pixelColor(x, topY) : null;
       const bottom = canvas.lit(x, topY + 1) ? pixelColor(x, topY + 1) : null;
-      if (top && bottom) line += top.join() === bottom.join() ? `${foreground(top)}█${RESET}` : `${foreground(top)}${background(bottom)}▀${RESET}`;
+      const glyph = canvas.glyphs?.[row - canvas.marginRows]?.[x];
+      if (glyph && glyph !== ' ' && (top || bottom)) line += `${foreground(top && bottom ? mix(top, bottom, 0.5) : top ?? bottom)}${glyph}${RESET}`;
+      else if (top && bottom) line += top.join() === bottom.join() ? `${foreground(top)}█${RESET}` : `${foreground(top)}${background(bottom)}▀${RESET}`;
       else if (top) line += `${foreground(top)}▀${RESET}`;
       else if (bottom) line += `${foreground(bottom)}▄${RESET}`;
       else {
@@ -144,7 +146,7 @@ export function renderFrame(canvas, pixelColor, particleAt = () => null) {
   return lines;
 }
 
-const gradientAt = (canvas, theme, x, y) => gradientColor(gradientStops(theme), (x + y) / (canvas.pixelWidth + canvas.pixelHeight));
+const gradientAt = (canvas, theme, x, y) => gradientColor(gradientStops(theme), (x / Math.max(1, canvas.pixelWidth - 1) + y / Math.max(1, canvas.pixelHeight - 1)) / 2);
 
 // ── Efectos ──────────────────────────────────────────────────────────────────────────────────────────────────
 // Cada efecto declara su margen [filas, columnas] y `create(canvas, theme)` devuelve `{ frame(milisegundos) }`.
@@ -156,8 +158,8 @@ const nativeNames = screensaverNames();
 function createNativeEffect(name, canvas, theme) {
   const still = EFFECTS.quieto.create(canvas, theme).frame(0);
   const text = still.slice(canvas.marginRows, canvas.marginRows + canvas.pixelHeight / 2)
-    .map((row) => stripVTControlCharacters(row).slice(canvas.marginColumns, canvas.marginColumns + canvas.pixelWidth)).join('\n');
-  const animation = screensaverAnimation(name, text, canvas.cellRows, canvas.cellColumns, gradientStops(theme));
+    .map((row) => [...stripVTControlCharacters(row)].slice(canvas.marginColumns, canvas.marginColumns + canvas.pixelWidth).join('')).join('\n');
+  const animation = screensaverAnimation(name, text, canvas.cellRows, canvas.cellColumns, (ratio) => gradientColor(gradientStops(theme), ratio));
   return { frame: (time) => animation?.frame(time) ?? still };
 }
 

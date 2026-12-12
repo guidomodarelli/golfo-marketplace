@@ -28,7 +28,7 @@ from .legend import layout_legend, legend_pairs
 from .matching import (MINIMUM_VISIBLE_OPTIONS, Choice, choices_show_icons, display_label, rank_choices,
                        visible_window, window_size)
 from .style import DEFAULT_THEME, Painter, detect_color_depth, enable_windows_virtual_terminal, prompt_availability
-from .text import truncate_to_width
+from .text import truncate_to_width, visible_width
 
 EXIT_INTERRUPTED = 130
 EXIT_TERMINATED = 143
@@ -125,7 +125,7 @@ class PromptSession:
     def __init__(self, tool_name: str, no_input: bool = False, shortcuts: Sequence[Shortcut] = (),
                  theme: Optional[Dict] = None, reserved_rows: int = 0,
                  on_interrupt: Optional[Callable[[], Optional[str]]] = None, messages: Optional[Dict] = None,
-                 input_stream=None, output_stream=None, environment=None):
+                 input_stream=None, output_stream=None, environment=None, intercept_key: Optional[Callable[[str], bool]] = None, surface=None):
         if not tool_name:
             raise TypeError("PromptSession: falta tool_name, que decide la variable <TOOL>_AGENT")
         self.input_stream = input_stream or sys.stdin
@@ -141,6 +141,8 @@ class PromptSession:
         self.painter = Painter(self._depth, theme or DEFAULT_THEME)
         self.mode = "none" if not self.can_prompt else ("plain" if self.painter.plain else "rich")
         self.shortcuts = list(shortcuts)
+        self.intercept_key = intercept_key
+        self._surface = surface
         self.reserved_rows = reserved_rows
         self.on_interrupt = on_interrupt
         self._lock = threading.RLock()
@@ -260,15 +262,34 @@ class PromptSession:
     def _back_to_start(self) -> str:
         return f"\r{ESCAPE}{self._drawn_lines - 1}A" if self._drawn_lines > 1 else "\r"
 
+    def _refresh(self):
+        """Recalcula las filas con la geometría actual sin bloquear el lector de teclas."""
+        if not self._lock.acquire(blocking=False):
+            return None
+        try:
+            if not getattr(self._active, "render", None):
+                return None
+            self.reserved_rows = self._surface.rows if self._surface.pinned else 0
+            width = max(1, self.columns - 1)
+            return [truncate_to_width(line, width) for line in self._active.render()]
+        finally:
+            self._lock.release()
+
     def _draw(self, lines: List[str]) -> None:
         width = max(1, self.columns - 1)
+        if self._surface is not None:
+            self._surface.live([truncate_to_width(line, width) for line in lines], self._refresh)
+            self._drawn_lines = len(lines)
+            return
         # Pintar antes de borrar el sobrante evita un cuadro vacío entre pulsaciones.
         body = f"{ESCAPE}K\n".join(truncate_to_width(line, width) for line in lines)
         self._write(self._back_to_start() + body + CLEAR_TO_END)
         self._drawn_lines = len(lines)
 
     def _erase(self) -> None:
-        if self._drawn_lines:
+        if self._surface is not None:
+            self._surface.live([])
+        elif self._drawn_lines:
             self._write(self._back_to_start() + CLEAR_TO_END)
         self._drawn_lines = 0
 
@@ -301,6 +322,8 @@ class PromptSession:
         if key.name == "interrupt":
             self._interrupt_requested = True  # la pregunta abierta lo ve aunque SIGINT esté ignorada
             _thread.interrupt_main()  # corta también un paso que no está leyendo teclas
+            return
+        if self.intercept_key and self.intercept_key(key.name if key.name != "character" else key.text):
             return
         for shortcut in self.shortcuts:
             if key.name in shortcut.keys or key.sequence in shortcut.keys:
@@ -342,8 +365,12 @@ class PromptSession:
                     self._draw(prompt.render())
                     continue
                 self._active = None
-                self._draw([outcome.summary])
-                self._write("\n")
+                if self._surface is not None:
+                    self._surface.live([])
+                    self._surface.print(truncate_to_width(outcome.summary, max(1, self.columns - 1)) + "\n")
+                else:
+                    self._draw([outcome.summary])
+                    self._write("\n")
                 self._drawn_lines = 0
                 return outcome.value
 
@@ -477,6 +504,8 @@ class PromptSession:
                     problem = validate(candidate)
                     if problem:
                         self.error = problem
+                        if masked:
+                            self.value = ""
                         return None
                     return Outcome(candidate, session._answered(message, summary_of(candidate)))
                 self.value = "" if key.name == "escape" else _edit(self.value, key)
@@ -518,23 +547,28 @@ class PromptSession:
             raise ValueError(f"PromptSession: «{message}» necesita al menos una opción")
 
     def _other_choice(self) -> Choice:
-        return Choice(self.messages["other_label"], f"{self.painter.glyphs['other']} {self.messages['other_label']}",
-                      self.messages["other_description"])
+        label = self.messages["other_label"]
+        shown = f"{self.painter.glyphs['other']} {label}" if self.painter.plain else label
+        return Choice(label, shown, self.messages["other_description"], "📝")
 
     def _labeler(self, choices):
-        """Etiqueta de una opción del grupo, con su emoji si todas traen uno y hay color (no a «Otro…»)."""
+        """Etiqueta de una opción del grupo, con emoji cuando hay color."""
         show_icons = choices_show_icons(choices, not self.painter.plain)
         return lambda choice: display_label(choice, show_icons)
 
     def _plain_list(self, message, choices, default, other, multiple, minimum):
         listed = choices + ([self._other_choice()] if other else [])
         label_of = self._labeler(choices)
+        # La columna es estable incluso al filtrar o cambiar de página.
+        label_width = max(visible_width(label_of(choice)) for choice in listed)
         is_other = lambda index: bool(other) and index == len(listed) - 1  # noqa: E731
         lines = [message]
         for index, choice in enumerate(listed):
             mark = f" {self.messages['default_mark']}" if not multiple and default is not None and choice.value == default else ""
-            description = f"  {choice.description}" if choice.description else ""
-            lines.append(f"  {index + 1}) {label_of(choice)}{description}{mark}")
+            label = label_of(choice)
+            gap = " " * (label_width - visible_width(label) + 2)
+            description = gap + choice.description if choice.description else ""
+            lines.append(f"  {index + 1:>{len(str(len(listed)))}}) {label}{description}{mark}")
         self.write("\n".join(lines) + "\n")
         in_range = lambda part: part.isascii() and part.isdigit() and 1 <= int(part) <= len(listed)  # noqa: E731
         if multiple:
@@ -573,6 +607,8 @@ class PromptSession:
         other_choice = self._other_choice() if other else None
         listed = choices + ([other_choice] if other_choice else [])
         label_of = self._labeler(choices)
+        # La columna es estable incluso al filtrar o cambiar de página.
+        label_width = max(visible_width(label_of(choice)) for choice in listed)
         messages = self.messages
 
         class ListPrompt:
@@ -618,7 +654,8 @@ class PromptSession:
                             box = (painter.paint("done", painter.glyphs["checked"]) if choice.value in self.marked
                                    else painter.muted(painter.glyphs["unchecked"])) + " "
                         label = painter.accent(label_of(choice), bold=True) if focused else label_of(choice)
-                        description = "  " + painter.muted(choice.description) if choice.description else ""
+                        gap = " " * (label_width - visible_width(label) + 2)
+                        description = gap + painter.muted(choice.description) if choice.description else ""
                         rows.append(f"{pointer} {box}{label}{description}")
                     if visible.hidden_below:
                         rows.append("  " + painter.muted(f"↓ {visible.hidden_below} más"))

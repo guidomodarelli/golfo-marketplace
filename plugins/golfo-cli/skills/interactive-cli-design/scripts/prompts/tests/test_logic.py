@@ -74,10 +74,11 @@ class RankChoicesTest(unittest.TestCase):
 class IconTest(unittest.TestCase):
     environments = [Choice("staging", icon="🧪"), Choice("produccion", "producción", icon="🚨")]
 
-    def test_all_or_nothing_and_only_with_color(self):
+    def test_every_choice_has_an_icon_only_with_color(self):
         self.assertTrue(choices_show_icons(self.environments, True))
         self.assertFalse(choices_show_icons(self.environments, False))
-        self.assertFalse(choices_show_icons(self.environments + [Choice("local")], True))
+        self.assertTrue(choices_show_icons(self.environments + [Choice("local")], True))
+        self.assertEqual(display_label(Choice("local"), True), "🔹 local")
         self.assertFalse(choices_show_icons([], True))
 
     def test_icon_goes_next_to_the_word_without_variation_selector(self):
@@ -111,6 +112,24 @@ class WindowTest(unittest.TestCase):
 
 
 class KeysTest(unittest.TestCase):
+    @unittest.skipIf(sys.platform == "win32", "Configuración de TTY POSIX")
+    def test_keyboard_keeps_pending_frames_on_interrupt_and_restores_terminal(self):
+        import termios
+        from cli_prompts.keyboard import Keyboard
+        if not hasattr(termios, "NOFLSH"):
+            self.skipTest("La terminal no ofrece NOFLSH")
+        master, slave = os.openpty()
+        self.addCleanup(os.close, master)
+        with os.fdopen(slave, "r") as stream:
+            before = termios.tcgetattr(slave)
+            keyboard = Keyboard(lambda key: None, input_stream=stream)
+            try:
+                keyboard.start()
+                self.assertTrue(termios.tcgetattr(slave)[3] & termios.NOFLSH)
+            finally:
+                keyboard.stop()
+            self.assertEqual(termios.tcgetattr(slave), before)
+
     def test_splits_several_keys_and_names_them(self):
         keys, rest = split_keys("\x1b[Bab\r")
         self.assertEqual([key.name for key in keys], ["down", "character", "character", "enter"])
@@ -126,6 +145,12 @@ class KeysTest(unittest.TestCase):
             keys, rest = split_keys("a" + pair[:-1])
             tail, _ = split_keys(rest + pair[-1] + "b")
             self.assertEqual([key.text or key.name for key in keys + tail], ["a", "f3", "f4", "b"])
+
+    def test_picker_keys_across_windows_and_split_vt_sequences(self):
+        for code, sequence, name in [("W", "\x1b[1;2S", "shift+f4"), ("_", "\x1b[1;5Q", "ctrl+f2"), ("a", "\x1b[1;5S", "ctrl+f4")]:
+            _, rest = split_keys(sequence[:-1])
+            self.assertEqual(split_keys(rest + sequence[-1])[0][0].name, name)
+            self.assertEqual(windows_key("\x00", code).name, name)
 
     def test_incomplete_sequence_waits_for_the_next_read(self):
         keys, rest = split_keys("a\x1b[")

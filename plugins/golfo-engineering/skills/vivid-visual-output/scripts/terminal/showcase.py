@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "launcher"))
 from effects import RESET, create_theme, foreground  # noqa: E402
 from keyboard import ENTER_KEYS, create_keyboard, is_printable_key  # noqa: E402
 from kit import (  # noqa: E402
-    THEME, create_output, graphemes, option_label, paint, paint_bold, render_box, render_table, status_label, truncate_visible,
+    THEME, create_output, graphemes, option_label, pad_visible, visible_width, paint, paint_bold, render_box, render_table, status_label, truncate_visible,
 )
 from pinned_header import create_pinned_header  # noqa: E402
 
@@ -123,6 +123,7 @@ class Showcase:
         if self.interactive:
             self.header = create_pinned_header(TOOL_NAME, TOOL_VERSION, TOOL_DESCRIPTION, LAUNCHER_EFFECT, theme=LAUNCHER_THEME, stream=self.stream)
             self.keyboard = create_keyboard(on_interrupt=self.interrupt)
+            self.keyboard.intercept_key = self.header.handle_picker_key
             for shortcut in self.header.shortcuts:
                 self.keyboard.add_shortcuts(shortcut["keys"], shortcut["action"])
 
@@ -220,13 +221,14 @@ class Showcase:
         return state["value"]
 
     def select(self, question, choices, initial_value):
+        width = max(visible_width(self.label(choice)) for choice in choices)
         """Opciones fijas: flechas y Enter."""
         cursor = [max(next((index for index, choice in enumerate(choices) if choice["value"] == initial_value), 0), 0)]
 
         def render():
             rows = [
-                f"{self.accent('❯')} {self.accent(self.label(choice))}  {self.muted(choice['detail'])}" if index == cursor[0]
-                else f"  {self.label(choice)}  {self.muted(choice['detail'])}"
+                f"{self.accent('❯')} {self.accent(pad_visible(self.label(choice), width))}  {self.muted(choice['detail'])}" if index == cursor[0]
+                else f"  {pad_visible(self.label(choice), width)}  {self.muted(choice['detail'])}"
                 for index, choice in enumerate(choices)
             ]
             return [f"{self.accent('?')} {question}", *rows, *self.legend([("↑↓", "mover"), ("Enter", "elegir")])]
@@ -314,6 +316,7 @@ class Showcase:
         return self.ask(render, on_key)
 
     def checklist(self, question, choices):
+        width = max(visible_width(self.label(choice)) for choice in choices)
         """Checklist: Espacio marca, «a» marca o desmarca todo, Enter confirma con al menos uno."""
         checked = {choice["value"] for choice in choices if choice.get("checked")}
         state = {"cursor": 0, "error": ""}
@@ -322,7 +325,7 @@ class Showcase:
             rows = []
             for index, choice in enumerate(choices):
                 box = paint(self.ui, "done", "◉") if choice["value"] in checked else self.muted("◯")
-                text = f"{box} {self.label(choice)}  {self.muted(choice['detail'])}"
+                text = f"{box} {pad_visible(self.label(choice), width)}  {self.muted(choice['detail'])}"
                 rows.append(f"{self.accent('❯')} {text}" if index == state["cursor"] else f"  {text}")
             footer = self.footer(state["error"], [("↑↓", "mover"), ("Espacio", "marcar"), ("a", "todos"), ("Enter", "confirmar")])
             return [f"{self.accent('?')} {question} {self.muted(f'{len(checked)} de {len(choices)}')}", *rows, *footer]

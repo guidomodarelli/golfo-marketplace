@@ -197,29 +197,33 @@ describe('encabezado fijo', () => {
     const press = (key) => header.shortcuts.find(({ keys }) => keys.includes(key)).action();
     try {
       header.pin();
+      assert.match(stream.output, /manual/);
+      assert.match(stream.output, /tokyo-night/);
       header.live(['¿Confirmás?']);
       stream.output = '';
       header.tick();
       assert.equal(stream.output, '');
       press('\x1bOR');
-      assert.match(stream.output, /auto/);
+      assert.match(stream.output, /auto 12s/);
       stream.output = '';
       time = ROTATION_MS - 1;
       header.tick();
       assert.equal(header.effectName, 'brillo');
+      assert.match(stream.output, /auto 1s/);
       time++;
       header.tick();
       assert.equal(header.effectName, 'chispas');
-      assert.match(stream.output, /anduril-bluechip/);
+      assert.match(stream.output, /vantablack/);
+      assert.deepEqual(JSON.parse(readFileSync(configFile, 'utf8')), { effect: 'brillo', mode: 'auto', palette: 'tokyo-night' });
       assert.ok(stream.output.startsWith(`${ESC}[?2026h`) && stream.output.endsWith(`${ESC}[?2026l`));
       assert.doesNotMatch(stream.output, /\x1b\[2[JK]|Confirmás/);
       press('\x1bOS');
       assert.match(stream.output, /manual/);
-      assert.match(stream.output, /catppuccin/);
+      assert.match(stream.output, /white/);
       time += ROTATION_MS;
       header.tick();
       assert.equal(header.effectName, 'chispas');
-      assert.equal(readSavedEffect(configFile), 'brillo');
+      assert.deepEqual(JSON.parse(readFileSync(configFile, 'utf8')), { effect: 'chispas', mode: 'manual', palette: 'white' });
     } finally {
       header.unpin();
     }
@@ -287,9 +291,9 @@ describe('encabezado fijo', () => {
     assert.equal(canPinHeader(fakeTerminal(100, 40), {}), true);
   });
 
-  test('en una ventana angosta, la línea de meta y el aviso de F2 ocupan una sola fila', () => {
+  test('en una ventana angosta, la descripción completa sigue debajo de los controles', () => {
     const stream = fakeTerminal(60, 40);
-    const header = makeHeader(stream, { description: 'Publica los servicios del monorepo en el entorno elegido.' });
+    const header = makeHeader(stream, { effects: ['brillo', 'chispas'], description: 'Publica los servicios del monorepo en el entorno elegido.' });
     try {
       assert.equal(header.pin(), true);
       header.shortcuts.find((shortcut) => shortcut.keys === F2_KEYS).action();
@@ -297,7 +301,15 @@ describe('encabezado fijo', () => {
       const rowJump = new RegExp(`${ESC}\\[\\d+;1H`, 'g');
       const anyEscape = new RegExp(`${ESC}(\\[[0-9;?]*[A-Za-z]|[78])`, 'g');
       const rows = stream.output.replace(rowJump, '\n').replace(anyEscape, '').split('\n');
-      assert.ok(rows.some((row) => row.includes('guardado') || row.includes('v1.0.0')), 'dibujó la línea de meta');
+      const legend = rows.findIndex((row) => /F2.*F3/.test(row));
+      assert.ok(legend > 0);
+      assert.equal(rows[legend - 1], '');
+      const lastKeyRow = rows.findIndex((row) => row.includes('Ctrl+F4'));
+      assert.ok(lastKeyRow > legend);
+      assert.deepEqual(rows.slice(lastKeyRow + 1, lastKeyRow + 3), ['', '']);
+      assert.ok(rows.includes('✦ chispas'));
+      assert.equal(rows.slice(lastKeyRow + 3, lastKeyRow + 5).map((row) => row.trim()).join(' '),
+        'v1.0.0 · Publica los servicios del monorepo en el entorno elegido.');
       for (const row of rows) assert.ok([...row].length <= 60, `mide ${[...row].length}: ${JSON.stringify(row)}`);
     } finally {
       header.unpin();
@@ -311,7 +323,7 @@ describe('encabezado fijo', () => {
   }
   const plain = (text) => text.replace(new RegExp(`${ESC}(\[[0-9;?]*[A-Za-z]|[78])`, 'g'), '');
 
-  test('al agrandar la ventana, limpia, vuelve a crecer y reescribe las líneas fijas y la pregunta', () => {
+  test('al ensanchar, la leyenda se mueve al costado y deja más filas para la pregunta', () => {
     const clock = fakeClock();
     const stream = fakeTerminal(79, 40);
     const header = makeHeader(stream, { name: 'deploy', now: clock.now });
@@ -325,7 +337,7 @@ describe('encabezado fijo', () => {
       stream.columns = 140;
       stream.emit('resize');
       const redraw = stream.output.slice(before);
-      assert.ok(header.rows > smallRows, `${header.rows} filas, antes ${smallRows}`);
+      assert.ok(header.rows < smallRows, `${header.rows} filas, antes ${smallRows}`);
       assert.ok(!redraw.includes(`${ESC}[2J`), 'no borra la pantalla entera');
       assert.ok(redraw.startsWith(`${ESC}[?2026h`) && redraw.endsWith(`${ESC}[J${ESC}[?2026l`), 'un solo cuadro sincronizado que borra lo que sobra');
       assert.ok(redraw.includes(`${ESC}[${header.rows + 1};40r`), 'movió la región de scroll');

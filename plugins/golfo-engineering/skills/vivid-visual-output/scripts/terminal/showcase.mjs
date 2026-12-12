@@ -16,7 +16,7 @@ import { RESET, createTheme, foreground } from '../launcher/effects.mjs';
 import { ENTER_KEYS, createKeyboard, isPrintableKey } from '../launcher/keyboard.mjs';
 import { createPinnedHeader } from '../launcher/pinned-header.mjs';
 import {
-  THEME, createOutput, graphemes, optionLabel, paint, paintBold, renderBox, renderTable, statusLabel, truncateVisible,
+  THEME, createOutput, graphemes, optionLabel, padVisible, visibleWidth, paint, paintBold, renderBox, renderTable, statusLabel, truncateVisible,
 } from './kit.mjs';
 
 // ── Constantes del proyecto (las del CLI que lo copia) ──────────────────────────────────────────────────────
@@ -94,7 +94,10 @@ const header = interactive
   ? createPinnedHeader({ name: TOOL_NAME, version: TOOL_VERSION, description: TOOL_DESCRIPTION, effect: LAUNCHER_EFFECT, theme: LAUNCHER_THEME, stream })
   : null;
 const keyboard = interactive ? createKeyboard({ onInterrupt: interrupt }) : null;
-if (header) for (const { keys, action } of header.shortcuts) keyboard.addShortcuts(keys, action);
+if (header) {
+  keyboard.setInterceptor(header.handlePickerKey);
+  for (const { keys, action } of header.shortcuts) keyboard.addShortcuts(keys, action);
+}
 
 function restoreTerminal() {
   keyboard?.stop();
@@ -144,13 +147,14 @@ function ask({ render, onKey }) {
 
 /** Opciones fijas: flechas y Enter. */
 function select(question, choices, initialValue) {
+  const width = Math.max(...choices.map((choice) => visibleWidth(label(choice))));
   let cursor = Math.max(choices.findIndex((choice) => choice.value === initialValue), 0);
   return ask({
     render: () => [
       `${accent('?')} ${question}`,
       ...choices.map((choice, index) => (index === cursor
-        ? `${accent('❯')} ${accent(label(choice))}  ${muted(choice.detail)}`
-        : `  ${label(choice)}  ${muted(choice.detail)}`)),
+        ? `${accent('❯')} ${accent(padVisible(label(choice), width))}  ${muted(choice.detail)}`
+        : `  ${padVisible(label(choice), width)}  ${muted(choice.detail)}`)),
       ...legend([['↑↓', 'mover'], ['Enter', 'elegir']]),
     ],
     onKey: (key, finish) => {
@@ -220,6 +224,7 @@ function filterSelect(question, choices) {
 
 /** Checklist: Espacio marca, «a» marca o desmarca todo, Enter confirma con al menos uno. */
 function checklist(question, choices) {
+  const width = Math.max(...choices.map((choice) => visibleWidth(label(choice))));
   const checked = new Set(choices.filter((choice) => choice.checked).map((choice) => choice.value));
   let cursor = 0;
   let error = '';
@@ -228,7 +233,7 @@ function checklist(question, choices) {
       `${accent('?')} ${question} ${muted(`${checked.size} de ${choices.length}`)}`,
       ...choices.map((choice, index) => {
         const box = checked.has(choice.value) ? paint(ui, 'done', '◉') : muted('◯');
-        const text = `${box} ${label(choice)}  ${muted(choice.detail)}`;
+        const text = `${box} ${padVisible(label(choice), width)}  ${muted(choice.detail)}`;
         return index === cursor ? `${accent('❯')} ${text}` : `  ${text}`;
       }),
       ...footer(error, [['↑↓', 'mover'], ['Espacio', 'marcar'], ['a', 'todos'], ['Enter', 'confirmar']]),
