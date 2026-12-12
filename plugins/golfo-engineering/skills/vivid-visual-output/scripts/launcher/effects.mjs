@@ -132,7 +132,7 @@ export function renderFrame(canvas, pixelColor, particleAt = () => null) {
       const top = canvas.lit(x, topY) ? pixelColor(x, topY) : null;
       const bottom = canvas.lit(x, topY + 1) ? pixelColor(x, topY + 1) : null;
       const glyph = canvas.glyphs?.[row - canvas.marginRows]?.[x];
-      if (glyph && glyph !== ' ' && (top || bottom)) line += `${foreground(top ?? bottom)}${glyph}${RESET}`;
+      if (glyph && glyph !== ' ' && (top || bottom)) line += `${foreground(top && bottom ? mix(top, bottom, 0.5) : top ?? bottom)}${glyph}${RESET}`;
       else if (top && bottom) line += top.join() === bottom.join() ? `${foreground(top)}█${RESET}` : `${foreground(top)}${background(bottom)}▀${RESET}`;
       else if (top) line += `${foreground(top)}▀${RESET}`;
       else if (bottom) line += `${foreground(bottom)}▄${RESET}`;
@@ -158,7 +158,7 @@ const nativeNames = screensaverNames();
 function createNativeEffect(name, canvas, theme) {
   const still = EFFECTS.quieto.create(canvas, theme).frame(0);
   const text = still.slice(canvas.marginRows, canvas.marginRows + canvas.pixelHeight / 2)
-    .map((row) => stripVTControlCharacters(row).slice(canvas.marginColumns, canvas.marginColumns + canvas.pixelWidth)).join('\n');
+    .map((row) => [...stripVTControlCharacters(row)].slice(canvas.marginColumns, canvas.marginColumns + canvas.pixelWidth).join('')).join('\n');
   const animation = screensaverAnimation(name, text, canvas.cellRows, canvas.cellColumns, gradientStops(theme));
   return { frame: (time) => animation?.frame(time) ?? still };
 }

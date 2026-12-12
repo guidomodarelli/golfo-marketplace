@@ -181,7 +181,7 @@ def render_frame(canvas: Canvas, pixel_color: PixelColor, particle_at: Callable[
             bottom = pixel_color(x, top_y + 1) if canvas.lit(x, top_y + 1) else None
             if canvas.glyphs and (top or bottom):
                 glyph = canvas.glyphs[row - canvas.margin_rows][x]
-                cells.append(f"{foreground(top or bottom)}{glyph}{RESET}")
+                cells.append(f"{foreground(mix(top, bottom, 0.5) if top and bottom else top or bottom)}{glyph}{RESET}")
             elif top and bottom:
                 cells.append(f"{foreground(top)}█{RESET}" if tuple(top) == tuple(bottom) else f"{foreground(top)}{_background(bottom)}▀{RESET}")
             elif top:

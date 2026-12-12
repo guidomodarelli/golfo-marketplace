@@ -284,31 +284,48 @@ def resolve_effect(config_file: str, project_effect: str, requested: Optional[st
     return read_saved_effect(config_file, effects, on_warning) or project_effect
 
 
-def _shadow_canvas(name, stream, requested_size):
-    """La máscara anima bloques y bordes sin cortar ni deformar los caracteres de sombra."""
-    letters = [DISPLAY_FONT["shadow"].get(letter) for letter in name.upper()]
-    if not letters or not all(letters) or requested_size < 3:
+def _sextant(bits: int) -> str:
+    """Los patrones vacío, izquierdo, derecho y lleno ya existían antes de los sextantes."""
+    if bits in (0, 21, 42, 63):
+        return {0: " ", 21: "▌", 42: "▐", 63: "█"}[bits]
+    return chr(0x1FB00 + bits - 1 - (bits > 21) - (bits > 42))
+
+
+def _mosaic_canvas(name, stream, requested_size):
+    """Cada celda del mosaico reúne 2×3 puntos y conserva su color durante la animación."""
+    letters = [DISPLAY_FONT["mosaic"].get(letter) for letter in name.lower()]
+    if not letters or not all(letters):
         return None
-    height = len(letters[0])
-    if height * 3 > (stream.rows or 0):
-        return None
-    width = min(stream.columns or 80, DISPLAY_LIMIT)
-    natural = sum(len(letter[0]) for letter in letters)
-    if natural > width:
-        return None
-    margin = min(DISPLAY_MARGIN, (width - natural) // 2)
-    gap = min(2, (width - natural - 2 * margin) // max(1, len(letters) - 1))
-    glyphs = tuple((" " * gap).join(row) for row in zip(*letters))
-    pixels = tuple(tuple(cell != " " for cell in line) for line in glyphs for _ in range(2))
-    return Canvas(pixels, 0, margin, 3, glyphs)
+    source = ["00".join(row) for row in zip(*letters)]
+    width = min(stream.columns or 80, DISPLAY_LIMIT) - 2 * DISPLAY_MARGIN
+    for size in range(requested_size, 1, -1):
+        rows = DISPLAY_SIZES[size - 2][0]
+        if rows * 3 > (stream.rows or 0) or width < rows * len(letters) * 0.9:
+            continue
+        columns = min(width, math.ceil(len(source[0]) * rows / 14))
+        glyphs = []
+        for row in range(rows):
+            line = []
+            for column in range(columns):
+                bits = 0
+                for i in range(6):
+                    y = int((row * 3 + i // 2 + 0.5) * len(source) / (rows * 3))
+                    x = int((column * 2 + i % 2 + 0.5) * len(source[0]) / (columns * 2))
+                    if source[y][x] == "1":
+                        bits |= 1 << i
+                line.append(_sextant(bits))
+            glyphs.append("".join(line))
+        pixels = tuple(tuple(cell != " " for cell in line) for line in glyphs for _ in range(2))
+        return Canvas(pixels, 0, DISPLAY_MARGIN, size, tuple(glyphs))
+    return None
 
 
 def _header_canvas(name, effect, stream, requested_size):
     """Escala la misma máscara para los efectos propios y los de ttfx, también al redimensionar."""
     width = min(stream.columns or 80, DISPLAY_LIMIT) - 2 * DISPLAY_MARGIN
-    shadow = _shadow_canvas(name, stream, requested_size)
-    if shadow:
-        return shadow
+    mosaic = _mosaic_canvas(name, stream, requested_size)
+    if mosaic:
+        return mosaic
     glyphs = [DISPLAY_FONT["compact"].get(letter) for letter in name.lower()]
     if not glyphs or not all(glyphs):
         return None

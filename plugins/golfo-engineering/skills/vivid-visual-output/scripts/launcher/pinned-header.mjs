@@ -46,30 +46,48 @@ const LARGEST_SIZE = DISPLAY_SIZES.length + 1;
 const DISPLAY_LIMIT = 180;
 const DISPLAY_MARGIN = 2;
 
-/** Conserva las esquinas del relieve. Solo ensancha el espacio entre letras. */
-function shadowCanvas(name, stream, requestedSize) {
-  const letters = [...name.toUpperCase()].map((letter) => DISPLAY_FONT.shadow[letter]);
-  if (!letters.length || letters.some((letter) => !letter) || requestedSize < 3) return null;
-  const height = letters[0].length;
-  if (height * 3 > stream.rows) return null;
-  const width = Math.min(stream.columns || 80, DISPLAY_LIMIT);
-  const natural = letters.reduce((total, letter) => total + letter[0].length, 0);
-  if (natural > width) return null;
-  const margin = Math.min(DISPLAY_MARGIN, Math.floor((width - natural) / 2));
-  const gap = Math.min(2, Math.floor((width - natural - 2 * margin) / Math.max(1, letters.length - 1)));
-  const glyphs = letters[0].map((_, row) => letters.map((letter) => letter[row]).join(' '.repeat(gap)));
-  const pixels = glyphs.flatMap((line) => {
-    const mask = [...line].map((cell) => cell !== ' ');
-    return [mask, mask];
-  });
-  return { ...createCanvas(pixels, 0, margin, 3), glyphs };
+/** Unicode intercala los bloques de seis puntos con cuatro caracteres ya existentes. */
+function sextant(bits) {
+  if (!bits) return ' ';
+  if (bits === 21) return '▌';
+  if (bits === 42) return '▐';
+  if (bits === 63) return '█';
+  return String.fromCodePoint(0x1fb00 + bits - 1 - Number(bits > 21) - Number(bits > 42));
+}
+
+/** Mosaico 2×3 por celda. El motor de efectos conserva una máscara y pinta el carácter completo. */
+function mosaicCanvas(name, stream, requestedSize) {
+  const letters = [...name.toLowerCase()].map((letter) => DISPLAY_FONT.mosaic[letter]);
+  if (!letters.length || letters.some((letter) => !letter)) return null;
+  const source = letters[0].map((_, row) => letters.map((letter) => letter[row]).join('00'));
+  const width = Math.min(stream.columns || 80, DISPLAY_LIMIT) - 2 * DISPLAY_MARGIN;
+  for (let size = requestedSize; size > 1; size--) {
+    const { rows } = DISPLAY_SIZES[size - 2];
+    if (rows * 3 > stream.rows || width < rows * letters.length * 0.9) continue;
+    const columns = Math.min(width, Math.ceil(source[0].length * rows / 14));
+    const glyphs = Array.from({ length: rows }, (_, row) => Array.from({ length: columns }, (_, column) => {
+      let bits = 0;
+      for (let i = 0; i < 6; i++) {
+        const y = Math.floor((row * 3 + Math.floor(i / 2) + 0.5) * source.length / (rows * 3));
+        const x = Math.floor((column * 2 + i % 2 + 0.5) * source[0].length / (columns * 2));
+        if (source[y][x] === '1') bits |= 1 << i;
+      }
+      return sextant(bits);
+    }));
+    const pixels = glyphs.flatMap((line) => {
+      const mask = line.map((cell) => cell !== ' ');
+      return [mask, mask];
+    });
+    return { ...createCanvas(pixels, 0, DISPLAY_MARGIN, size), glyphs };
+  }
+  return null;
 }
 
 /** Escala la máscara de 5×7 antes de animarla. Deja al menos dos tercios del alto fuera del dibujo. */
 function headerCanvas(name, effect, stream, requestedSize) {
   const width = Math.min(stream.columns || 80, DISPLAY_LIMIT) - 2 * DISPLAY_MARGIN;
-  const shadow = shadowCanvas(name, stream, requestedSize);
-  if (shadow) return shadow;
+  const mosaic = mosaicCanvas(name, stream, requestedSize);
+  if (mosaic) return mosaic;
   const glyphs = [...name.toLowerCase()].map((letter) => DISPLAY_FONT.compact[letter]);
   if (!glyphs.length || glyphs.some((glyph) => !glyph)) return null;
   const units = (glyphs[0][0].length + 1) * glyphs.length - 1;

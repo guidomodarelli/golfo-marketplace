@@ -72,7 +72,7 @@ function firstDifference(expected, actual) {
 }
 
 const SCENARIOS = [
-  { title: 'Modales con sombra, filtro, cancelación y confirmación sin contestar la pregunta',
+  { title: 'Modales con mosaico, filtro, cancelación y confirmación sin contestar la pregunta',
     name: 'ME MANAGER', columns: 100, rows: 40,
     steps: [['pin'], ['live', ['¿Qué hago? › st', '❯ start']], ['key', '\x1b[1;5Q'], ['key', 'o'], ['key', 'l'],
       ['key', 'a'], ['key', '\x1b'], ['key', '\x1b[1;5S'], ['key', '\x1b[B'], ['key', '\r'], ['key', '\x1b[1;2S'], ['unpin']] },
@@ -140,6 +140,7 @@ describe('paridad del encabezado fijo Node ↔ Python', () => {
   for (const scenario of SCENARIOS) {
     test(scenario.title, () => {
       const nodeOutput = runNode(scenario);
+      if (scenario.name === 'ME MANAGER') assert.match(nodeOutput, /[\u{1fb00}-\u{1fb3b}]/u);
       if (scenario.depth === 8) assert.match(nodeOutput, /¿Continuar/);
       const pythonOutput = runPython(scenario);
       assert.ok(nodeOutput.length > 0, 'Node escribió algo');
@@ -155,11 +156,15 @@ test('el catálogo completo de ttfx anima el mismo nombre en los dos lenguajes',
   assert.ok(names.includes('matrix') && names.includes('thunderstorm'));
   for (const effect of LAUNCHER_EFFECTS) {
     const scenario = { name: 'EMULADOR', effect, columns: 100, rows: 40,
-      steps: [['pin'], ['advance', 440], ['tick'], ['advance', 1520], ['tick'], ['advance', 4000], ['tick'], ['unpin']] };
+      steps: [['pin'], ['advance', 440], ['tick'], ['advance', 1520], ['tick'], ['advance', 4000], ['tick'],
+        ...Array.from({ length: 6 }, () => [['advance', 40], ['tick']]).flat(), ['unpin']] };
     const output = runNode(scenario);
     // Solo cuentan escrituras sobre el nombre. El contador de F3 puede cambiar en el mismo cuadro.
     const updates = output.split('\x1b[?2026h').slice(2);
-    assert.ok(updates.some((frame) => /\x1b\[[2-8];1H/.test(frame)), `${effect} no generó movimiento`);
+    const drawingRows = [...output.slice(0, output.indexOf(' F2 ')).matchAll(/\x1b\[(\d+);1H/g)];
+    const legend = Number(drawingRows.at(-1)[1]);
+    assert.ok(updates.some((frame) => [...frame.matchAll(/\x1b\[(\d+);1H/g)].some((match) =>
+      Number(match[1]) > 1 && Number(match[1]) < legend - 1)), `${effect} no generó movimiento`);
     const python = runPython(scenario);
     if (output !== python) assert.fail(`${effect}: ${firstDifference(output, python)}`);
   }
