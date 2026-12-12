@@ -225,3 +225,56 @@ class AuditTest(unittest.TestCase):
                     self.assertEqual(json.loads(choice.read_text())["effect"], "escaner")
                 finally:
                     process.close()
+
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_real_prompt_session_shares_modal_and_restores_filtered_choices(self):
+        sys.path.insert(0, str(ENGINEERING / AUDIT.parent))
+        from pty_harness import PtyProcess, ScreenEmulator
+        node = f"""
+import {{createPinnedHeader}} from '{(LAUNCHER / "pinned-header.mjs").as_uri()}';
+import {{createPromptSession}} from '{(PROMPTS / "node/index.mjs").as_uri()}';
+const header = createPinnedHeader({{name:'EMULADOR', version:'1', description:'Prueba', stream:process.stderr}});
+header.pin();
+const session = createPromptSession({{toolName:'demo', shortcuts:header.shortcuts, interceptKey:header.handlePickerKey}});
+try {{
+  const choice = await session.select({{message:'Elegí entorno', choices:[{{value:'staging'}}, {{value:'local'}}]}});
+  if (choice !== 'staging') process.exitCode = 1;
+}} finally {{ session.close(); header.unpin(); }}
+"""
+        python = f"""
+import sys
+sys.path[:0] = [{str(LAUNCHER)!r}, {str(PROMPTS / "python")!r}]
+from pinned_header import create_pinned_header
+from cli_prompts import Choice, PromptSession, Shortcut, describe_key
+header = create_pinned_header('EMULADOR', '1', 'Prueba', stream=sys.stderr)
+header.pin()
+shortcuts = [Shortcut((describe_key(item['keys'][0]).name,), item['action']) for item in header.shortcuts]
+try:
+    with PromptSession('demo', shortcuts=shortcuts, intercept_key=header.handle_picker_key, surface=header) as session:
+        assert session.select('Elegí entorno', [Choice('staging'), Choice('local')]) == 'staging'
+finally:
+    header.unpin()
+"""
+        env = dict(os.environ, DEMO_AGENT="0", TERM="xterm-256color", COLORTERM="truecolor")
+        for name in ("NO_COLOR", "CI", "FORCE_COLOR"):
+            env.pop(name, None)
+        for command in (["node", "--input-type=module", "-e", node], [sys.executable, "-c", python]):
+            process = PtyProcess(command, env=env, rows=40, columns=100)
+            try:
+                process.expect("Elegí entorno", 3)
+                process.send("st")
+                for key, title, close in (("ctrl_f2", "Efectos", "escape"), ("ctrl_f4", "Paletas", "enter")):
+                    process.send(key, pause=0.2)
+                    opened = ScreenEmulator(40, 100).feed(process.raw).viewport()
+                    self.assertIn(title, opened)
+                    self.assertIn("╭─", opened)
+                    process.send("down", close, pause=0.2)
+                    restored = ScreenEmulator(40, 100).feed(process.raw).viewport()
+                    self.assertNotIn("╭─", restored)
+                    self.assertIn("Elegí entorno", restored)
+                    self.assertIn("staging", restored)
+                    self.assertNotIn("local", restored)
+                process.send("enter")
+                self.assertEqual(process.wait(), 0)
+            finally:
+                process.close()

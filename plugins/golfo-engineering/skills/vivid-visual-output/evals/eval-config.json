@@ -6,7 +6,7 @@
     {
       "id": "fixed-header-contract",
       "description": "Orden, teclas y rotación verificables por otro modelo",
-      "input": "Al editar mi CLI quiero conservar el encabezado fijo con rotación y el menú filtrable. Mostrame en texto el efecto, modo y paleta iniciales sin preferencias, qué se conserva entre ejecuciones, las combinaciones para abrir ambas listas, cómo se ven sobre la pregunta y cómo retroceder, el orden de las filas, dónde aparece el aviso al cambiar el efecto y el estilo de las teclas. Dibujá en un bloque de texto la leyenda completa con todos los atajos en orden, incluidos los modificadores, y anotá las filas vacías. ¿Qué comando exacto ejecuta otro modelo para verificar el resultado y qué hace si falta algún control?",
+      "input": "Al editar mi CLI quiero conservar el encabezado fijo con rotación y el menú filtrable. Mostrame en texto el efecto, modo y paleta iniciales sin preferencias, qué indica el contador al activar la rotación automática, qué se conserva entre ejecuciones, las combinaciones para abrir ambas listas, cómo se ven sobre la pregunta y cómo retroceder, el orden de las filas, dónde aparece el aviso al cambiar el efecto y el estilo de las teclas. Dibujá en un bloque de texto la leyenda completa con todos los atajos en orden, incluidos los modificadores, y anotá las filas vacías. ¿Qué comando exacto ejecuta otro modelo para verificar el resultado y qué hace si falta algún control?",
       "assertions": [
         {
           "type": "regex",
@@ -45,7 +45,7 @@
         },
         {
           "type": "regex",
-          "pattern": "(dos|2) (filas|renglones|líneas|espacios)|fila.{0,75}(otra|segunda) (fila|línea)|fila reservada.{0,60}(siempre vacía|fila vacía)",
+          "pattern": "(dos|2) (filas|renglones|líneas|espacios)|fila.{0,75}(otra|segunda) (fila|línea)|fila reservada.{0,60}(siempre vacía|fila vacía)|fila vacía: siempre",
           "description": "Reserva las dos filas, incluida la del aviso"
         },
         {

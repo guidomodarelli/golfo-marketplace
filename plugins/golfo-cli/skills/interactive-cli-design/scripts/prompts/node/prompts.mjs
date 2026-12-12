@@ -136,6 +136,7 @@ export class PromptUnavailableError extends Error {
  * @param {string} options.toolName Nombre del CLI: decide `<TOOL>_AGENT`.
  * @param {boolean} [options.noInput] Valor de `--no-input`.
  * @param {Shortcut[]} [options.shortcuts]
+ * @param {{live: (lines: string[]) => void, print: (text: string) => void}} [options.surface] Superficie compartida con los modales del encabezado.
  * @param {(key: string) => boolean} [options.interceptKey] Consume teclas mientras se elige un efecto o una paleta.
  * @param {object} [options.theme] Tema con la forma de `DEFAULT_THEME` (el carácter del proyecto).
  * @param {number} [options.reservedRows] Filas ocupadas arriba (un encabezado fijo), para la ventana.
@@ -153,6 +154,7 @@ export function createPromptSession({
   noInput = false,
   shortcuts = [],
   interceptKey,
+  surface = interceptKey?.surface,
   theme = DEFAULT_THEME,
   reservedRows = 0,
   onInterrupt,
@@ -178,12 +180,14 @@ export function createPromptSession({
   function draw(lines) {
     const width = Math.max(1, columns() - 1);
     // Pintar antes de borrar el sobrante evita un cuadro vacío entre pulsaciones.
-    const body = lines.map((line) => truncateToWidth(line, width)).join(`${ESCAPE}K\n`);
-    write(`${backToPromptStart()}${body}${CLEAR_TO_END}`);
+    const visible = lines.map((line) => truncateToWidth(line, width));
+    if (surface) surface.live(visible);
+    else write(`${backToPromptStart()}${visible.join(`${ESCAPE}K\n`)}${CLEAR_TO_END}`);
     state.drawnLines = lines.length;
   }
   function erasePrompt() {
-    if (state.drawnLines > 0) write(`${backToPromptStart()}${CLEAR_TO_END}`);
+    if (surface) surface.live([]);
+    else if (state.drawnLines > 0) write(`${backToPromptStart()}${CLEAR_TO_END}`);
     state.drawnLines = 0;
   }
   function redraw() {
@@ -265,8 +269,13 @@ export function createPromptSession({
           const outcome = handleKey(key);
           if (!outcome) return draw(render());
           state.activePrompt = null;
-          draw([outcome.summary]);
-          write('\n');
+          if (surface) {
+            surface.live([]);
+            surface.print(truncateToWidth(outcome.summary, Math.max(1, columns() - 1)) + '\n');
+          } else {
+            draw([outcome.summary]);
+            write('\n');
+          }
           state.drawnLines = 0;
           return resolve(outcome.value);
         },

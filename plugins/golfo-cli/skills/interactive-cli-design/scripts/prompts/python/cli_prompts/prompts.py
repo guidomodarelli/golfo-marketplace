@@ -125,7 +125,7 @@ class PromptSession:
     def __init__(self, tool_name: str, no_input: bool = False, shortcuts: Sequence[Shortcut] = (),
                  theme: Optional[Dict] = None, reserved_rows: int = 0,
                  on_interrupt: Optional[Callable[[], Optional[str]]] = None, messages: Optional[Dict] = None,
-                 input_stream=None, output_stream=None, environment=None, intercept_key: Optional[Callable[[str], bool]] = None):
+                 input_stream=None, output_stream=None, environment=None, intercept_key: Optional[Callable[[str], bool]] = None, surface=None):
         if not tool_name:
             raise TypeError("PromptSession: falta tool_name, que decide la variable <TOOL>_AGENT")
         self.input_stream = input_stream or sys.stdin
@@ -142,6 +142,7 @@ class PromptSession:
         self.mode = "none" if not self.can_prompt else ("plain" if self.painter.plain else "rich")
         self.shortcuts = list(shortcuts)
         self.intercept_key = intercept_key
+        self._surface = surface
         self.reserved_rows = reserved_rows
         self.on_interrupt = on_interrupt
         self._lock = threading.RLock()
@@ -263,13 +264,19 @@ class PromptSession:
 
     def _draw(self, lines: List[str]) -> None:
         width = max(1, self.columns - 1)
+        if self._surface is not None:
+            self._surface.live([truncate_to_width(line, width) for line in lines])
+            self._drawn_lines = len(lines)
+            return
         # Pintar antes de borrar el sobrante evita un cuadro vacío entre pulsaciones.
         body = f"{ESCAPE}K\n".join(truncate_to_width(line, width) for line in lines)
         self._write(self._back_to_start() + body + CLEAR_TO_END)
         self._drawn_lines = len(lines)
 
     def _erase(self) -> None:
-        if self._drawn_lines:
+        if self._surface is not None:
+            self._surface.live([])
+        elif self._drawn_lines:
             self._write(self._back_to_start() + CLEAR_TO_END)
         self._drawn_lines = 0
 
@@ -345,8 +352,12 @@ class PromptSession:
                     self._draw(prompt.render())
                     continue
                 self._active = None
-                self._draw([outcome.summary])
-                self._write("\n")
+                if self._surface is not None:
+                    self._surface.live([])
+                    self._surface.print(truncate_to_width(outcome.summary, max(1, self.columns - 1)) + "\n")
+                else:
+                    self._draw([outcome.summary])
+                    self._write("\n")
                 self._drawn_lines = 0
                 return outcome.value
 

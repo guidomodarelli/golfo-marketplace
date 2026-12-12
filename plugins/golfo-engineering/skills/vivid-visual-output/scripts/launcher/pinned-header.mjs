@@ -662,6 +662,8 @@ export function createPinnedHeader({
     stream.write(`${state.alternate ? SEQUENCES.resetScrollRegion : reset}${leaveAlternateScreen()}${SEQUENCES.showCursor}`);
   }
 
+  // El lector de prompts puede compartir la superficie sin importar este módulo.
+  handlePickerKey.surface = { live, print };
   return {
     pin,
     unpin,
