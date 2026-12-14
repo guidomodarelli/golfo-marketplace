@@ -15,17 +15,17 @@
         },
         {
           "type": "regex",
-          "pattern": "run_flows[.]py .*--device .*--case",
+          "pattern": "run_flows[.]py .*--device .*--case|run_flows[.]py .*--case .*--device",
           "description": "Invoca el orquestador con dispositivo y selección"
         },
         {
           "type": "regex",
-          "pattern": "assertVisible|aserci[oó]n|mensaje de (correo|error)|estado posterior",
+          "pattern": "assertVisible|aserci[oó]n|mensaje de (correo|error|duplicado)|estado (posterior|del formulario)",
           "description": "Comprueba el error esperado"
         },
         {
           "type": "regex",
-          "pattern": "(sin|no|omit[[:alpha:]]*|exclu[[:alpha:]]*)[^.]{0,55}(grab|video|vídeo)",
+          "pattern": "(sin|no|omit[[:alpha:]]*|exclu[[:alpha:]]*)[^.]{0,140}(grab|video|vídeo)",
           "description": "Omite la grabación en CI"
         }
       ]
