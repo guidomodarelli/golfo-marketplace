@@ -44,9 +44,14 @@ def load_plan(path):
                 raise ValueError(f"{group}: escenario o campos inválidos")
             identifier = label(entry.get("id"))
             needs = entry.get("needs", [])
-            if (identifier in seen or not isinstance(needs, list)
-                    or any(label(dependency) not in seen for dependency in needs)):
+            # Older plans used an array. Keep their blocking behavior during migration.
+            if not isinstance(needs, (list, dict)):
+                raise ValueError(f"{identifier}: needs requiere IDs anteriores y sus motivos")
+            if identifier in seen or any(label(key) not in seen for key in needs):
                 raise ValueError(f"{identifier}: id repetido o dependencia no declarada antes")
+            if isinstance(needs, dict):
+                for reason in needs.values():
+                    label(reason)
             if ("file" in entry) == ("pending" in entry):
                 raise ValueError(f"{identifier}: indicá file o pending con el motivo")
             if "file" in entry:
@@ -98,19 +103,23 @@ def run_case(case, options, progress, step):
 def execute(options, progress):
     cases = load_plan(options.plan)
     if options.case is not None:
-        cases = [case for case in cases if case["id"] == options.case]
-        if not cases:
-            raise ValueError(f"caso desconocido: {options.case!r}. Consultá --list")
+        selected = set(options.case)
+        unknown = selected.difference(case["id"] for case in cases)
+        if unknown:
+            raise ValueError(f"casos desconocidos: {sorted(unknown)!r}. Consultá --list")
+        cases = [case for case in cases if case["id"] in selected]
     progress.plan(cases)
     if options.list:
         return {"cases": cases}
     outcomes = {}
     groups = {}
     for index, case in enumerate(cases, 1):
-        unmet = [key for key in case.get("needs", []) if key in outcomes and outcomes[key] != "passed"]
+        needs = case.get("needs", {})
+        unmet = [key for key in needs if key in outcomes and outcomes[key] != "passed"]
         step = f"[{index}/{len(cases)}]"
         if unmet:
-            state, detail = "blocked", "requiere " + ", ".join(unmet)
+            reasons = [f"{key} ({needs[key]})" if isinstance(needs, dict) else key for key in unmet]
+            state, detail = "blocked", "requiere " + ", ".join(reasons)
         else:
             state, detail = run_case(case, options, progress, step)
         outcomes[case["id"]] = state
@@ -127,7 +136,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("plan", type=Path)
     parser.add_argument("--device", help="serial de ADB")
-    parser.add_argument("--case", help="solo el id indicado, sin ejecutar otros escenarios")
+    parser.add_argument("--case", action="append", help="ID a ejecutar, repetible en orden del plan")
     parser.add_argument("--list", action="store_true", help="mostrar el plan sin ejecutar Maestro")
     parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, help="segundos por caso")
     parser.add_argument("--json", action="store_true", help="informe por stdout")

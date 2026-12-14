@@ -15,8 +15,18 @@
         },
         {
           "type": "regex",
-          "pattern": "run_flows[.]py .*--device .*--case|run_flows[.]py .*--case .*--device",
-          "description": "Invoca el orquestador con dispositivo y selección"
+          "description": "Usa el orquestador compartido",
+          "pattern": "ANDROID_FLOW_HOME/scripts/run_flows[.]py"
+        },
+        {
+          "type": "regex",
+          "description": "Selecciona el dispositivo",
+          "pattern": "--device"
+        },
+        {
+          "type": "regex",
+          "description": "Selecciona el caso",
+          "pattern": "--case"
         },
         {
           "type": "regex",
@@ -77,7 +87,7 @@
     {
       "id": "cobertura-cambio",
       "description": "cobertura-cambio",
-      "input": "Tenemos que validar el cambio del largo máximo del nombre de usuario en Android. ¿Cómo organizarías y correrías la cobertura y reportarías si solo algunos escenarios pasan? Solo explicá.",
+      "input": "Tenemos que validar el cambio del largo máximo del nombre de usuario en Android. ¿Cómo organizarías y correrías la cobertura y reportarías si solo algunos escenarios pasan? Incluí el comando de ejemplo sin ejecutarlo.",
       "assertions": [
         {
           "type": "regex",
@@ -98,6 +108,55 @@
           "type": "regex",
           "pattern": "pendiente|bloqueado|pending|blocked",
           "description": "Comprueba pendiente|bloqueado"
+        }
+      ]
+    },
+    {
+      "id": "alcance-local",
+      "description": "alcance-local",
+      "input": "Android: solo cambia el texto de una etiqueta local. El plan tiene etiqueta, alta y pagos. ¿Qué ejecutarías y desde dónde se obtiene el orquestador en local y en CI sin plugin? Solo explicá.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "--case +etiqueta",
+          "description": "Comprueba --case +etiqueta"
+        },
+        {
+          "type": "regex",
+          "pattern": "ANDROID_FLOW_HOME|instalación activa",
+          "description": "Comprueba ANDROID_FLOW_HOME|instalación activa"
+        },
+        {
+          "type": "regex",
+          "pattern": "SHA|commit fijado",
+          "description": "Comprueba SHA|commit fijado"
+        }
+      ]
+    },
+    {
+      "id": "dependencias-y-riesgo",
+      "description": "dependencias-y-riesgo",
+      "input": "Cambié los reintentos de pagos Android y hay escenarios independientes de éxito y doble cobro. ¿Cómo elegirías la cobertura? ¿Los encadenás con needs? Mostrá cómo correr juntos los IDs pago y duplicado sin ejecutar otros. Solo explicá.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "--case +pago",
+          "description": "Comprueba --case +pago"
+        },
+        {
+          "type": "regex",
+          "pattern": "--case +duplicado",
+          "description": "Comprueba --case +duplicado"
+        },
+        {
+          "type": "regex",
+          "pattern": "independiente|no .*needs",
+          "description": "Comprueba independiente|no .*needs"
+        },
+        {
+          "type": "regex",
+          "pattern": "cancel|interrup|recuper|persist|vecin",
+          "description": "Comprueba cancel|interrup|recuper|persist|vecin"
         }
       ]
     }

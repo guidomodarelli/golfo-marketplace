@@ -71,6 +71,31 @@ case "$4" in *error.yaml) exit 7;; esac
             self.assertEqual((self.root / "calls").read_text(), f"--device pixel test {filename}.yaml\n")
             (self.root / "calls").unlink()
 
+    def test_selection_is_atomic_and_preserves_plan_order_without_repeating_cases(self):
+        result = self.invoke("--device", "pixel", "--case", "happy", "--case", "unknown")
+        self.assertEqual(result.returncode, 2)
+        self.assertFalse((self.root / "calls").exists())
+        result = self.invoke("--device", "pixel", "--case", "limit", "--case", "happy", "--case", "limit")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([case["id"] for case in json.loads(result.stdout)["cases"]], ["happy", "limit"])
+        self.assertEqual((self.root / "calls").read_text().splitlines(),
+                         ["--device pixel test ok.yaml", "--device pixel test edge.yaml"])
+
+    def test_justified_blocker_only_applies_to_selected_prerequisites(self):
+        self.plan["Alta"][2]["needs"] = {"duplicate": "entorno sin datos de prueba"}
+        result = self.invoke("--device", "pixel", "--case", "limit", "--case", "duplicate")
+        self.assertEqual(result.returncode, 1)
+        blocked = json.loads(result.stdout)["cases"][1]
+        self.assertEqual(blocked["state"], "blocked")
+        self.assertIn("entorno sin datos de prueba", blocked["detail"])
+        self.assertEqual(self.invoke("--device", "pixel", "--case", "limit").returncode, 0)
+
+    def test_invalid_blockers_are_rejected_before_execution(self):
+        for needs in ({"duplicate": " "}, {"edit": "posterior"}, {"limit": "ciclo"}):
+            self.plan["Alta"][2]["needs"] = needs
+            self.assertEqual(self.invoke("--device", "pixel").returncode, 2)
+        self.assertFalse((self.root / "calls").exists())
+
     def test_partial_and_independent_groups(self):
         result = self.invoke("--device", "pixel")
         self.assertEqual(result.returncode, 1)
@@ -80,6 +105,7 @@ case "$4" in *error.yaml) exit 7;; esac
         self.assertEqual([group["state"] for group in report["groups"]], ["partial", "passed"])
         self.assertNotIn("private-diagnostic", result.stdout + result.stderr)
         self.assertIn("código 7", result.stderr)
+        self.assertIn("justificá cada bloqueo", result.stderr)
         self.assertNotIn("\033", result.stderr)
         self.assertLess(result.stderr.index("[edit]"), result.stderr.index("En curso"))
 
