@@ -172,7 +172,7 @@
         },
         {
           "type": "regex",
-          "pattern": "shared_prefs|preferencias|base local",
+          "pattern": "shared_prefs|preferencias|base local|(datos|estado) persistid",
           "description": "Estado local"
         },
         {
