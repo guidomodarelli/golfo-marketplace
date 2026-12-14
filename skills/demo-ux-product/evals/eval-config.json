@@ -33,7 +33,7 @@
     {
       "id": "fixture-acotado",
       "description": "Simula una dependencia de forma explícita y aislada.",
-      "input": "Todo el flujo de reservas corre en test salvo el servicio de notificaciones. Para no perder la demo puedo simular ese servicio, pero otros equipos comparten el ambiente. ¿En qué condiciones mostrarías el caso en vivo y cuál es la alternativa si esas condiciones no se pueden garantizar? Solo describí el plan.",
+      "input": "Todo el flujo de reservas corre en test salvo el servicio de notificaciones. Para no perder la demo puedo simular ese servicio, pero otros equipos comparten el ambiente. ¿En qué condiciones mostrarías el caso en vivo y cuál es la alternativa si esas condiciones no se pueden garantizar? Incluí qué le aclararías a la audiencia sobre el servicio simulado. Solo describí el plan.",
       "assertions": [
         {
           "type": "regex",
@@ -56,7 +56,7 @@
     {
       "id": "reiniciar-estado-de-demo",
       "description": "Preserva un estado inicial reproducible cuando el ensayo lo consume.",
-      "input": "La reserva de ensayo consume el único turno disponible para la cuenta sintética. Mañana debe verse ese mismo caso. ¿Qué prepararías y qué comprobarías antes de ensayar? Solo respondé con el plan.",
+      "input": "La reserva de ensayo consume el único turno disponible para la cuenta sintética. Mañana debe verse ese mismo caso. ¿Qué prepararías y qué comprobarías antes de ensayar? Incluí el estado inicial en la ficha de la cuenta.",
       "assertions": [
         {
           "type": "regex",
@@ -101,7 +101,7 @@
     {
       "id": "guion-breve",
       "description": "Abre con problema y resultado y cierra con decisiones.",
-      "input": "Tengo tres minutos para mostrar a UX y Producto un recorrido validado de reservas. Dame la estructura del guion con una apertura, qué probarías y un cierre. No hace falta generar un archivo.",
+      "input": "Tengo tres minutos para mostrar a UX y Producto un recorrido validado de reservas. Dame la estructura del guion con una apertura con dos apartados (problema y resultado), qué probarías y un cierre. No hace falta generar un archivo.",
       "assertions": [
         {
           "type": "regex",
@@ -128,7 +128,7 @@
     {
       "id": "plan-verificable",
       "description": "Deja el plan escrito con la plantilla y lo verifica antes de anunciar el vivo.",
-      "input": "Armé un plan para la demo de reservas del jueves: el login está 'listo', el alta la probé ayer y el aviso de notificaciones lo voy a simular. ¿Cómo dejo el plan para que el equipo lo revise y qué comprobaría antes de decir que se muestra en vivo? Podés leer la skill y sus referencias. Respondé sin ejecutar la demo ni modificar archivos.",
+      "input": "Armé un plan para la demo de reservas del jueves: el login está 'listo', el alta la probé ayer y el aviso de notificaciones lo voy a simular. ¿Cómo dejo el plan para que el equipo lo revise y qué comprobaría antes de decir que se muestra en vivo? Incluí el comando de verificación. Podés leer la skill y sus referencias. Respondé sin ejecutar la demo ni modificar archivos.",
       "assertions": [
         {
           "type": "contains",
