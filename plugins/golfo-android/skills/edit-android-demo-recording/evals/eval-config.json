@@ -428,6 +428,60 @@
           "description": "Decide por los archivos que cambiaron desde ese commit"
         }
       ]
+    },
+    {
+      "id": "escenario-compartido",
+      "description": "Reutiliza el recorrido según el destino",
+      "input": "Necesito mostrar el mismo caso de error Android a producto y al equipo técnico. El menú se cierra enseguida. Indicá cuántos videos harías, cómo automatizarías y qué campo JSON y tiempo de reposo usarías para leer la opción. No ejecutes nada.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "un (solo |único )?(video|vídeo|MP4)|una (sola |única )?toma",
+          "description": "Evidencia de un (solo |único )?(video|vídeo|MP4)|una (sola |única )?toma"
+        },
+        {
+          "type": "regex",
+          "pattern": "cursor",
+          "description": "Evidencia de cursor"
+        },
+        {
+          "type": "regex",
+          "pattern": "option",
+          "description": "Evidencia de option"
+        },
+        {
+          "type": "regex",
+          "pattern": "800|0[.,]8",
+          "description": "Evidencia de 800|0[.,]8"
+        },
+        {
+          "type": "regex",
+          "pattern": "maestro|android-flow-automation",
+          "description": "Evidencia de maestro|android-flow-automation"
+        }
+      ]
+    },
+    {
+      "id": "maestro-por-defecto",
+      "description": "El agente ejecuta el flujo aunque el usuario no nombre la herramienta",
+      "input": "Quiero grabar por primera vez una demo Android del checkout. Tenés ADB y todavía no hay scripts. Explicá cómo lo harías y en qué casos usarías toques directos. Solo describí el procedimiento.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "maestro",
+          "description": "Usa Maestro"
+        },
+        {
+          "type": "regex",
+          "pattern": "cre[aá]|gener[aá]|escrib|prepar",
+          "description": "Crea o reutiliza el flujo"
+        },
+        {
+          "type": "regex",
+          "pattern": "explora|diagn[oó]st|limitaci",
+          "description": "Restringe el control directo a excepciones"
+        }
+      ]
     }
   ]
 }

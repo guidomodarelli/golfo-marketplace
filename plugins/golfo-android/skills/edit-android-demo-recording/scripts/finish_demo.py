@@ -214,7 +214,7 @@ def finish(source, output, ribbon, max_mb=GITHUB_VIDEO_LIMIT_MB, font_file=None,
         result = encode_delivery(source, output, ribbon, width, height, fps, font, source_size,
                                  max_mb, crf_ladder, minimum_ssim, commit,
                                  provenance_mark(ribbon, RIBBON_VERSION, installed_skill_version(),
-                                                 commit_info, title_seconds, title),
+                                                 commit_info, title_seconds, title, source),
                                  title_card)
     return {**result, "output": output, "commit": commit, "title_seconds": title_seconds}
 

@@ -1,9 +1,9 @@
 ---
 name: edit-android-demo-recording
-description: "Edita grabaciones de pantalla de demos Android (MP4 o MOV del emulador o del teléfono): recorta esperas y pantallas de carga sin perder el primer toque, quita el audio, deja leer cada opción, marca con una cinta si la demo usa mocks o el flujo E2E real y con el commit de la app, abre con una placa de título de HyperFrames que dice qué prueba, la comprime para subirla rápido a GitHub sin pérdida visible y, si se pide, suma un cursor animado con HyperFrames sincronizado con los clics; si el agente maneja el dispositivo con ADB, graba él mismo la toma. Usar cuando pidan grabar, recortar, acortar, limpiar o preparar un video o screen recording de una app Android para una demo, un PR o GitHub, sacarle el audio o agregarle un puntero, la cinta mock/E2E o un título; también para preparar y grabar la toma y para decir si una demo ya entregada quedó desactualizada contra el código."
+description: "Edita grabaciones de pantalla de demos Android (MP4 o MOV del emulador o del teléfono): recorta esperas y pantallas de carga sin perder el primer toque, quita el audio, deja leer cada opción, marca con una cinta si la demo usa mocks o el flujo E2E real y con el commit de la app, abre con una placa de título de HyperFrames que dice qué prueba, la comprime para subirla rápido a GitHub sin pérdida visible y suma un cursor animado con HyperFrames sincronizado con los clics; si el agente maneja el dispositivo con ADB, graba él mismo la toma. Usar cuando pidan grabar, recortar, acortar, limpiar o preparar un video o screen recording de una app Android para una demo, un PR o GitHub, sacarle el audio o agregarle un puntero, la cinta mock/E2E o un título; también para preparar y grabar la toma y para decir si una demo ya entregada quedó desactualizada contra el código."
 license: MIT
 metadata:
-  version: "1.6.0"
+  version: "1.7.0"
   author: "Guido Modarelli"
   category: "media"
   tags: "android, adb, video, screen recording, ffmpeg, hyperframes, cursor, mock, e2e, title card, commit, provenance"
@@ -12,6 +12,23 @@ metadata:
 # Editar grabaciones de demos Android
 
 ## Grabar una toma
+
+Para cada escenario Android (éxito, error u otra rama), entrega **un solo video**
+con el mismo ritmo natural y cursor animado para producto y técnica. Cambia
+la explicación externa según el público. Reutiliza el mismo archivo si sigue
+vigente (verificación con `demo_provenance.py`), corresponde al mismo caso,
+datos y modalidad mock/E2E y cumple la presentación. No dupliques la toma
+por audiencia. Si ya recibiste la grabación, trabaja sobre ella.
+
+Siempre que tú reproduzcas el recorrido, incluso en la primera toma y aunque
+el usuario no mencione automatización, aplica la [regla de ejecución de
+android-flow-automation](../android-flow-automation/SKILL.md#ejecución-obligatoria-con-maestro).
+Usa ADB para capturar el video y Maestro para ejecutar el YAML. Entre el
+inicio y el cierre de abajo ejecuta una sola vez el comando de esa skill en
+el mismo dispositivo. Cierra la grabación incluso ante un fallo y conserva
+el resultado de Maestro. Un fallo inesperado sirve para diagnóstico, no
+como demo validada. No añadas demoras al YAML. Al editar aplica el
+[ritmo de lectura](references/timeline.md#ritmo-de-lectura) a ambos públicos.
 
 - Si manejas el dispositivo con ADB, graba tú la toma sin esperar a que el
   usuario la inicie: deja la pantalla inicial lista, corre
@@ -51,7 +68,7 @@ con el mismo nombre.
 
 Antes de grabar o editar, corre `python3 scripts/ensure_tools.py --install`
 (más `--record` si vas a grabar con ADB y `--project <title_project>` para la
-placa de título) y, si se pide cursor, córrelo otra vez con `--project
+placa de título) y córrelo otra vez con `--project
 <carpeta del cursor>`: cada corrida prepara un solo proyecto. Hazlo sin pedir
 permiso: el usuario ya decidió que se instale lo que haga
 falta. La excepción es una máquina de trabajo (existe `~/.work`): ahí corre
@@ -78,7 +95,7 @@ edición queda sin hacer.
    Usa [edición local](references/local-editing.md)
    para inspeccionar fotogramas y quitar audio con FFmpeg. El resultado es la
    etapa `-RECORTE`.
-3. Si se pide un cursor, genera el proyecto con `compile_timeline.py
+3. Genera siempre el cursor animado para las demos técnicas y de producto con `compile_timeline.py
    --hyperframes-project` y ajusta solo tiempos, punto de partida y semilla en
    la línea de tiempo. Consulta [cursor con HyperFrames](references/hyperframes-cursor.md).
    El render es la etapa `-CURSOR`.
@@ -116,7 +133,7 @@ edición queda sin hacer.
 5. Corre `python3 scripts/verify_demo.py <-FINAL-commit> --ribbon mock|e2e|none
    --source <etapa previa> --repo <checkout de la app>` (la misma cinta y el
    mismo `--repo` del paso 4 y, como `--source`, el video que le diste a
-   `finish_demo.py`: `-CURSOR` o, sin cursor, `-RECORTE`; si el paso 4 usó
+   `finish_demo.py`: `-CURSOR` para ambas audiencias; si el paso 4 usó
    `--keep-size`, otro `--max-mb`, `--no-title` o `--no-commit`, pásale los
    mismos) antes de entregar: comprueba con píxeles reales
    la marca de procedencia, que el commit de la marca y del nombre sea el del
@@ -125,10 +142,11 @@ edición queda sin hacer.
    1760×1000 px y en `--max-mb`. Si sale con código 1, rehaz el paso 4 con `finish_demo.py`
    (si la marca habla de una cinta vieja, actualiza antes la skill con
    `ensure_tools.py`); nunca parches el video a mano. No entregues sin código 0.
-   Con `--source` la cinta se compara con los píxeles de origen (también
-   `none`, aunque la app tenga un encabezado del color de la cinta); sin él,
-   si la pantalla junto a la banda es de su color, esos checks salen
-   `inconclusive` con aviso y no fallan.
+   Conserva juntos `<nombre>-RECORTE.mp4` y `<nombre>-CURSOR.mp4`. El control
+   `cursor` exige el SHA-256 de la etapa usada al finalizar y contraste con
+   el primer fotograma del recorte. Si falla, revisa el paso 3 antes de
+   finalizar de nuevo. Verifica visualmente la flecha y su sincronización,
+   porque otras diferencias entre videos también pueden producir contraste.
    Después reproduce el archivo terminado de principio a fin, a velocidad normal y al
    tamaño de entrega. Comprueba que la placa se lea, el primer toque, la
    lectura de las opciones y el resultado final. Verifica duración, dimensiones y pistas con `ffprobe`.

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Android Flow Automation"
+  short_description: "Automatiza pruebas y recorridos Android con Maestro"

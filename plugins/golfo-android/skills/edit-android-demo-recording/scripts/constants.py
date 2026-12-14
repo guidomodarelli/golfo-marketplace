@@ -159,3 +159,7 @@ VERIFY_BLEND_MATCH_SHARE = 0.75
 # A delivery with a title card lasts the source plus the card: one frame of slack.
 VERIFY_DURATION_TOLERANCE_SECONDS = 0.1
 EXIT_INVALID_DELIVERY = 1
+
+# Minimum exposure of stable content in the shared technical/product video.
+READING_MS = {"screen": 1600, "option": 1800, "selection": 800, "result": 2500}
+OPTION_DWELL_MS = 800

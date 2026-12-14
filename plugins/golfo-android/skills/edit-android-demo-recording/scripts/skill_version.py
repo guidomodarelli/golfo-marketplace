@@ -5,6 +5,7 @@ commit and the title card) that `verify_demo.py` and `demo_provenance.py` read b
 published one and knows which agent the skill was installed by.
 """
 
+import hashlib
 import os
 import re
 import urllib.parse
@@ -13,6 +14,7 @@ from pathlib import Path
 
 from constants import (
     NO_COMMIT,
+    STAGE_CURSOR,
     PROVENANCE_PREFIX,
     SKILL_REMOTE_TIMEOUT_SECONDS,
     SKILL_REMOTE_URL,
@@ -75,8 +77,19 @@ def installed_skill_version(skill_directory=SKILL_DIRECTORY):
     return version
 
 
+def cursor_digest(source):
+    """Bind the delivered MP4 to the exact cursor stage, without loading it into memory."""
+    if source is None or not Path(source).stem.endswith(f"-{STAGE_CURSOR}"):
+        return None
+    digest = hashlib.sha256()
+    with Path(source).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def provenance_mark(ribbon, ribbon_version, skill_version, commit_info=None, title_seconds=0.0,
-                    title=None):
+                    title=None, source=None):
     """Value of the provenance tag a delivery carries: skill, ribbon, the app's commit
     (`none` without one) and the title card (its seconds and its percent-encoded title)."""
     commit = commit_info["commit"] if commit_info else NO_COMMIT
@@ -86,6 +99,9 @@ def provenance_mark(ribbon, ribbon_version, skill_version, commit_info=None, tit
             f"title_seconds={title_seconds:.3f}")
     if title:
         mark += f" title={urllib.parse.quote(title, safe='')}"
+    fingerprint = cursor_digest(source)
+    if fingerprint:
+        mark += f" cursor_sha256={fingerprint}"
     return mark
 
 

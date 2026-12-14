@@ -31,11 +31,7 @@ de `hyperframes` y `gsap` y el Chrome de render) las detecta e instala
      empieza a moverse la flecha como referencia. Si hace falta fijar ese
      instante, usa `approach_frame` en el fotograma elegido y conserva un
      breve reposo sobre el control antes del clic.
-   - En un desplegable, menú o sección expandible, marca con `approach_frame`
-     el fotograma en que queda abierto y deja unos 500 ms hasta el clic: el
-     movimiento arranca ahí, dura `move_ms` y el resto es lectura sobre la
-     opción. Si hace falta más lectura, prolonga el estado abierto en la base
-     con `hold_after` y recompila; el compilador desplaza los clics siguientes.
+   - Para desplegables y expandibles usa el [ritmo de lectura](timeline.md#ritmo-de-lectura).
    - No dejes la flecha quieta antes de moverse más de lo necesario: respeta
      [tiempo quieto antes de moverse](timeline.md#tiempo-quieto-antes-de-moverse),
      que el compilador exige. El tiempo de lectura de un menú va después de
