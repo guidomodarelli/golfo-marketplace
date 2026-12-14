@@ -1,0 +1,34 @@
+{
+  "schema_version": 2,
+  "skill": "android-flow-automation",
+  "description": "Reutilización de escenarios Android en CI",
+  "test_cases": [
+    {
+      "id": "escenario-compartido",
+      "description": "Reutiliza el recorrido según el destino",
+      "input": "Ya existe .maestro/alta.yaml en la app Android. Quiero validar en CI el error de correo duplicado, sin hacer una demo. Explicá qué reutilizarías, qué verificarías, el comando y qué omitirías. No ejecutes nada.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "alta.yaml",
+          "description": "Evidencia de alta.yaml"
+        },
+        {
+          "type": "regex",
+          "pattern": "maestro .*test",
+          "description": "Evidencia de maestro .*test"
+        },
+        {
+          "type": "regex",
+          "pattern": "assertVisible|aserción",
+          "description": "Evidencia de assertVisible|aserción"
+        },
+        {
+          "type": "regex",
+          "pattern": "sin grab|no grab|no .*video",
+          "description": "Evidencia de sin grab|no grab|no .*video"
+        }
+      ]
+    }
+  ]
+}

@@ -428,6 +428,38 @@
           "description": "Decide por los archivos que cambiaron desde ese commit"
         }
       ]
+    },
+    {
+      "id": "escenario-compartido",
+      "description": "Reutiliza el recorrido según el destino",
+      "input": "Necesito mostrar el mismo caso de error Android a producto y al equipo técnico. El menú se cierra enseguida. Indicá cuántos videos harías, cómo automatizarías y qué campo JSON y tiempo de reposo usarías para leer la opción. No ejecutes nada.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "un (solo |único )?(video|vídeo|MP4)|una (sola |única )?toma",
+          "description": "Evidencia de un (solo |único )?(video|vídeo|MP4)|una (sola |única )?toma"
+        },
+        {
+          "type": "regex",
+          "pattern": "cursor",
+          "description": "Evidencia de cursor"
+        },
+        {
+          "type": "regex",
+          "pattern": "option",
+          "description": "Evidencia de option"
+        },
+        {
+          "type": "regex",
+          "pattern": "800|0[.,]8",
+          "description": "Evidencia de 800|0[.,]8"
+        },
+        {
+          "type": "regex",
+          "pattern": "maestro|android-flow-automation",
+          "description": "Evidencia de maestro|android-flow-automation"
+        }
+      ]
     }
   ]
 }

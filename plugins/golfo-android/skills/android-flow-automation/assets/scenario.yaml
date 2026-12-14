@@ -1,0 +1,7 @@
+appId: ${APP_ID}
+---
+- launchApp
+- assertVisible: "${TARGET}"
+- tapOn: "${TARGET}"
+- waitForAnimationToEnd
+- assertVisible: "${EXPECTED}"

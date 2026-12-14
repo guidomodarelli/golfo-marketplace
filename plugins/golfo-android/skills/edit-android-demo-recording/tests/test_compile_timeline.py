@@ -29,6 +29,33 @@ PLAN = {
 
 
 class CompileTimelineTests(unittest.TestCase):
+    def test_shared_video_keeps_option_visible_and_result_readable(self):
+        plan = {"fps": 30, "source_frames": 120,
+                "segments": [{"start": 0, "end": 3, "reading": "option"},
+                             {"start": 3, "end": 6},
+                             {"start": 6, "end": 9, "reading": "result"}],
+                "clicks": [{"frame": 3, "x": 20, "y": 30}]}
+        output = MODULE.compile_timeline(plan)
+        self.assertEqual(output["frames"], 54 + 3 + 75)
+        self.assertIn("stop=51", output["filter"])
+        click = output["clicks"][0]
+        move = MODULE.plan_moves([click], (0, 0))[0]
+        self.assertAlmostEqual(click["at"] - move["end"], 0.8)
+        self.assertAlmostEqual(move["start"], 0.7)
+        plan["segments"][0]["hold_after"] = 51
+        self.assertEqual(MODULE.compile_timeline(plan), output)
+        plan["clicks"] = []
+        with self.assertRaisesRegex(ValueError, "click frame"):
+            MODULE.compile_timeline(plan)
+
+    def test_preserves_long_reading_and_rejects_unknown_profile(self):
+        segment = {"start": 0, "end": 100, "reading": "screen"}
+        plan = {"fps": 30, "source_frames": 100, "segments": [segment], "clicks": []}
+        self.assertEqual(MODULE.compile_timeline(plan)["frames"], 100)
+        segment["reading"] = "invalid"
+        with self.assertRaisesRegex(ValueError, "reading"):
+            MODULE.compile_timeline(plan)
+
     def test_hold_shifts_later_click_and_menu_anchor(self):
         updated = copy.deepcopy(PLAN)
         before = MODULE.compile_timeline(updated)

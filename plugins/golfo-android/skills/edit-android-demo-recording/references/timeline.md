@@ -26,8 +26,8 @@ origen cuando la entrega sea para GitHub en tamaño original.
   corte. Las pausas opcionales `hold_before` y `hold_after` repiten el
   primer o el último fotograma real del segmento.
 - `frame` referencia el toque en la fuente. `x` e `y` se miden en píxeles de
-  esa fuente. `approach_frame` fija el inicio del movimiento y puede marcar
-  cuándo queda abierto un menú. Usa `move_ms` para ajustar su duración y
+  esa fuente. `approach_frame` fija el inicio del movimiento salvo
+  en `reading: option`, que lo calcula. Usa `move_ms` para ajustar su duración y
   `max_idle_ms` para subir el tope de espera de ese clic (ver
   [tiempo quieto antes de moverse](#tiempo-quieto-antes-de-moverse)).
 - `cursor` es opcional: `seed` fija el recorrido (7 por defecto) y
@@ -50,7 +50,7 @@ límites viven en `CURSOR_FIRST_IDLE_MIN_MS` (300 ms) y `CURSOR_IDLE_MAX_MS`
 
 - La primera flecha debe verse al menos 300 ms antes de moverse; si no,
   falla y pide agregar `hold_before` al primer segmento.
-- Ninguna espera puede pasar de 800 ms: si no, el video parece lento. Falla
+- Salvo los segmentos de lectura, ninguna espera puede pasar de 800 ms: si no, el video parece lento. Falla
   con el clic y los segundos de la salida entre los que cortar (por ejemplo,
   `clicks[1]: the cursor stays still 1480 ms ... cut the still frames between
   1.020 s and 2.500 s`); corta esos fotogramas quietos con otro segmento y
@@ -84,3 +84,24 @@ un corte borra.
 3. Guarda el JSON editable y la fuente sin cursor si se necesitan
    revisiones. Recompila cuando cambie cualquiera de los cortes o
    pausas y verifica que el MP4 resultante conserva la resolución acordada.
+
+## Ritmo de lectura
+
+En ambos públicos, separa cada estado estable en su propio segmento desde
+que se puede leer, sin incluir cargas ni animaciones. Usa `reading` para
+indicar el mínimo correspondiente de `READING_MS` en [constants.py](../scripts/constants.py).
+El compilador cuenta el tiempo ya visible y añade solo lo que falta al
+último fotograma. Para textos largos aumenta `hold_after` y comprueba a
+velocidad normal que se entienda la elección y su resultado.
+
+- `screen` para reconocer una pantalla o leer contenido expandido.
+- `option` para un menú abierto. Termina el segmento justo en el fotograma
+  del toque (excluido), conserva el toque al inicio del siguiente y omite
+  `approach_frame`. Por ejemplo, con `{"start":45,"end":48,"reading":"option"}`
+  el clic tiene `frame: 48`. La flecha espera, se mueve y permanece sobre
+  la opción durante `OPTION_DWELL_MS` antes de pulsar.
+- `selection` para comprobar el valor elegido o escrito ya visible.
+- `result` para entender la confirmación o el error final.
+
+Los segmentos de lectura amplían el límite de inactividad para el clic
+siguiente. Un `max_idle_ms` explícito prevalece.

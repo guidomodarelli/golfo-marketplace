@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from constants import CURSOR_FIRST_IDLE_MIN_MS, CURSOR_IDLE_MAX_MS, PRESS_MS
+from constants import CURSOR_FIRST_IDLE_MIN_MS, CURSOR_IDLE_MAX_MS, PRESS_MS, READING_MS, OPTION_DWELL_MS, DEFAULT_MOVE_MS
 from cursor_path import DEFAULT_SEED, plan_moves
 from hyperframes_project import write_project
 
@@ -50,15 +50,26 @@ def compile_timeline(plan):
     frame_ranges = []
     output_frames = 0
     previous_end = 0
+    option_targets = {}
+    reading_ranges = []
     for index, segment in enumerate(segments):
         label = f"segments[{index}]"
-        require_fields(segment, {"start", "end"}, {"hold_before", "hold_after"}, label)
+        require_fields(segment, {"start", "end"}, {"hold_before", "hold_after", "reading"}, label)
         start = integer(segment["start"], f"{label}.start")
         end = integer(segment["end"], f"{label}.end")
         hold_before = integer(segment.get("hold_before", 0), f"{label}.hold_before")
         hold_after = integer(segment.get("hold_after", 0), f"{label}.hold_after")
         if not previous_end <= start < end <= source_frames:
             raise ValueError(f"{label} must be an ordered, nonoverlapping range within the source")
+        if "reading" in segment:
+            reading = segment["reading"]
+            if not isinstance(reading, str) or reading not in READING_MS:
+                raise ValueError(f"{label}.reading must be one of {sorted(READING_MS)}")
+            minimum = (READING_MS[reading] * fps + 999) // 1000
+            hold_after = max(hold_after, minimum - (end - start) - hold_before)
+            reading_ranges.append((start, end, READING_MS[reading]))
+            if reading == "option":
+                option_targets[end] = (start, output_frames)
         frame_ranges.append((start, end, output_frames + hold_before))
         filters.append(
             f"[source{index}]trim=start_frame={start}:end_frame={end},setpts=PTS-STARTPTS,"
@@ -84,7 +95,16 @@ def compile_timeline(plan):
             "x": integer(click["x"], f"{label}.x"),
             "y": integer(click["y"], f"{label}.y"),
         }
-        if "approach_frame" in click:
+        if frame in option_targets:
+            start, visible_from = option_targets.pop(frame)
+            if previous_frame >= start or "approach_frame" in click:
+                raise ValueError(f"{label}: isolate the open option after the previous tap and omit approach_frame")
+            move_ms = integer(click.get("move_ms", DEFAULT_MOVE_MS), f"{label}.move_ms", 1)
+            approach = mapped["at"] - (move_ms + OPTION_DWELL_MS) / 1000
+            if approach < visible_from / fps:
+                raise ValueError(f"{label}: shorten move_ms or extend the option segment")
+            mapped["approach_at"] = approach
+        elif "approach_frame" in click:
             approach = integer(click["approach_frame"], f"{label}.approach_frame")
             if not previous_frame < approach < frame:
                 raise ValueError(f"{label}.approach_frame must come between clicks")
@@ -93,9 +113,15 @@ def compile_timeline(plan):
             mapped["move_ms"] = integer(click["move_ms"], f"{label}.move_ms", 1)
         if "max_idle_ms" in click:
             mapped["max_idle_ms"] = integer(click["max_idle_ms"], f"{label}.max_idle_ms", 1)
+        allowance = sum(milliseconds for start, end, milliseconds in reading_ranges
+                        if previous_frame < start and end <= frame)
+        if allowance and "max_idle_ms" not in click:
+            mapped["max_idle_ms"] = CURSOR_IDLE_MAX_MS + allowance
         clicks.append(mapped)
         previous_frame = frame
 
+    if option_targets:
+        raise ValueError(f"option segment must end at a click frame: {sorted(option_targets)}")
     check_idle(clicks)
     return {
         "fps": fps,
