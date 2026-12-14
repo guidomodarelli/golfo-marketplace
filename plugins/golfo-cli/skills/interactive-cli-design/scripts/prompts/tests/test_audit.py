@@ -380,6 +380,24 @@ finally:
                                 "node", "--import", preload, LAUNCHER / "demo.mjs", "--fast")
         self.assertTrue({"VIS007", "VIS019", "VIS020", "VIS021"}.issubset(report["passed"]))
 
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_delayed_mode_redraw(self):
+        sys.path.insert(0, str(ENGINEERING / AUDIT.parent))
+        from audit import wait_for_mode
+        from pty_harness import PtyProcess
+        script = """import time
+print('⌃T  manual', end='', flush=True)
+time.sleep(0.35)
+print('\\r⌃T  auto 12s', flush=True)
+"""
+        process = PtyProcess([sys.executable, "-c", script])
+        try:
+            process.expect("manual")
+            self.assertEqual(wait_for_mode(process, "⌃T", "auto")[1:], ("auto", 12))
+            self.assertEqual(wait_for_mode(process, "⌃T", "manual")[1:], ("auto", 12))
+        finally:
+            process.close()
+
     def test_menu_key_parity(self):
         node = """
 Object.defineProperty(process, 'platform', {value: process.argv[1]});

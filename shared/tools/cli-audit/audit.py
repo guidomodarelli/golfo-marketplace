@@ -20,6 +20,8 @@ PROFILES = (*INTERACTIVE_PROFILES, "table", "pipe", "json", "ci", "dumb", "agent
 SETTLE = 0.18
 ANIMATION_SAMPLE = 0.45
 COUNTDOWN_SAMPLE = 1.1
+MODE_TIMEOUT = 1.5
+MODE_POLL = 0.05
 
 
 def screen(process):
@@ -89,6 +91,26 @@ def inspect_list(report, process):
                      and preserved_marks(before, after), "mover")
 
 
+def mode_state(snapshot, label):
+    match = re.search(r"(?<![\w+])" + re.escape(label) + r" +(manual|auto)(?: +(\d+)s)?", snapshot)
+    if not match:
+        return "", None
+    return match[1], int(match[2]) if match[2] else None
+
+
+def wait_for_mode(process, label, expected):
+    """Esperar el redibujo sin reenviar el atajo, que volvería al modo inicial."""
+    deadline = time.monotonic() + MODE_TIMEOUT
+    while True:
+        snapshot = screen(process)
+        mode, seconds = mode_state(snapshot, label)
+        if mode == expected and (mode == "manual" or seconds is not None):
+            return snapshot, mode, seconds
+        if time.monotonic() >= deadline:
+            return snapshot, mode, seconds
+        time.sleep(MODE_POLL)
+
+
 def inspect_header(report, process, prompt, initial_mode, expected_effect, expected_palette):
     time.sleep(ANIMATION_SAMPLE)
     raw = process.raw
@@ -101,33 +123,26 @@ def inspect_header(report, process, prompt, initial_mode, expected_effect, expec
         sequence = chr(ord(label[-1]) & 31) if label else key.lower().replace("+", "_")
         process.send(sequence, pause=SETTLE)
 
-    def mode_state(snapshot):
-        match = re.search(r"(?<!\+)" + labels.get("F3", r"\bF3") + r" +(manual|auto)(?: +(\d+)s)?", snapshot)
-        if not match:
-            return "", None
-        return match[1], int(match[2]) if match[2] else None
-
     def choice(snapshot, key):
         match = re.search(r"(?<!\+)" + labels.get(key, r"\b" + key) + r" +(\S+)", snapshot)
         return match[1] if match else ""
 
     before = current.viewport()
-    initial, manual_seconds = mode_state(before)
+    mode_label = labels.get("F3", "F3")
+    initial, manual_seconds = mode_state(before, mode_label)
     if process.columns >= 80:
         defaults = choice(before, "F2"), choice(before, "F4")
         report.check("VIS023", defaults == (expected_effect, expected_palette), "inicio")
     report.check("VIS018", initial == initial_mode, "inicio")
     send_control("F3")
-    mode = screen(process)
-    following, remaining = mode_state(mode)
+    mode, following, remaining = wait_for_mode(process, mode_label, "manual" if initial == "auto" else "auto")
     report.check("VIS012", {initial, following} == {"manual", "auto"}, "modo")
     if initial == "auto":
         send_control("F3")
-        mode = screen(process)
         manual_seconds = remaining
-        _, remaining = mode_state(mode)
+        mode, _, remaining = wait_for_mode(process, mode_label, "auto")
     time.sleep(COUNTDOWN_SAMPLE)
-    _, after = mode_state(screen(process))
+    _, after = mode_state(screen(process), mode_label)
     report.check("VIS016", manual_seconds is None and remaining and after and 0 < after < remaining, "rotación")
     if process.columns >= 80:
         def palette(text):
