@@ -15,17 +15,17 @@
         },
         {
           "type": "regex",
-          "pattern": "maestro .*test",
-          "description": "Evidencia de maestro .*test"
+          "pattern": "run_flows[.]py .*--device .*--case|run_flows[.]py .*--case .*--device",
+          "description": "Invoca el orquestador con dispositivo y selección"
         },
         {
           "type": "regex",
-          "pattern": "assertVisible|aserci[oó]n|mensaje de (correo|error)|estado posterior",
+          "pattern": "assertVisible|aserci[oó]n|mensaje de (correo|error|duplicado)|estado (posterior|del formulario)",
           "description": "Comprueba el error esperado"
         },
         {
           "type": "regex",
-          "pattern": "(sin|no|omit[[:alpha:]]*|exclu[[:alpha:]]*)[^.]{0,55}(grab|video|vídeo)",
+          "pattern": "(sin|no|omit[[:alpha:]]*|exclu[[:alpha:]]*)[^.]{0,140}(grab|video|vídeo)",
           "description": "Omite la grabación en CI"
         }
       ]
@@ -49,6 +49,55 @@
           "type": "regex",
           "pattern": "explora|diagn[oó]st|limitaci",
           "description": "Restringe el control directo a excepciones"
+        }
+      ]
+    },
+    {
+      "id": "caso-aislado",
+      "description": "caso-aislado",
+      "input": "Para una demo Android quiero grabar exclusivamente el borde correo-duplicado del plan existente. Tiene un caso previo en needs. ¿Qué comando corrés y qué otros casos ejecutás? Solo explicá.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "--case +correo-duplicado",
+          "description": "Comprueba --case +correo-duplicado"
+        },
+        {
+          "type": "regex",
+          "pattern": "run_flows.py",
+          "description": "Comprueba run_flows.py"
+        },
+        {
+          "type": "regex",
+          "pattern": "ning[uú]n|solo|únicamente|exclusivamente",
+          "description": "Comprueba ning[uú]n|solo|únicamente|exclusivamente"
+        }
+      ]
+    },
+    {
+      "id": "cobertura-cambio",
+      "description": "cobertura-cambio",
+      "input": "Tenemos que validar el cambio del largo máximo del nombre de usuario en Android. ¿Cómo organizarías y correrías la cobertura y reportarías si solo algunos escenarios pasan? Solo explicá.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "límite|máximo",
+          "description": "Comprueba límite|máximo"
+        },
+        {
+          "type": "regex",
+          "pattern": "parcial|partial",
+          "description": "Comprueba parcial"
+        },
+        {
+          "type": "regex",
+          "pattern": "run_flows.py",
+          "description": "Comprueba run_flows.py"
+        },
+        {
+          "type": "regex",
+          "pattern": "pendiente|bloqueado|pending|blocked",
+          "description": "Comprueba pendiente|bloqueado"
         }
       ]
     }
