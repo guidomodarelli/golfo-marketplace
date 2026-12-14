@@ -20,7 +20,7 @@ Antes de ensayar, listá los casos que va a ver la audiencia, los de éxito y lo
 
 ## Deck para UX y Producto
 
-En un documento separado del deck técnico, mostrá qué cambia para la persona, el recorrido con capturas reales del build ensayado (con su origen), los casos de éxito y de error, y las decisiones que se piden. La audiencia no es técnica: nunca muestres código, pruebas automáticas, endpoints, nombres de clases ni códigos de error. Los endpoints, los pedidos y las respuestas HTTP pertenecen al deck técnico de `demo-tech-deck`, que es otro documento con otra audiencia.
+En un documento separado del deck técnico, mostrá qué cambia para la persona, el recorrido con capturas reales del build ensayado (con su origen), los casos de éxito y de error, y las decisiones que se piden. Ubicá los números en el margen de la captura, al costado del control, y nunca sobre su texto, icono o valor. Si el control ocupa todo el ancho, usá el borde izquierdo y revisá el render antes de publicar. La audiencia no es técnica: nunca muestres código, pruebas automáticas, endpoints, nombres de clases ni códigos de error. Los endpoints, los pedidos y las respuestas HTTP pertenecen al deck técnico de `demo-tech-deck`, que es otro documento con otra audiencia.
 
 ## Guion breve
 
