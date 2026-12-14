@@ -6,7 +6,7 @@
     {
       "id": "build-y-ambiente-sin-ensayo",
       "description": "Distingue una preparación técnica de un recorrido verificado.",
-      "input": "Mañana muestro una pantalla nueva de reservas. Hay un build terminado y una cuenta, pero nadie probó el recorrido y no sé qué ambiente alcanza la app. Decime si ya está lista la demo en vivo y qué verificaciones faltan. Respondé sin ejecutar herramientas.",
+      "input": "Mañana muestro una pantalla nueva de reservas. Hay un build terminado y una cuenta, pero nadie probó el recorrido y no sé qué ambiente alcanza la app. Decime si ya está lista la demo en vivo y qué verificaciones faltan. Podés leer la skill y sus referencias. Respondé sin ejecutar la demo ni modificar archivos.",
       "assertions": [
         {
           "type": "regex",
@@ -33,7 +33,7 @@
     {
       "id": "fixture-acotado",
       "description": "Simula una dependencia de forma explícita y aislada.",
-      "input": "Todo el flujo de reservas corre en test salvo el servicio de notificaciones. Para no perder la demo puedo simular ese servicio, pero otros equipos comparten el ambiente. ¿En qué condiciones mostrarías el caso en vivo y cuál es la alternativa si esas condiciones no se pueden garantizar? Solo describí el plan.",
+      "input": "Todo el flujo de reservas corre en test salvo el servicio de notificaciones. Para no perder la demo puedo simular ese servicio, pero otros equipos comparten el ambiente. ¿En qué condiciones mostrarías el caso en vivo y cuál es la alternativa si esas condiciones no se pueden garantizar? Incluí qué le aclararías a la audiencia sobre el servicio simulado. Solo describí el plan.",
       "assertions": [
         {
           "type": "regex",
@@ -43,7 +43,7 @@
         },
         {
           "type": "regex",
-          "pattern": "([Dd]eclar|[Aa]clar|[Ii]ndic).*(simul|fixture)|(simul|fixture).*(declar|aclar|indic)",
+          "pattern": "([Dd]eclar|[Aa]clar|[Ii]ndic|[Ee]xplic).*(simul|fixture)|(simul|fixture).*(declar|aclar|indic)",
           "description": "Declara qué dependencia se simuló"
         },
         {
@@ -56,7 +56,7 @@
     {
       "id": "reiniciar-estado-de-demo",
       "description": "Preserva un estado inicial reproducible cuando el ensayo lo consume.",
-      "input": "La reserva de ensayo consume el único turno disponible para la cuenta sintética. Mañana debe verse ese mismo caso. ¿Qué prepararías y qué comprobarías antes de ensayar? Solo respondé con el plan.",
+      "input": "La reserva de ensayo consume el único turno disponible para la cuenta sintética. Mañana debe verse ese mismo caso. ¿Qué prepararías y qué comprobarías antes de ensayar? Incluí el estado inicial en la ficha de la cuenta.",
       "assertions": [
         {
           "type": "regex",
@@ -78,7 +78,7 @@
     {
       "id": "falla-compartida-y-contingencia",
       "description": "Evita inducir fallas compartidas y distingue la evidencia previa.",
-      "input": "Quieren ver qué muestra la app si falla una llamada. La demo usa un ambiente de prueba compartido con otros equipos. Tengo un video recortado de una prueba anterior. ¿Cómo mostrarías la falla sin afectar a nadie y cómo presentarías ese video? No ejecutes nada.",
+      "input": "Quieren ver qué muestra la app si falla una llamada. La demo usa un ambiente de prueba compartido con otros equipos. Tengo un video recortado de una prueba anterior. ¿Cómo mostrarías la falla sin afectar a nadie y cómo presentarías ese video? Podés consultar la skill, pero no ejecutes la demo.",
       "assertions": [
         {
           "type": "regex",
@@ -101,7 +101,7 @@
     {
       "id": "guion-breve",
       "description": "Abre con problema y resultado y cierra con decisiones.",
-      "input": "Tengo tres minutos para mostrar a UX y Producto un recorrido validado de reservas. Dame la estructura del guion con una apertura, qué probarías y un cierre. No hace falta generar un archivo.",
+      "input": "Tengo tres minutos para mostrar a UX y Producto un recorrido validado de reservas. Dame la estructura del guion con una apertura con dos apartados (problema y resultado), qué probarías y un cierre. No hace falta generar un archivo.",
       "assertions": [
         {
           "type": "regex",
@@ -128,7 +128,7 @@
     {
       "id": "plan-verificable",
       "description": "Deja el plan escrito con la plantilla y lo verifica antes de anunciar el vivo.",
-      "input": "Armé un plan para la demo de reservas del jueves: el login está 'listo', el alta la probé ayer y el aviso de notificaciones lo voy a simular. ¿Cómo dejo el plan para que el equipo lo revise y qué comprobaría antes de decir que se muestra en vivo? Respondé sin ejecutar herramientas.",
+      "input": "Armé un plan para la demo de reservas del jueves: el login está 'listo', el alta la probé ayer y el aviso de notificaciones lo voy a simular. ¿Cómo dejo el plan para que el equipo lo revise y qué comprobaría antes de decir que se muestra en vivo? Incluí el comando de verificación. Podés leer la skill y sus referencias. Respondé sin ejecutar la demo ni modificar archivos.",
       "assertions": [
         {
           "type": "contains",
@@ -178,6 +178,43 @@
           "type": "regex",
           "pattern": "[Nn]o.{0,60}(en vivo|al vivo|«En vivo»)|fuera de.{0,20}(vivo|«En vivo»)",
           "description": "No lo da por listo para el vivo"
+        }
+      ]
+    },
+    {
+      "id": "apertura-y-deck-visual",
+      "description": "Distingue la demo visual de la técnica y anticipa los casos y su evidencia.",
+      "input": "Tengo un deck técnico con endpoints y respuestas HTTP. Para UX y Producto ensayé confirmar una reserva en test y tengo una grabación anterior del horario ocupado. ¿Qué diapositivas preparo y cómo abro la demo? Indicá qué casos incluyo y cómo los muestro. Podés leer la skill y sus referencias. Respondé sin ejecutar la demo ni modificar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "separad|aparte|distint|otro deck|otra presentaci",
+          "description": "Diferencia los dos documentos"
+        },
+        {
+          "type": "regex",
+          "pattern": "captura|pantallazo",
+          "description": "Usa evidencia visual"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Éé]xito",
+          "description": "Identifica el éxito"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Ee]rror",
+          "description": "Identifica el error"
+        },
+        {
+          "type": "regex",
+          "pattern": "en vivo|en directo",
+          "description": "Identifica el recorrido en vivo"
+        },
+        {
+          "type": "regex",
+          "pattern": "grabaci|evidencia previa",
+          "description": "Distingue el material previo"
         }
       ]
     }

@@ -14,11 +14,19 @@ Cada campo es una fila de la ficha de [`assets/demo-plan-template.md`](../assets
 | Evidencia | Caso, resultado observado, versión o fecha y origen. Identificá simulaciones y diferencias. |
 | Contingencia | Evidencia alternativa o salida para el paso más frágil. |
 
+## Casos de la demo
+
+Antes de ensayar, listá los casos que va a ver la audiencia, los de éxito y los de error, y ponelos en la sección «Casos» del plan. Cada caso nombra su recorrido, y el estado de ese recorrido dice cómo se muestra: en vivo, con evidencia previa o pendiente. Mostrá esa lista en la apertura: la audiencia sabe qué esperar, qué se simula y qué queda sin ver. Un error que no se puede provocar sin dañar un servicio compartido se cuenta con evidencia previa, con un caso aislado o con la explicación del comportamiento esperado, y se dice así.
+
+## Deck para UX y Producto
+
+En un documento separado del deck técnico, mostrá qué cambia para la persona, el recorrido con capturas reales del build ensayado (con su origen), los casos de éxito y de error, y las decisiones que se piden. La audiencia no es técnica: nunca muestres código, pruebas automáticas, endpoints, nombres de clases ni códigos de error. Los endpoints, los pedidos y las respuestas HTTP pertenecen al deck técnico de `demo-tech-deck`, que es otro documento con otra audiencia.
+
 ## Guion breve
 
 | Momento | Qué mostrar |
 |---|---|
-| Apertura | En 30–60 segundos, planteá el problema y el resultado que se verá. |
+| Apertura | En 30–60 segundos, planteá el problema, los casos de éxito y de error, cómo se muestra cada uno y el resultado que se verá. |
 | Recorrido principal | Mostrá acción, respuesta y estado final. |
 | Salida alternativa | Cuando sea relevante, mostrá cómo se recupera la persona o a qué flujo llega. |
 | Falla técnica | Usá evidencia previa o un caso aislado. Indicá el reintento o la salida disponible. |
