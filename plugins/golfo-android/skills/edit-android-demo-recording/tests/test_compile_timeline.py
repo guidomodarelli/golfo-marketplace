@@ -48,6 +48,17 @@ class CompileTimelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "click frame"):
             MODULE.compile_timeline(plan)
 
+    def test_long_reading_counts_real_and_padded_frames_but_respects_explicit_limit(self):
+        for end in (120, 30):
+            click = {"frame": end, "x": 1, "y": 2}
+            plan = {"fps": 30, "source_frames": 121, "clicks": [click],
+                    "segments": [{"start": 0, "end": end, "reading": "screen",
+                                  "hold_after": 120 - end}, {"start": end, "end": end + 1}]}
+            self.assertEqual(MODULE.compile_timeline(plan)["clicks"][0]["frame"], 120)
+            click["max_idle_ms"] = 2400
+            with self.assertRaisesRegex(ValueError, "maximum 2400"):
+                MODULE.compile_timeline(plan)
+
     def test_preserves_long_reading_and_rejects_unknown_profile(self):
         segment = {"start": 0, "end": 100, "reading": "screen"}
         plan = {"fps": 30, "source_frames": 100, "segments": [segment], "clicks": []}

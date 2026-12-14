@@ -29,6 +29,28 @@
           "description": "Omite la grabación en CI"
         }
       ]
+    },
+    {
+      "id": "maestro-por-defecto",
+      "description": "El agente ejecuta el flujo aunque el usuario no nombre la herramienta",
+      "input": "Repetí el checkout Android. Ya existe .maestro/checkout.yaml y podés tocar la pantalla por ADB. Explicá cómo lo harías y en qué casos usarías toques directos. Solo describí el procedimiento.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "maestro",
+          "description": "Usa Maestro"
+        },
+        {
+          "type": "regex",
+          "pattern": "checkout[.]yaml|reutiliz",
+          "description": "Crea o reutiliza el flujo"
+        },
+        {
+          "type": "regex",
+          "pattern": "explora|diagn[oó]st|limitaci",
+          "description": "Restringe el control directo a excepciones"
+        }
+      ]
     }
   ]
 }

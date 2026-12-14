@@ -16,15 +16,15 @@ what the delivery promises:
 - ribbon `none`: no ribbon on the corner;
 - `--source <video before finish_demo.py>` makes the ribbon verdict definitive: each
   sample is compared with `BAND_OPACITY * band + (1 - BAND_OPACITY) * source pixel`
-  (for `none`, with the source pixel itself). Without it, when the screen beside the band
-  is the band's color the pixels cannot tell a ribbon from that screen, and the check is
-  `inconclusive` (it passes with a warning; the provenance mark is still required);
+  (for `none`, with the source pixel itself).
+- cursor: the source must match the -CURSOR stage fingerprint and differ visibly
+  from the sibling -RECORTE.mp4 on the first frame;
 - no audio track, size inside `DELIVERY_BOX` (unless `--keep-size`) and under `--max-mb`.
 
 stdout is a JSON report with every check; progress goes to stderr. If it fails, redo
 the finishing with `finish_demo.py`: never patch the video by hand.
 
-Usage: verify_demo.py <final> --ribbon mock|e2e|none [--source <video>] [--keep-size]
+Usage: verify_demo.py <final> --ribbon mock|e2e|none --source <video> [--keep-size]
                       [--max-mb 10] [--repo <app checkout> | --no-commit] [--no-title]
 Exit codes: 0 valid, 1 invalid delivery, 64 invalid arguments.
 """
@@ -53,10 +53,10 @@ from constants import (
     VERIFY_SAMPLE_FRAMES,
 )
 from demo_ribbon import BAND_OPACITY, RIBBON_STYLES, RIBBON_VERSION, ribbon_geometry
-from constants import NO_COMMIT
+from constants import NO_COMMIT, STAGE_CURSOR, STAGE_CUT
 from demo_commit import commit_file_tag, resolve_commit
 from finish_demo import BYTES_PER_MB, NO_RIBBON, fit_box
-from skill_version import installed_skill_version, parse_provenance
+from skill_version import cursor_digest, installed_skill_version, parse_provenance
 from terminal_style import StepPrinter, UsageParser
 
 
@@ -250,7 +250,7 @@ def ribbon_checks(video, info, ribbon, source=None):
         under = corner_samples(source, source_info, scale=True)
     inconclusive_detail = ("inconclusivo: la pantalla junto a la banda es del color de la cinta "
                            "y los píxeles no distinguen una cinta de esa pantalla; pasá --source "
-                           "con el video anterior a finish_demo.py (etapa -CURSOR o -RECORTE)")
+                           "con el video anterior a finish_demo.py (etapa -CURSOR)")
     if ribbon == NO_RIBBON:
         found = [mode for mode in sorted(RIBBON_STYLES)
                  if judge_corner(samples, mode)["share"] >= VERIFY_BLEND_MATCH_SHARE]
@@ -363,7 +363,38 @@ def delivery_checks(video, info, keep_size, max_mb):
     return results
 
 
+CURSOR_CHANNEL_DELTA = 64
+MIN_CURSOR_CHANNELS = 24
+
+
+def cursor_check(video, source):
+    """Check the rendered input and visible changes relative to the unadorned cut."""
+    mark = parse_provenance(probe(video)["comment"]) or {}
+    fingerprint = cursor_digest(source)
+    if not fingerprint or mark.get("cursor_sha256") != fingerprint:
+        return check("cursor", False, "usá el mismo -CURSOR.mp4 en finish_demo.py y --source")
+    source = Path(source)
+    cut = source.with_name(source.stem[:-len(STAGE_CURSOR)] + STAGE_CUT + ".mp4")
+    if not cut.is_file():
+        return check("cursor", False, f"falta la base sin cursor: {cut.name}")
+    info = probe(source)
+    width, height = info["width"], info["height"]
+    # The pointer must be visible from the first frame. Ignore small encoding differences.
+    rendered = read_frame(source, 0, width, height)
+    base = read_frame(cut, 0, width, height, scale=True)
+    changed = sum(abs(left - right) >= CURSOR_CHANNEL_DELTA for left, right in zip(rendered, base))
+    return check("cursor", changed >= MIN_CURSOR_CHANNELS,
+                 f"{changed} canales con contraste frente al recorte; revisá la flecha del paso 3")
+
+
 def verify(video, ribbon, keep_size=False, max_mb=GITHUB_VIDEO_LIMIT_MB, source=None,
+           commit_info=None, expect_title=True):
+    """Validate the complete delivery including the mandatory cursor stage."""
+    return verify_media(video, ribbon, keep_size, max_mb, source, commit_info, expect_title) + [
+        cursor_check(video, source)]
+
+
+def verify_media(video, ribbon, keep_size=False, max_mb=GITHUB_VIDEO_LIMIT_MB, source=None,
            commit_info=None, expect_title=True):
     """List of checks of a delivery; every one must be ok. `source` is the video before
     `finish_demo.py`: with it the ribbon checks compare against its pixels.
@@ -384,7 +415,7 @@ def main(argv=None):
     parser.add_argument("--ribbon", choices=[*sorted(RIBBON_STYLES), NO_RIBBON], required=True,
                         help="the ribbon the delivery must carry")
     parser.add_argument("--source", type=Path,
-                        help="the video before finish_demo.py (-CURSOR or -RECORTE stage): "
+                        help="the video before finish_demo.py (-CURSOR stage): "
                              "compares the ribbon with its pixels, a definitive verdict even "
                              "over a screen of the ribbon's color")
     parser.add_argument("--keep-size", action="store_true",

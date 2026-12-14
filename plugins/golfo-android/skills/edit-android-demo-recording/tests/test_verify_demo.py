@@ -26,6 +26,16 @@ def make_source(path, width, height, audio=False, pattern="color=c=0x808080:s={s
     subprocess.run(command, check=True)
 
 
+def cursor_fixture(directory, name):
+    """Render a contrasting pointer over the first frame of the fixture."""
+    cut = directory / f"{name}-RECORTE.mp4"
+    source = directory / f"{name}-CURSOR.mp4"
+    make_source(cut, 360, 720)
+    subprocess.run(["ffmpeg", "-v", "error", "-i", str(cut), "-vf",
+                    "drawbox=x=50:y=90:w=10:h=15:color=white:t=fill", str(source)], check=True)
+    return source
+
+
 def failed_ids(checks):
     return {item["id"] for item in checks if not item["ok"]}
 
@@ -69,14 +79,14 @@ class VerifyDeliveryTests(unittest.TestCase):
 
     def test_a_delivery_finished_by_finish_demo_passes_for_each_ribbon(self):
         for ribbon in ("mock", "e2e", "none"):
-            checks = verify_demo.verify(self.delivery[ribbon], ribbon, expect_title=False)
+            checks = verify_demo.verify_media(self.delivery[ribbon], ribbon, expect_title=False)
             self.assertEqual(failed_ids(checks), set(), (ribbon, checks))
 
     def test_a_translucent_ribbon_passes_over_a_busy_screen(self):
         busy_source, busy = self.root / "busy-source.mp4", self.root / "busy.mp4"
         make_source(busy_source, 1080, 2400, pattern="testsrc2=s={size}:r=30")
         finish_demo.finish(busy_source, busy, "mock", font_file=self.font, minimum_ssim=0)
-        self.assertEqual(failed_ids(verify_demo.verify(busy, "mock", expect_title=False)), set())
+        self.assertEqual(failed_ids(verify_demo.verify_media(busy, "mock", expect_title=False)), set())
 
     def test_an_opaque_ribbon_fails_the_translucency_check(self):
         opaque = self.root / "opaque.mp4"
@@ -85,7 +95,7 @@ class VerifyDeliveryTests(unittest.TestCase):
         try:
             for ribbon in ("mock", "e2e"):
                 finish_demo.finish(self.source, opaque, ribbon, font_file=self.font)
-                checks = verify_demo.verify(opaque, ribbon, expect_title=False)
+                checks = verify_demo.verify_media(opaque, ribbon, expect_title=False)
                 self.assertEqual(failed_ids(checks), {"ribbon_translucent"}, (ribbon, checks))
         finally:
             demo_ribbon.BAND_OPACITY = translucent_opacity
@@ -95,50 +105,50 @@ class VerifyDeliveryTests(unittest.TestCase):
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(self.source), "-vf",
                         "drawbox=x=290:y=0:w=70:h=60:color=0xF59E0B:t=fill",
                         "-pix_fmt", "yuv420p", str(by_hand)], check=True)
-        checks = verify_demo.verify(by_hand, "mock", expect_title=False)
+        checks = verify_demo.verify_media(by_hand, "mock", expect_title=False)
         self.assertEqual(failed_ids(checks), {"provenance", "ribbon_translucent"})
 
     def test_a_video_whose_mark_was_stripped_fails_the_provenance_check(self):
         stripped = self.root / "stripped.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(self.delivery["mock"]), "-c", "copy",
                         "-map_metadata", "-1", str(stripped)], check=True)
-        self.assertEqual(failed_ids(verify_demo.verify(stripped, "mock", expect_title=False)), {"provenance"})
+        self.assertEqual(failed_ids(verify_demo.verify_media(stripped, "mock", expect_title=False)), {"provenance"})
 
     def test_a_ribbon_older_than_the_current_version_fails(self):
         old = self.root / "old.mp4"
         mark = f"golfo-demo skill=1.0.0 ribbon=mock ribbon_version={demo_ribbon.RIBBON_VERSION - 1}"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(self.delivery["mock"]), "-c", "copy",
                         "-metadata", f"comment={mark}", str(old)], check=True)
-        self.assertEqual(failed_ids(verify_demo.verify(old, "mock", expect_title=False)), {"ribbon_version"})
+        self.assertEqual(failed_ids(verify_demo.verify_media(old, "mock", expect_title=False)), {"ribbon_version"})
 
     def test_the_wrong_ribbon_fails_in_both_directions(self):
-        self.assertEqual(failed_ids(verify_demo.verify(self.delivery["mock"], "e2e", expect_title=False)),
+        self.assertEqual(failed_ids(verify_demo.verify_media(self.delivery["mock"], "e2e", expect_title=False)),
                          {"ribbon_mark", "ribbon_corner"})
-        self.assertEqual(failed_ids(verify_demo.verify(self.delivery["e2e"], "mock", expect_title=False)),
+        self.assertEqual(failed_ids(verify_demo.verify_media(self.delivery["e2e"], "mock", expect_title=False)),
                          {"ribbon_mark", "ribbon_corner"})
-        self.assertEqual(failed_ids(verify_demo.verify(self.delivery["none"], "mock", expect_title=False)),
+        self.assertEqual(failed_ids(verify_demo.verify_media(self.delivery["none"], "mock", expect_title=False)),
                          {"ribbon_mark", "ribbon_corner"})
 
     def test_none_fails_when_the_delivery_has_a_ribbon(self):
-        self.assertEqual(failed_ids(verify_demo.verify(self.delivery["mock"], "none", expect_title=False)),
+        self.assertEqual(failed_ids(verify_demo.verify_media(self.delivery["mock"], "none", expect_title=False)),
                          {"ribbon_mark", "no_ribbon"})
 
     def test_audio_fails(self):
         with_audio, delivery = self.root / "audio-source.mp4", self.root / "audio.mp4"
         make_source(with_audio, 360, 720, audio=True)
         finish_demo.finish(with_audio, delivery, "mock", font_file=self.font)
-        self.assertEqual(failed_ids(verify_demo.verify(delivery, "mock", expect_title=False)), {"no_audio"})
+        self.assertEqual(failed_ids(verify_demo.verify_media(delivery, "mock", expect_title=False)), {"no_audio"})
 
     def test_a_video_over_the_delivery_box_fails_unless_keep_size(self):
         large_source, large = self.root / "large-source.mp4", self.root / "large.mp4"
         make_source(large_source, 1080, 2400)
         finish_demo.finish(large_source, large, "mock", font_file=self.font, box=None,
                            minimum_ssim=0)
-        self.assertEqual(failed_ids(verify_demo.verify(large, "mock", expect_title=False)), {"size_box"})
-        self.assertEqual(failed_ids(verify_demo.verify(large, "mock", keep_size=True, expect_title=False)), set())
+        self.assertEqual(failed_ids(verify_demo.verify_media(large, "mock", expect_title=False)), {"size_box"})
+        self.assertEqual(failed_ids(verify_demo.verify_media(large, "mock", keep_size=True, expect_title=False)), set())
 
     def test_a_video_over_the_size_limit_fails(self):
-        self.assertEqual(failed_ids(verify_demo.verify(self.delivery["mock"], "mock", max_mb=0.00001, expect_title=False)),
+        self.assertEqual(failed_ids(verify_demo.verify_media(self.delivery["mock"], "mock", max_mb=0.00001, expect_title=False)),
                          {"size_mb"})
 
 
@@ -176,38 +186,38 @@ class CommitAndTitleTests(unittest.TestCase):
     def test_a_delivery_with_commit_and_title_card_passes_over_a_busy_screen(self):
         for ribbon in ("mock", "e2e"):
             for source in (None, self.source):
-                checks = verify_demo.verify(self.delivery[ribbon], ribbon, source=source,
+                checks = verify_demo.verify_media(self.delivery[ribbon], ribbon, source=source,
                                             commit_info=self.COMMIT)
                 self.assertEqual(failed_ids(checks), set(), (ribbon, source, checks))
-        ids = {item["id"] for item in verify_demo.verify(self.delivery["mock"], "mock",
+        ids = {item["id"] for item in verify_demo.verify_media(self.delivery["mock"], "mock",
                                                          source=self.source,
                                                          commit_info=self.COMMIT)}
         self.assertTrue({"commit_mark", "commit_file_name", "title_card", "title_duration"} <= ids)
 
     def test_another_commit_a_dirty_checkout_or_none_fail_the_commit_mark(self):
         other = {"commit": "def5678", "dirty": False}
-        self.assertEqual(failed_ids(verify_demo.verify(self.delivery["mock"], "mock",
+        self.assertEqual(failed_ids(verify_demo.verify_media(self.delivery["mock"], "mock",
                                                        commit_info=other)), {"commit_mark"})
         dirty = {**self.COMMIT, "dirty": True}
-        self.assertEqual(failed_ids(verify_demo.verify(self.delivery["mock"], "mock",
+        self.assertEqual(failed_ids(verify_demo.verify_media(self.delivery["mock"], "mock",
                                                        commit_info=dirty)), {"commit_mark"})
-        self.assertEqual(failed_ids(verify_demo.verify(self.delivery["mock"], "mock")),
+        self.assertEqual(failed_ids(verify_demo.verify_media(self.delivery["mock"], "mock")),
                          {"commit_mark"})
 
     def test_a_renamed_delivery_fails_the_file_name_check(self):
         renamed = self.root / "renamed.mp4"
         shutil.copyfile(self.delivery["e2e"], renamed)
-        self.assertEqual(failed_ids(verify_demo.verify(renamed, "e2e", commit_info=self.COMMIT)),
+        self.assertEqual(failed_ids(verify_demo.verify_media(renamed, "e2e", commit_info=self.COMMIT)),
                          {"commit_file_name"})
 
     def test_title_card_expectations(self):
-        self.assertEqual(failed_ids(verify_demo.verify(self.delivery["mock"], "mock",
+        self.assertEqual(failed_ids(verify_demo.verify_media(self.delivery["mock"], "mock",
                                                        commit_info=self.COMMIT,
                                                        expect_title=False)), {"title_card"})
         shorter = self.root / "short-source.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(self.source), "-frames:v", "6",
                         "-pix_fmt", "yuv420p", str(shorter)], check=True)
-        self.assertIn("title_duration", failed_ids(verify_demo.verify(
+        self.assertIn("title_duration", failed_ids(verify_demo.verify_media(
             self.delivery["mock"], "mock", source=shorter, commit_info=self.COMMIT)))
 
 
@@ -239,28 +249,28 @@ class ScreenOfTheRibbonColorTests(unittest.TestCase):
 
     def test_no_ribbon_over_a_blue_screen_passes_with_and_without_the_source(self):
         source, delivery = self.finished("blue-none", "0x2196F3", "none")
-        self.assertEqual(failed_ids(verify_demo.verify(delivery, "none", source=source, expect_title=False)), set())
-        checks = verify_demo.verify(delivery, "none", expect_title=False)
+        self.assertEqual(failed_ids(verify_demo.verify_media(delivery, "none", source=source, expect_title=False)), set())
+        checks = verify_demo.verify_media(delivery, "none", expect_title=False)
         self.assertEqual(failed_ids(checks), set(), checks)
         self.assertTrue(next(item for item in checks if item["id"] == "no_ribbon")["inconclusive"])
 
     def test_a_translucent_ribbon_over_a_similar_header_passes_with_the_source(self):
         source, delivery = self.finished("header-e2e", "0x1E50C8", "e2e")
-        self.assertEqual(failed_ids(verify_demo.verify(delivery, "e2e", source=source, expect_title=False)), set())
+        self.assertEqual(failed_ids(verify_demo.verify_media(delivery, "e2e", source=source, expect_title=False)), set())
 
     def test_the_same_ribbon_is_inconclusive_without_the_source(self):
         _, delivery = self.finished("header-e2e-alone", "0x1E50C8", "e2e")
-        checks = verify_demo.verify(delivery, "e2e", expect_title=False)
+        checks = verify_demo.verify_media(delivery, "e2e", expect_title=False)
         self.assertEqual(failed_ids(checks), set(), checks)
         self.assertEqual({item["id"] for item in checks if item.get("inconclusive")},
                          {"ribbon_corner", "ribbon_translucent"})
 
     def test_the_source_still_catches_an_opaque_ribbon_and_a_ribbon_on_none(self):
         source, opaque = self.finished("gray-opaque", "0x808080", "mock", opacity=1.0)
-        self.assertEqual(failed_ids(verify_demo.verify(opaque, "mock", source=source, expect_title=False)),
+        self.assertEqual(failed_ids(verify_demo.verify_media(opaque, "mock", source=source, expect_title=False)),
                          {"ribbon_translucent"})
         _, translucent = self.finished("gray-mock", "0x808080", "mock")
-        self.assertEqual(failed_ids(verify_demo.verify(translucent, "none", source=source, expect_title=False)),
+        self.assertEqual(failed_ids(verify_demo.verify_media(translucent, "none", source=source, expect_title=False)),
                          {"ribbon_mark", "no_ribbon"})
 
     def test_a_ribbon_drawn_by_hand_over_a_distinct_screen_fails_with_the_source(self):
@@ -269,11 +279,13 @@ class ScreenOfTheRibbonColorTests(unittest.TestCase):
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(source), "-vf",
                         "drawbox=x=290:y=0:w=70:h=60:color=0x1D4ED8:t=fill",
                         "-pix_fmt", "yuv420p", str(by_hand)], check=True)
-        self.assertEqual(failed_ids(verify_demo.verify(by_hand, "e2e", source=source, expect_title=False)),
+        self.assertEqual(failed_ids(verify_demo.verify_media(by_hand, "e2e", source=source, expect_title=False)),
                          {"provenance", "ribbon_translucent"})
 
     def test_the_source_option_reaches_the_command_line(self):
-        source, delivery = self.finished("cli", "0x2196F3", "none")
+        source = cursor_fixture(self.root, "cli")
+        delivery = self.root / "cli.mp4"
+        finish_demo.finish(source, delivery, "none", font_file=self.font)
         completed = subprocess.run(
             [sys.executable, str(SCRIPTS / "verify_demo.py"), str(delivery), "--ribbon", "none",
              "--source", str(source), "--no-commit", "--no-title"], capture_output=True, text=True,
@@ -288,8 +300,7 @@ class CommandLineTests(unittest.TestCase):
     def setUpClass(cls):
         cls.directory = tempfile.TemporaryDirectory()
         cls.root = Path(cls.directory.name)
-        source = cls.root / "source.mp4"
-        make_source(source, 360, 720)
+        cls.source = source = cursor_fixture(cls.root, "valid")
         cls.valid = cls.root / "valid.mp4"
         finish_demo.finish(source, cls.valid, "mock", font_file=demo_ribbon.find_bold_font())
 
@@ -304,13 +315,23 @@ class CommandLineTests(unittest.TestCase):
                               capture_output=True, text=True, env=environment)
 
     def test_valid_delivery_exits_zero_with_json_on_stdout_and_plain_progress_on_stderr(self):
-        completed = self.run_script(self.valid, "--ribbon", "mock")
+        completed = self.run_script(self.valid, "--ribbon", "mock", "--source", self.source)
         self.assertEqual(completed.returncode, 0, completed.stderr)
         report = json.loads(completed.stdout)
         self.assertTrue(report["ok"])
         self.assertIn("ribbon_translucent", {item["id"] for item in report["checks"]})
         self.assertNotIn("\033[", completed.stderr)
         self.assertIn("[2/2]", completed.stderr)
+
+    def test_no_cursor_or_unchanged_cut_fails_delivery(self):
+        self.assertEqual(self.run_script(self.valid, "--ribbon", "mock").returncode, 1)
+        source = self.root / "unchanged-CURSOR.mp4"
+        source.write_bytes((self.root / "valid-RECORTE.mp4").read_bytes())
+        (self.root / "unchanged-RECORTE.mp4").write_bytes(source.read_bytes())
+        video = self.root / "unchanged.mp4"
+        finish_demo.finish(source, video, "none")
+        self.assertEqual(failed_ids(verify_demo.verify(video, "none", source=source,
+                                                       expect_title=False)), {"cursor"})
 
     def test_invalid_delivery_exits_one_with_an_actionable_message(self):
         completed = self.run_script(self.valid, "--ribbon", "e2e")

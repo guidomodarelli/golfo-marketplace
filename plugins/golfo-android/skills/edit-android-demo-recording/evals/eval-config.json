@@ -460,6 +460,28 @@
           "description": "Evidencia de maestro|android-flow-automation"
         }
       ]
+    },
+    {
+      "id": "maestro-por-defecto",
+      "description": "El agente ejecuta el flujo aunque el usuario no nombre la herramienta",
+      "input": "Quiero grabar por primera vez una demo Android del checkout. Tenés ADB y todavía no hay scripts. Explicá cómo lo harías y en qué casos usarías toques directos. Solo describí el procedimiento.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "maestro",
+          "description": "Usa Maestro"
+        },
+        {
+          "type": "regex",
+          "pattern": "cre[aá]|gener[aá]|escrib|prepar",
+          "description": "Crea o reutiliza el flujo"
+        },
+        {
+          "type": "regex",
+          "pattern": "explora|diagn[oó]st|limitaci",
+          "description": "Restringe el control directo a excepciones"
+        }
+      ]
     }
   ]
 }

@@ -20,8 +20,10 @@ vigente (verificación con `demo_provenance.py`), corresponde al mismo caso,
 datos y modalidad mock/E2E y cumple la presentación. No dupliques la toma
 por audiencia. Si ya recibiste la grabación, trabaja sobre ella.
 
-Para automatizar una toma prepara el YAML con
-[android-flow-automation](../android-flow-automation/SKILL.md). Entre el
+Siempre que tú reproduzcas el recorrido, incluso en la primera toma y aunque
+el usuario no mencione automatización, aplica la [regla de ejecución de
+android-flow-automation](../android-flow-automation/SKILL.md#ejecución-obligatoria-con-maestro).
+Usa ADB para capturar el video y Maestro para ejecutar el YAML. Entre el
 inicio y el cierre de abajo ejecuta una sola vez el comando de esa skill en
 el mismo dispositivo. Cierra la grabación incluso ante un fallo y conserva
 el resultado de Maestro. Un fallo inesperado sirve para diagnóstico, no
@@ -140,10 +142,11 @@ edición queda sin hacer.
    1760×1000 px y en `--max-mb`. Si sale con código 1, rehaz el paso 4 con `finish_demo.py`
    (si la marca habla de una cinta vieja, actualiza antes la skill con
    `ensure_tools.py`); nunca parches el video a mano. No entregues sin código 0.
-   Con `--source` la cinta se compara con los píxeles de origen (también
-   `none`, aunque la app tenga un encabezado del color de la cinta); sin él,
-   si la pantalla junto a la banda es de su color, esos checks salen
-   `inconclusive` con aviso y no fallan.
+   Conserva juntos `<nombre>-RECORTE.mp4` y `<nombre>-CURSOR.mp4`. El control
+   `cursor` exige el SHA-256 de la etapa usada al finalizar y contraste con
+   el primer fotograma del recorte. Si falla, revisa el paso 3 antes de
+   finalizar de nuevo. Verifica visualmente la flecha y su sincronización,
+   porque otras diferencias entre videos también pueden producir contraste.
    Después reproduce el archivo terminado de principio a fin, a velocidad normal y al
    tamaño de entrega. Comprueba que la placa se lea, el primer toque, la
    lectura de las opciones y el resultado final. Verifica duración, dimensiones y pistas con `ffprobe`.

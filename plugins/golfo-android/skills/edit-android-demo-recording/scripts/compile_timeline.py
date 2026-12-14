@@ -67,7 +67,8 @@ def compile_timeline(plan):
                 raise ValueError(f"{label}.reading must be one of {sorted(READING_MS)}")
             minimum = (READING_MS[reading] * fps + 999) // 1000
             hold_after = max(hold_after, minimum - (end - start) - hold_before)
-            reading_ranges.append((start, end, READING_MS[reading]))
+            visible_frames = end - start + hold_before + hold_after
+            reading_ranges.append((start, end, (visible_frames * 1000 + fps - 1) // fps))
             if reading == "option":
                 option_targets[end] = (start, output_frames)
         frame_ranges.append((start, end, output_frames + hold_before))

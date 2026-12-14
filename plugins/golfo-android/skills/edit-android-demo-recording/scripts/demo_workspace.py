@@ -6,7 +6,7 @@ left in a temporary folder:
     <Documents>/Demos Android/<name>/
         <name>-ORIGINAL.mp4   copy of the recording, never edited
         <name>-RECORTE.mp4    cuts, no loading screens, no audio
-        <name>-CURSOR.mp4     the cut with the HyperFrames cursor (optional)
+        <name>-CURSOR.mp4     the cut with the HyperFrames cursor
         <name>-FINAL-<commit>.mp4  title card, ribbon and GitHub compression
                                    (finish_demo.py names it after the app's commit)
         timeline.json, cursor-hyperframes/, titulo-hyperframes/

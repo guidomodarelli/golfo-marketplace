@@ -21,6 +21,8 @@ sys.path.insert(0, str(SCRIPTS))
 from compile_timeline import compile_timeline  # noqa: E402
 from constants import HYPERFRAMES_PRIVATE_ENVIRONMENT  # noqa: E402
 import hyperframes_project  # noqa: E402
+import finish_demo  # noqa: E402
+import verify_demo  # noqa: E402
 
 WIDTH, HEIGHT = 200, 400
 PLAN = {
@@ -125,13 +127,17 @@ class RenderTests(unittest.TestCase):
             project = root / "project"
             project.mkdir()
             (project / "node_modules").symlink_to(installed / "node_modules")
-            video = root / "base.mp4"
+            video = root / "demo-RECORTE.mp4"
             make_gray_video(video, timeline["frames"])
             hyperframes_project.write_project(timeline, video, project, seed=5)
-            output = root / "out.mp4"
+            output = root / "demo-CURSOR.mp4"
             subprocess.run(["npx", "--no-install", "hyperframes", "render", "--quality", "standard",
                             "-o", str(output)], cwd=project, check=True, capture_output=True,
                            env={**os.environ, **HYPERFRAMES_PRIVATE_ENVIRONMENT})
+            delivery = root / "demo-FINAL.mp4"
+            finish_demo.finish(output, delivery, "none", minimum_ssim=0)
+            checks = verify_demo.verify(delivery, "none", source=output, expect_title=False)
+            self.assertTrue(all(item["ok"] for item in checks), checks)
             frames = rgb_frames(output)
             self.assertEqual(len(frames), timeline["frames"])
             for click in timeline["clicks"]:

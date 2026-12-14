@@ -11,14 +11,27 @@ metadata:
 
 # Automatizar un escenario Android
 
+## Ejecución obligatoria con Maestro
+
+Siempre que el agente reproduzca un flujo Android, incluso por primera vez
+o para una demo, ejecutá el script de Maestro aunque el usuario no lo pida
+por nombre. Buscá primero el YAML en la app. Si existe, reutilizalo. Si
+falta, crealo y validalo al ejecutarlo con sus aserciones. Reservá los
+toques y la escritura directa del agente para explorar la app, desarrollar
+el script, diagnosticar fallos o resolver una limitación técnica concreta.
+En ese último caso documentá el bloqueo y el paso manual, retomá el script
+en cuanto sea posible y no reportes una prueba manual como automatizada.
+
+## Procedimiento
+
 1. Identificá la app, build, dispositivo con `adb devices`, estado inicial, datos
    sintéticos y resultado observable. Verificá `maestro --version`. Si falta,
    usá la [instalación oficial](https://docs.maestro.dev/getting-started/installing-maestro).
    No ejecutes efectos reales fuera del entorno de prueba autorizado.
-2. Buscá el recorrido en la app. Reutilizalo o creá un YAML por escenario en
+2. Mantené el YAML de cada escenario en
    su directorio de pruebas (por defecto `.maestro/<escenario>.yaml`), para
    versionarlo con la app. Compartí preparaciones repetidas con `runFlow`.
-   Partí de [esta plantilla](assets/scenario.yaml). Reemplazá los parámetros
+   Para un flujo nuevo partí de [esta plantilla](assets/scenario.yaml). Reemplazá los parámetros
    fijos por valores de la app, preferí IDs estables, escapá textos que
    Maestro interpreta como regex y mantené credenciales fuera del archivo.
 3. Hacé repetible el inicio con fixtures aislados. Verificá transiciones y
