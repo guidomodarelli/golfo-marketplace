@@ -24,7 +24,7 @@ from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 from effects import Canvas, DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LAUNCHER_EFFECTS, create_canvas, RESET, create_animation, fitting_canvas, foreground, physical_rows, visible_width
 from console import is_terminal
 from picker import HEADER_KEYS, Picker, modal
-from keyboard import CTRL_F2_KEYS, CTRL_F4_KEYS, SHIFT_F4_KEYS, F2_KEYS, F3_KEYS, F4_KEYS, F5_KEYS, SHIFT_F2_KEYS
+from keyboard import header_label, CTRL_F2_KEYS, CTRL_F4_KEYS, SHIFT_F4_KEYS, F2_KEYS, F3_KEYS, F4_KEYS, F5_KEYS, SHIFT_F2_KEYS
 
 # Filas que tienen que quedar libres para los pasos; si no, no se fija el encabezado.
 MINIMUM_SCROLL_ROWS = 8
@@ -474,6 +474,7 @@ class PinnedHeader:
             cells = []
             for index, width in zip(group, widths):
                 key, action = pairs[index]
+                key = header_label(key)
                 label = self._accent(action) if index == 1 else self._muted(action)
                 cell = self._chip(key) + " " + label
                 cells.append(cell + " " * max(0, width - visible_width(cell)))

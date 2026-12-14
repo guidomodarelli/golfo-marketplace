@@ -6,6 +6,7 @@ especiales en dos partes (`\\xe0` o `\\x00` y un código): `windows_key` las tra
 """
 
 import re
+import sys
 from typing import List, NamedTuple, Tuple
 
 KEY_SEQUENCES = {
@@ -37,6 +38,9 @@ KEY_SEQUENCES = {
     "ctrl+f4": ("\x1b[1;5S", "\x1b[14;5~", "\x1bO5S"),
     "shift+f2": ("\x1b[1;2Q", "\x1b[12;2~", "\x1bO2Q"),
 }
+if sys.platform == "darwin":
+    KEY_SEQUENCES["f1"] += ("\x18",)  # Control+X, salir del índice o volver al menú.
+
 NAME_BY_SEQUENCE = {sequence: name for name, sequences in KEY_SEQUENCES.items() for sequence in sequences}
 
 WINDOWS_EXTENDED_KEY_PREFIXES = ("\x00", "\xe0")
