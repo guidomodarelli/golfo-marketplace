@@ -3,7 +3,7 @@ name: codex-autofix-loop
 description: "Lanza y opera UN loop por PR que auto-fixea a la vez los comentarios de Codex (chatgpt-codex-connector[bot]) y Claude (claude[bot], workflow Claude Code Review): clone efímero → fix → push → closeout del hilo, o `@codex fix` (modos `codex`/`auto`, solo Codex), con un estado por PR, tope de rondas, timeout por revisor, guard de auto-cancelación y merge sin preguntar tras la review limpia de cada revisor y el gate de CI, también al terminar la última ronda. Si el PR ya tiene loop vivo, se suma a él. Lanzarlo solo (con `~/.work`, solo a pedido) apenas el agente abre un PR con `gh pr create`. Adapta la espera a cada agente (Monitor, watcher o una ronda por invocación). Para un solo comentario, `codex-comment-closeout`. Use when the user asks to start the Codex or Claude auto-fix loop for a PR, right after the agent opens a pull request (gh pr create) even if nobody asked, set up reviewer comment auto-fixing, mentions docs/codex-autofix-loop.md, processed-PR.json, or the codex-autofix workflow."
 license: MIT
 metadata:
-  version: "1.11.1"
+  version: "1.12.0"
   author: "Guido Modarelli"
   category: "code-review"
   tags: "code-review, codex, claude, pull-request, autofix, convergence"
@@ -20,21 +20,19 @@ metadata:
 > «Perfiles de revisor».
 
 Loop local que escucha comentarios de **Codex** (`chatgpt-codex-connector[bot]`) y de los demás
-revisores activos (por ejemplo **Claude**, `claude[bot]`) en un PR y **spawnea subagentes en paralelo** (uno por GRUPO de archivo, tantos
-como permitan la CPU, la RAM y el disco libres en cada vuelta) que delegan el fix en la skill
-`fix-in-ephemeral-clone` (plugin `golfo-git`) —invocada vía
-la herramienta `Skill` (`/fix-in-ephemeral-clone`)— tratando cada comentario
-como la "issue" a resolver (clone efímero depth-1 → fix → validar → push a la rama
-del PR). Cada subagente trabaja en su propio clone efímero aislado; como todos
-pushean a la misma rama, ante non-fast-forward cada subagente reintegra (rebase
-+ resolución de conflictos + revalidación del fix propio y de los cambios
-integrados de los otros subagentes) y recién ahí pushea, repitiendo el ciclo
+revisores activos (por ejemplo **Claude**, `claude[bot]`) en un PR. Por defecto resuelve los grupos
+en la **sesión principal**, en serie, con `fix-in-ephemeral-clone` (plugin `golfo-git`).
+Solo delegá grupos complejos e independientes si el beneficio justifica el contexto extra,
+el agente lo permite y queda presupuesto de delegación del pedido. Tener recursos libres
+no basta para delegar. Aplicá el mismo criterio a fallas de CI y al volver de `auto` a local.
+Cada grupo usa un clone aislado. Ante non-fast-forward, reintegrá los cambios remotos,
+resolvé conflictos y revalidá el conjunto antes de volver a pushear
 hasta el límite de `fix-in-ephemeral-clone` (máximo 3 ciclos non-fast-forward;
 al agotarlo reporta `CONCURRENT_PUSH_RETRY_EXHAUSTED`).
 Después el loop principal hace el closeout en el hilo (reacción 👍 + reply con link
 al commit + resolver el hilo inline).
 
-Además del subagente local, el loop puede **delegar el fix al propio Codex**
+Además del trabajo local, el loop puede **delegar el fix al propio Codex**
 ([Act on review findings](https://learn.chatgpt.com/docs/third-party/github#act-on-review-findings)):
 deja un comentario `@codex fix …` en el propio hilo del hallazgo (o en el PR cuando
 no hay hilo), Codex abre una tarea cloud con el PR como contexto y pushea el fix a la
@@ -94,7 +92,7 @@ esperar al otro.
   `reviewerState` y avisá en una línea («Claude se sumó al loop vivo del PR #N»). Ver paso 2 de
   «Cómo relanzarlo».
 - **Hallazgos juntos**: los de todos los revisores se triagean y se agrupan por archivo en la misma
-  vuelta, aunque vengan de bots distintos (un subagente por archivo). Cada comentario se cierra con
+  vuelta, aunque vengan de bots distintos (un grupo por archivo). Cada comentario se cierra con
   `closeout.sh --reviewer <perfil de ese comentario>`. Un hallazgo que los dos revisores repiten
   sobre lo mismo se fixea una vez y se cierran los dos hilos con el mismo sha.
 - **Rondas**: una ronda es una vez que el loop pide review después de pushear; en esa ronda se pide
@@ -146,7 +144,7 @@ prompt):
   nits, se cierran con «ℹ️ Sin cambios» y el motivo «nit no bloqueante», así no abren una
   ronda nueva. Codex en GitHub suele reportar solo `P0`/`P1`, así que esto es raro.
 
-**Clase de bug.** Al fixear un hallazgo realista, el subagente corrige todas las
+**Clase de bug.** Al fixear un hallazgo realista, quien aplica el fix corrige todas las
 apariciones del mismo patrón **dentro del diff del PR** (no solo la línea señalada), sin
 tocar código fuera del PR ni sumar casos de borde vecinos. Así Codex no vuelve a marcar el
 mismo patrón, una línea por ronda.
@@ -154,7 +152,7 @@ mismo patrón, una línea por ronda.
 **Verificación del hallazgo.** Cada fix vuelve con la verificación automatizada que falla
 sin él y cubre ese tipo de error (un test de regresión, una regla de lint, un chequeo de
 pre-push o de CI, o un spec e2e), o con `no aplica: <motivo>` cuando el hallazgo no admite
-una. El subagente la agrega en el mismo commit del fix cuando el tipo de error es nuevo y
+una. Quien aplica el fix la agrega en el mismo commit del fix cuando el tipo de error es nuevo y
 el proyecto tiene la rule `review-feedback-promotion.md` (que también dice dónde se
 registra); si ya existe una que lo cubre, la nombra. El cierre la publica en la línea
 «Verificación» de `codex-comment-closeout` (`closeout.sh --verification`) y `outcomes`
@@ -353,9 +351,9 @@ la capa siguiente a la rama base y rebasa él mismo las de arriba: sus ramas rem
 `git fetch` antes de tocarlas. En ese caso el script no borra la rama mergeada, porque la capa siguiente todavía
 puede usarla de base.
 
-## Modo de fix: subagente local o `@codex fix`
+## Modo de fix: ejecución local o `@codex fix`
 
-`{{FIX_MODE}}` decide quién aplica cada fix: `local` (default, subagentes con
+`{{FIX_MODE}}` decide quién aplica cada fix: `local` (por defecto, sesión principal con
 `fix-in-ephemeral-clone`), `codex` (`@codex fix` en el hilo) o `auto` (Codex primero y local si falla).
 El triage, la agrupación y el cierre son iguales en los tres. `codex` y `auto` solo aplican a los
 hallazgos de Codex: los de otros revisores (por ejemplo Claude) van siempre `local`. Las reglas de `codex` y `auto` (dónde
@@ -484,7 +482,7 @@ No lo lances, y decí en una línea por qué, cuando:
    (`reviewers` es el conjunto activo y manda sobre `{{REVIEWERS}}` del prompt; `reviewerState`
    guarda por perfil los campos del reloj de ronda que se describen abajo, más `dropped`, que queda
    en `true` cuando ese revisor venció o falló por segunda vez y el loop siguió sin él (ver «Timeout
-   de ronda»); `inFlight` registra los comentarios que tienen un subagente o un pedido
+   de ronda»); `inFlight` registra los comentarios que tienen un fix local o un pedido
    `@codex fix` trabajando; `codexAttempts` cuenta los pedidos a Codex por comment id;
    `delegationReplyIds` guarda los ids de los pedidos `@codex fix` y de las respuestas
    de Codex a esos pedidos; `reviewRounds` cuenta las rondas de review que pidió el loop (una por ronda, sin importar cuántos revisores);
@@ -567,8 +565,8 @@ No lo lances, y decí en una línea por qué, cuando:
 >   recursos locales, pero sí pushes concurrentes a la rama).
 > - `{{MONITOR_POLL_SEC}}` = `30` — segundos entre consultas del `Monitor` que vigila
 >   el PR mientras está abierto (30 s o más por rate limit).
-> - `{{DEFAULT_MAX_REVIEW_ROUNDS}}` = `3` — tope de `@codex review` que usa el loop
->   cuando el pedido no indica otro.
+> - `{{DEFAULT_MAX_REVIEW_ROUNDS}}` = `1` — una ronda después de la revisión inicial (ronda 0)
+>   cuando el pedido no indica otro tope.
 > - `{{MERGE_FLAG}}` = `--squash`, `--merge` o `--rebase`, el que permiten el repo y las reglas
 >   de la rama base (paso 0-bis de «Cómo relanzarlo»).
 > - `{{MERGE_ALLOWED}}` = `true` o `false` — si el loop puede mergear (paso 0-quater de «Cómo
@@ -577,7 +575,7 @@ No lo lances, y decí en una línea por qué, cuando:
 >   el PR quedó listo y se auto-cancela en vez de mergear.
 > - `{{MAX_REVIEW_ROUNDS}}` = el que indica el pedido o, si no indica ninguno,
 >   `{{DEFAULT_MAX_REVIEW_ROUNDS}}` (paso 0 de «Cómo relanzarlo»): un entero positivo o
->   `sin límite` — `@codex review` que el loop puede postear antes de cortar por falta de
+>   `sin límite` — `@codex review` que el loop puede postear tras corregir antes de cortar por falta de
 >   convergencia (ver «Tope de rondas»).
 > - `{{INITIAL_REVIEW_GRACE_MIN}}` = `5` — minutos desde que se abrió el PR que el loop
 >   espera la review automática de Codex antes de pedirla con `@codex review` (paso 2-ter).
