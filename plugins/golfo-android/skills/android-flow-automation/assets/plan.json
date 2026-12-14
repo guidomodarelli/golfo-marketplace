@@ -1,0 +1,12 @@
+{
+  "Registro": [
+    {"id": "alta", "name": "Alta con datos válidos", "file": "alta.yaml"},
+    {"id": "correo-duplicado", "name": "Rechazar un correo existente", "file": "correo-duplicado.yaml"},
+    {"id": "limite", "name": "Aceptar el máximo de caracteres", "file": "limite.yaml"},
+    {"id": "exceso", "name": "Rechazar un carácter adicional", "file": "exceso.yaml"}
+  ],
+  "Recuperación": [
+    {"id": "reintentar", "name": "Corregir y reenviar sin duplicar", "file": "reintentar.yaml"},
+    {"id": "sin-red", "name": "Recuperar el formulario sin conexión", "pending": "Falta aislar el corte de red"}
+  ]
+}
