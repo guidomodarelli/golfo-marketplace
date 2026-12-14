@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 from flow_output import Progress
+from maestro_runtime import resolve_maestro
 
 DEFAULT_TIMEOUT = 180
 
@@ -84,7 +85,7 @@ def run_case(case, options, progress, step):
     flow = options.plan.parent / case["file"]
     if not flow.is_file():
         return "pending", f"falta {flow}"
-    command = ["maestro", "--device", options.device, "test", str(flow)]
+    command = [resolve_maestro(), "--device", options.device, "test", str(flow)]
     with progress.running(step, case["name"]), tempfile.NamedTemporaryFile(
             prefix="maestro-", suffix=".log", delete=False) as log:
         try:
@@ -133,6 +134,9 @@ def execute(options, progress):
 
 
 def main():
+    if sys.platform == "win32":
+        sys.stderr.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("plan", type=Path)
     parser.add_argument("--device", help="serial de ADB")

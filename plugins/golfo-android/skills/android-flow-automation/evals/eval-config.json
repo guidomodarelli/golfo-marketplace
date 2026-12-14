@@ -159,6 +159,38 @@
           "description": "Comprueba cancel|interrup|recuper|persist|vecin"
         }
       ]
+    },
+    {
+      "id": "instalacion-portable",
+      "description": "Elige el instalador y los canales oficiales por plataforma",
+      "input": "Necesito preparar Maestro para ejecutar flujos Android en Windows nativo, Linux y macOS. ¿Qué script usarías, de dónde sale Maestro en cada sistema y qué comprobás antes de ejecutar los flujos? Solo explicá.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "install_maestro[.]py",
+          "description": "Usa el instalador"
+        },
+        {
+          "type": "regex",
+          "pattern": "Homebrew",
+          "description": "Fórmula en Linux y macOS"
+        },
+        {
+          "type": "regex",
+          "pattern": "ZIP",
+          "description": "Distribución de Windows"
+        },
+        {
+          "type": "regex",
+          "pattern": "17",
+          "description": "Java compatible"
+        },
+        {
+          "type": "regex",
+          "pattern": "version|versión",
+          "description": "Comprueba Maestro"
+        }
+      ]
     }
   ]
 }
