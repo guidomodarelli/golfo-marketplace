@@ -8,7 +8,7 @@
 ## A. Resumen ejecutivo
 
 - **Fecha de auditoría:** 2026-10-23 (generado 2026-10-23T21:00:00Z).
-- **Total de skills analizadas:** 62.
+- **Total de skills analizadas:** 63.
 - **Funcionalidades deshabilitadas:** 0.
 - **Adaptaciones implementadas:** 43; verificadas: 19.
 - **Problemas críticos pendientes:** ninguno.
@@ -43,7 +43,7 @@ Dependencias implícitas de navegador de measured-performance-optimization, prev
 | `adapted` | 0 | 1 | 1 |
 | `partial` | 0 | 0 | 0 |
 | `incompatible` | 0 | 0 | 0 |
-| `unverified` | 58 | 61 | 61 |
+| `unverified` | 59 | 62 | 62 |
 
 ### Regla de derivación del estado
 
@@ -66,6 +66,7 @@ Una funcionalidad `disabled` lista las alternativas investigadas y ninguna es vi
 
 | Skill | `claude_code` | `codex` | `hermes` |
 |---|---|---|---|
+| `android-flow-automation` | `unverified` | `unverified` | `unverified` |
 | `async-operation-error-handling` | `unverified` | `unverified` | `unverified` |
 | `be-ambitious` | `unverified` | `unverified` | `unverified` |
 | `claude-autofix-loop` | `unverified` | `unverified` | `unverified` |
@@ -130,6 +131,73 @@ Una funcionalidad `disabled` lista las alternativas investigadas y ninguna es vi
 | `windows-git-bash-agent-gotchas` | `unverified` | `unverified` | `unverified` |
 
 ## C. Análisis por skill
+
+### `android-flow-automation`
+
+**Identificación**
+
+- Nombre: Android Flow Automation; versión: 1.0.0; SKILL.md: `plugins/golfo-android/skills/android-flow-automation/SKILL.md`.
+- Propósito: Automatiza escenarios Android reutilizables con Maestro.
+- Funcionalidades principales: pruebas de interfaz; aserciones de éxito y error; reutilización en grabaciones.
+- Agentes soportados declarados: no declara.
+
+**Dependencias**
+
+Sin dependencias específicas de agente detectadas por inspección.
+
+**Compatibilidad por agente**
+
+#### android-flow-automation / `claude_code`: `unverified`
+
+Sin dependencias específicas de agente detectadas por inspección. No se ejecutó en Claude Code durante esta auditoría, así que su funcionamiento no está verificado.
+
+- Capacidades faltantes: ninguna.
+- Alternativas investigadas: ninguna.
+
+| Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
+|---|---|---|---|---|---|---|---|
+| `core-workflow` | sí | `unverified` | `native` | Instrucciones de la skill; no usa herramientas específicas de agente. | — | Sin dependencias específicas detectadas por inspección; no ejecutada en Claude Code en esta auditoría. | Inspección estática (prueba static-inspection).; prueba `static-inspection` |
+
+#### android-flow-automation / `codex`: `unverified`
+
+Se probó la planificación en Codex CLI y la plantilla por separado en el emulador. Falta validar el flujo completo desde el agente.
+
+- Capacidades faltantes: ninguna.
+- Alternativas investigadas: ninguna.
+
+| Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
+|---|---|---|---|---|---|---|---|
+| `core-workflow` | sí | `unverified` | `native` | Instrucciones de la skill; no usa herramientas específicas de agente. | — | Se probó la planificación en Codex CLI y la plantilla por separado en el emulador. Falta validar el flujo completo desde el agente. | Inspección estática (prueba static-inspection).; prueba `static-inspection` |
+
+#### android-flow-automation / `hermes`: `unverified`
+
+Sin dependencias específicas de agente detectadas por inspección. No se ejecutó en Hermes Agent durante esta auditoría, así que su funcionamiento no está verificado.
+
+- Capacidades faltantes: ninguna.
+- Alternativas investigadas: ninguna.
+
+| Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
+|---|---|---|---|---|---|---|---|
+| `core-workflow` | sí | `unverified` | `native` | Instrucciones de la skill; no usa herramientas específicas de agente. | — | Sin dependencias específicas detectadas por inspección; no ejecutada en Hermes Agent en esta auditoría. | Inspección estática (prueba static-inspection).; prueba `static-inspection` |
+
+**Implementación**
+
+- Adaptaciones: ninguna.
+- Archivos modificados: ninguno.
+- Fallback: ninguno.
+- Cambios de comportamiento respecto del original: ninguno.
+
+**Verificación**
+
+| Prueba | Agente | Tipo | Comando | Resultado | Evidencia |
+|---|---|---|---|---|---|
+| `static-inspection` | `any` | static | `grep -rE "AskUserQuestion\|request_user_input\|Monitor\|Cron(Create\|List\|Delete)\|PushNotification\|TaskStop\|Agent\|subagent\|mcp__\|claude -p\|codex exec\|~/.claude\|~/.codex\|apply_patch\|update_plan" plugins/golfo-android/skills/android-flow-automation` | `passed` | Inspección de SKILL.md y assets/scenario.yaml. Requiere Maestro y un dispositivo Android, sin herramientas exclusivas de un agente. |
+
+Pendiente de verificar:
+
+- Ejecutar la skill en Claude Code con un caso real.
+- Ejecutar la skill en Codex CLI con un caso real.
+- Ejecutar la skill en Hermes Agent con un caso real.
 
 ### `async-operation-error-handling`
 

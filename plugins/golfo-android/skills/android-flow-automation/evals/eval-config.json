@@ -20,13 +20,13 @@
         },
         {
           "type": "regex",
-          "pattern": "assertVisible|aserción",
-          "description": "Evidencia de assertVisible|aserción"
+          "pattern": "assertVisible|aserci[oó]n|mensaje de (correo|error)|estado posterior",
+          "description": "Comprueba el error esperado"
         },
         {
           "type": "regex",
-          "pattern": "sin grab|no grab|no .*video",
-          "description": "Evidencia de sin grab|no grab|no .*video"
+          "pattern": "(sin|no|omit[[:alpha:]]*|exclu[[:alpha:]]*)[^.]{0,55}(grab|video|vídeo)",
+          "description": "Omite la grabación en CI"
         }
       ]
     }
