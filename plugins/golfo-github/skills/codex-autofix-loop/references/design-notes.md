@@ -2,11 +2,11 @@
 
 Por qué el loop funciona como funciona: útil para cambiar la skill, no para correr una vuelta.
 
-- **Fan-out por grupo de archivo, con cap de concurrencia**: la unidad de trabajo
+- **Ejecución local por grupo de archivo**: la unidad de trabajo
   no es el comentario suelto sino el GRUPO —inline del mismo `path` (o `line`
-  cercanas) juntos; cada general/review-body es su propio grupo—. Un subagente por
-  grupo; dentro del grupo resuelve secuencial en el mismo clone (un push). Así dos
-  fixes sobre el mismo archivo no se pisan ni chocan en el rebase. La cantidad
+  cercanas) juntos; cada general/review-body es su propio grupo—. La sesión principal procesa los grupos en serie.
+  Dentro del grupo se resuelve secuencial en el mismo clone (un push). Así dos
+  fixes sobre el mismo archivo no se pisan ni chocan en el rebase. Solo para grupos complejos e independientes que ameritan delegación, la cantidad
   de subagentes simultáneos se calcula en cada vuelta (y al liberarse cada slot)
   como el mínimo entre lo que permiten los cores libres, la RAM disponible y el
   disco libre del tempdir, descontando una reserva (cada subagente es clone +
@@ -22,7 +22,7 @@ Por qué el loop funciona como funciona: útil para cambiar la skill, no para co
   reporta `CONCURRENT_PUSH_RETRY_EXHAUSTED`). Eso evita el clobber y garantiza que ni el fix propio ni los
   fixes de los demás quedaron rotos al combinarse, sin perder el paralelismo del
   trabajo pesado. El closeout (reacciones, replies,
-  resolver hilos) corre por comentario a medida que vuelve cada subagente; la
+  resolver hilos) corre por comentario al terminar cada grupo; la
   escritura de `processed-<PR>.json` la serializa el loop principal (único
   escritor).
 - **Sin relanzar trabajo en curso**: como el loop dispara cada `{{INTERVAL}}` y
@@ -99,7 +99,7 @@ Por qué el loop funciona como funciona: útil para cambiar la skill, no para co
   commit nuevo en el head que toque el archivo del grupo. El pedido no reemplaza el
   closeout: el cierre con plantilla lo sigue publicando el loop en el hilo original.
   Codex solo pushea si tiene permiso de escritura en la rama; sin él contesta sin
-  commit y, en `auto`, el grupo cae a subagente local. Las respuestas del bot al pedido
+  commit y, en `auto`, el grupo cae a la cola local. Las respuestas del bot al pedido
   se registran en `delegationReplyIds` para no tratarlas como hallazgos nuevos.
   El `Monitor` del PR (paso 0) detecta el push de Codex y dispara la vuelta que cierra.
 - **Timeout de ronda**: si un revisor no publica la review de una ronda en

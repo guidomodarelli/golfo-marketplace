@@ -5,15 +5,15 @@ Leer este archivo antes de operar un loop review → fix → review: `review-fix
 ## Tope de rondas
 
 - Una ronda es una review completa seguida de sus fixes.
-- Tope por defecto: **3 rondas** por target. Cada skill lo expone como variable propia.
+- Usá el tope por defecto y la numeración de rondas que define cada skill. En `codex-autofix-loop` la revisión inicial es la ronda 0 y el tope cuenta solo las revisiones posteriores a las correcciones.
 - Al alcanzar el tope con findings `Important` todavía abiertos, no lanzar otra ronda ni mergear. Reportar que el loop no convergió, listar lo pendiente y recomendar **reconsiderar el enfoque** del cambio en vez de seguir parchando.
 - Excepción: `codex-autofix-loop` termina la última ronda (fixea sus findings) y mergea sin preguntar tras el gate de CI, en vez de cortar sin mergear. Ver su «Tope de rondas».
 - El tope no se resetea por cambiar de provider ni por reiniciar la sesión: el contador vive en el estado del loop.
 
 ## Re-review solo del delta
 
-- La ronda 1 revisa el target completo.
-- Desde la ronda 2, revisar solo lo que cambió desde el inicio de la ronda anterior: commits posteriores más el working tree. Guardar el sha de referencia al empezar cada ronda.
+- La revisión inicial cubre el target completo.
+- Después de la revisión inicial, revisar solo lo que cambió desde el inicio de la ronda anterior: commits posteriores más el working tree. Guardar el sha de referencia al empezar cada ronda.
 - Si el reviewer no acepta un delta, revisar el target completo y descartar los findings que caen fuera del delta y ya están en el registro. Codex en GitHub es uno de esos reviewers: `@codex review for …` no limita la review, así que `codex-autofix-loop` pide siempre `@codex review` liso.
 
 ## Registro de findings
