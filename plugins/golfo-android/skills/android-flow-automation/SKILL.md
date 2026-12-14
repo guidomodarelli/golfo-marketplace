@@ -3,7 +3,7 @@ name: android-flow-automation
 description: "Planifica y orquesta suites o casos individuales con progreso por flujo. Crea, reutiliza, ejecuta y valida flujos de Android con Maestro. Usar al pedir pruebas automáticas de interfaz, regresión, reproducción de un recorrido o el script de una demo Android, incluidos caminos felices y de error."
 license: MIT
 metadata:
-  version: "1.2.0"
+  version: "1.2.1"
   author: "Guido Modarelli"
   category: "testing"
   tags: "android, maestro, regression, e2e"
@@ -74,6 +74,8 @@ existentes y avisá si hay personalizaciones incompatibles.
 1. Identificá la app, build, dispositivo con `adb devices`, estado inicial, datos
    sintéticos y resultado observable. Verificá `maestro --version`. Si falta,
    usá la [instalación oficial](https://docs.maestro.dev/getting-started/installing-maestro).
+   En macOS usá `brew tap mobile-dev-inc/tap` y `brew install mobile-dev-inc/tap/maestro`.
+   `brew install maestro` instala otra aplicación.
    No ejecutes efectos reales fuera del entorno de prueba autorizado.
 2. Mantené el YAML de cada escenario en
    su directorio de pruebas (por defecto `.maestro/<escenario>.yaml`), para
@@ -81,7 +83,13 @@ existentes y avisá si hay personalizaciones incompatibles.
    Para un flujo nuevo partí de [esta plantilla](assets/scenario.yaml). Reemplazá los parámetros
    fijos por valores de la app, preferí IDs estables, escapá textos que
    Maestro interpreta como regex y mantené credenciales fuera del archivo.
-3. Hacé repetible el inicio con fixtures aislados. Verificá transiciones y
+3. Hacé repetible el inicio con fixtures aislados. Antes de cada caso,
+   con la app detenida, restablecé solo el estado persistido del flujo
+   (preferencias compartidas o base local) en el entorno de prueba autorizado.
+   Por ejemplo, en debug, si identificaste el archivo exclusivo de ese flujo,
+   usá `adb shell run-as <paquete> rm -f shared_prefs/<sesión>.xml`.
+   Verificá el inicio esperado. Una pantalla restaurada puede ocultar un error.
+   Verificá transiciones y
    resultado con aserciones. Ante un error esperado comprobá el mensaje y
    el estado posterior. Una caída o un timeout no prueban el caso negativo.
    Usá esperas funcionales acotadas como `extendedWaitUntil` para cargas,

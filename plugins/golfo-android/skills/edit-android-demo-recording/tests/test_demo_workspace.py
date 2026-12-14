@@ -49,6 +49,21 @@ class WorkspaceTests(unittest.TestCase):
     def tearDown(self):
         self.directory.cleanup()
 
+    def test_reopening_original_keeps_all_paths_even_after_collision(self):
+        first = demo_workspace.create_workspace(self.video, self.parent)
+        self.video.write_bytes(b"second recording")
+        second = demo_workspace.create_workspace(self.video, self.parent)
+        for workspace in (first, second):
+            original = workspace["stages"]["ORIGINAL"]
+            self.assertEqual(demo_workspace.create_workspace(original, self.parent), workspace)
+        self.assertEqual(len(list(self.parent.iterdir())), 2)
+
+    def test_external_original_is_still_imported(self):
+        external = self.root / "take-ORIGINAL.mp4"
+        external.write_bytes(b"external")
+        workspace = demo_workspace.create_workspace(external, self.parent)
+        self.assertEqual(Path(workspace["folder"]).parent, self.parent)
+
     def test_creates_the_folder_copies_the_original_and_names_every_stage(self):
         workspace = demo_workspace.create_workspace(self.video, self.parent)
         folder = self.parent / "checkout- pago"

@@ -3,7 +3,7 @@ name: edit-android-demo-recording
 description: "Edita grabaciones de pantalla de demos Android (MP4 o MOV del emulador o del teléfono): recorta esperas y pantallas de carga sin perder el primer toque, quita el audio, deja leer cada opción, marca con una cinta si la demo usa mocks o el flujo E2E real y con el commit de la app, abre con una placa de título de HyperFrames que dice qué prueba, la comprime para subirla rápido a GitHub sin pérdida visible y suma un cursor animado con HyperFrames sincronizado con los clics; si el agente maneja el dispositivo con ADB, graba él mismo la toma. Usar cuando pidan grabar, recortar, acortar, limpiar o preparar un video o screen recording de una app Android para una demo, un PR o GitHub, sacarle el audio o agregarle un puntero, la cinta mock/E2E o un título; también para preparar y grabar la toma y para decir si una demo ya entregada quedó desactualizada contra el código."
 license: MIT
 metadata:
-  version: "1.7.0"
+  version: "1.7.1"
   author: "Guido Modarelli"
   category: "media"
   tags: "android, adb, video, screen recording, ffmpeg, hyperframes, cursor, mock, e2e, title card, commit, provenance"
@@ -72,12 +72,25 @@ placa de título) y córrelo otra vez con `--project
 <carpeta del cursor>`: cada corrida prepara un solo proyecto. Hazlo sin pedir
 permiso: el usuario ya decidió que se instale lo que haga
 falta. La excepción es una máquina de trabajo (existe `~/.work`): ahí corre
-primero sin `--install` y pregunta una vez antes de instalar. El script detecta primero e instala solo lo que falta, así que con todo
+primero con `--no-input` sin `--install` y pregunta una sola vez por todo
+lo necesario, incluidos FFmpeg con `drawtext`, HyperFrames, GSAP y su Chrome. El script detecta primero e instala solo lo que falta, así que con todo
 presente no toca nada. FFmpeg, unzip y adb van por el gestor del sistema
 (Homebrew primero, así se actualizan con `brew upgrade` o el gestor de cada
 sistema); adb, solo si no hay gestor, se baja de las Platform-Tools oficiales
-del SDK de Android a la carpeta del SDK. HyperFrames y GSAP, en su última versión, y el Chrome de HyperFrames
-quedan en el proyecto y en `~/.cache/hyperframes`. Si `sudo` pide una
+del SDK de Android a la carpeta del SDK.
+
+Cada demo con placa usa dos proyectos independientes
+(`titulo-hyperframes` y `cursor-hyperframes`). Ambos leen GSAP de su propio
+`node_modules` y escriben su propio `index.html`. Instala HyperFrames y GSAP en cada uno
+(diez preparaciones para cinco demos) y comparte solo la caché de Chrome
+en `~/.cache/hyperframes`.
+
+Si falta `drawtext` en macOS, usa `brew install ffmpeg-full` y
+`export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH"`. Repite la comprobación
+y conserva ese PATH para `finish_demo.py` y `verify_demo.py`. Si al actualizar
+`x265` el FFmpeg normal deja de cargar `libx265`, usa `brew reinstall ffmpeg`.
+
+Si `sudo` pide una
 contraseña, pásale al usuario el comando para que lo corra con `! <comando>` y
 sigue cuando termine. Si una instalación falla, informa cuál y qué parte de la
 edición queda sin hacer.
@@ -95,7 +108,8 @@ edición queda sin hacer.
    Usa [edición local](references/local-editing.md)
    para inspeccionar fotogramas y quitar audio con FFmpeg. El resultado es la
    etapa `-RECORTE`.
-3. Genera siempre el cursor animado para las demos técnicas y de producto con `compile_timeline.py
+3. Antes de compilar, ejecuta `python3 scripts/ensure_tools.py --install --project <carpeta del cursor>`
+   si aún no preparaste ese proyecto según [Herramientas](#herramientas). Genera siempre el cursor animado para las demos técnicas y de producto con `compile_timeline.py
    --hyperframes-project` y ajusta solo tiempos, punto de partida y semilla en
    la línea de tiempo. Consulta [cursor con HyperFrames](references/hyperframes-cursor.md).
    El render es la etapa `-CURSOR`.
