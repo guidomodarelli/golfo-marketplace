@@ -142,6 +142,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+      - name: Atajos del encabezado en la pseudoterminal de macOS
+        if: matrix.shard == 'cli-unicode'
+        run: |
+          python3 -m unittest discover -s plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests \
+            -p test_audit.py -k real_prompt_session -k live_checklist_and_header -k menu_key_parity -k wide_header
       - name: Parity of the bash and Python emoji catalog and verifier with Node, on /bin/bash and python3
         env:
           FILTER: ${{ matrix.filter }}

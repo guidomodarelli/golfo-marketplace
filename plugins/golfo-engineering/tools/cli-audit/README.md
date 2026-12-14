@@ -11,6 +11,17 @@ Se ejecuta desde la raíz del plugin con Python 3.9 o superior. En Windows, la p
 
 ## Contrato del encabezado fijo
 
+En macOS, mostrar ⌃ (Control) y una letra en los ocho lugares de la leyenda. Así se evita Fn y los [atajos de foco de macOS](https://support.apple.com/es-lamr/102650). Las teclas F siguen funcionando si la terminal las entrega. En Windows y Linux conservar la leyenda habitual. En lo que sigue, cada tecla F representa la misma acción en ambas distribuciones.
+
+| Acción | macOS | Windows y Linux |
+|---|---|---|
+| Efecto siguiente / anterior / lista | ⌃N / ⌃P / ⌃E | F2 / Shift+F2 / Ctrl+F2 |
+| Paleta siguiente / anterior / lista | ⌃F / ⌃B / ⌃G | F4 / Shift+F4 / Ctrl+F4 |
+| Modo manual o automático | ⌃T | F3 |
+| Pausar o reanudar | ⌃R | F5 |
+
+Fuera del encabezado, en macOS mostrar ⌃X en lugar de F1 para salir del índice de ayuda o volver al menú. El lector de prompts reconoce ambas como `f1`. Registrar esa acción solo donde corresponda. Para desplazarse sin Inicio, Fin, PgUp o PgDn, mantener disponibles ↑/↓ y el filtro cuando lo haya.
+
 Al crear o editar un CLI, conservar siempre la versión y la descripción en el lanzador humano. El encabezado fijo se ve así, con dos filas reservadas entre la leyenda y los datos.
 
 ```text

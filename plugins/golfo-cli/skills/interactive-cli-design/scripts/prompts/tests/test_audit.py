@@ -77,10 +77,13 @@ class AuditTest(unittest.TestCase):
                 try:
                     process.expect("¿En qué entorno")
                     before = ScreenEmulator(40, 100).feed(process.raw).viewport().splitlines()
-                    row = next(index for index, line in enumerate(before) if "F2" in line)
-                    self.assertRegex(before[row], r"F2 +brillo +F3 +manual +F4 +tokyo-night")
+                    if sys.platform == "darwin":
+                        self.assertTrue(any("⌃N" in line and "⌃F" in line for line in before))
+                    effect_key = "⌃N" if sys.platform == "darwin" else "F2"
+                    row = next(index for index, line in enumerate(before) if effect_key in line)
+                    self.assertRegex(before[row], r"(F2|⌃N) +brillo +(F3|⌃T) +manual +(F4|⌃F) +tokyo-night")
                     self.assertEqual(before[row - 1], "")
-                    self.assertIn("Ctrl+F4", before[row + 1])
+                    self.assertIn("⌃G" if sys.platform == "darwin" else "Ctrl+F4", before[row + 1])
                     row += 1
                     self.assertEqual(before[row + 1:row + 3], ["", ""])
                     self.assertIn("v2.3.0 · Publica", before[row + 3])
@@ -90,13 +93,13 @@ class AuditTest(unittest.TestCase):
                     view = ScreenEmulator(40, 100).feed(process.raw).viewport()
                     self.assertIn("╭─", view)
                     self.assertIn("❯ ola", view)
-                    self.assertIn(" F2  ola", view)
+                    self.assertIn(f" {effect_key}  ola", view)
                     self.assertIn("¿En qué entorno", view)
                     self.assertFalse((Path(directory) / "launcher.json").exists())
                     process.send("escape", pause=0.25)
                     restored = ScreenEmulator(40, 100).feed(process.raw).viewport()
                     self.assertNotIn("╭─", restored)
-                    self.assertIn(" F2  brillo", restored)
+                    self.assertIn(f" {effect_key}  brillo", restored)
                     self.assertIn("¿En qué entorno", restored)
                     process.send("f2")
                     process.expect("guardado")
@@ -248,7 +251,7 @@ from pinned_header import create_pinned_header
 from cli_prompts import Choice, PromptSession, Shortcut, describe_key
 header = create_pinned_header('EMULADOR', '1', 'Prueba', stream=sys.stderr)
 header.pin()
-shortcuts = [Shortcut((describe_key(item['keys'][0]).name,), item['action']) for item in header.shortcuts]
+shortcuts = [Shortcut((*item['keys'], describe_key(item['keys'][0]).name), item['action']) for item in header.shortcuts]
 try:
     with PromptSession('demo', shortcuts=shortcuts, intercept_key=header.handle_picker_key, surface=header) as session:
         assert session.select('Elegí entorno', [Choice('staging'), Choice('local')]) == 'staging'
@@ -258,12 +261,29 @@ finally:
         env = dict(os.environ, DEMO_AGENT="0", TERM="xterm-256color", COLORTERM="truecolor")
         for name in ("NO_COLOR", "CI", "FORCE_COLOR"):
             env.pop(name, None)
-        for command in (["node", "--input-type=module", "-e", node], [sys.executable, "-c", python]):
+        # En procesos aislados, seleccionar Darwin antes de cargar los módulos reales.
+        mac_node = "Object.defineProperty(process, 'platform', {value:'darwin'})"
+        mac_python = "import sys; sys.platform='darwin'\n" + python
+        for command, mac in [
+            (["node", "--input-type=module", "-e", node], False),
+            ([sys.executable, "-c", python], False),
+            (["node", "--import", "data:text/javascript," + mac_node, "--input-type=module", "-e", node], True),
+            ([sys.executable, "-c", mac_python], True),
+        ]:
             process = PtyProcess(command, env=env, rows=40, columns=100)
             try:
                 process.expect("Elegí entorno", 3)
                 process.send("st")
-                for key, title, close in (("ctrl_f2", "Efectos", "escape"), ("ctrl_f4", "Paletas", "enter")):
+                if mac:
+                    view = ScreenEmulator(40, 100).feed(process.raw).viewport()
+                    for letter in "NTFRPEBG":
+                        self.assertIn("⌃" + letter, view)
+                    process.send("\x0e", "\x10", "\x06", "\x02", "\x14", "\x12")
+                    view = ScreenEmulator(40, 100).feed(process.raw).viewport()
+                    for state in ("brillo", "tokyo-night", "auto", "reanudar"):
+                        self.assertIn(state, view)
+                for key, title, close in (("\x05" if mac else "ctrl_f2", "Efectos", "escape"),
+                                          ("\x07" if mac else "ctrl_f4", "Paletas", "enter")):
                     process.send(key, pause=0.2)
                     opened = ScreenEmulator(40, 100).feed(process.raw).viewport()
                     self.assertIn(title, opened)
@@ -352,6 +372,38 @@ finally:
         report = self.run_audit("--profile", "launcher", "--columns", "220", "--at", "¿En qué entorno",
                                 "--", sys.executable, LAUNCHER / "demo.py", "--fast")
         self.assertTrue({"VIS035", "VIS014", "VIS019"}.issubset(report["passed"]))
+
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_mac_header_audit_drives_control_letters(self):
+        preload = "data:text/javascript,Object.defineProperty(process,'platform',{value:'darwin'})"
+        report = self.run_audit("--profile", "launcher", "--at", "¿En qué entorno", "--",
+                                "node", "--import", preload, LAUNCHER / "demo.mjs", "--fast")
+        self.assertTrue({"VIS007", "VIS019", "VIS020", "VIS021"}.issubset(report["passed"]))
+
+    def test_menu_key_parity(self):
+        node = """
+Object.defineProperty(process, 'platform', {value: process.argv[1]});
+const {describeKey} = await import('./keys.mjs');
+process.stdout.write(['\\x18', 'x', '\\x1bOP'].map(key => describeKey(key).name).join(','));
+"""
+        python = """
+import sys
+sys.platform = sys.argv[1]
+from keys import describe_key
+print(','.join(describe_key(key).name for key in ('\\x18', 'x', '\\x1bOP')), end='')
+"""
+        for platform in ("darwin", "linux", "win32"):
+            actual = subprocess.check_output(["node", "--input-type=module", "-e", node, platform], cwd=PROMPTS / "node")
+            other = subprocess.check_output([sys.executable, "-c", python, platform], cwd=PROMPTS / "python/cli_prompts")
+            self.assertEqual(actual, other)
+            self.assertEqual(actual, b"f1,character,f1" if platform == "darwin" else b"unknown,character,f1")
+
+    def test_mac_header_rejects_mixed_shortcuts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            snapshot = Path(directory) / "header"
+            snapshot.write_text("DEMO\r\n\r\n ⌃N  ⌃T  ⌃F  ⌃R\r\n ⌃P  Ctrl+F2  ⌃B  ⌃G\r\n\r\n\r\nv1.0.0 · Demo", encoding="utf-8")
+            report = self.run_audit("--profile", "launcher", "--capture", snapshot, status=1)
+            self.assertIn("VIS019", [item["rule"] for item in report["findings"]])
 
     def test_long_legend_matches_between_languages(self):
         sys.path.insert(0, str(PROMPTS / "python"))

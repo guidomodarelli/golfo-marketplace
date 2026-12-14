@@ -231,14 +231,15 @@ def inspect_control(report, process, options, settle):
 
         first, beginning = page()
         labels = ("←/→ columna", "↑/↓ filas", "s ordenar", "Shift+S sin orden", "PgUp/PgDn página", "G ir a página",
-                  "F +filas", "C +columnas", "T filas/pág.", "P páginas", "Inicio/Fin extremos", "Enter listo", "F1 menú")
+                  "F +filas", "C +columnas", "T filas/pág.", "P páginas", "Inicio/Fin extremos", "Enter listo")
         legend = " ".join(first.split())
         key_spans = [re.search(r"\b" + key + r" +", line) for key, action in (("V", "columnas"), ("B", "filtrar"), ("Y", "Y/O"), ("X", "limpiar"))
                      for line in first.splitlines() if key + "  " + action in line]
         if options.columns >= 100:
             report.check("VIS036", len(key_spans) == 4 and all(key_spans)
                          and len({span.start() for span in key_spans}) == 1 and " · Shift+" not in first, profile)
-        report.check("VIS032", all(label in legend for label in labels), profile)
+        menu_key = re.search(r"(?<!\S)(F1|⌃X) menú", legend)
+        report.check("VIS032", menu_key and all(label in legend for label in labels), profile)
         current = snapshot(process)
         lines = current.viewport().splitlines()
         heading = next((row for row, line in enumerate(lines) if "[Duración ↑]" in line), None)
