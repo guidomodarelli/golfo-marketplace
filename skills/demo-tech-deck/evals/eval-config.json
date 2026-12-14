@@ -166,6 +166,23 @@
           "description": "Ubica el origen de cart_id en la respuesta de la llamada anterior"
         }
       ]
+    },
+    {
+      "id": "dos-audiencias",
+      "description": "Deriva la presentación visual a la skill de UX y Producto.",
+      "input": "Ya tengo el deck técnico de una API para Ingeniería. Producto y UX quieren ver los casos de uso. ¿Agrego diapositivas al mismo archivo? Decime qué entregables y qué skills usarías, sin modificar archivos.",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "demo-ux-product",
+          "description": "Deriva la presentación visual a demo-ux-product"
+        },
+        {
+          "type": "regex",
+          "pattern": "separad|aparte|distint|otro (archivo|deck)|dos (decks|presentaciones)",
+          "description": "Separa las dos presentaciones"
+        }
+      ]
     }
   ]
 }

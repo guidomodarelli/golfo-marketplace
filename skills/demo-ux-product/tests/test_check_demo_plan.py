@@ -107,6 +107,22 @@ class PlanRuleTests(unittest.TestCase):
         lines[index] = "| Permisos | No aplica: la pantalla es pública y no pide sesión. |"
         self.assertNotIn("Permisos", messages("\n".join(lines)))
 
+    def test_requires_cases_with_success_error_and_an_existing_route(self):
+        without_cases = self.template.split("## Casos")[0] + "## Guion" + self.template.split("## Guion", 1)[1]
+        self.assertIn("no hay casos", messages(without_cases))
+        only_success = self.template.replace("| Horario ocupado: la persona elige otro | error | Horario ocupado |", "| Horario ocupado: la persona elige otro | éxito | Horario ocupado |")
+        self.assertIn("falta al menos un caso de error", messages(only_success))
+        unknown_route = self.template.replace("| error | Horario ocupado |", "| error | Horario inexistente |")
+        self.assertIn("el recorrido «Horario inexistente» no figura en «Recorridos»", messages(unknown_route))
+        invalid_result = self.template.replace("| éxito | Cancelar la reserva |", "| bien | Cancelar la reserva |")
+        self.assertIn("resultado «bien» no válido", messages(invalid_result))
+
+    def test_rejects_missing_success_and_unnamed_case(self):
+        only_errors = self.template.replace("| éxito |", "| error |")
+        self.assertIn("falta al menos un caso de éxito", messages(only_errors))
+        unnamed = self.template.replace("| Cancelación de la reserva |", "| … |")
+        self.assertIn("hay un caso sin nombre", messages(unnamed))
+
     def test_checks_script_moments_and_opening_length(self):
         text = self.template.replace("| 45 s |", "| 2 min |").replace(
             "| Cierre | Lo observado, lo pendiente (cancelar) y la decisión sobre el aviso. | 15 s |\n", ""

@@ -3,12 +3,14 @@ name: demo-tech-deck
 description: "Genera diapositivas HTML autocontenidas (1280x720) para explicar un PR, una API o una integración: flujo con bifurcaciones, capturas anotadas, mapa de endpoints, pares de pedido y respuesta con «Copiar cURL» y tablas de telemetría, distinguiendo evidencia REAL observada de ejemplos de CONTRATO. Usar cuando pidan una demo técnica, un deck o slides para mostrar cómo funciona un flujo, un endpoint o los tracks que agrega un cambio, aunque no digan «deck». No para presentaciones comerciales ni para grabar video."
 license: MIT
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
   author: "Guido Modarelli"
   category: "documentation"
   tags: "demo, slides, deck, html, api, http, curl, telemetry, evidence, presentation"
 ---
 # Demo técnica en HTML
+
+Este deck muestra endpoints, pedidos, respuestas y telemetría a Ingeniería. Si también presentás a UX y Producto, conservá el deck técnico intacto y armá otro visual con `demo-ux-product`.
 
 Prepará un deck local de 4–6 diapositivas para explicar el recorrido y sus resultados. Si el pedido exige evidencia detallada, agregá pares de pedido y respuesta o un apéndice. Usá [el catálogo de componentes](references/components.md) para componer flujo, controles, mapa HTTP, paneles de evidencia, notas y tracks.
 

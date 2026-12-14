@@ -15,6 +15,9 @@ Comprueba:
   (qué dependencia se simuló, qué cuenta o caso cubre y cómo se verificó el aislamiento en el
   ensayo, con fecha o versión); si le falta alguno, queda fuera de «En vivo»;
 - todo recorrido que se va a mostrar (no pendiente) tiene contingencia;
+- la sección «Casos» lista los casos que la audiencia verá, cada uno con su resultado (éxito o error)
+  y el recorrido que lo respalda; hay al menos un caso de éxito y uno de error, y cada caso nombra un
+  recorrido que existe en «Recorridos» (así queda dicho cómo se muestra cada caso);
 - el guion tiene Apertura y Cierre, y la apertura dura entre 30 y 60 segundos si indica el tiempo.
 
 Sale con 0 si el plan está completo y con 1 si encontró problemas (uno por línea en stderr).
@@ -46,6 +49,7 @@ ROUTE_STATES = (VERIFIED, FIXTURE, PREVIOUS, PENDING)
 # Clave interna del resumen: fixtures sin los datos que permiten mostrarlos en vivo.
 INCOMPLETE_FIXTURE = "fixture incompleto"
 REQUIRED_MOMENTS = ("Apertura", "Cierre")
+CASE_RESULTS = ("éxito", "error")
 OPENING_SECONDS = (30, 60)
 PLACEHOLDER = re.compile(r"<[^>]*>|\bTODO\b|\bTBD\b|^\s*(?:-|—|\.\.\.|…)?\s*$", re.I)
 PROVENANCE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b|\b(?:v|versi[oó]n\s*|build\s*)?\d+\.\d+(?:\.\d+)?\b", re.I)
@@ -106,6 +110,32 @@ def _fixture_gaps(evidence):
     return gaps
 
 
+def _check_cases(cases, routes):
+    """Comprueba que los casos cubran ambos resultados y remitan a recorridos del plan."""
+    problems = []
+    route_names = {row[0].strip().lower() for row in routes if row and not _is_placeholder(row[0])}
+    if not cases:
+        problems.append(Problem("Casos", "no hay casos: listá los de éxito y los de error que va a ver la audiencia"))
+    results_seen = set()
+    for row in cases:
+        case_name, result, route = (row + ["", "", ""])[:3]
+        label = case_name or "(sin nombre)"
+        normalized_result = result.strip().lower()
+        if _is_placeholder(case_name):
+            problems.append(Problem("Casos", "hay un caso sin nombre o con placeholder"))
+        if normalized_result not in CASE_RESULTS:
+            problems.append(Problem("Casos", f"«{label}»: resultado «{result}» no válido (usar {', '.join(CASE_RESULTS)})"))
+        else:
+            results_seen.add(normalized_result)
+        if route.strip().lower() not in route_names:
+            problems.append(Problem("Casos", f"«{label}»: el recorrido «{route}» no figura en «Recorridos»"))
+    if cases:
+        for expected in CASE_RESULTS:
+            if expected not in results_seen:
+                problems.append(Problem("Casos", f"falta al menos un caso de {expected}"))
+    return problems
+
+
 def check_plan(text):
     """Devuelve (problemas, recorridos por estado) de un plan de demo en Markdown.
 
@@ -155,6 +185,8 @@ def check_plan(text):
             ))
         if normalized != PENDING and _is_placeholder(contingency):
             problems.append(Problem("Recorridos", f"«{label}»: falta la contingencia para mostrarlo"))
+
+    problems.extend(_check_cases(_table(sections.get("Casos", [])), routes))
 
     moments = {row[0]: row for row in _table(sections.get("Guion", []))}
     for moment in REQUIRED_MOMENTS:

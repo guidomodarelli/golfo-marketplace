@@ -27,11 +27,23 @@ La evidencia de un `fixture aislado` lleva `Simula: …; Cubre: …; Aislamiento
 | Horario ocupado | evidencia previa | Grabación 2026-12-08, build 1.4.1 | Explicar el comportamiento esperado |
 | Cancelar la reserva | pendiente | Sin ensayo todavía | |
 
+## Casos
+
+Los casos de éxito y de error que verá la audiencia. Se muestran al abrir la demo para fijar expectativas.
+Cada caso nombra el recorrido de la tabla anterior que lo respalda: su estado dice si sale en vivo, con evidencia previa o queda pendiente.
+
+| Caso | Resultado | Recorrido |
+|---|---|---|
+| Reserva confirmada de un horario libre | éxito | Confirmar un horario libre |
+| Aviso de notificación enviada | éxito | Aviso de notificación enviada |
+| Horario ocupado: la persona elige otro | error | Horario ocupado |
+| Cancelación de la reserva | éxito | Cancelar la reserva |
+
 ## Guion
 
 | Momento | Qué mostrar | Tiempo |
 |---|---|---|
-| Apertura | El problema de los horarios ocupados y el resultado que se va a ver. | 45 s |
+| Apertura | Presentar el problema de los horarios ocupados. Enumerar los casos de éxito y de error, cómo se muestran y qué verá la persona. | 45 s |
 | Recorrido principal | Elegir el jueves 10:30, confirmar y ver «Reservado». | 90 s |
 | Salida alternativa | El aviso de horario ocupado desde la grabación identificada. | 30 s |
 | Cierre | Lo observado, lo pendiente (cancelar) y la decisión sobre el aviso. | 15 s |
