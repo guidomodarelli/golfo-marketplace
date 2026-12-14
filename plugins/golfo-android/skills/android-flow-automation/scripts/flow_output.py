@@ -41,6 +41,8 @@ class Progress:
     def plan(self, cases):
         self.write(f"📱 Android  ·  {len(cases)} {'escenario' if len(cases) == 1 else 'escenarios'}", "1;35")
         for case in cases:
+            if case.get("needs") and isinstance(case["needs"], list):
+                self.write(f"  ⚠ {case['id']} · revisá needs y justificá cada bloqueo en el plan", "33")
             self.status("pending", f"{case['name']}  [{case['id']}]", case.get("pending", case.get("file")))
 
     @contextmanager
