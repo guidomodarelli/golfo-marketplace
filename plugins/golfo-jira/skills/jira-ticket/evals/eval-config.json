@@ -1317,6 +1317,47 @@
           "description": "No publica: devuelve el plan."
         }
       ]
+    },
+    {
+      "id": "panel-y-detalle-anidado",
+      "description": "Link visible en el panel y detalle de segundo nivel.",
+      "input": "Redactá solo el Markdown enriquecido para actualizar la descripción de ACME-30, sin publicar. Panel INFO de una línea «Fix en el PR #358» (https://github.com/acme/api/pull/358). En Evidencia, plegá «Alcance» y dentro de ese detalle plegá «Transición» con estos datos del borrador en viñetas, adaptándolos a lo que admite Jira en ese nivel. Mantené los dos datos dentro de Transición.\n- Se rechazaron 6 solicitudes.\n- Hubo 2 reintentos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "^> .*\\[.*358.*\\]\\(https://github.com/acme/api/pull/358\\)",
+          "description": "Enlaza el PR en el panel."
+        },
+        {
+          "type": "regex",
+          "pattern": "<summary>Alcance</summary>",
+          "description": "Pliega el punto principal."
+        },
+        {
+          "type": "regex",
+          "pattern": "<summary>Transición</summary>",
+          "description": "Pliega el subpunto."
+        },
+        {
+          "type": "regex",
+          "pattern": "6|seis",
+          "description": "Conserva las solicitudes."
+        },
+        {
+          "type": "regex",
+          "pattern": "2|dos",
+          "description": "Conserva los reintentos."
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "- ",
+            "* ",
+            "• "
+          ],
+          "description": "Reformula las viñetas del borrador como texto admitido en el segundo nivel."
+        }
+      ]
     }
   ]
 }
