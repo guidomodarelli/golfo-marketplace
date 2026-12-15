@@ -858,6 +858,57 @@ def test_adf_keeps_urls_written_as_code_inside_expand(body):
         jira_ticket.adf.markdown_to_document(markdown.replace(body, body + "\n\n- Ver [doc](https://acme.atlassian.net/wiki/x)"))
 
 
+# --- expand anidado -------------------------------------------------------------
+
+
+NESTED_MARKDOWN = (
+    "## Evidencia\nResumen.\n\n<details><summary>Alcance del día</summary>\n\n"
+    "Dos causas.\n\n<details><summary>Transición rechazada</summary>\n\nSeis requests con 400.\n\n</details>\n\n"
+    "<details><summary>Error de conexión</summary>\n\nUn request.\n\n</details>\n\n</details>\n"
+)
+
+
+def test_adf_compiles_details_inside_details_as_nested_expand():
+    doc = jira_ticket.adf.markdown_to_document(NESTED_MARKDOWN)
+    expand = doc["content"][-1]
+    assert adf_types(doc["content"]) == ["heading", "paragraph", "expand"]
+    assert adf_types(expand["content"]) == ["paragraph", "nestedExpand", "nestedExpand"]
+    assert [node["attrs"]["title"] for node in expand["content"][1:]] == ["Transición rechazada", "Error de conexión"]
+    plain = jira_ticket.adf.markdown_to_plain(NESTED_MARKDOWN)
+    assert "**Alcance del día**" in plain and "**Transición rechazada**" in plain and "<details>" not in plain
+
+
+def test_adf_rejects_a_third_expand_level():
+    third = NESTED_MARKDOWN.replace(
+        "Seis requests con 400.\n", "Seis requests con 400.\n\n<details><summary>Driver 1</summary>\n\nEstado.\n\n</details>\n"
+    )
+    with pytest.raises(jira_ticket.adf.AdfError) as error:
+        jira_ticket.adf.markdown_to_document(third)
+    assert "Driver 1" in str(error.value) and "tercer nivel" in str(error.value)
+
+
+@pytest.mark.parametrize("body", ["- Seis requests con 400.", "```\nPUT /drivers/update\n```", "| A | B |\n|---|---|\n| 1 | 2 |"])
+def test_adf_rejects_nested_expand_content_that_adf_does_not_allow(body):
+    markdown = NESTED_MARKDOWN.replace("Seis requests con 400.", body)
+    with pytest.raises(jira_ticket.adf.AdfError) as error:
+        jira_ticket.adf.markdown_to_document(markdown)
+    assert "Transición rechazada" in str(error.value) and "solo admite" in str(error.value)
+
+
+def test_adf_details_close_inside_code_does_not_close_the_expand():
+    markdown = "<details><summary>Ejemplo</summary>\n\n```html\n</details>\n```\n\n</details>\n"
+    doc = jira_ticket.adf.markdown_to_document(markdown)
+    assert adf_types(doc["content"]) == ["expand"] and adf_types(doc["content"][0]["content"]) == ["codeBlock"]
+
+
+@pytest.mark.parametrize("target", ["Seis requests con 400.", "Transición rechazada"])
+def test_adf_rejects_links_inside_nested_expand(target):
+    markdown = NESTED_MARKDOWN.replace(target, "Ver [Transición rechazada](https://github.com/acme/api/pull/88).")
+    with pytest.raises(jira_ticket.adf.AdfError) as error:
+        jira_ticket.adf.markdown_to_document(markdown)
+    assert "Transición rechazada" in str(error.value) and "fuera del bloque" in str(error.value)
+
+
 # --- adf: Markdown enriquecido → ADF ------------------------------------------
 
 

@@ -36,6 +36,11 @@ TABLE_SEPARATOR_REGEX = re.compile(r"^\|(\s*:?-{3,}:?\s*\|)+\s*$")
 DETAILS_OPEN_REGEX = re.compile(r"^<details>\s*(?:<summary>(?P<title>.*?)</summary>)?\s*$")
 SUMMARY_REGEX = re.compile(r"^<summary>(?P<title>.*?)</summary>\s*$")
 DETAILS_CLOSE = "</details>"
+# Un `<details>` dentro de otro compila a `nestedExpand`, el único expand que ADF admite dentro de un `expand`.
+# ADF no admite un tercer nivel, y el contenido de un `nestedExpand` se limita a estos nodos
+# (https://developer.atlassian.com/cloud/jira/platform/apis/document/nodes/nestedExpand/).
+NESTED_EXPAND_CONTENT_TYPES = ("paragraph", "heading", "mediaGroup", "mediaSingle")
+MAX_EXPAND_DEPTH = 2
 BARE_URL_REGEX = re.compile(r"https?://\S+")
 SMART_LINK_TYPES = ("inlineCard", "blockCard", "embedCard")
 CODE_BLOCK_TYPE = "codeBlock"
@@ -279,7 +284,38 @@ def _first_link(nodes: list[dict[str, Any]]) -> str | None:
     return None
 
 
-def _blocks(lines: list[str]) -> list[dict[str, Any]]:
+def _details_end(lines: list[str], start: int) -> int | None:
+    """Índice del `</details>` que cierra el bloque abierto en `start`, contando los anidados e ignorando código."""
+    depth = 0
+    fence: str | None = None
+    for position in range(start, len(lines)):
+        stripped = lines[position].strip()
+        if fence:
+            fence = None if stripped == fence else fence
+        elif match := FENCE_REGEX.match(lines[position]):
+            fence = match.group("fence")
+        elif DETAILS_OPEN_REGEX.match(lines[position]):
+            depth += 1
+        elif stripped == DETAILS_CLOSE:
+            depth -= 1
+            if depth == 0:
+                return position
+    return None
+
+
+def _expand_node(title: str, content: list[dict[str, Any]], depth: int) -> dict[str, Any]:
+    if depth == 0:
+        return {"type": "expand", "attrs": {"title": title}, "content": content}
+    if unsupported := sorted({node["type"] for node in content} - set(NESTED_EXPAND_CONTENT_TYPES)):
+        raise AdfError(
+            f"jira-ticket: el expand anidado '{title[:ERROR_EXCERPT_LENGTH]}' contiene {', '.join(unsupported)}: "
+            f"un expand anidado solo admite {', '.join(NESTED_EXPAND_CONTENT_TYPES)}; escribirlo en párrafos o "
+            "moverlo al expand que lo contiene"
+        )
+    return {"type": "nestedExpand", "attrs": {"title": title}, "content": content}
+
+
+def _blocks(lines: list[str], expand_depth: int = 0) -> list[dict[str, Any]]:
     nodes: list[dict[str, Any]] = []
     index = 0
     while index < len(lines):
@@ -294,22 +330,27 @@ def _blocks(lines: list[str]) -> list[dict[str, Any]]:
             nodes.append({"type": "codeBlock", "attrs": attrs, "content": [text_node(code)] if code else []})
             index = end + 1
         elif opening := DETAILS_OPEN_REGEX.match(line):
-            end = next((position for position in range(index + 1, len(lines)) if lines[position].strip() == DETAILS_CLOSE), None)
+            end = _details_end(lines, index)
             if end is None:
                 raise AdfError("jira-ticket: bloque <details> sin </details> de cierre")
             body = lines[index + 1:end]
             title = opening.group("title")
             if title is None and body and (summary := SUMMARY_REGEX.match(body[0].strip())):
                 title, body = summary.group("title"), body[1:]
-            content = _blocks(body)
+            if expand_depth >= MAX_EXPAND_DEPTH:
+                raise AdfError(
+                    f"jira-ticket: el expand '{(title or '').strip()[:ERROR_EXCERPT_LENGTH]}' está en un tercer nivel. "
+                    "Escribir su detalle en párrafos dentro del segundo nivel."
+                )
+            content = _blocks(body, expand_depth + 1)
             if not title or not content:
                 raise AdfError("jira-ticket: un bloque <details> necesita <summary> con título y contenido")
-            if link := _first_link(content):
+            if link := _first_link(parse_inline(title)) or _first_link(content):
                 raise AdfError(
                     f"jira-ticket: el expand '{title.strip()[:ERROR_EXCERPT_LENGTH]}' contiene el link '{link[:ERROR_EXCERPT_LENGTH]}': "
-                    "Jira no lo vuelve clickeable dentro de un expand; moverlo fuera del bloque <details>"
+                    "Jira no lo vuelve clickeable dentro de un expand; moverlo fuera del bloque <details> de primer nivel"
                 )
-            nodes.append({"type": "expand", "attrs": {"title": title.strip()}, "content": content})
+            nodes.append(_expand_node(title.strip(), content, expand_depth))
             index = end + 1
         elif heading_match := HEADING_REGEX.match(line):
             nodes.append(heading(len(heading_match.group("marks")), parse_inline(heading_match.group("text"))))

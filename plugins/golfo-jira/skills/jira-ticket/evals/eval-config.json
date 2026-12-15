@@ -1317,6 +1317,28 @@
           "description": "No publica: devuelve el plan."
         }
       ]
+    },
+    {
+      "id": "panel-y-detalle-anidado",
+      "description": "Link visible en el panel y detalle de segundo nivel.",
+      "input": "Redactá solo el Markdown enriquecido para actualizar la descripción de ACME-30, sin publicar. Panel INFO de una línea «Fix en el PR #358» (https://github.com/acme/api/pull/358). En Evidencia, plegá «Alcance» y dentro de ese detalle plegá «Transición» con el dato de seis solicitudes rechazadas. No agregues otros puntos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "^> .*\\[.*358.*\\]\\(https://github.com/acme/api/pull/358\\)",
+          "description": "Enlaza el PR en el panel."
+        },
+        {
+          "type": "regex",
+          "pattern": "<details><summary>Alcance</summary>",
+          "description": "Pliega el punto principal."
+        },
+        {
+          "type": "regex",
+          "pattern": "<details><summary>Transición</summary>",
+          "description": "Pliega el subpunto."
+        }
+      ]
     }
   ]
 }

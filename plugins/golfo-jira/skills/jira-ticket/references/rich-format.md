@@ -17,7 +17,7 @@ Toda descripción nueva se redacta una sola vez, en Markdown con estas extension
 | Cita | `> texto` |
 | Panel | `> [!INFO]`, `> [!NOTE]`, `> [!SUCCESS]`, `> [!WARNING]` o `> [!ERROR]`, con título opcional en la misma línea y el contenido en las líneas `>` siguientes |
 | Decisión | `> [!DECISION]` y una línea `> - <decisión>` por cada una |
-| Expand | `<details><summary>Título</summary>`, línea en blanco, contenido, línea en blanco y `</details>` |
+| Expand | `<details><summary>Título</summary>`, línea en blanco, contenido, línea en blanco y `</details>`. Para el segundo nivel, incluir un bloque dentro del otro |
 | Status (lozenge) | `{status:<color>:<texto>}`; colores `neutral`, `blue`, `green`, `yellow`, `red`, `purple` |
 | Fecha | `{date:YYYY-MM-DD}` |
 
@@ -59,7 +59,8 @@ Reglas de uso:
 - **Tabla o lista anidada.** Para seguir varios ítems con tres o más datos cada uno, tabla. Si la tabla no es posible, lista anidada: una línea con emoji y nombre del ítem, y un sub-item `Campo: valor` por dato. No comprimir varios datos en una sola línea separada por símbolos.
 - **Como máximo dos paneles por ticket.** Si todo está resaltado, nada lo está. Un panel lleva 1–3 líneas.
 - **El expand no esconde lo necesario.** Problema, solución, criterios y pasos quedan a la vista; se pliega lo que solo consulta quien implementa o revisa.
-- **Links fuera del expand.** Jira no vuelve clickeable un link dentro de un expand: ningún link (PR, issue, doc, URL suelta) va dentro de `<details>`. Si el detalle necesita un link, el link va fuera del bloque, en el párrafo de la sección, y el expand nombra el recurso como texto (`acme/api#88`, `ACME-30`). `jira-ticket.py adf` rechaza un expand con links y nombra el expand y el link. Una URL escrita como código (`` `https://…` `` o dentro de un bloque de código) es un literal, no un link, y puede quedar dentro del expand.
+- **Enlazá cada recurso donde lo nombrás.** Si mencionás un PR, ticket o archivo en un panel, en el resumen o en el título de una sección, poné el link ahí mismo. Por ejemplo, en un panel escribí `Fix en el [PR #358](https://github.com/acme/api/pull/358)`.
+- **Links fuera del expand.** Jira no vuelve clickeable un link dentro de un expand: ningún link (PR, issue, doc, URL suelta) va dentro de `<details>`, incluido su título, en ninguno de los dos niveles. Si el detalle necesita un link, el link va fuera del bloque, en el párrafo de la sección, y el expand nombra el recurso como texto (`acme/api#88`, `ACME-30`). `jira-ticket.py adf` rechaza un expand con links y nombra el expand y el link. Una URL escrita como código (`` `https://…` `` o dentro de un bloque de código) es un literal, no un link, y puede quedar dentro del expand.
 - **Las fechas de los campos no se repiten.** Fecha de inicio, Due date y sprint viven en sus campos; `{date:}` es para fechas que solo existen en el texto (hasta cuándo dura un bloqueo, un hito intermedio).
 - **Solo con evidencia.** Un panel de bloqueo, una decisión o una fecha se escriben cuando el pedido, el diff o Jira los aportan. No se inventan para completar el template.
 
@@ -90,7 +91,8 @@ El backend calcula las tarifas para las versiones nuevas de la app.
 
 Reglas de uso:
 
-- **Un expand por punto, hermanos entre sí.** No se anida un expand dentro de otro: el helper cierra el bloque en el primer `</details>` y no hay evidencia de que Jira lo acepte. Un punto con subpuntos resume su idea en el título y pone los subpuntos como bullets dentro de su expand.
+- **Un expand por punto.** Si un subpunto tiene detalle propio, usá un segundo nivel de `<details>`. El helper lo convierte en [`nestedExpand`](https://developer.atlassian.com/cloud/jira/platform/apis/document/nodes/nestedExpand/).
+- **En el segundo nivel, solo párrafos y títulos.** Dejá listas, bloques de código y tablas en el primer nivel. `jira-ticket.py adf` rechaza esos bloques en el segundo nivel y cualquier tercer nivel, e indica el título del expand afectado.
 - **Sin detalle, sin expand.** Un punto que no tiene más que decir queda como línea simple. No se pliega para completar el formato.
 - **El título es la versión simple.** Una línea que diga qué es el punto. Nunca un título genérico como «Detalle».
 - **Los links van en el texto visible.** Ver `Links fuera del expand`.
