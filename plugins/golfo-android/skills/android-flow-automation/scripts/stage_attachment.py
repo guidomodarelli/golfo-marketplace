@@ -6,6 +6,10 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "edit-android-demo-recording" / "scripts"))
+from android_sdk import find_adb
 
 DEVICE_DIRECTORY = "/sdcard/Download/maestro-demo"
 
@@ -24,8 +28,12 @@ def stage_attachment(source, serial):
     name = "adjunto" + source.suffix.lower()
     destination = f"{DEVICE_DIRECTORY}/{name}"
 
+    executable = find_adb()
+    if not executable:
+        raise RuntimeError("Instalá Android Platform-Tools o configurá ADB")
+
     def adb(*arguments):
-        result = subprocess.run(["adb", "-s", serial, *arguments], capture_output=True,
+        result = subprocess.run([executable, "-s", serial, *arguments], capture_output=True,
                                 text=True, timeout=120)
         if result.returncode:
             operation = arguments[1] if arguments[0] == "shell" else arguments[0]

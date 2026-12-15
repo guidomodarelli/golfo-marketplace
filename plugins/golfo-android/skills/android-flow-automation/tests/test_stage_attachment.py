@@ -1,4 +1,5 @@
 import hashlib
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -16,6 +17,9 @@ class AttachmentTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.source = Path(directory.name) / "mi documento.PDF"
         self.source.write_bytes(b"test")
+        environment = patch.dict(os.environ, {"ADB": "configured-adb"})
+        environment.start()
+        self.addCleanup(environment.stop)
         # Solo se simula el transporte ADB externo para CI sin dispositivo.
         transport = patch("stage_attachment.subprocess.run")
         self.adb = transport.start()
@@ -26,7 +30,7 @@ class AttachmentTest(unittest.TestCase):
         result = stage_attachment(self.source, "serial")
         self.assertEqual(result["selector"], "adjunto[.]pdf")
         self.assertEqual(self.adb.call_args_list[1].args[0],
-                         ["adb", "-s", "serial", "push", str(self.source.resolve()),
+                         ["configured-adb", "-s", "serial", "push", str(self.source.resolve()),
                           "/sdcard/Download/maestro-demo/adjunto.pdf"])
 
     def test_collision_stops_before_push(self):
