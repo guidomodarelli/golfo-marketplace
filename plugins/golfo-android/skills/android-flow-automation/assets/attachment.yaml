@@ -1,0 +1,8 @@
+appId: ${APP_ID}
+---
+- tapOn:
+    id: "${ATTACH_BUTTON_ID}"
+- tapOn: "Descargas"
+- tapOn: "maestro-demo"
+- tapOn: "adjunto[.]pdf"
+- assertVisible: "adjunto[.]pdf"
