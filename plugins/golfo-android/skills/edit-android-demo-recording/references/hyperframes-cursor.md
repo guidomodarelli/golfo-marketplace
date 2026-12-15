@@ -25,9 +25,8 @@ de `hyperframes` y `gsap` y el Chrome de render) las detecta e instala
    que se corrige antes del clic. Todo sale de la semilla (`cursor.seed`), así
    que dos renders de la misma línea de tiempo dibujan el mismo recorrido.
    Cada movimiento termina exacto en el punto del clic y queda quieto hasta él.
-   - Sin `approach_frame`, el movimiento dura `move_ms` (300 ms por defecto) y
-     llega 150 ms antes del clic.
-   - Para un control común, toma 250–500 ms desde que está listo hasta que
+   - Aplica los [tiempos de movimiento y lectura](timeline.md#tiempo-quieto-antes-de-moverse).
+   - Para un control común, toma 250–400 ms desde que está listo hasta que
      empieza a moverse la flecha como referencia. Si hace falta fijar ese
      instante, usa `approach_frame` en el fotograma elegido y conserva un
      breve reposo sobre el control antes del clic.

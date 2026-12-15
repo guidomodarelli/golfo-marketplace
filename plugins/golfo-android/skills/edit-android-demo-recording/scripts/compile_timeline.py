@@ -4,7 +4,10 @@ import argparse
 import json
 from pathlib import Path
 
-from constants import CURSOR_FIRST_IDLE_MIN_MS, CURSOR_IDLE_MAX_MS, PRESS_MS, READING_MS, OPTION_DWELL_MS, DEFAULT_MOVE_MS
+from constants import (
+    CURSOR_FIRST_IDLE_MIN_MS, CURSOR_IDLE_MAX_MS, CURSOR_READING_OVERLAP_MS,
+    DEFAULT_MOVE_MS, OPTION_DWELL_MS, PRESS_MS, READING_MS,
+)
 from cursor_path import DEFAULT_SEED, plan_moves
 from hyperframes_project import write_project
 
@@ -50,6 +53,7 @@ def compile_timeline(plan):
     frame_ranges = []
     output_frames = 0
     previous_end = 0
+    reading_starts_by_output_end = {}
     option_targets = {}
     reading_ranges = []
     for index, segment in enumerate(segments):
@@ -69,6 +73,7 @@ def compile_timeline(plan):
             hold_after = max(hold_after, minimum - (end - start) - hold_before)
             visible_frames = end - start + hold_before + hold_after
             reading_ranges.append((start, end, (visible_frames * 1000 + fps - 1) // fps))
+            reading_starts_by_output_end[output_frames + visible_frames] = (start, output_frames)
             if reading == "option":
                 option_targets[end] = (start, output_frames)
         frame_ranges.append((start, end, output_frames + hold_before))
@@ -110,6 +115,16 @@ def compile_timeline(plan):
             if not previous_frame < approach < frame:
                 raise ValueError(f"{label}.approach_frame must come between clicks")
             mapped["approach_at"] = project_frame(frame_ranges, approach, f"{label}.approach_frame") / fps
+        elif "move_ms" not in click and output_frame in reading_starts_by_output_end:
+            # Only a directly preceding, uninterrupted reading can anchor the move.
+            start, visible_from = reading_starts_by_output_end[output_frame]
+            if previous_frame < start:
+                earliest = visible_from / fps
+                if not clicks:
+                    earliest = max(earliest, CURSOR_FIRST_IDLE_MIN_MS / 1000)
+                overlap_ms = min(CURSOR_READING_OVERLAP_MS, round((mapped["at"] - earliest) * 1000))
+                mapped["move_ms"] = overlap_ms
+                mapped["approach_at"] = mapped["at"] - overlap_ms / 1000
         if "move_ms" in click:
             mapped["move_ms"] = integer(click["move_ms"], f"{label}.move_ms", 1)
         if "max_idle_ms" in click:
