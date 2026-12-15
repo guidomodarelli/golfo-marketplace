@@ -3,7 +3,7 @@ name: android-flow-automation
 description: "Planifica y orquesta suites o casos individuales con progreso por flujo. Crea, reutiliza, ejecuta y valida flujos de Android con Maestro. Usar al pedir pruebas automáticas de interfaz, regresión, reproducción de un recorrido o el script de una demo Android, incluidos caminos felices y de error."
 license: MIT
 metadata:
-  version: "1.2.1"
+  version: "1.3.0"
   author: "Guido Modarelli"
   category: "testing"
   tags: "android, maestro, regression, e2e"
@@ -72,10 +72,18 @@ existentes y avisá si hay personalizaciones incompatibles.
 ## Procedimiento
 
 1. Identificá la app, build, dispositivo con `adb devices`, estado inicial, datos
-   sintéticos y resultado observable. Verificá `maestro --version`. Si falta,
-   usá la [instalación oficial](https://docs.maestro.dev/getting-started/installing-maestro).
-   En macOS usá `brew tap mobile-dev-inc/tap` y `brew install mobile-dev-inc/tap/maestro`.
-   `brew install maestro` instala otra aplicación.
+   sintéticos y resultado observable. Antes de ejecutar, verificá `maestro --version`. Si falta, falla o el
+   usuario pide instalarlo, ejecutá el [instalador](scripts/install_maestro.py)
+   con `python3 "$ANDROID_FLOW_HOME/scripts/install_maestro.py"` (Windows:
+   `py -3 "$env:ANDROID_FLOW_HOME/scripts/install_maestro.py"`). No instales
+   nada para listar escenarios o planificar. Seguí la [guía oficial](https://docs.maestro.dev/maestro-cli/how-to-install-maestro-cli/):
+   en Linux y macOS usá Homebrew. El instalador ejecuta `brew tap mobile-dev-inc/tap`, autoriza
+   la fórmula y ejecuta `brew install mobile-dev-inc/tap/maestro`.
+   `brew install maestro` instala otra aplicación. Si falta
+   Homebrew, instalalo desde [brew.sh](https://brew.sh/) y repetí el comando.
+   En Windows nativo usá Java 17+ con JAVA_HOME y el ZIP oficial verificado.
+   El orquestador detecta el lanzador sin reabrir la terminal. Si la verificación
+   falla, corregí la dependencia antes de correr los escenarios.
    No ejecutes efectos reales fuera del entorno de prueba autorizado.
 2. Mantené el YAML de cada escenario en
    su directorio de pruebas (por defecto `.maestro/<escenario>.yaml`), para
