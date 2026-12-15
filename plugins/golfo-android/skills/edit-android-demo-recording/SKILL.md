@@ -3,7 +3,7 @@ name: edit-android-demo-recording
 description: "Edita grabaciones de pantalla de demos Android (MP4 o MOV del emulador o del teléfono): recorta esperas y pantallas de carga sin perder el primer toque, quita el audio, deja leer cada opción, marca con una cinta si la demo usa mocks o el flujo E2E real y con el commit de la app, abre con una placa de título de HyperFrames que dice qué prueba, la comprime para subirla rápido a GitHub sin pérdida visible y suma un cursor animado con HyperFrames sincronizado con los clics; si el agente maneja el dispositivo con ADB, graba él mismo la toma. Usar cuando pidan grabar, recortar, acortar, limpiar o preparar un video o screen recording de una app Android para una demo, un PR o GitHub, sacarle el audio o agregarle un puntero, la cinta mock/E2E o un título; también para preparar y grabar la toma y para decir si una demo ya entregada quedó desactualizada contra el código."
 license: MIT
 metadata:
-  version: "1.7.0"
+  version: "1.9.0"
   author: "Guido Modarelli"
   category: "media"
   tags: "android, adb, video, screen recording, ffmpeg, hyperframes, cursor, mock, e2e, title card, commit, provenance"
@@ -51,18 +51,21 @@ como demo validada. No añadas demoras al YAML. Al editar aplica el
 
 ## Carpeta de trabajo
 
-Antes de editar un video que no grabaste con `record_demo.py` (ese ya la
-crea), corre `python3 scripts/demo_workspace.py <video>`. Crea la
-carpeta del video en Documentos (`Demos Android/<nombre>/`, en Windows, macOS
-y Linux), copia ahí la grabación como `<nombre>-ORIGINAL` y devuelve en JSON
-la ruta de cada etapa: `-RECORTE` (paso 2), `-CURSOR` (paso 3), `-FINAL`
-(paso 4, que `finish_demo.py` guarda como `-FINAL-<commit>`), la línea de
-tiempo, el proyecto de HyperFrames del cursor y el de la placa de título
-(`title_project`). Guarda cada etapa
-en esa ruta y nada en carpetas temporales, así el usuario encuentra todas las
-versiones juntas y puede rehacer una etapa sin repetir las anteriores. Al
-reeditar el mismo video, reutiliza su carpeta; nunca pisa la de otro video
-con el mismo nombre.
+Para varios casos del mismo trabajo usa `--project <nombre o ticket>` en
+`python3 scripts/record_demo.py start --name <caso>` o en `stop`. Si ya
+tienes el video, corre `python3 scripts/demo_workspace.py <video>` con la
+misma opción. Usa las rutas del JSON de `stop` o del importador.
+
+En Documentos, cada caso de `Demos Android/<proyecto>/<caso>/` conserva
+su `-FINAL-<commit>` en la raíz, los intermedios en `stages/`, HyperFrames
+en `projects/` y los finales previos en `previous/`. En el paso 4,
+`finish_demo.py` copia por defecto a `<proyecto>/00-FINALS/` (campo `finals`).
+Usa `--finals <carpeta>` para elegir otro destino. Los nombres de proyecto
+y caso usan guiones en lugar de espacios. Verifica el final de cada caso
+junto a su material de origen.
+
+Sin proyecto se mantiene la carpeta plana. Para ordenarla explícitamente
+usa [la guía de rutas y migración](references/workspace.md).
 
 ## Herramientas
 
@@ -72,12 +75,25 @@ placa de título) y córrelo otra vez con `--project
 <carpeta del cursor>`: cada corrida prepara un solo proyecto. Hazlo sin pedir
 permiso: el usuario ya decidió que se instale lo que haga
 falta. La excepción es una máquina de trabajo (existe `~/.work`): ahí corre
-primero sin `--install` y pregunta una vez antes de instalar. El script detecta primero e instala solo lo que falta, así que con todo
+primero con `--no-input` sin `--install` y pregunta una sola vez por todo
+lo necesario, incluidos FFmpeg con `drawtext`, HyperFrames, GSAP y su Chrome. El script detecta primero e instala solo lo que falta, así que con todo
 presente no toca nada. FFmpeg, unzip y adb van por el gestor del sistema
 (Homebrew primero, así se actualizan con `brew upgrade` o el gestor de cada
 sistema); adb, solo si no hay gestor, se baja de las Platform-Tools oficiales
-del SDK de Android a la carpeta del SDK. HyperFrames y GSAP, en su última versión, y el Chrome de HyperFrames
-quedan en el proyecto y en `~/.cache/hyperframes`. Si `sudo` pide una
+del SDK de Android a la carpeta del SDK.
+
+Cada demo con placa usa dos proyectos independientes
+(`titulo-hyperframes` y `cursor-hyperframes`). Ambos leen GSAP de su propio
+`node_modules` y escriben su propio `index.html`. Instala HyperFrames y GSAP en cada uno
+(diez preparaciones para cinco demos) y comparte solo la caché de Chrome
+en `~/.cache/hyperframes`.
+
+Si falta `drawtext` en macOS, usa `brew install ffmpeg-full` y
+`export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH"`. Repite la comprobación
+y conserva ese PATH para `finish_demo.py` y `verify_demo.py`. Si al actualizar
+`x265` el FFmpeg normal deja de cargar `libx265`, usa `brew reinstall ffmpeg`.
+
+Si `sudo` pide una
 contraseña, pásale al usuario el comando para que lo corra con `! <comando>` y
 sigue cuando termine. Si una instalación falla, informa cuál y qué parte de la
 edición queda sin hacer.
@@ -95,8 +111,9 @@ edición queda sin hacer.
    Usa [edición local](references/local-editing.md)
    para inspeccionar fotogramas y quitar audio con FFmpeg. El resultado es la
    etapa `-RECORTE`.
-3. Genera siempre el cursor animado para las demos técnicas y de producto con `compile_timeline.py
-   --hyperframes-project` y ajusta solo tiempos, punto de partida y semilla en
+3. Antes de compilar, ejecuta `python3 scripts/ensure_tools.py --install --project <carpeta del cursor>`
+   si aún no preparaste ese proyecto según [Herramientas](#herramientas). Genera siempre el cursor animado para las demos técnicas y de producto con `compile_timeline.py
+   --original <grabación completa> --hyperframes-project` y ajusta solo tiempos, punto de partida y semilla en
    la línea de tiempo. Consulta [cursor con HyperFrames](references/hyperframes-cursor.md).
    El render es la etapa `-CURSOR`.
 4. Antes de entregar, pregunta al usuario si la demo usa mocks o el flujo E2E
@@ -131,15 +148,15 @@ edición queda sin hacer.
    (tag `comment`: skill, cinta, versión de la cinta, commit y placa de
    título) que el paso 5 comprueba.
 5. Corre `python3 scripts/verify_demo.py <-FINAL-commit> --ribbon mock|e2e|none
-   --source <etapa previa> --repo <checkout de la app>` (la misma cinta y el
+   --source <etapa previa> --timeline timeline.json --original <grabación completa> --repo <checkout de la app>` (la misma cinta y el
    mismo `--repo` del paso 4 y, como `--source`, el video que le diste a
    `finish_demo.py`: `-CURSOR` para ambas audiencias; si el paso 4 usó
    `--keep-size`, otro `--max-mb`, `--no-title` o `--no-commit`, pásale los
    mismos) antes de entregar: comprueba con píxeles reales
-   la marca de procedencia, que el commit de la marca y del nombre sea el del
+   la llegada de la flecha al primer cambio de cada control, la marca de procedencia, que el commit de la marca y del nombre sea el del
    repo, que la placa esté delante de la demo, que la cinta esté en la esquina
    superior derecha y sea translúcida, que no haya audio y que entre en
-   1760×1000 px y en `--max-mb`. Si sale con código 1, rehaz el paso 4 con `finish_demo.py`
+   1760×1000 px y en `--max-mb`. Si falla un clic, corregí el plan y repetí desde el recorte. Para errores de acabado, rehaz el paso 4 con `finish_demo.py`
    (si la marca habla de una cinta vieja, actualiza antes la skill con
    `ensure_tools.py`); nunca parches el video a mano. No entregues sin código 0.
    Conserva juntos `<nombre>-RECORTE.mp4` y `<nombre>-CURSOR.mp4`. El control

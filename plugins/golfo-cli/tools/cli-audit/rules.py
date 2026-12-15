@@ -26,7 +26,7 @@ RULES = {
     "CLI017": ("Falta la posición o la ayuda de página", "Mostrá posición/total y PgUp/PgDn al tener opciones fuera de la ventana."),
     "CLI018": ("El contador y el desplazamiento no coinciden", "Indicá ↑ N más y ↓ N más con el total oculto en cada dirección."),
     "CLI019": ("La tecla de página no movió el foco esperado", "Avanzá o retrocedé por el tamaño de la ventana y frená en los extremos."),
-    "CLI020": ("F1 no permite salir desde el índice", "Anunciá F1 salir y terminá con código 0 restaurando el cursor."),
+    "CLI020": ("La tecla de salida no permite salir desde el índice", "Anunciá F1 salir (⌃X en macOS) y terminá con código 0 restaurando el cursor."),
     "CLI021": ("La escala de estrellas no corresponde al valor", "Mostrá cinco posiciones, primero ★ y después ☆, y seleccioná entre una y cinco."),
     "CLI022": ("Las flechas no ajustan de a una estrella", "Usá ← y →, respetando los extremos 1 y 5."),
     "CLI023": ("No se confirmó la puntuación", "Al pulsar Enter mostrá el valor elegido como N/5."),
@@ -79,21 +79,21 @@ RULES = {
     "VIS004": ("Pantalla alternativa sin restaurar", "Devolvé la pantalla original al salir con unpin() en finally."),
     "VIS005": ("Cuadro sin cerrar", "Emparejá cada apertura DEC 2026 con su cierre en la misma escritura."),
     "VIS006": ("Borrado antes de pintar", "Sobrescribí primero las filas del encabezado y borrá solo el sobrante con CSI K."),
-    "VIS007": ("Faltan controles del encabezado", "Mostrá F2 efecto, F3 modo, F4 paleta y F5 pausa en la línea del encabezado."),
+    "VIS007": ("Faltan controles del encabezado", "Mostrá efecto, modo, paleta y pausa con las teclas de la plataforma en la línea del encabezado."),
     "VIS008": ("Encabezado sin movimiento comprobable", "Usá el módulo de encabezado fijo con cuadros sincronizados y activá truecolor para la prueba."),
-    "VIS009": ("La pausa no detiene el encabezado", "Con F5 dejá el nombre quieto, suspendé la rotación y ofrecé reanudar."),
+    "VIS009": ("La pausa no detiene el encabezado", "Al pausar dejá el nombre quieto, suspendé la rotación y ofrecé reanudar."),
     "VIS014": ("Orden del encabezado incorrecto", "En terminales anchas alineá los atajos junto al nombre. En las demás dejá una fila vacía antes de la leyenda. Reservá dos filas antes de la versión."),
     "VIS015": ("Teclas sin el mismo estilo", "Usá el mismo color de texto, fondo, negrita y espacio a ambos lados en todas las teclas."),
     "VIS016": ("Cuenta regresiva incorrecta", "Mostrá los segundos restantes junto a auto, actualizalos cada segundo y ocultalos en manual."),
-    "VIS019": ("Faltan combinaciones en la leyenda", "Incluí Shift+F2, Ctrl+F2, Shift+F4 y Ctrl+F4 debajo de F2–F5."),
-    "VIS020": ("Shift+F4 no recuperó la paleta", "Recorré el catálogo en sentido inverso con Shift+F4."),
-    "VIS021": ("El selector no muestra la vista previa o no vuelve", "Ctrl+F2 y Ctrl+F4 abren listas. ↑/↓ previsualizan y Esc restaura la selección sin contestar la pregunta."),
+    "VIS019": ("Faltan combinaciones en la leyenda", "Incluí los ocho atajos de la plataforma según el contrato del encabezado fijo."),
+    "VIS020": ("No se recuperó la paleta anterior", "Recorré el catálogo en sentido inverso con Shift+F4 (⌃B en macOS)."),
+    "VIS021": ("El selector no muestra la vista previa o no vuelve", "Ctrl+F2 y Ctrl+F4 (⌃E y ⌃G en macOS) abren listas. ↑/↓ previsualizan y Esc restaura la selección sin contestar la pregunta."),
     "VIS023": ("Efecto o paleta inicial inesperados", "Usá brillo y Tokyo Night. Si elegiste otro efecto, indicá --initial-effect."),
     "VIS022": ("El selector no se superpone como modal", "Mostrá la lista en un marco centrado debajo del encabezado, sobre la pregunta existente."),
     "VIS018": ("Modo inicial inesperado", "Iniciá en manual salvo elección automática explícita. Verificá --initial-mode."),
     "VIS017": ("Falta una tecla solicitada", "Comprobá el estado de la pregunta y las etiquetas indicadas con --key."),
-    "VIS012": ("F3 no alternó el modo", "Conectá F3 a la sesión del encabezado y mostrá manual o auto según el estado actual."),
-    "VIS013": ("F4 no cambió la paleta", "Registrá F4 y mostrá el nombre de la nueva paleta en el encabezado."),
+    "VIS012": ("El atajo no alternó el modo", "Conectá F3 (⌃T en macOS) a la sesión del encabezado y mostrá manual o auto según el estado actual."),
+    "VIS013": ("El atajo no cambió la paleta", "Registrá F4 (⌃F en macOS) y mostrá el nombre de la nueva paleta en el encabezado."),
     "VIS010": ("El menú interactivo no distingue el foco con color", "Aplicá el acento al foco en terminales con color y conservá el puntero."),
     "VIS011": ("La pausa interrumpió la pregunta", "Dejá los atajos en el único lector y conservá la pregunta en el bloque vivo."),
 }
@@ -184,6 +184,10 @@ def terminal(report, raw):
         report.check("VIS005", controls == [BEGIN, END] * (len(controls) // 2), "salida")
 
 
+MAC_LABELS = {
+    "F2": "⌃N", "F3": "⌃T", "F4": "⌃F", "F5": "⌃R",
+    "Shift+F2": "⌃P", "Ctrl+F2": "⌃E", "Shift+F4": "⌃B", "Ctrl+F4": "⌃G",
+}
 FUNCTION_KEYS = ("F2", "F3", "F4", "F5")
 PROMPT_KEY = re.compile(r"(?<!\S)(?:↑/↓|↑↓|↑|↓|Espacio|Enter|escribí|Esc|Backspace|s|n)(?=\s+(?:mover|marcar|confirmar|elegir|filtrar|limpiar|volver|borrar|vaciar|sí|no)\b)", re.I)
 METADATA = re.compile(r"^\s*v\d[\w.+-]*\s+·\s+\S")
@@ -220,8 +224,10 @@ def header_layout(report, current, settled=None):
     stable = settled.viewport().splitlines() if settled else lines
     metadata = next((index for index, line in enumerate(lines) if METADATA.match(line)), len(lines))
     matches = [(row, match) for row, line in enumerate(lines[:metadata])
-               for match in re.finditer(r"(?<!\S)(?:(?:Shift|Ctrl)\+)?F[2-5](?=\s|$)", line)]
-    names = [match[0] for _, match in matches]
+               for match in re.finditer(r"(?<!\S)(?:(?:(?:Shift|Ctrl)\+)?F[2-5]|⌃[A-Z])(?=\s|$)", line)]
+    aliases = {label: key for key, label in MAC_LABELS.items()} if any(
+        match[0].startswith("⌃") for _, match in matches) else {}
+    names = [aliases.get(match[0], "" if aliases else match[0]) for _, match in matches]
     report.check("VIS007", all(key in names for key in FUNCTION_KEYS), "encabezado")
     extras = ["Shift+F2", "Ctrl+F2", "Shift+F4", "Ctrl+F4"]
     report.check("VIS019", sorted(names) == sorted([*FUNCTION_KEYS, *extras]), "leyenda")
@@ -242,7 +248,7 @@ def header_layout(report, current, settled=None):
         keys = [*FUNCTION_KEYS, *extras]
         expected = [keys[index:index + count] for index in range(0, len(keys), count)]
         location = row >= 2 and stable[row - 2].strip() and not lines[row - 1].strip() and metadata == end + 3
-    actual = [[match[0] for index, match in matches if index == number] for number in range(row, end + 1)]
+    actual = [[name for (index, _), name in zip(matches, names) if index == number] for number in range(row, end + 1)]
     ordered = (metadata < len(lines) and metadata >= 2 and location and actual == expected
                and not lines[metadata - 1].strip()
                and (not lines[metadata - 2].strip() or re.match(r"^\s*[✦⚠]\s+\S", lines[metadata - 2])))

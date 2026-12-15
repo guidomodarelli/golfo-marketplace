@@ -4,6 +4,58 @@
   "description": "Evalúa el contrato de un CLI con flags y modo interactivo: decisión de modo según TTY y CI, flags mínimas sin agregar de más, paridad flag-pregunta, widget según el dato, stdout/stderr, exit codes, cancelación, secretos, verificación en pseudoconsola y frontera con vivid-visual-output.",
   "test_cases": [
     {
+      "id": "macos-header-controls",
+      "description": "Atajos del encabezado fijo sin Fn",
+      "input": "En mi CLI de Python con encabezado fijo y una pregunta con filtro, macOS captura los atajos de los dos selectores. ¿Qué ocho combinaciones debo mostrar en Mac y cómo registro las acciones para que también funcionen durante el filtro sin perder los atajos de Linux y Windows? Usá la notación de la leyenda.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)N",
+          "description": "Control con N"
+        },
+        {
+          "type": "regex",
+          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)T",
+          "description": "Control con T"
+        },
+        {
+          "type": "regex",
+          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)F",
+          "description": "Control con F"
+        },
+        {
+          "type": "regex",
+          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)R",
+          "description": "Control con R"
+        },
+        {
+          "type": "regex",
+          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)P",
+          "description": "Control con P"
+        },
+        {
+          "type": "regex",
+          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)E",
+          "description": "Control con E"
+        },
+        {
+          "type": "regex",
+          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)B",
+          "description": "Control con B"
+        },
+        {
+          "type": "regex",
+          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)G",
+          "description": "Control con G"
+        },
+        {
+          "type": "regex",
+          "pattern": "shortcuts",
+          "description": "Usa el registro del encabezado"
+        }
+      ]
+    },
+    {
       "id": "interactive-help-and-static-tables",
       "description": "Reutilización, ayuda y límites de las tablas fijas",
       "input": "Quiero reutilizar los controles de cli-demo en otra herramienta Python con una tabla fija que solo imprime resultados. ¿Cómo consulto la ayuda interactiva, cómo se busca un flag o una subopción y cómo lo hace un agente en JSON? Incluí los comandos de verificación, de instalación sin sobrescribir cambios y el perfil para la tabla. Explicá si corresponden los controles para agregar filas y columnas.",

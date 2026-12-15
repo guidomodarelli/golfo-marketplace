@@ -301,10 +301,10 @@ describe('encabezado fijo', () => {
       const rowJump = new RegExp(`${ESC}\\[\\d+;1H`, 'g');
       const anyEscape = new RegExp(`${ESC}(\\[[0-9;?]*[A-Za-z]|[78])`, 'g');
       const rows = stream.output.replace(rowJump, '\n').replace(anyEscape, '').split('\n');
-      const legend = rows.findIndex((row) => /F2.*F3/.test(row));
+      const legend = rows.findIndex((row) => /(F2.*F3|⌃N.*⌃T)/.test(row));
       assert.ok(legend > 0);
       assert.equal(rows[legend - 1], '');
-      const lastKeyRow = rows.findIndex((row) => row.includes('Ctrl+F4'));
+      const lastKeyRow = rows.findIndex((row) => row.includes(process.platform === 'darwin' ? '⌃G' : 'Ctrl+F4'));
       assert.ok(lastKeyRow > legend);
       assert.deepEqual(rows.slice(lastKeyRow + 1, lastKeyRow + 3), ['', '']);
       assert.ok(rows.includes('✦ chispas'));

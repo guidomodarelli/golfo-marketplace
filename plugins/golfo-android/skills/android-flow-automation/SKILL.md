@@ -77,7 +77,9 @@ existentes y avisá si hay personalizaciones incompatibles.
    con `python3 "$ANDROID_FLOW_HOME/scripts/install_maestro.py"` (Windows:
    `py -3 "$env:ANDROID_FLOW_HOME/scripts/install_maestro.py"`). No instales
    nada para listar escenarios o planificar. Seguí la [guía oficial](https://docs.maestro.dev/maestro-cli/how-to-install-maestro-cli/):
-   en Linux y macOS usá Homebrew y la fórmula oficial de Maestro. Si falta
+   en Linux y macOS usá Homebrew. El instalador ejecuta `brew tap mobile-dev-inc/tap`, autoriza
+   la fórmula y ejecuta `brew install mobile-dev-inc/tap/maestro`.
+   `brew install maestro` instala otra aplicación. Si falta
    Homebrew, instalalo desde [brew.sh](https://brew.sh/) y repetí el comando.
    En Windows nativo usá Java 17+ con JAVA_HOME y el ZIP oficial verificado.
    El orquestador detecta el lanzador sin reabrir la terminal. Si la verificación
@@ -89,7 +91,13 @@ existentes y avisá si hay personalizaciones incompatibles.
    Para un flujo nuevo partí de [esta plantilla](assets/scenario.yaml). Reemplazá los parámetros
    fijos por valores de la app, preferí IDs estables, escapá textos que
    Maestro interpreta como regex y mantené credenciales fuera del archivo.
-3. Hacé repetible el inicio con fixtures aislados. Verificá transiciones y
+3. Hacé repetible el inicio con fixtures aislados. Antes de cada caso,
+   con la app detenida, restablecé solo el estado persistido del flujo
+   (preferencias compartidas o base local) en el entorno de prueba autorizado.
+   Por ejemplo, en debug, si identificaste el archivo exclusivo de ese flujo,
+   usá `adb shell run-as <paquete> rm -f shared_prefs/<sesión>.xml`.
+   Verificá el inicio esperado. Una pantalla restaurada puede ocultar un error.
+   Verificá transiciones y
    resultado con aserciones. Ante un error esperado comprobá el mensaje y
    el estado posterior. Una caída o un timeout no prueban el caso negativo.
    Usá esperas funcionales acotadas como `extendedWaitUntil` para cargas,

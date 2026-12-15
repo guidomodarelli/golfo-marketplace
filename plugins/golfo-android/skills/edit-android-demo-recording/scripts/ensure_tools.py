@@ -224,18 +224,31 @@ def skill_update_requirement(installed, fetch_remote, agent, which, skip_check=F
             "commands": update["commands"], "command": update["commands"][0]}
 
 
+def ffmpeg_requirement(which, run, is_root, system_name):
+    """Probe the binary used by the ribbon before starting a recording."""
+    missing = [binary for binary in ("ffmpeg", "ffprobe") if not which(binary)]
+    if missing:
+        return {"id": "ffmpeg", "ok": False, "detail": f"falta {', '.join(missing)}",
+                "command": system_install_command("ffmpeg", which, is_root, system_name)}
+    code, filters = run(["ffmpeg", "-hide_banner", "-filters"])
+    if code == 0 and any(line.split()[1:2] == ["drawtext"] for line in filters.splitlines()):
+        return {"id": "ffmpeg", "ok": True, "detail": "FFmpeg con drawtext y FFprobe",
+                "command": None}
+    detail = (f"ffmpeg -hide_banner -filters falló (código {code})" if code
+              else "FFmpeg sin drawtext para la cinta")
+    manual = "Usá un FFmpeg con drawtext en el PATH"
+    if system_name == "Darwin" and which("brew"):
+        manual += ' (brew install ffmpeg-full y export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH")'
+    return {"id": "ffmpeg", "ok": False, "detail": detail, "manual": manual, "command": None}
+
+
 def collect_requirements(project, which, run, is_root, system_name, record=False,
                          skill_requirement=None):
     """Return every requirement with its status and the command that would install it."""
     requirements = [skill_requirement] if skill_requirement else []
     if record:
         requirements.append(adb_requirement(which, is_root, system_name))
-    missing_ffmpeg = [binary for binary in ("ffmpeg", "ffprobe") if not which(binary)]
-    requirements.append({
-        "id": "ffmpeg", "ok": not missing_ffmpeg,
-        "detail": "FFmpeg y FFprobe" if not missing_ffmpeg else f"falta {', '.join(missing_ffmpeg)}",
-        "command": system_install_command("ffmpeg", which, is_root, system_name),
-    })
+    requirements.append(ffmpeg_requirement(which, run, is_root, system_name))
     if project is None:
         return requirements
     if system_name == "Linux":
@@ -385,7 +398,7 @@ def main(argv=None):
     if not args.install and not (not args.no_input and ask_confirmation(missing)):
         for requirement in missing:
             printer.status("skipped", f"{requirement['id']}: {describe_pending(requirement)}")
-        printer.summary(False, "Faltan herramientas: volvé a correr con --install para instalarlas"
+        printer.summary(False, "Faltan herramientas. Seguí los pasos indicados o usá --install para las automáticas"
                                + (" (la skill se actualiza con su comando y se reinicia la sesión)"
                                   if any(item["id"] == "skill" for item in missing) else ""))
         return EXIT_MISSING
@@ -406,6 +419,8 @@ def main(argv=None):
     if remaining:
         for requirement in remaining:
             printer.status("error", requirement["detail"])
+            if requirement.get("manual"):
+                printer.status("warning", describe_pending(requirement))
         printer.summary(False, "Algo sigue faltando después de instalar (por ejemplo, una "
                                "terminal nueva para ver el PATH actualizado)")
         return EXIT_INSTALL_FAILED

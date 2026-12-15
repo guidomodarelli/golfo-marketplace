@@ -25,7 +25,7 @@ export const KEY_SEQUENCES = Object.freeze({
   tab: ['\t'],
   interrupt: ['\x03'],
   clearLine: ['\x15'],
-  f1: ['\x1bOP', '\x1b[11~', '\x1b[[A'],
+  f1: ['\x1bOP', '\x1b[11~', '\x1b[[A', ...(process.platform === 'darwin' ? ['\x18'] : [])],
   f2: ['\x1bOQ', '\x1b[12~', '\x1b[[B'],
   f3: ['\x1bOR', '\x1b[13~', '\x1b[[C'],
   f4: ['\x1bOS', '\x1b[14~', '\x1b[[D'],

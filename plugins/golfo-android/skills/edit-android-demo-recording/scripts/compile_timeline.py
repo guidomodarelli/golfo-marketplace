@@ -4,9 +4,13 @@ import argparse
 import json
 from pathlib import Path
 
-from constants import CURSOR_FIRST_IDLE_MIN_MS, CURSOR_IDLE_MAX_MS, PRESS_MS, READING_MS, OPTION_DWELL_MS, DEFAULT_MOVE_MS
+from constants import (
+    CURSOR_FIRST_IDLE_MIN_MS, CURSOR_IDLE_MAX_MS, CURSOR_READING_OVERLAP_MS,
+    DEFAULT_MOVE_MS, OPTION_DWELL_MS, PRESS_MS, READING_MS,
+)
 from cursor_path import DEFAULT_SEED, plan_moves
 from hyperframes_project import write_project
+from tap_sync import synchronize
 
 
 def require_fields(value, required, optional, label):
@@ -30,7 +34,7 @@ def integer(value, label, minimum=0):
     return value
 
 
-def compile_timeline(plan):
+def compile_timeline(plan, original=None):
     """Compile a timeline using zero-based source frames and exclusive segment ends."""
     require_fields(plan, {"fps", "source_frames", "segments", "clicks"}, {"cursor"}, "Timeline")
     fps = integer(plan["fps"], "fps", 1)
@@ -41,6 +45,24 @@ def compile_timeline(plan):
     if not isinstance(plan["clicks"], list):
         raise ValueError("clicks must be a list")
 
+    for index, segment in enumerate(segments):
+        label = f"segments[{index}]"
+        require_fields(segment, {"start", "end"}, {"hold_before", "hold_after", "reading"}, label)
+        for field in ("start", "end"):
+            integer(segment[field], f"{label}.{field}")
+    optional = {"approach_frame", "move_ms", "max_idle_ms"}
+    if original is not None:
+        optional.add("threshold")
+    for index, click in enumerate(plan["clicks"]):
+        label = f"clicks[{index}]"
+        require_fields(click, {"frame", "x", "y"}, optional, label)
+        for field in ("frame", "x", "y", "approach_frame"):
+            if field in click:
+                integer(click[field], f"{label}.{field}")
+    if original is not None and plan["clicks"]:
+        plan = synchronize(plan, original)
+        segments = plan["segments"]
+
     segment_count = len(segments)
     inputs = "".join(f"[source{index}]" for index in range(segment_count))
     normalization = f"[0:v]setpts=PTS-STARTPTS,fps={fps}"
@@ -50,13 +72,12 @@ def compile_timeline(plan):
     frame_ranges = []
     output_frames = 0
     previous_end = 0
+    reading_starts_by_output_end = {}
     option_targets = {}
     reading_ranges = []
     for index, segment in enumerate(segments):
         label = f"segments[{index}]"
-        require_fields(segment, {"start", "end"}, {"hold_before", "hold_after", "reading"}, label)
-        start = integer(segment["start"], f"{label}.start")
-        end = integer(segment["end"], f"{label}.end")
+        start, end = segment["start"], segment["end"]
         hold_before = integer(segment.get("hold_before", 0), f"{label}.hold_before")
         hold_after = integer(segment.get("hold_after", 0), f"{label}.hold_after")
         if not previous_end <= start < end <= source_frames:
@@ -69,6 +90,7 @@ def compile_timeline(plan):
             hold_after = max(hold_after, minimum - (end - start) - hold_before)
             visible_frames = end - start + hold_before + hold_after
             reading_ranges.append((start, end, (visible_frames * 1000 + fps - 1) // fps))
+            reading_starts_by_output_end[output_frames + visible_frames] = (start, output_frames)
             if reading == "option":
                 option_targets[end] = (start, output_frames)
         frame_ranges.append((start, end, output_frames + hold_before))
@@ -85,16 +107,15 @@ def compile_timeline(plan):
     previous_frame = -1
     for index, click in enumerate(plan["clicks"]):
         label = f"clicks[{index}]"
-        require_fields(click, {"frame", "x", "y"}, {"approach_frame", "move_ms", "max_idle_ms"}, label)
-        frame = integer(click["frame"], f"{label}.frame")
+        frame = click["frame"]
         if frame <= previous_frame:
             raise ValueError(f"{label}.frame must be later than the previous click")
         output_frame = project_frame(frame_ranges, frame, f"{label}.frame")
         mapped = {
             "frame": output_frame,
             "at": output_frame / fps,
-            "x": integer(click["x"], f"{label}.x"),
-            "y": integer(click["y"], f"{label}.y"),
+            "x": click["x"],
+            "y": click["y"],
         }
         if frame in option_targets:
             start, visible_from = option_targets.pop(frame)
@@ -106,10 +127,20 @@ def compile_timeline(plan):
                 raise ValueError(f"{label}: shorten move_ms or extend the option segment")
             mapped["approach_at"] = approach
         elif "approach_frame" in click:
-            approach = integer(click["approach_frame"], f"{label}.approach_frame")
+            approach = click["approach_frame"]
             if not previous_frame < approach < frame:
                 raise ValueError(f"{label}.approach_frame must come between clicks")
             mapped["approach_at"] = project_frame(frame_ranges, approach, f"{label}.approach_frame") / fps
+        elif "move_ms" not in click and output_frame in reading_starts_by_output_end:
+            # Only a directly preceding, uninterrupted reading can anchor the move.
+            start, visible_from = reading_starts_by_output_end[output_frame]
+            if previous_frame < start:
+                earliest = visible_from / fps
+                if not clicks:
+                    earliest = max(earliest, CURSOR_FIRST_IDLE_MIN_MS / 1000)
+                overlap_ms = min(CURSOR_READING_OVERLAP_MS, round((mapped["at"] - earliest) * 1000))
+                mapped["move_ms"] = overlap_ms
+                mapped["approach_at"] = mapped["at"] - overlap_ms / 1000
         if "move_ms" in click:
             mapped["move_ms"] = integer(click["move_ms"], f"{label}.move_ms", 1)
         if "max_idle_ms" in click:
@@ -189,6 +220,7 @@ def main():
     parser.add_argument("timeline", type=Path, help="JSON timeline for a local recording")
     parser.add_argument("--hyperframes-project", type=Path,
                         help="write a ready-to-render HyperFrames cursor project in this folder")
+    parser.add_argument("--original", type=Path, help="detect presses in the uncut recording")
     parser.add_argument("--video", type=Path,
                         help="base video without cursor, already rendered with the filter")
     args = parser.parse_args()
@@ -196,7 +228,7 @@ def main():
         parser.error("--hyperframes-project and --video go together")
     try:
         plan = json.loads(args.timeline.read_text(encoding="utf-8"))
-        result = compile_timeline(plan)
+        result = compile_timeline(plan, args.original)
         if args.hyperframes_project:
             index = write_project(result, args.video, args.hyperframes_project,
                                   seed=result["cursor"]["seed"],

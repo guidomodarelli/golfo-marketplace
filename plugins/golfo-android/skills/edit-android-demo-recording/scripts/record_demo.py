@@ -3,8 +3,8 @@
 The agent that drives the device with ADB starts the recording itself before the first
 action and stops it after the result of the case is on screen:
 
-    record_demo.py start [--serial <device>] [--name <name>]
-    record_demo.py stop  [--serial <device>]
+    record_demo.py start [--serial <device>] [--name <name>] [--project <ticket>]
+    record_demo.py stop  [--serial <device>] [--project <ticket>]
     record_demo.py discard [--serial <device>]
 
 `start` launches `adb shell screenrecord` in the background and returns once the device
@@ -153,7 +153,7 @@ def detached_process_options():
     return {"start_new_session": True}
 
 
-def start_recording(adb, name=None, parent=None, printer=None, now=time.time):
+def start_recording(adb, name=None, parent=None, printer=None, now=time.time, project=None):
     """Start `screenrecord` on the device and return the state of the take."""
     printer = printer or StepPrinter(2, stream=sys.stderr)
     state_path = state_file(adb.serial, parent)
@@ -189,13 +189,15 @@ def start_recording(adb, name=None, parent=None, printer=None, now=time.time):
         raise RecordingError(f"screenrecord did not start on {adb.serial}: {detail or 'no output'}")
     state = {"serial": adb.serial, "name": take_name, "remote_path": remote_path,
              "started_at": now(), "time_limit_seconds": time_limit}
+    if project is not None:
+        state["project"] = project
     state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
     limit_text = "sin límite de tiempo" if time_limit == 0 else f"se corta sola a los {time_limit} s"
     printer.status("done", f"grabando en {remote_path} ({limit_text})")
     return state
 
 
-def stop_recording(adb, parent=None, printer=None, now=time.time):
+def stop_recording(adb, parent=None, printer=None, now=time.time, project=None):
     """Stop the take of the device, pull it into its work folder and delete it from the device."""
     printer = printer or StepPrinter(3, stream=sys.stderr)
     state_path = state_file(adb.serial, parent)
@@ -219,7 +221,7 @@ def stop_recording(adb, parent=None, printer=None, now=time.time):
     staging = state_dir(parent) / f"{state['name']}.mp4"
     adb.run("pull", state["remote_path"], str(staging))
     try:
-        workspace = create_workspace(staging, workspace_parent() if parent is None else parent)
+        workspace = create_workspace(staging, parent, project=project or state.get("project"))
     finally:
         staging.unlink(missing_ok=True)
     printer.status("done", workspace["stages"]["ORIGINAL"])
@@ -269,6 +271,7 @@ def main(argv=None):
                         help="start the take, stop and save it, or discard a pending one")
     parser.add_argument("--serial", help="device to record (adb devices); required with several")
     parser.add_argument("--name", help="name of the demo folder (start only); default demo-<date>")
+    parser.add_argument("--project", help="project or ticket for start or stop")
     args = parser.parse_args(argv)
     printer = StepPrinter({"start": 2, "stop": 3, "discard": 1}[args.action], stream=sys.stderr)
     printer.banner(f"Grabación de demo Android · {args.action}")
@@ -276,11 +279,11 @@ def main(argv=None):
         adb = Adb(find_adb())
         adb.serial = choose_device(adb, args.serial)
         if args.action == "start":
-            result = start_recording(adb, args.name, printer=printer)
+            result = start_recording(adb, args.name, printer=printer, project=args.project)
             printer.step(2, "Lista para la primera acción")
             printer.status("done", f"al terminar el caso: record_demo.py stop --serial {adb.serial}")
         elif args.action == "stop":
-            result = stop_recording(adb, printer=printer)
+            result = stop_recording(adb, printer=printer, project=args.project)
         else:
             result = discard_recording(adb, printer=printer)
     except (RecordingError, OSError, ValueError) as error:

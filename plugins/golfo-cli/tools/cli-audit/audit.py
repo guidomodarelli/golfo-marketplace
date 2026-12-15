@@ -13,13 +13,15 @@ from tables import fixed_table
 from choices import choices
 from controls import CONTROL_PROFILES, inspect_control
 from pty_harness import KEYS, PTY_UNAVAILABLE_REASON, PtyProcess, ScreenEmulator, strip_ansi
-from rules import BEGIN, BOX, RULES, Report, checklist, custom_keys, focused, launcher, machine, plain, preserved_marks, terminal, toggled
+from rules import MAC_LABELS, BEGIN, BOX, RULES, Report, checklist, custom_keys, focused, launcher, machine, plain, preserved_marks, terminal, toggled
 
 INTERACTIVE_PROFILES = ("checklist", "launcher", "prompt256", "no-color", "keys", "choices", "menu", "rating", *CONTROL_PROFILES)
 PROFILES = (*INTERACTIVE_PROFILES, "table", "pipe", "json", "ci", "dumb", "agent")
 SETTLE = 0.18
 ANIMATION_SAMPLE = 0.45
 COUNTDOWN_SAMPLE = 1.1
+MODE_TIMEOUT = 1.5
+MODE_POLL = 0.05
 
 
 def screen(process):
@@ -89,50 +91,70 @@ def inspect_list(report, process):
                      and preserved_marks(before, after), "mover")
 
 
+def mode_state(snapshot, label):
+    match = re.search(r"(?<![\w+])" + re.escape(label) + r" +(manual|auto)(?: +(\d+)s)?", snapshot)
+    if not match:
+        return "", None
+    return match[1], int(match[2]) if match[2] else None
+
+
+def wait_for_mode(process, label, expected):
+    """Esperar el redibujo sin reenviar el atajo, que volvería al modo inicial."""
+    deadline = time.monotonic() + MODE_TIMEOUT
+    while True:
+        snapshot = screen(process)
+        mode, seconds = mode_state(snapshot, label)
+        if mode == expected and (mode == "manual" or seconds is not None):
+            return snapshot, mode, seconds
+        if time.monotonic() >= deadline:
+            return snapshot, mode, seconds
+        time.sleep(MODE_POLL)
+
+
 def inspect_header(report, process, prompt, initial_mode, expected_effect, expected_palette):
     time.sleep(ANIMATION_SAMPLE)
     raw = process.raw
     current = ScreenEmulator(process.rows, process.columns).feed(raw)
 
-    def mode_state(snapshot):
-        match = re.search(r"(?<!\+)\bF3 +(manual|auto)(?: +(\d+)s)?", snapshot)
-        if not match:
-            return "", None
-        return match[1], int(match[2]) if match[2] else None
+    labels = MAC_LABELS if MAC_LABELS["F3"] in current.viewport() else {}
+
+    def send_control(key):
+        label = labels.get(key)
+        sequence = chr(ord(label[-1]) & 31) if label else key.lower().replace("+", "_")
+        process.send(sequence, pause=SETTLE)
 
     def choice(snapshot, key):
-        match = re.search(r"(?<!\+)\b" + key + r" +(\S+)", snapshot)
+        match = re.search(r"(?<!\+)" + labels.get(key, r"\b" + key) + r" +(\S+)", snapshot)
         return match[1] if match else ""
 
     before = current.viewport()
-    initial, manual_seconds = mode_state(before)
+    mode_label = labels.get("F3", "F3")
+    initial, manual_seconds = mode_state(before, mode_label)
     if process.columns >= 80:
         defaults = choice(before, "F2"), choice(before, "F4")
         report.check("VIS023", defaults == (expected_effect, expected_palette), "inicio")
     report.check("VIS018", initial == initial_mode, "inicio")
-    process.send("f3", pause=SETTLE)
-    mode = screen(process)
-    following, remaining = mode_state(mode)
+    send_control("F3")
+    mode, following, remaining = wait_for_mode(process, mode_label, "manual" if initial == "auto" else "auto")
     report.check("VIS012", {initial, following} == {"manual", "auto"}, "modo")
     if initial == "auto":
-        process.send("f3", pause=SETTLE)
-        mode = screen(process)
+        send_control("F3")
         manual_seconds = remaining
-        _, remaining = mode_state(mode)
+        mode, _, remaining = wait_for_mode(process, mode_label, "auto")
     time.sleep(COUNTDOWN_SAMPLE)
-    _, after = mode_state(screen(process))
+    _, after = mode_state(screen(process), mode_label)
     report.check("VIS016", manual_seconds is None and remaining and after and 0 < after < remaining, "rotación")
     if process.columns >= 80:
         def palette(text):
             return choice(text, "F4")
-        process.send("f4", pause=SETTLE)
+        send_control("F4")
         changed = palette(screen(process))
         report.check("VIS013", changed and changed != palette(mode), "paleta")
-        process.send("shift_f4", pause=SETTLE)
+        send_control("Shift+F4")
         report.check("VIS020", palette(screen(process)) == palette(mode), "paleta anterior")
         for key, title, control in (("ctrl_f2", "Efectos", "F2"), ("ctrl_f4", "Paletas", "F4")):
             original = choice(screen(process), control)
-            process.send(key, pause=SETTLE)
+            send_control("Ctrl+" + control)
             opened = screen(process)
             title_row = next((line for line in opened.splitlines() if title in line and "│" in line), "")
             report.check("VIS022", all(corner in opened for corner in "╭╮╰╯") and title_row.count("│") >= 2, key)
@@ -144,7 +166,7 @@ def inspect_header(report, process, prompt, initial_mode, expected_effect, expec
             process.send("escape", pause=SETTLE)
             restored = screen(process)
             report.check("VIS021", preview != original and choice(restored, control) == original and prompt in restored, key)
-    process.send("f5", pause=SETTLE)
+    send_control("F5")
     settled = ScreenEmulator(process.rows, process.columns).feed(process.raw)
     launcher(report, raw, current, settled)
     offset = len(process.raw)
@@ -191,9 +213,12 @@ def interactive(report, options, env):
         elif options.profile == "no-color":
             plain(report, process.raw, options.columns, "NO_COLOR")
         menu = options.profile == "menu"
+        exit_key = "ctrl_c"
         if menu:
-            report.check("CLI020", re.search(r"F1\s+salir", screen(process)), "leyenda")
-        process.send("f1" if menu else "ctrl_c")
+            shortcut = re.search(r"(?<!\S)(F1|⌃X)\s+salir", screen(process))
+            report.check("CLI020", shortcut, "leyenda")
+            exit_key = "\x18" if shortcut and shortcut[1] == "⌃X" else "f1"
+        process.send(exit_key)
         try:
             report.check("CLI020" if menu else "CLI008", process.wait(options.timeout) == (0 if menu else 130),
                          "salir" if menu else "cancelar", actual=process.exit_code)

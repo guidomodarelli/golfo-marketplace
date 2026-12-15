@@ -4,6 +4,33 @@
   "description": "Evalúa decisiones de edición local, preservación de la captura y sincronización del cursor.",
   "test_cases": [
     {
+      "id": "agrupar-finales",
+      "description": "Reúne copias sin perder los finales de cada caso.",
+      "input": "Voy a grabar dos demos Android del ticket APP-384. Quiero encontrar los dos videos juntos y conservar el material de cada caso para verificarlo. Sin ejecutar nada, indicame las opciones de grabación y exportación, dónde quedan las copias por defecto, cómo elegir otra carpeta y qué pasa con el final previo al rehacer un caso.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "--project",
+          "description": "Agrupa las tomas"
+        },
+        {
+          "type": "regex",
+          "pattern": "--finals",
+          "description": "Copia al finalizar"
+        },
+        {
+          "type": "regex",
+          "pattern": "00-FINALS/",
+          "description": "Usa la carpeta común"
+        },
+        {
+          "type": "regex",
+          "pattern": "previous/",
+          "description": "Preserva el final previo"
+        }
+      ]
+    },
+    {
       "id": "preservar-primer-toque",
       "description": "Usa la captura completa para recuperar el inicio y exporta sin audio.",
       "input": "El recorte de mi demo Android perdió el botón inicial. Tengo la captura completa y quiero recortar sus esperas y quitarle el audio. En esta evaluación no hay archivos disponibles. Indicá qué versión usarías, qué comprobarías al inicio y cómo verificarías el archivo final.",
@@ -318,8 +345,8 @@
         },
         {
           "type": "regex",
-          "pattern": "800[ ]*ms|0[.,]8[ ]*s",
-          "description": "Tope de 800 ms quieta antes de moverse"
+          "pattern": "400[ ]*ms|0[.,]4[ ]*s",
+          "description": "Tope de 400 ms quieta antes de moverse"
         },
         {
           "type": "regex",
@@ -451,8 +478,8 @@
         },
         {
           "type": "regex",
-          "pattern": "800|0[.,]8",
-          "description": "Evidencia de 800|0[.,]8"
+          "pattern": "450|0[.,]45",
+          "description": "Evidencia de 450|0[.,]45"
         },
         {
           "type": "regex",
@@ -480,6 +507,65 @@
           "type": "regex",
           "pattern": "explora|diagn[oó]st|limitaci",
           "description": "Restringe el control directo a excepciones"
+        }
+      ]
+    },
+    {
+      "id": "preparar-tanda",
+      "description": "preparar tanda",
+      "input": "En una máquina de trabajo (~/.work) con macOS preparo cinco demos Android con placa y cursor. ¿Qué autorización pedirías, qué harías si FFmpeg no permite dibujar la cinta y en qué orden prepararías y compilarías el cursor? No ejecutes nada.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "drawtext",
+          "description": "Filtro de cinta"
+        },
+        {
+          "type": "regex",
+          "pattern": "ffmpeg-full",
+          "description": "Alternativa Homebrew"
+        },
+        {
+          "type": "regex",
+          "pattern": "GSAP",
+          "description": "Dependencia local"
+        },
+        {
+          "type": "regex",
+          "pattern": "Chrome",
+          "description": "Navegador"
+        },
+        {
+          "type": "regex",
+          "pattern": "ensure_tools.py",
+          "description": "Preparación"
+        },
+        {
+          "type": "regex",
+          "pattern": "compile_timeline.py",
+          "description": "Compilación"
+        }
+      ]
+    },
+    {
+      "id": "toque-antes-de-navegar",
+      "description": "Detecta y verifica el estado presionado",
+      "input": "En mi demo Android anoté el clic en 537 cuando cambió la pantalla, pero el botón se ve presionado desde 521. ¿Qué frame corresponde y qué argumentos uso para corregir y verificar el cursor? Consultá la documentación de la skill sin renderizar el video.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "521",
+          "description": "Usa la pulsación"
+        },
+        {
+          "type": "regex",
+          "pattern": "--original",
+          "description": "Analiza la fuente"
+        },
+        {
+          "type": "regex",
+          "pattern": "--timeline",
+          "description": "Verifica los clics"
         }
       ]
     }

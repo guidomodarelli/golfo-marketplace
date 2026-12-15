@@ -10,12 +10,12 @@ origen cuando la entrega sea para GitHub en tamaño original.
   "fps": 30,
   "source_frames": 300,
   "segments": [
-    { "start": 0, "end": 30, "hold_before": 6 },
-    { "start": 190, "end": 202, "hold_after": 6 },
+    { "start": 0, "end": 24 },
+    { "start": 194, "end": 202 },
     { "start": 202, "end": 280 }
   ],
   "clicks": [
-    { "frame": 24, "x": 300, "y": 700, "move_ms": 260 },
+    { "frame": 20, "x": 300, "y": 700, "move_ms": 260 },
     { "frame": 217, "approach_frame": 202, "x": 240, "y": 560, "move_ms": 330 }
   ],
   "cursor": { "seed": 7, "start_x": 520, "start_y": 980 }
@@ -40,17 +40,38 @@ origen cuando la entrega sea para GitHub en tamaño original.
   compilador desplaza los clics posteriores y rechaza un corte que borra
   un clic o su inicio de aproximación.
 
+## Sincronizar cada toque
+
+Anotá en `frame` el primer fotograma con el control presionado, no el último
+estable antes de navegar. Usá `--original <grabación completa>` en las dos
+compilaciones, para el recorte y para HyperFrames. El compilador informa por
+stderr cuánto corrigió cada estimación sin modificar el JSON y conserva al
+menos cuatro fotogramas desde la pulsación si hay espacio antes del próximo tramo.
+
+Busca el primer cambio medio absoluto de brillo superior a 5 sobre 255 entre
+fotogramas consecutivos en una zona de hasta 240 × 160 px alrededor del punto,
+desde 45 fotogramas antes hasta 15 después de la estimación. Entre clics vecinos
+la búsqueda se divide en el punto medio de sus estimaciones. Al repetir el punto,
+se descarta la vuelta al aspecto previo a la pulsación anterior. Para un radio sutil
+probá `"threshold": 0.3` en ese clic. Si falla o detecta una transición anterior,
+revisá las coordenadas y aislá el control estable en su propio segmento.
+En una opción mueve también el final de la lectura hasta la pulsación.
+
+Pasá el mismo `--original`, `--timeline timeline.json` y `--source <demo-CURSOR.mp4>`
+a `verify_demo.py`. Compara la zona de la punta con el recorte en el instante
+detectado. Sin los argumentos nuevos se conserva el modo manual sin esta comprobación.
+
 ## Tiempo quieto antes de moverse
 
 El compilador mide, por clic, cuánto queda la flecha quieta antes de empezar
 a moverse (`idle_before_ms` en la salida). Se cuenta desde el inicio del video
 o desde el fin del toque anterior (`PRESS_MS`), y no desde el toque. Los
 límites viven en `CURSOR_FIRST_IDLE_MIN_MS` (300 ms) y `CURSOR_IDLE_MAX_MS`
-(800 ms) de [`constants.py`](../scripts/constants.py):
+(400 ms) de [`constants.py`](../scripts/constants.py):
 
 - La primera flecha debe verse al menos 300 ms antes de moverse; si no,
   falla y pide agregar `hold_before` al primer segmento.
-- Salvo los segmentos de lectura, ninguna espera puede pasar de 800 ms: si no, el video parece lento. Falla
+- Salvo los segmentos de lectura, ninguna espera puede pasar de 400 ms: si no, el video parece lento. Falla
   con el clic y los segundos de la salida entre los que cortar (por ejemplo,
   `clicks[1]: the cursor stays still 1480 ms ... cut the still frames between
   1.020 s and 2.500 s`); corta esos fotogramas quietos con otro segmento y
@@ -58,17 +79,22 @@ límites viven en `CURSOR_FIRST_IDLE_MIN_MS` (300 ms) y `CURSOR_IDLE_MAX_MS`
 - Solo si el usuario pide ese tiempo para leer, sube el tope de ese clic con
   `max_idle_ms` (milisegundos).
 
-Esa espera no es todo lo que queda antes del toque: tras ella la flecha se
-mueve `move_ms` (300 ms por defecto) y se detiene `DEFAULT_DWELL_MS` (150 ms)
-sobre el objetivo. Entre el fin del toque anterior (o el inicio del video) y
-un clic sin `approach_frame` deja, por tanto, espera + `move_ms` + 150 ms: con
-los valores por defecto, de 750 a 1250 ms para el primer clic y hasta 1250 ms
-para los demás. En el ejemplo, el primer toque (fotograma 24, más 6 de
-`hold_before`) cae en 1,0 s de la salida, la flecha se mueve 260 ms y se
-detiene 150 ms, así que espera 590 ms. Con `approach_frame` el movimiento
-arranca en ese fotograma y la espera se mide hasta él.
+Sin lectura ni inicio explícito, la flecha se mueve durante `move_ms`
+(220 ms por defecto) y reposa 80 ms sobre el objetivo (`DEFAULT_DWELL_MS`).
+Deja de 600 a 700 ms hasta el primer clic y hasta 700 ms desde el fin de
+la pulsación anterior para los demás. En el ejemplo, el primer clic cae
+a los 667 ms y la flecha espera 327 ms. Con `approach_frame` la espera
+termina en ese fotograma.
 
-Ejecuta `python3 scripts/compile_timeline.py timeline.json` usando la
+Si el toque sigue inmediatamente a una lectura sin otros toques y omites
+`move_ms` y `approach_frame`, la flecha recorre los últimos 700 ms de lectura
+(`CURSOR_READING_OVERLAP_MS`) y llega al terminar. La primera flecha conserva
+sus 300 ms iniciales. Por ejemplo, en una pantalla de 1600 ms empieza a los
+900 ms. La superposición conserva los fotogramas y el instante del clic.
+Para acortar el video, recorta las esperas fuera de la lectura. Los menús
+siguen el tratamiento de [opciones](#ritmo-de-lectura).
+
+Ejecuta `python3 scripts/compile_timeline.py timeline.json --original <grabación completa>` usando la
 [ruta del compilador](../scripts/compile_timeline.py) de la skill. El JSON
 devuelto contiene el filtro para `ffmpeg -filter_complex`, la duración, el
 recuento de fotogramas, los clics trasladados al tiempo de salida y el bloque
@@ -99,7 +125,7 @@ velocidad normal que se entienda la elección y su resultado.
   del toque (excluido), conserva el toque al inicio del siguiente y omite
   `approach_frame`. Por ejemplo, con `{"start":45,"end":48,"reading":"option"}`
   el clic tiene `frame: 48`. La flecha espera, se mueve y permanece sobre
-  la opción durante `OPTION_DWELL_MS` antes de pulsar.
+  la opción durante 450 ms (`OPTION_DWELL_MS`) antes de pulsar.
 - `selection` para comprobar el valor elegido o escrito ya visible.
 - `result` para entender la confirmación o el error final.
 

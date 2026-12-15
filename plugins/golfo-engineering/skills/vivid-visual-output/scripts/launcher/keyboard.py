@@ -20,16 +20,34 @@ import threading
 import time
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
+# El mismo mapa determina el chip y el byte de Control en modo crudo.
+MAC_CONTROLS = {
+    "F2": "N", "F3": "T", "F4": "F", "F5": "R",
+    "Shift+F2": "P", "Ctrl+F2": "E", "Shift+F4": "B", "Ctrl+F4": "G",
+}
+
+
+def header_label(key: str) -> str:
+    """Etiqueta visible del atajo del encabezado en la plataforma actual."""
+    return "⌃" + MAC_CONTROLS[key] if sys.platform == "darwin" else key
+
+
+def _header_keys(key, *sequences):
+    if sys.platform == "darwin":
+        return (*sequences, chr(ord(MAC_CONTROLS[key]) & 31))
+    return sequences
+
+
 # F2 según la terminal: xterm y Windows Terminal, VT220, consola de Linux.
-F2_KEYS: Tuple[str, ...] = ("\x1bOQ", "\x1b[12~", "\x1b[[B")
-F3_KEYS: Tuple[str, ...] = ("\x1bOR", "\x1b[13~", "\x1b[[C")
-F5_KEYS: Tuple[str, ...] = ("\x1b[15~", "\x1b[[E")
-F4_KEYS: Tuple[str, ...] = ("\x1bOS", "\x1b[14~", "\x1b[[D")
+F2_KEYS: Tuple[str, ...] = _header_keys("F2", "\x1bOQ", "\x1b[12~", "\x1b[[B")
+F3_KEYS: Tuple[str, ...] = _header_keys("F3", "\x1bOR", "\x1b[13~", "\x1b[[C")
+F5_KEYS: Tuple[str, ...] = _header_keys("F5", "\x1b[15~", "\x1b[[E")
+F4_KEYS: Tuple[str, ...] = _header_keys("F4", "\x1bOS", "\x1b[14~", "\x1b[[D")
 # Shift+F2 según la terminal.
-SHIFT_F2_KEYS: Tuple[str, ...] = ("\x1b[1;2Q", "\x1b[12;2~", "\x1bO2Q")
-SHIFT_F4_KEYS: Tuple[str, ...] = ("\x1b[1;2S", "\x1b[14;2~", "\x1bO2S")
-CTRL_F2_KEYS: Tuple[str, ...] = ("\x1b[1;5Q", "\x1b[12;5~", "\x1bO5Q")
-CTRL_F4_KEYS: Tuple[str, ...] = ("\x1b[1;5S", "\x1b[14;5~", "\x1bO5S")
+SHIFT_F2_KEYS: Tuple[str, ...] = _header_keys("Shift+F2", "\x1b[1;2Q", "\x1b[12;2~", "\x1bO2Q")
+SHIFT_F4_KEYS: Tuple[str, ...] = _header_keys("Shift+F4", "\x1b[1;2S", "\x1b[14;2~", "\x1bO2S")
+CTRL_F2_KEYS: Tuple[str, ...] = _header_keys("Ctrl+F2", "\x1b[1;5Q", "\x1b[12;5~", "\x1bO5Q")
+CTRL_F4_KEYS: Tuple[str, ...] = _header_keys("Ctrl+F4", "\x1b[1;5S", "\x1b[14;5~", "\x1bO5S")
 INTERRUPT_KEY = "\x03"
 ENTER_KEYS: Tuple[str, ...] = ("\r", "\n")
 # Cuánto se espera el resto de una secuencia antes de tomarla como un Esc solo.

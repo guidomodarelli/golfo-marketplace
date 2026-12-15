@@ -186,11 +186,40 @@ test('el catálogo completo de ttfx anima el mismo nombre en los dos lenguajes',
     const output = runNode(scenario);
     // Solo cuentan escrituras sobre el nombre. El contador de F3 puede cambiar en el mismo cuadro.
     const updates = output.split('\x1b[?2026h').slice(2);
-    const drawingRows = [...output.slice(0, output.indexOf(' F2 ')).matchAll(/\x1b\[(\d+);1H/g)];
+    const drawingRows = [...output.slice(0, output.indexOf(process.platform === 'darwin' ? ' ⌃N ' : ' F2 ')).matchAll(/\x1b\[(\d+);1H/g)];
     const legend = Number(drawingRows.at(-1)[1]);
     assert.ok(updates.some((frame) => [...frame.matchAll(/\x1b\[(\d+);1H/g)].some((match) =>
       Number(match[1]) > 1 && Number(match[1]) < legend - 1)), `${effect} no generó movimiento`);
     const python = runPython(scenario);
     if (output !== python) assert.fail(`${effect}: ${firstDifference(output, python)}`);
+  }
+});
+
+test('macOS comparte etiquetas y bytes de Control sin capturar las letras', () => {
+  const launcher = join(TESTS_DIRECTORY, '../scripts/launcher');
+  const actions = ['F2', 'F3', 'F4', 'F5', 'Shift+F2', 'Ctrl+F2', 'Shift+F4', 'Ctrl+F4'];
+  const node = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    Object.defineProperty(process, 'platform', { value: 'darwin' });
+    const keyboard = await import('./keyboard.mjs');
+    const result = JSON.parse(process.argv[1]).map(key => [
+      keyboard.headerLabel(key), keyboard[key.toUpperCase().replace('+', '_') + '_KEYS'],
+    ]);
+    console.log(JSON.stringify(result));
+  `, JSON.stringify(actions)], { cwd: launcher, encoding: 'utf8' });
+  const python = spawnSync(PYTHON, ['-c', `
+import json, sys
+sys.platform = "darwin"
+import keyboard
+print(json.dumps([[keyboard.header_label(key), getattr(keyboard, key.upper().replace("+", "_") + "_KEYS")]
+                  for key in json.loads(sys.argv[1])], ensure_ascii=False, separators=(",", ":")))
+  `, JSON.stringify(actions)], { cwd: launcher, encoding: 'utf8' });
+  assert.equal(node.status, 0, node.stderr);
+  assert.equal(python.status, 0, python.stderr);
+  assert.equal(node.stdout.trim(), python.stdout.trim());
+  const result = JSON.parse(node.stdout);
+  assert.deepEqual(result.map(([label]) => label), [...'NTFRPEBG'].map(letter => '⌃' + letter));
+  for (const [label, sequences] of result) {
+    assert.deepEqual(sequences.filter(sequence => !sequence.startsWith('\x1b')),
+      [String.fromCharCode(label.charCodeAt(1) & 31)]);
   }
 });

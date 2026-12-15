@@ -105,6 +105,18 @@ class RecordDemoTests(unittest.TestCase):
     def calls(self):
         return (self.device / "calls.log").read_text().splitlines()
 
+    def test_project_from_start_or_stop(self):
+        for action in ("start", "stop"):
+            options = ["--project", "APP-384"]
+            started = self.run_script("start", "--name", action, *(options if action == "start" else []))
+            self.assertEqual(started.returncode, 0, started.stderr)
+            stopped = self.run_script("stop", *(options if action == "stop" else []))
+            self.assertEqual(stopped.returncode, 0, stopped.stderr)
+            result = json.loads(stopped.stdout)
+            original = Path(result["stages"]["ORIGINAL"])
+            self.assertEqual(original.parent, self.parent / "APP-384" / action / "stages")
+            self.assertEqual(original.read_bytes(), b"mp4 take")
+
     def test_records_a_take_into_its_work_folder_and_cleans_the_device(self):
         started = self.run_script("start", "--name", "pago: tarjeta")
         self.assertEqual(started.returncode, 0, started.stderr)

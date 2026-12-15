@@ -16,7 +16,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LAUNCHER_EFFECTS, createCanvas, RESET, createAnimation, fittingCanvas, foreground, physicalRows, visibleWidth } from './effects.mjs';
 import { createPicker, HEADER_KEYS, modal } from './picker.mjs';
-import { CTRL_F2_KEYS, CTRL_F4_KEYS, SHIFT_F4_KEYS, F2_KEYS, F3_KEYS, F4_KEYS, F5_KEYS, SHIFT_F2_KEYS } from './keyboard.mjs';
+import { headerLabel, CTRL_F2_KEYS, CTRL_F4_KEYS, SHIFT_F4_KEYS, F2_KEYS, F3_KEYS, F4_KEYS, F5_KEYS, SHIFT_F2_KEYS } from './keyboard.mjs';
 
 /** Filas que tienen que quedar libres para los pasos; si no, no se fija el encabezado. */
 export const MINIMUM_SCROLL_ROWS = 8;
@@ -282,7 +282,7 @@ export function createPinnedHeader({
     return groups.map((group) => group.map((index, position) => {
       const [key, action] = pairs[index];
       const label = index === 1 ? accent(action) : muted(action);
-      const cell = chip(key) + ' ' + label;
+      const cell = chip(headerLabel(key)) + ' ' + label;
       return cell + ' '.repeat(Math.max(0, widths[position] - visibleWidth(cell)));
     }).join(' '.repeat(gap)).trimEnd());
   }

@@ -1,7 +1,7 @@
 # Cursor opcional con HyperFrames
 
 La composición no se escribe a mano: `scripts/compile_timeline.py
---hyperframes-project <carpeta> --video <base>` la genera desde la
+--original <grabación completa> --hyperframes-project <carpeta> --video <base>` la genera desde la
 [línea de tiempo](timeline.md). Las herramientas (Node.js, la última versión
 de `hyperframes` y `gsap` y el Chrome de render) las detecta e instala
 `scripts/ensure_tools.py --install --project <carpeta>`, sin pedir permiso
@@ -25,9 +25,8 @@ de `hyperframes` y `gsap` y el Chrome de render) las detecta e instala
    que se corrige antes del clic. Todo sale de la semilla (`cursor.seed`), así
    que dos renders de la misma línea de tiempo dibujan el mismo recorrido.
    Cada movimiento termina exacto en el punto del clic y queda quieto hasta él.
-   - Sin `approach_frame`, el movimiento dura `move_ms` (300 ms por defecto) y
-     llega 150 ms antes del clic.
-   - Para un control común, toma 250–500 ms desde que está listo hasta que
+   - Aplica los [tiempos de movimiento y lectura](timeline.md#tiempo-quieto-antes-de-moverse).
+   - Para un control común, toma 250–400 ms desde que está listo hasta que
      empieza a moverse la flecha como referencia. Si hace falta fijar ese
      instante, usa `approach_frame` en el fotograma elegido y conserva un
      breve reposo sobre el control antes del clic.

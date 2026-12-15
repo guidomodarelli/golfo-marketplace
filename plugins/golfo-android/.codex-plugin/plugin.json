@@ -1,6 +1,6 @@
 {
   "name": "golfo-android",
-  "version": "1.9.0",
+  "version": "1.11.0",
   "description": "Automatiza pruebas con Maestro y graba un video por escenario Android con pausas de lectura y cursor animado para producto y técnica.",
   "author": {
     "name": "Guido Modarelli",
