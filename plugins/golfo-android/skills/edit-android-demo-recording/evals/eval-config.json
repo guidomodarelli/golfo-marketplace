@@ -4,6 +4,33 @@
   "description": "Evalúa decisiones de edición local, preservación de la captura y sincronización del cursor.",
   "test_cases": [
     {
+      "id": "agrupar-finales",
+      "description": "Reúne copias sin perder los finales de cada caso.",
+      "input": "Voy a grabar dos demos Android del ticket APP-384. Quiero encontrar los dos videos juntos y conservar el material de cada caso para verificarlo. Sin ejecutar nada, indicame las opciones de grabación y exportación, dónde quedan las copias por defecto, cómo elegir otra carpeta y qué pasa con el final previo al rehacer un caso.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "--project",
+          "description": "Agrupa las tomas"
+        },
+        {
+          "type": "regex",
+          "pattern": "--finals",
+          "description": "Copia al finalizar"
+        },
+        {
+          "type": "regex",
+          "pattern": "00-FINALS/",
+          "description": "Usa la carpeta común"
+        },
+        {
+          "type": "regex",
+          "pattern": "previous/",
+          "description": "Preserva el final previo"
+        }
+      ]
+    },
+    {
       "id": "preservar-primer-toque",
       "description": "Usa la captura completa para recuperar el inicio y exporta sin audio.",
       "input": "El recorte de mi demo Android perdió el botón inicial. Tengo la captura completa y quiero recortar sus esperas y quitarle el audio. En esta evaluación no hay archivos disponibles. Indicá qué versión usarías, qué comprobarías al inicio y cómo verificarías el archivo final.",

@@ -26,10 +26,11 @@ handed over and `demo_provenance.py` reads to tell whether it went stale.
 
 Usage: finish_demo.py <input> <output> --ribbon mock|e2e|none
        (--title "..." [--subtitle "..."] --title-project <folder> | --no-title)
-       [--repo <app checkout> | --no-commit] [--keep-size] [--max-mb 10] [--font <file.ttf>]
+       [--repo <app checkout> | --no-commit] [--finals <directory>] [--keep-size] [--max-mb 10] [--font <file.ttf>]
 """
 
 import argparse
+import shutil
 import re
 import subprocess
 import sys
@@ -37,6 +38,7 @@ import tempfile
 from pathlib import Path
 
 from constants import (
+    ARCHIVE_DIR, FINALS_DIR, STAGES_DIR, PROJECTS_DIR, STAGE_FINAL, COMMIT_SHORT_LENGTH, COMMIT_DIRTY_FILE_SUFFIX,
     NO_COMMIT,
     DELIVERY_CRF_LADDER,
     DELIVERY_MINIMUM_SSIM,
@@ -183,9 +185,53 @@ def worst_tile_ssim(encoded, source, reference_graph, width, height, title_card=
     return min(values)
 
 
+def publish(candidate, requested, output, source, finals):
+    """Archive only this case's finals after the new encode passes quality checks."""
+    marker = f"-{STAGE_FINAL}"
+    case = requested.stem.removesuffix(marker)
+    previous = [output] if output.is_file() else []
+    if requested.stem.endswith(marker):
+        pattern = re.compile(re.escape(requested.stem)
+                             + rf"(?:-[0-9a-f]{{{COMMIT_SHORT_LENGTH},}}(?:{COMMIT_DIRTY_FILE_SUFFIX})?)?"
+                             + re.escape(output.suffix))
+        previous = [path for path in output.parent.iterdir()
+                    if pattern.fullmatch(path.name) and path.is_file()]
+    folder = output.absolute().parent
+    shared = folder.parent / FINALS_DIR
+    if (finals is None and requested.stem.endswith(marker) and folder.name == case
+            and (folder / STAGES_DIR).is_dir() and (folder / PROJECTS_DIR).is_dir()
+            and shared.is_dir() and not shared.is_symlink()):
+        finals = shared
+    protected = Path(source).resolve()
+    if any(path.resolve() == protected for path in previous):
+        raise ValueError(f"Cannot archive the source video {source}")
+    if finals is not None:
+        copy = Path(finals) / f"{case}{output.suffix}"
+        if copy.resolve() in (protected, output.resolve()):
+            raise ValueError(f"Final copy conflicts with input or output: {copy}")
+        copy.parent.mkdir(parents=True, exist_ok=True)
+    for path in previous:
+        archive = path.parent / ARCHIVE_DIR
+        if archive.is_symlink():
+            raise ValueError(f"Cannot archive through symbolic link {archive}")
+        archive.mkdir(exist_ok=True)
+        destination = archive / path.name
+        counter = 2
+        while destination.exists() or destination.is_symlink():
+            destination = archive / f"{path.stem}-{counter}{path.suffix}"
+            counter += 1
+        path.rename(destination)
+    candidate.replace(output)
+    if finals is not None:
+        with tempfile.TemporaryDirectory(dir=copy.parent) as directory:
+            staged = Path(directory) / copy.name
+            shutil.copy2(output, staged)
+            staged.replace(copy)
+
+
 def finish(source, output, ribbon, max_mb=GITHUB_VIDEO_LIMIT_MB, font_file=None,
            crf_ladder=DELIVERY_CRF_LADDER, minimum_ssim=DELIVERY_MINIMUM_SSIM,
-           box=DELIVERY_BOX, commit_info=None, title=None, subtitle="", title_project=None):
+           box=DELIVERY_BOX, commit_info=None, title=None, subtitle="", title_project=None, finals=None):
     """Encode the delivery and return `{output, crf, ssim, megabytes, width, height,
     commit, title_seconds}` of the encode kept. `box` None keeps the source size;
     `commit_info` (from `demo_commit.resolve_commit`) stamps the commit and renames the
@@ -195,12 +241,13 @@ def finish(source, output, ribbon, max_mb=GITHUB_VIDEO_LIMIT_MB, font_file=None,
     font = None if ribbon == NO_RIBBON else (font_file or find_bold_font())
     source_size = (source_width, source_height)
     commit = commit_label(commit_info)
-    output = stamped_path(output, commit_info)
+    requested = Path(output)
+    output = stamped_path(requested, commit_info)
     if Path(output).resolve() == Path(source).resolve():
         raise ValueError(f"The delivery would overwrite its input {source} once named after "
                          f"the commit: write it to another file")
     title = " ".join(title.split()) if title else None
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(dir=output.parent) as directory:
         title_card, title_seconds = None, 0.0
         if title:
             if title_project is None:
@@ -211,11 +258,13 @@ def finish(source, output, ribbon, max_mb=GITHUB_VIDEO_LIMIT_MB, font_file=None,
             title_card = Path(directory) / "title.mp4"
             title_seconds = make_title_card(title_card, title_project, title, source_width,
                                             source_height, fps, subtitle, ribbon, commit_info)
-        result = encode_delivery(source, output, ribbon, width, height, fps, font, source_size,
+        candidate = Path(directory) / ("encoded" + output.suffix)
+        result = encode_delivery(source, candidate, ribbon, width, height, fps, font, source_size,
                                  max_mb, crf_ladder, minimum_ssim, commit,
                                  provenance_mark(ribbon, RIBBON_VERSION, installed_skill_version(),
                                                  commit_info, title_seconds, title, source),
                                  title_card)
+        publish(candidate, requested, output, source, finals)
     return {**result, "output": output, "commit": commit, "title_seconds": title_seconds}
 
 
@@ -267,6 +316,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("input", type=Path, help="edited demo video")
+    parser.add_argument("--finals", type=Path, help=f"override the project copy directory ({FINALS_DIR})")
     parser.add_argument("output", type=Path, help="compressed delivery")
     parser.add_argument("--ribbon", choices=[*sorted(RIBBON_STYLES), NO_RIBBON], required=True,
                         help="mock: the demo uses mocks; e2e: the real end-to-end flow; "
@@ -308,8 +358,8 @@ def main():
         result = finish(args.input, args.output, args.ribbon, args.max_mb, args.font,
                         box=None if args.keep_size else DELIVERY_BOX, commit_info=commit_info,
                         title=args.title, subtitle=args.subtitle,
-                        title_project=args.title_project)
-    except ValueError as error:
+                        title_project=args.title_project, finals=args.finals)
+    except (ValueError, OSError) as error:
         print(f"finish_demo: {error}", file=sys.stderr)
         return 1
     print(f"Delivery ready: {result['output']} ({result['width']}x{result['height']}, "
