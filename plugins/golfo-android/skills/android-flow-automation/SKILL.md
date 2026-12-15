@@ -52,13 +52,34 @@ en cuanto sea posible y no reportes una prueba manual como automatizada.
 
 ## Adjuntos
 
-Para cada toma o reproducción con un documento local, resolvé la ruta
-indicada o el archivo recibido por chat. Si falta, pedilo antes de consumir
-la cuenta. Verificá formato y tamaño admitidos por la app y usá un dispositivo
-de prueba autorizado para almacenamiento compartido. Antes de iniciar ejecutá
-`python3 "$ANDROID_FLOW_HOME/scripts/stage_attachment.py" --device "$SERIAL" -- "$FILE"`.
-Si falla, frená. La herramienta reserva una carpeta nueva y verifica la copia
-por SHA-256. No borres archivos previos para resolver una colisión.
+Guardá cada escenario con adjunto en su propia carpeta. Por ejemplo,
+`.maestro/alta/flujo.yaml` y `.maestro/alta/adjunto.pdf` juntos. En
+`.maestro/plan.json` usá `"file": "alta/flujo.yaml"` cuando corresponda.
+Si ya hay una carpeta exclusiva del escenario, reutilizala. Para un YAML
+suelto conservá el original y adaptá el borrador en la carpeta nueva,
+incluidas las rutas relativas de `runFlow` y demás recursos.
+
+Antes de la primera toma resolvé la ruta indicada o el archivo del chat.
+Verificá formato y tamaño admitidos y usá un dispositivo de prueba autorizado
+para almacenamiento compartido. Desde la raíz de la app ejecutá:
+
+```sh
+SCENARIO_DIR=".maestro/alta"
+FLOW="$SCENARIO_DIR/flujo.yaml"
+python3 "$ANDROID_FLOW_HOME/scripts/stage_attachment.py" --device "$SERIAL" --scenario-dir "$SCENARIO_DIR" -- "$FILE"
+```
+
+El preparador crea la carpeta y guarda una copia local con nombre neutro.
+Escribí el YAML en `$FLOW`. Conservá la copia al terminar, incluso si falla
+la toma. Dejá la regla local de exclusión de Git y comprobá que el adjunto
+no esté versionado. No publiques el documento sin autorización.
+
+Para repetir con otra cuenta, antes de ejecutar el caso corré el mismo
+comando **sin** `-- "$FILE"`. Usa la copia junto al YAML sin depender del chat
+ni de la ruta original. El orquestador por sí solo no transfiere archivos.
+Si falta la copia y el original, pedilo antes de consumir la cuenta.
+El preparador reserva una carpeta en Descargas y verifica la transferencia
+por SHA-256. Ante errores frená sin borrar ni sobrescribir archivos previos.
 
 Adaptá [el ejemplo PDF](assets/attachment.yaml) al selector real, idioma y
 tipo de archivo. Reemplazá los parámetros y usá el `selector` devuelto en
@@ -66,7 +87,7 @@ ambas coincidencias. Agregá un `assertVisible` de un elemento exclusivo de la a
 por orden de recientes. Confirmá la vuelta a la app, el adjunto y el éxito
 o error esperado de la carga. Guardá esos pasos en el YAML. Si el selector
 no expone el archivo, frená y documentá el bloqueo. Tras finalizar la carga,
-retirá solo la copia propia con `adb -s "$SERIAL" shell rm "$DEVICE_PATH"`
+retirá solo la copia del dispositivo con `adb -s "$SERIAL" shell rm "$DEVICE_PATH"`
 usando el `device_path` verificado y luego `rmdir` sobre su carpeta vacía.
 Mantené el original y los datos privados fuera del repo y del video publicado.
 
@@ -134,7 +155,7 @@ existentes y avisá si hay personalizaciones incompatibles.
    falla, corregí la dependencia antes de correr los escenarios.
    No ejecutes efectos reales fuera del entorno de prueba autorizado.
 2. Si el caso requiere un archivo y vas a ejecutarlo, seguí [Adjuntos](#adjuntos). Mantené el YAML de cada escenario en
-   su directorio de pruebas (por defecto `.maestro/<escenario>.yaml`), para
+   su directorio de pruebas (sin adjunto, por defecto `.maestro/<escenario>.yaml`), para
    versionarlo con la app. Compartí preparaciones repetidas con `runFlow`.
    Para un flujo nuevo partí de [esta plantilla](assets/scenario.yaml). Reemplazá los parámetros
    fijos por valores de la app, preferí IDs estables, escapá textos que
