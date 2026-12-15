@@ -3,7 +3,7 @@ name: edit-android-demo-recording
 description: "Edita grabaciones de pantalla de demos Android (MP4 o MOV del emulador o del teléfono): recorta esperas y pantallas de carga sin perder el primer toque, quita el audio, deja leer cada opción, marca con una cinta si la demo usa mocks o el flujo E2E real y con el commit de la app, abre con una placa de título de HyperFrames que dice qué prueba, la comprime para subirla rápido a GitHub sin pérdida visible y suma un cursor animado con HyperFrames sincronizado con los clics; si el agente maneja el dispositivo con ADB, graba él mismo la toma. Usar cuando pidan grabar, recortar, acortar, limpiar o preparar un video o screen recording de una app Android para una demo, un PR o GitHub, sacarle el audio o agregarle un puntero, la cinta mock/E2E o un título; también para preparar y grabar la toma y para decir si una demo ya entregada quedó desactualizada contra el código."
 license: MIT
 metadata:
-  version: "1.8.0"
+  version: "1.9.0"
   author: "Guido Modarelli"
   category: "media"
   tags: "android, adb, video, screen recording, ffmpeg, hyperframes, cursor, mock, e2e, title card, commit, provenance"
@@ -51,18 +51,21 @@ como demo validada. No añadas demoras al YAML. Al editar aplica el
 
 ## Carpeta de trabajo
 
-Antes de editar un video que no grabaste con `record_demo.py` (ese ya la
-crea), corre `python3 scripts/demo_workspace.py <video>`. Crea la
-carpeta del video en Documentos (`Demos Android/<nombre>/`, en Windows, macOS
-y Linux), copia ahí la grabación como `<nombre>-ORIGINAL` y devuelve en JSON
-la ruta de cada etapa: `-RECORTE` (paso 2), `-CURSOR` (paso 3), `-FINAL`
-(paso 4, que `finish_demo.py` guarda como `-FINAL-<commit>`), la línea de
-tiempo, el proyecto de HyperFrames del cursor y el de la placa de título
-(`title_project`). Guarda cada etapa
-en esa ruta y nada en carpetas temporales, así el usuario encuentra todas las
-versiones juntas y puede rehacer una etapa sin repetir las anteriores. Al
-reeditar el mismo video, reutiliza su carpeta; nunca pisa la de otro video
-con el mismo nombre.
+Para varios casos del mismo trabajo usa `--project <nombre o ticket>` en
+`python3 scripts/record_demo.py start --name <caso>` o en `stop`. Si ya
+tienes el video, corre `python3 scripts/demo_workspace.py <video>` con la
+misma opción. Usa las rutas del JSON de `stop` o del importador.
+
+En Documentos, cada caso de `Demos Android/<proyecto>/<caso>/` conserva
+su `-FINAL-<commit>` en la raíz, los intermedios en `stages/`, HyperFrames
+en `projects/` y los finales previos en `previous/`. En el paso 4,
+`finish_demo.py` copia por defecto a `<proyecto>/00-FINALS/` (campo `finals`).
+Usa `--finals <carpeta>` para elegir otro destino. Los nombres de proyecto
+y caso usan guiones en lugar de espacios. Verifica el final de cada caso
+junto a su material de origen.
+
+Sin proyecto se mantiene la carpeta plana. Para ordenarla explícitamente
+usa [la guía de rutas y migración](references/workspace.md).
 
 ## Herramientas
 

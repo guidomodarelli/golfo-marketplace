@@ -58,6 +58,49 @@ class WorkspaceTests(unittest.TestCase):
             self.assertEqual(demo_workspace.create_workspace(original, self.parent), workspace)
         self.assertEqual(len(list(self.parent.iterdir())), 2)
 
+    def test_project_reserves_the_shared_finals_directory(self):
+        video = self.root / "00-FINALS.mp4"
+        video.write_bytes(b"recording")
+        with self.assertRaisesRegex(ValueError, "Reserved case name"):
+            demo_workspace.create_workspace(video, self.parent, project="APP 384")
+
+    def test_project_layout_and_reopening(self):
+        workspace = demo_workspace.create_workspace(self.video, self.parent, project="APP 384")
+        folder = self.parent / "APP-384" / "checkout-pago"
+        self.assertEqual(Path(workspace["folder"]), folder)
+        self.assertEqual(Path(workspace["finals"]), folder.parent / "00-FINALS")
+        self.assertTrue(Path(workspace["finals"]).is_dir())
+        for stage, path in workspace["stages"].items():
+            self.assertEqual(Path(path).parent, folder if stage == "FINAL" else folder / "stages")
+        for key in ("timeline", "compiled"):
+            self.assertEqual(Path(workspace[key]).parent, folder / "stages")
+        for key in ("hyperframes_project", "title_project"):
+            self.assertEqual(Path(workspace[key]).parent, folder / "projects")
+        self.assertTrue((folder / "projects").is_dir())
+        original = workspace["stages"]["ORIGINAL"]
+        self.assertEqual(demo_workspace.create_workspace(original, self.parent, project="APP 384"),
+                         workspace)
+
+    def test_migration_preflights_conflicts_and_is_repeatable(self):
+        legacy = demo_workspace.create_workspace(self.video, self.parent)
+        folder = Path(legacy["folder"])
+        original = Path(legacy["stages"]["ORIGINAL"])
+        Path(legacy["timeline"]).write_text("legacy")
+        Path(legacy["title_project"]).mkdir()
+        (folder / "stages").mkdir()
+        conflict = folder / "stages" / "timeline.json"
+        conflict.write_text("existing")
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            demo_workspace.create_workspace(original, self.parent, migrate=True)
+        self.assertTrue(original.exists())
+        self.assertEqual(conflict.read_text(), "existing")
+        conflict.unlink()
+        migrated = demo_workspace.create_workspace(original, self.parent, migrate=True)
+        self.assertFalse(original.exists())
+        self.assertEqual(Path(migrated["timeline"]).read_text(), "legacy")
+        self.assertTrue(Path(migrated["title_project"]).is_dir())
+        self.assertEqual(demo_workspace.create_workspace(self.video, self.parent), migrated)
+
     def test_external_original_is_still_imported(self):
         external = self.root / "take-ORIGINAL.mp4"
         external.write_bytes(b"external")

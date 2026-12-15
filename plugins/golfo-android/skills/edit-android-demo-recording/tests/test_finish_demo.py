@@ -10,6 +10,7 @@ sys.path.insert(0, str(SCRIPTS))
 
 from constants import DELIVERY_MINIMUM_SSIM  # noqa: E402
 import demo_ribbon  # noqa: E402
+import demo_workspace
 import finish_demo  # noqa: E402
 import skill_version  # noqa: E402
 
@@ -104,6 +105,35 @@ class FinishTests(unittest.TestCase):
 
     def tearDown(self):
         self.directory.cleanup()
+
+    def test_project_copies_by_default_and_accepts_an_override(self):
+        workspace = demo_workspace.create_workspace(self.source, self.root, project="ticket uno")
+        output = Path(workspace["stages"]["FINAL"])
+        original = Path(workspace["stages"]["ORIGINAL"])
+        finish_demo.finish(original, output, "none")
+        copy = self.root / "ticket-uno" / "00-FINALS" / "demo.mp4"
+        self.assertEqual(copy.read_bytes(), output.read_bytes())
+        copy.write_bytes(b"preserve")
+        finish_demo.finish(original, output, "none", finals=self.root / "custom")
+        self.assertEqual(copy.read_bytes(), b"preserve")
+        self.assertEqual((self.root / "custom" / "demo.mp4").read_bytes(), output.read_bytes())
+
+    def test_archive_and_collect_cases(self):
+        finals = self.root / "00-FINALS"
+        output = self.root / "pago-FINAL.mp4"
+        old = self.root / "pago-FINAL-abcdef0-dirty.mp4"
+        old.write_bytes(b"old")
+        for case in ("alta", "pago", "pago", "pago"):
+            target = self.root / f"{case}-FINAL.mp4"
+            subprocess.run([sys.executable, str(SCRIPTS / "finish_demo.py"), str(self.source),
+                            str(target), "--no-commit", "--no-title", "--ribbon", "none", "--finals", str(finals)],
+                           check=True, capture_output=True)
+            self.assertEqual((finals / f"{case}.mp4").read_bytes(), target.read_bytes())
+        archive = self.root / "previous"
+        self.assertEqual((archive / old.name).read_bytes(), b"old")
+        self.assertTrue((archive / output.name).is_file())
+        self.assertTrue((archive / "pago-FINAL-2.mp4").is_file())
+        self.assertEqual((finals / "alta.mp4").read_bytes(), (self.root / "alta-FINAL.mp4").read_bytes())
 
     def finish(self, ribbon):
         output = self.root / f"{ribbon}.mp4"
