@@ -318,8 +318,8 @@
         },
         {
           "type": "regex",
-          "pattern": "800[ ]*ms|0[.,]8[ ]*s",
-          "description": "Tope de 800 ms quieta antes de moverse"
+          "pattern": "400[ ]*ms|0[.,]4[ ]*s",
+          "description": "Tope de 400 ms quieta antes de moverse"
         },
         {
           "type": "regex",
@@ -451,8 +451,8 @@
         },
         {
           "type": "regex",
-          "pattern": "800|0[.,]8",
-          "description": "Evidencia de 800|0[.,]8"
+          "pattern": "450|0[.,]45",
+          "description": "Evidencia de 450|0[.,]45"
         },
         {
           "type": "regex",

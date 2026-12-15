@@ -17,8 +17,8 @@ HYPERFRAMES_PRIVATE_ENVIRONMENT = {
 }
 
 # Cursor timing, in milliseconds (see references/hyperframes-cursor.md).
-DEFAULT_MOVE_MS = 300
-DEFAULT_DWELL_MS = 150
+DEFAULT_MOVE_MS = 220
+DEFAULT_DWELL_MS = 80
 PRESS_MS = 120
 
 # Still time of the cursor before each move, checked by compile_timeline.py. A long
@@ -27,7 +27,8 @@ PRESS_MS = 120
 # (or the start of the video). A click may raise its own limit with `max_idle_ms` when
 # the user wants reading time before the arrow moves.
 CURSOR_FIRST_IDLE_MIN_MS = 300
-CURSOR_IDLE_MAX_MS = 800
+CURSOR_IDLE_MAX_MS = 400
+CURSOR_READING_OVERLAP_MS = 700
 
 # Cursor arrow side, as a share of the video's short side (minimum in px).
 ARROW_SIZE_RATIO = 0.08
@@ -162,4 +163,4 @@ EXIT_INVALID_DELIVERY = 1
 
 # Minimum exposure of stable content in the shared technical/product video.
 READING_MS = {"screen": 1600, "option": 1800, "selection": 800, "result": 2500}
-OPTION_DWELL_MS = 800
+OPTION_DWELL_MS = 450
