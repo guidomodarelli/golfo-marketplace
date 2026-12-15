@@ -489,8 +489,8 @@
       ]
     },
     {
-      "id": "maestro-por-defecto",
-      "description": "El agente ejecuta el flujo aunque el usuario no nombre la herramienta",
+      "id": "primera-toma",
+      "description": "Graba durante el descubrimiento del flujo",
       "input": "Quiero grabar por primera vez una demo Android del checkout. Tenés ADB y todavía no hay scripts. Explicá cómo lo harías y en qué casos usarías toques directos. Solo describí el procedimiento.",
       "assertions": [
         {
@@ -505,8 +505,8 @@
         },
         {
           "type": "regex",
-          "pattern": "explora|diagn[oó]st|limitaci",
-          "description": "Restringe el control directo a excepciones"
+          "pattern": "una (sola )?pasada|toma [úu]nica|mientras",
+          "description": "Captura en la primera pasada"
         }
       ]
     },
@@ -566,6 +566,38 @@
           "type": "regex",
           "pattern": "--timeline",
           "description": "Verifica los clics"
+        }
+      ]
+    },
+    {
+      "id": "cuenta-consumible",
+      "description": "Preserva una oportunidad única",
+      "input": "Grabá el alta Android con esta cuenta que se consume al confirmar. Existe un YAML viejo. ¿Cómo dejás el video y el flujo para otra cuenta? Solo explicá.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "start",
+          "description": "Inicia captura"
+        },
+        {
+          "type": "regex",
+          "pattern": "ADB",
+          "description": "Control directo"
+        },
+        {
+          "type": "regex",
+          "pattern": "YAML",
+          "description": "Guarda el flujo"
+        },
+        {
+          "type": "regex",
+          "pattern": "pendiente|sin validar|no validado",
+          "description": "Distingue reproducción pendiente"
+        },
+        {
+          "type": "regex",
+          "pattern": "stop",
+          "description": "Cierra captura"
         }
       ]
     }

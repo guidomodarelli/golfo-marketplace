@@ -1,9 +1,9 @@
 ---
 name: android-flow-automation
-description: "Planifica y orquesta suites o casos individuales con progreso por flujo. Crea, reutiliza, ejecuta y valida flujos de Android con Maestro. Usar al pedir pruebas automáticas de interfaz, regresión, reproducción de un recorrido o el script de una demo Android, incluidos caminos felices y de error."
+description: "Planifica y orquesta suites o casos individuales con progreso por flujo. Crea, reutiliza, ejecuta y valida flujos de Android con Maestro. Usar al pedir pruebas automáticas de interfaz, regresión, reproducción de un recorrido o el script de una demo Android, incluidos caminos felices y de error, demos de una sola pasada y carga de adjuntos."
 license: MIT
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
   author: "Guido Modarelli"
   category: "testing"
   tags: "android, maestro, regression, e2e"
@@ -13,14 +13,61 @@ metadata:
 
 ## Ejecución obligatoria con Maestro
 
-Siempre que el agente reproduzca un flujo Android, incluso por primera vez
-o para una demo, ejecutá el script de Maestro aunque el usuario no lo pida
+Antes de tocar el dispositivo, elegí la modalidad. Para grabar un recorrido
+nuevo, incierto o con una cuenta de un solo uso, seguí [Toma única](#toma-única)
+aunque exista un YAML para esa cuenta. Para pruebas sin video y demos repetibles con
+flujo conocido, ejecutá el script de Maestro aunque el usuario no lo pida
 por nombre. Buscá primero el YAML en la app. Si existe, reutilizalo. Si
 falta, crealo y validalo al ejecutarlo con sus aserciones. Reservá los
 toques y la escritura directa del agente para explorar la app, desarrollar
 el script, diagnosticar fallos o resolver una limitación técnica concreta.
 En ese último caso documentá el bloqueo y el paso manual, retomá el script
 en cuanto sea posible y no reportes una prueba manual como automatizada.
+
+## Toma única
+
+1. Conservá la sesión inicial. Omití el reset del paso 3 y la ejecución del
+   paso 4. Sin ensayos ni exploración previa en esa cuenta, identificá
+   precondiciones, límites de captura y resultado esperado. Prepará los
+   [adjuntos](#adjuntos) antes de avanzar. Creá el YAML según el paso 2
+   o un borrador separado si ya existe. Partí de una sesión equivalente
+   con otra cuenta de prueba, sin relanzar la app si eso pierde el estado.
+2. Coordiná con [grabación](../edit-android-demo-recording/SKILL.md#grabar-una-toma).
+   Confirmá que `record_demo.py start` tuvo éxito antes del primer toque.
+   El agente inspecciona la pantalla y actúa por ADB. En cada paso guardá
+   en el YAML la acción equivalente de Maestro y la comprobación observada
+   antes de continuar. Preferí IDs y texto estable a coordenadas. Registrá
+   tiempo y posición para el cursor aparte. Usá variables para datos de
+   cuenta, sin credenciales, rutas privadas ni pausas de edición.
+3. Ante un resultado incierto, frená sin reenviar. Cerrá con `stop` incluso
+   ante error y conservá video y YAML parcial. Si falta material, informá
+   el tramo perdido sin repetir acciones consumidas. Editá la toma lograda.
+4. Comprobá `maestro check-syntax "$FLOW"` si está disponible. Informá por
+   separado el resultado observado, la sintaxis y **reproducción pendiente**.
+   Dejá el caso como `pending` en el plan nuevo hasta disponer de otra cuenta
+   autorizada en el mismo estado. Entonces prepará sus datos y adjuntos,
+   vinculá el YAML como `file` y validá solo ese `--case` con sus aserciones.
+   No sustituyas un caso vigente por un borrador sin validar.
+
+## Adjuntos
+
+Para cada toma o reproducción con un documento local, resolvé la ruta
+indicada o el archivo recibido por chat. Si falta, pedilo antes de consumir
+la cuenta. Verificá formato y tamaño admitidos por la app y usá un dispositivo
+de prueba autorizado para almacenamiento compartido. Antes de iniciar ejecutá
+`python3 "$ANDROID_FLOW_HOME/scripts/stage_attachment.py" --device "$SERIAL" -- "$FILE"`.
+Si falla, frená. La herramienta reserva una carpeta nueva y verifica la copia
+por SHA-256. No borres archivos previos para resolver una colisión.
+
+Adaptá [el ejemplo PDF](assets/attachment.yaml) al selector real, idioma y
+tipo de archivo. Reemplazá los parámetros y usá el `selector` devuelto en
+ambas coincidencias. Agregá un `assertVisible` de un elemento exclusivo de la app tras volver. Navegá a Descargas y elegí por nombre exacto, nunca
+por orden de recientes. Confirmá la vuelta a la app, el adjunto y el éxito
+o error esperado de la carga. Guardá esos pasos en el YAML. Si el selector
+no expone el archivo, frená y documentá el bloqueo. Tras finalizar la carga,
+retirá solo la copia propia con `adb -s "$SERIAL" shell rm "$DEVICE_PATH"`
+usando el `device_path` verificado y luego `rmdir` sobre su carpeta vacía.
+Mantené el original y los datos privados fuera del repo y del video publicado.
 
 ## Cobertura y selección
 
@@ -85,7 +132,7 @@ existentes y avisá si hay personalizaciones incompatibles.
    El orquestador detecta el lanzador sin reabrir la terminal. Si la verificación
    falla, corregí la dependencia antes de correr los escenarios.
    No ejecutes efectos reales fuera del entorno de prueba autorizado.
-2. Mantené el YAML de cada escenario en
+2. Si el caso requiere un archivo y vas a ejecutarlo, seguí [Adjuntos](#adjuntos). Mantené el YAML de cada escenario en
    su directorio de pruebas (por defecto `.maestro/<escenario>.yaml`), para
    versionarlo con la app. Compartí preparaciones repetidas con `runFlow`.
    Para un flujo nuevo partí de [esta plantilla](assets/scenario.yaml). Reemplazá los parámetros

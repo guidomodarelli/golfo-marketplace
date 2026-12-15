@@ -3,7 +3,7 @@ name: edit-android-demo-recording
 description: "Edita grabaciones de pantalla de demos Android (MP4 o MOV del emulador o del teléfono): recorta esperas y pantallas de carga sin perder el primer toque, quita el audio, deja leer cada opción, marca con una cinta si la demo usa mocks o el flujo E2E real y con el commit de la app, abre con una placa de título de HyperFrames que dice qué prueba, la comprime para subirla rápido a GitHub sin pérdida visible y suma un cursor animado con HyperFrames sincronizado con los clics; si el agente maneja el dispositivo con ADB, graba él mismo la toma. Usar cuando pidan grabar, recortar, acortar, limpiar o preparar un video o screen recording de una app Android para una demo, un PR o GitHub, sacarle el audio o agregarle un puntero, la cinta mock/E2E o un título; también para preparar y grabar la toma y para decir si una demo ya entregada quedó desactualizada contra el código."
 license: MIT
 metadata:
-  version: "1.9.0"
+  version: "1.10.0"
   author: "Guido Modarelli"
   category: "media"
   tags: "android, adb, video, screen recording, ffmpeg, hyperframes, cursor, mock, e2e, title card, commit, provenance"
@@ -23,7 +23,12 @@ por audiencia. Si ya recibiste la grabación, trabaja sobre ella.
 Siempre que tú reproduzcas el recorrido, incluso en la primera toma y aunque
 el usuario no mencione automatización, aplica la [regla de ejecución de
 android-flow-automation](../android-flow-automation/SKILL.md#ejecución-obligatoria-con-maestro).
-Usa ADB para capturar el video y Maestro para ejecutar el YAML. Entre el
+Para recorridos nuevos, inciertos o de un solo uso, seguí [Toma única](../android-flow-automation/SKILL.md#toma-única).
+Grabá mientras actuás por ADB y escribís el YAML, sin ejecutar el caso de
+nuevo. Si hay límite de tiempo, cortá entre pasos y continuá desde el estado
+actual en otro segmento con nombre distinto. Uní los segmentos al editar.
+
+Para una demo repetible con flujo conocido, entre el
 inicio y el cierre de abajo ejecuta una sola vez el comando de esa skill en
 el mismo dispositivo. Cierra la grabación incluso ante un fallo y conserva
 el resultado de Maestro. Un fallo inesperado sirve para diagnóstico, no

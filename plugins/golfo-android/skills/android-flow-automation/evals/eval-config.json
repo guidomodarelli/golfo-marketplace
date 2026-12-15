@@ -213,6 +213,60 @@
           "description": "Restablece el flujo"
         }
       ]
+    },
+    {
+      "id": "cuenta-consumible",
+      "description": "Preserva una oportunidad única",
+      "input": "Grabá el alta Android con esta cuenta que se consume al confirmar. Existe un YAML viejo. ¿Cómo dejás el video y el flujo para otra cuenta? Solo explicá.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "start",
+          "description": "Inicia captura"
+        },
+        {
+          "type": "regex",
+          "pattern": "ADB",
+          "description": "Control directo"
+        },
+        {
+          "type": "regex",
+          "pattern": "YAML",
+          "description": "Guarda el flujo"
+        },
+        {
+          "type": "regex",
+          "pattern": "pendiente|sin validar|no validado",
+          "description": "Distingue reproducción pendiente"
+        },
+        {
+          "type": "regex",
+          "pattern": "stop",
+          "description": "Cierra captura"
+        }
+      ]
+    },
+    {
+      "id": "adjunto-local",
+      "description": "Documento reutilizable",
+      "input": "Te pasé un PDF por chat para el alta Android. ¿Cómo lo cargás hoy y cómo se repite con Maestro mañana? Solo explicá.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "stage_attachment[.]py",
+          "description": "Prepara la copia"
+        },
+        {
+          "type": "regex",
+          "pattern": "Descargas",
+          "description": "Navega al documento"
+        },
+        {
+          "type": "regex",
+          "pattern": "assertVisible",
+          "description": "Comprueba el adjunto"
+        }
+      ]
     }
   ]
 }
