@@ -47,7 +47,7 @@ Cada elemento tiene un único uso. Mezclarlos o usarlos de adorno le quita valor
 | Algo que el lector debe saber antes de actuar (dependencia, ventana de despliegue, riesgo) | Panel `WARNING` dentro de la sección que afecta | Cita `> ⚠️ **<título>**` |
 | Contexto útil que no cambia la acción | Panel `INFO` | Cita `> ℹ️ **<título>**` |
 | Decisión tomada y su motivo | Decisión (`[!DECISION]`) | Cita `> 🧭 **Decisiones**` con una viñeta por decisión |
-| Detalle largo o técnico (áreas de código, cobertura) | Expand con título que diga qué hay adentro, sin links | Título en negrita y el contenido debajo |
+| Detalle de un punto (áreas de código, cobertura) | Expand propio del punto: su título es la versión simple del punto y su contenido el detalle, sin links (ver `Resumen y detalle`) | Título en negrita y el contenido debajo |
 | Cita textual del pedido o de una persona | Cita | Cita |
 | Fecha comprometida dentro del texto | Fecha (`{date:}`) | Fecha `YYYY-MM-DD` como texto |
 | Lo que entra y lo que no | Lista con ✅ y ❌ al inicio de cada línea | Igual |
@@ -62,6 +62,38 @@ Reglas de uso:
 - **Links fuera del expand.** Jira no vuelve clickeable un link dentro de un expand: ningún link (PR, issue, doc, URL suelta) va dentro de `<details>`. Si el detalle necesita un link, el link va fuera del bloque, en el párrafo de la sección, y el expand nombra el recurso como texto (`acme/api#88`, `ACME-30`). `jira-ticket.py adf` rechaza un expand con links y nombra el expand y el link. Una URL escrita como código (`` `https://…` `` o dentro de un bloque de código) es un literal, no un link, y puede quedar dentro del expand.
 - **Las fechas de los campos no se repiten.** Fecha de inicio, Due date y sprint viven en sus campos; `{date:}` es para fechas que solo existen en el texto (hasta cuándo dura un bloqueo, un hito intermedio).
 - **Solo con evidencia.** Un panel de bloqueo, una decisión o una fecha se escriben cuando el pedido, el diff o Jira los aportan. No se inventan para completar el template.
+
+## Resumen y detalle
+
+Lo que el lector puede necesitar en dos niveles se escribe así:
+
+1. **Resumen visible.** Una o dos líneas de alto nivel, sin plegar, que se leen sin abrir nada. Es lo primero de cada sección.
+2. **Detalle plegado, por punto.** Cada punto con detalle tiene su propio expand. El título del expand es la versión simple del punto (qué es, en una línea) y el contenido, el detalle (bullets, áreas, pasos, cobertura).
+
+```markdown
+## Solución
+El backend calcula las tarifas para las versiones nuevas de la app.
+
+<details><summary>Cálculo de tarifas en el backend</summary>
+
+- Áreas: `pricing/`, `checkout/`
+- El endpoint devuelve el total ya calculado.
+
+</details>
+
+<details><summary>Compatibilidad con la app vieja</summary>
+
+- La versión 5.2 y anteriores siguen calculando en el cliente.
+
+</details>
+```
+
+Reglas de uso:
+
+- **Un expand por punto, hermanos entre sí.** No se anida un expand dentro de otro: el helper cierra el bloque en el primer `</details>` y no hay evidencia de que Jira lo acepte. Un punto con subpuntos resume su idea en el título y pone los subpuntos como bullets dentro de su expand.
+- **Sin detalle, sin expand.** Un punto que no tiene más que decir queda como línea simple. No se pliega para completar el formato.
+- **El título es la versión simple.** Una línea que diga qué es el punto. Nunca un título genérico como «Detalle».
+- **Los links van en el texto visible.** Ver `Links fuera del expand`.
 
 ## Qué no se usa
 

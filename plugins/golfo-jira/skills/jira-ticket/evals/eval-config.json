@@ -727,7 +727,7 @@
     },
     {
       "id": "rich-story-blocked-with-decision",
-      "description": "Story nueva en modo enriquecido: bloqueo como panel de error con fecha, decisión como bloque de decisión, detalle técnico plegado en un expand y escritura con contentFormat adf, sin checklists ni menciones.",
+      "description": "Story nueva en modo enriquecido: bloqueo como panel de error con fecha, decisión como bloque de decisión, áreas y cobertura en dos expands y escritura con contentFormat adf, sin checklists ni menciones.",
       "input": "Configuración resuelta por `jira-ticket.py config`: SITE_URL https://acme.atlassian.net, PROJECT_KEY ACME, BOARD_ID 101, ASSIGNEE_ACCOUNT_ID configurado, STORY_TYPE Story, SUBTASK_TYPE Sub-task, QUARTER_FIELD customfield_20002, START_DATE_FIELD customfield_20003, SPRINT_FIELD customfield_20001. El schema de createJiraIssue y editJiraIssue declara `contentFormat` con los valores `markdown` y `adf`, y getJiraIssue declara `responseContentFormat` con los mismos valores. Creá una Story en ACME desde los cambios del repo payments-api (repository_id payments-api): se migran los templates de email al servicio nuevo de emails porque los de bienvenida salen sin logo. El diff toca `src/mailer/templates/` y `src/mailer/client.ts`, con tests en `src/mailer/__tests__/`. Se decidió migrar al servicio nuevo en vez de parchear el viejo porque el viejo se apaga en enero. La Story está frenada: depende de ACME-7000 (abierto, credenciales del servicio nuevo), que según Infra se resuelve el 1 de diciembre de 2026. Sin subtareas, sin épica, sin PR todavía. Empezó el 2026-11-13, sin Due date. Metadata ACME válida: Story 10100, quarter Q4/26 ID 9019; sprint resuelto 501. Búsqueda previa sin candidatos. No publiques nada ni ejecutes comandos: devolvé el texto fuente completo de la descripción tal como se lo pasarías al helper, el comando del helper que lo convierte y el payload conceptual de creación.",
       "assertions": [
         {
@@ -747,8 +747,13 @@
         },
         {
           "type": "regex",
-          "pattern": "<details><summary>",
-          "description": "El detalle técnico del diff queda plegado en un expand."
+          "pattern": "<details><summary>Áreas que cambian</summary>",
+          "description": "Las áreas del diff tienen su propio expand."
+        },
+        {
+          "type": "regex",
+          "pattern": "<details><summary>Cobertura automática</summary>",
+          "description": "La cobertura tiene un título independiente."
         },
         {
           "type": "regex",
