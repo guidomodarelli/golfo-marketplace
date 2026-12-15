@@ -11,6 +11,7 @@ Los templates están en el Markdown enriquecido de `rich-format.md`: se compilan
 - **La tabla de estados vive solo en la subtarea.** La subtarea es la unidad más chica de Jira: sus pasos no tienen issue propio que muestre su estado, así que ahí sí se lleva una tabla `## Pasos` con el estado de cada uno. Nunca crear una subtarea de una subtarea para eso.
 - **Un paso no es un hito pedido.** Los hitos que el pedido nombra (`PR creado`, `PR testeado`…) siguen siendo subtareas reales de la Story. `## Pasos` desglosa el trabajo de una sola subtarea en tareas más chicas, y solo cuando el pedido, el diff o la subtarea las respaldan; no se inventan pasos.
 - **Marcadores.** Los headings de este template (`## Objetivo`, `## Problema`, `## Qué hacer`, `## Pasos`…) delimitan secciones: la skill reescribe una sección desde su heading hasta el siguiente `##` y no toca nada más. Por eso todo elemento, también un panel, vive dentro de una sección con heading.
+- **Dos niveles.** Cada sección abre con un resumen visible de 1–2 líneas; el detalle de cada punto va en su propio expand, según `Resumen y detalle` en [`rich-format.md`](rich-format.md).
 - **Secciones opcionales solo con evidencia.** `## Bloqueo`, `## Decisiones` y `## Pasos` se agregan cuando el pedido, el diff o Jira las respaldan, y `## Bloqueo` se quita cuando deja de aplicar (`section` con `markdown` vacío).
 - **Seguimiento heredado.** Una épica o Story creada con una versión anterior de la skill puede tener una tabla `## Stories` o `## Tareas`. No se actualiza ni se borra sola: se deja como está y se quita solo si el usuario lo pide (`section` con `markdown` vacío).
 
@@ -42,10 +43,15 @@ Los templates están en el Markdown enriquecido de `rich-format.md`: se compilan
 ## Solución
 <qué resuelve este ticket, 1–2 oraciones>
 
-<details><summary>Detalle técnico</summary>
+<details><summary>Áreas que cambian</summary>
 
-- Áreas: <áreas de código o comportamiento que cambian>
-- Cobertura automática: <qué prueban los tests>
+- <área de código o comportamiento que cambia>
+
+</details>
+
+<details><summary>Cobertura automática</summary>
+
+- <qué prueban los tests>
 
 </details>
 
@@ -62,7 +68,7 @@ Los templates están en el Markdown enriquecido de `rich-format.md`: se compilan
 ```
 
 - `## Bloqueo` va primero y solo mientras la Story esté frenada: un link `is blocked by` a un issue abierto (`open_blockers` de `dependency plan`, ver `dependencies.md`), o lo indica el usuario. Al destrabarse se quita la sección entera.
-- El expand `Detalle técnico` se usa en modo repositorio, con hasta 4 bullets de áreas técnicas y cobertura automática. En una tarea planificada sin diff se omite. Nunca lleva links: ver `Links fuera del expand` en `rich-format.md`.
+- Los expands de detalle (`Áreas que cambian`, `Cobertura automática`) se usan en modo repositorio, con hasta 4 bullets en total y un expand por punto. En una tarea planificada sin diff se omiten. Nunca llevan links: ver `Links fuera del expand` en `rich-format.md`.
 - Criterios de aceptación como bullets simples, no `- [ ]`: describen el resultado esperado, no el trabajo pendiente. Cuando el pedido indica cuáles ya se verificaron y cuáles no, anteponer ✅ o ⬜ a cada uno.
 - `## Decisiones` solo cuando el pedido o el diff traen una decisión con su motivo (por ejemplo, la alternativa que se descartó).
 - `## Pull requests` sigue `pr-traceability.md` y va siempre al final.

@@ -1257,3 +1257,34 @@ def test_env_save_quotes_values_so_they_are_never_executed(monkeypatch, capsys, 
     value = "ACME $(touch pwned) `x`"
     env_save(monkeypatch, capsys, env_file, {"JIRA_TICKET_PROJECT_NAME": value})
     assert jira_ticket.load_config({"JIRA_TICKET_ENV_FILE": str(env_file)}).get("PROJECT_NAME") == value
+
+
+def test_solution_keeps_summary_and_simple_point_visible_between_sibling_details():
+    markdown = """## Solución
+El servicio calcula el total.
+
+<details><summary>Áreas que cambian</summary>
+
+- Tarifas
+
+</details>
+
+Se conserva la moneda.
+
+<details><summary>Cobertura automática</summary>
+
+- Redondeo
+
+</details>
+"""
+    blocks = jira_ticket.adf.markdown_to_document(markdown)["content"]
+    assert adf_types(blocks) == ["heading", "paragraph", "expand", "paragraph", "expand"]
+    assert jira_ticket.adf.node_text(blocks[1]) == "El servicio calcula el total."
+    assert jira_ticket.adf.node_text(blocks[3]) == "Se conserva la moneda."
+    assert blocks[2]["attrs"]["title"] == "Áreas que cambian"
+    assert blocks[4]["attrs"]["title"] == "Cobertura automática"
+    assert jira_ticket.adf.node_text(blocks[2]).strip() == "Tarifas"
+    assert jira_ticket.adf.node_text(blocks[4]).strip() == "Redondeo"
+    plain = jira_ticket.adf.markdown_to_plain(markdown)
+    assert plain.index("**Áreas que cambian**") < plain.index("Tarifas") < plain.index("Se conserva")
+    assert plain.index("Se conserva") < plain.index("**Cobertura automática**") < plain.index("Redondeo")
