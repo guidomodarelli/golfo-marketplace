@@ -242,7 +242,7 @@ def _quote_block(lines: list[str]) -> dict[str, Any]:
         return _decision_list(body)
     if marker not in PANEL_TYPES:
         raise AdfError(f"jira-ticket: bloque [!{marker[:ERROR_EXCERPT_LENGTH]}] desconocido; se espera {', '.join([*PANEL_TYPES, DECISION_MARKER])}")
-    title = [paragraph([strong_text(callout.group("title"))])] if callout.group("title") else []
+    title = [paragraph(parse_inline(callout.group("title"), [{"type": "strong"}]))] if callout.group("title") else []
     content = title + _blocks(body)
     if not content:
         raise AdfError(f"jira-ticket: el panel [!{marker}] no tiene contenido")

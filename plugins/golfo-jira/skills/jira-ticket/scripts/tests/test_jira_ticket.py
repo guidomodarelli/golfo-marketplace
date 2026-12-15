@@ -858,6 +858,18 @@ def test_adf_keeps_urls_written_as_code_inside_expand(body):
         jira_ticket.adf.markdown_to_document(markdown.replace(body, body + "\n\n- Ver [doc](https://acme.atlassian.net/wiki/x)"))
 
 
+def test_adf_preserves_link_and_bold_in_single_line_panel():
+    url = "https://github.com/acme/api/pull/358"
+    doc = jira_ticket.adf.markdown_to_document(f"> [!INFO] Fix en el [PR #358]({url})")
+    panel, = doc["content"]
+    assert panel["type"] == "panel"
+    assert jira_ticket.adf.node_text(panel) == "Fix en el PR #358"
+    link = find_nodes(panel, "text")[-1]
+    assert link["text"] == "PR #358"
+    assert {"type": "strong"} in link["marks"]
+    assert {"type": "link", "attrs": {"href": url}} in link["marks"]
+
+
 # --- expand anidado -------------------------------------------------------------
 
 
