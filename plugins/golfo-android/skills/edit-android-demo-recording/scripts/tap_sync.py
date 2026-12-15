@@ -14,7 +14,11 @@ DEFAULT_THRESHOLD = 5
 PRESS_FRAMES = 4
 
 
-def detect(original, fps, size, click, first, last, label):
+def brightness_delta(before, after):
+    return sum(abs(left - right) for left, right in zip(before, after))
+
+
+def detect(original, fps, size, click, first, last, label, resting_patch):
     """Compare consecutive grayscale patches, including the frame before the window."""
     width, height = size
     x, y = click["x"], click["y"]
@@ -35,10 +39,15 @@ def detect(original, fps, size, click, first, last, label):
         raise ValueError(f"{label}: FFmpeg failed: {result.stderr.decode(errors='replace').strip()}")
     pixels = memoryview(result.stdout)
     for offset in range(area, len(pixels), area):
-        delta = sum(abs(before - after) for before, after in
-                    zip(pixels[offset-area:offset], pixels[offset:offset+area]))
-        if delta > threshold * area:
-            return first + offset // area - 1
+        before = pixels[offset-area:offset]
+        after = pixels[offset:offset+area]
+        if brightness_delta(before, after) <= threshold * area:
+            continue
+        # A long press can end inside the next window. Returning to the
+        # pre-press appearance at the same point is a release, not a new tap.
+        if resting_patch is not None and brightness_delta(resting_patch, after) <= threshold * area:
+            continue
+        return first + offset // area - 1, bytes(before)
     raise ValueError(f"{label}: no visible change in frames {first}..{last}, check point and threshold")
 
 
@@ -48,6 +57,7 @@ def synchronize(plan, original):
     size = video_size(original)
     segments = plan["segments"]
     previous = -1
+    previous_point = resting_patch = None
     estimates = [click["frame"] for click in plan["clicks"]]
     for index, click in enumerate(plan["clicks"]):
         label = f"clicks[{index}]"
@@ -63,7 +73,7 @@ def synchronize(plan, original):
         upper = segments[position+1]["start"] if position+1 < len(segments) else plan["source_frames"]
         first = max(1, lower, previous + 1, estimate - LOOK_BACK, click.get("approach_frame", 0))
         last = min(upper - 1, estimate + LOOK_AHEAD)
-        # Separate adjacent searches so a release cannot become the next press.
+        # Keep adjacent searches disjoint.
         if index:
             if estimates[index - 1] >= estimate:
                 raise ValueError(f"{label}.frame must be later than the previous click")
@@ -72,7 +82,10 @@ def synchronize(plan, original):
             last = min(last, (estimate + estimates[index + 1]) // 2)
         if first > last:
             raise ValueError(f"{label}: no frames available to detect press")
-        frame = detect(original, plan["fps"], size, click, first, last, label)
+        point = (click["x"], click["y"])
+        frame, resting_patch = detect(original, plan["fps"], size, click, first, last, label,
+                                      resting_patch if point == previous_point else None)
+        previous_point = point
         if option:
             prior["end"] = segment["start"] = frame
         segment["end"] = max(segment["end"], min(upper, frame + PRESS_FRAMES))

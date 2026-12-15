@@ -51,7 +51,8 @@ menos cuatro fotogramas desde la pulsación si hay espacio antes del próximo tr
 Busca el primer cambio medio absoluto de brillo superior a 5 sobre 255 entre
 fotogramas consecutivos en una zona de hasta 240 × 160 px alrededor del punto,
 desde 45 fotogramas antes hasta 15 después de la estimación. Entre clics vecinos
-la búsqueda se divide en el punto medio de sus estimaciones. Para un radio sutil
+la búsqueda se divide en el punto medio de sus estimaciones. Al repetir el punto,
+se descarta la vuelta al aspecto previo a la pulsación anterior. Para un radio sutil
 probá `"threshold": 0.3` en ese clic. Si falla o detecta una transición anterior,
 revisá las coordenadas y aislá el control estable en su propio segmento.
 En una opción mueve también el final de la lectura hasta la pulsación.

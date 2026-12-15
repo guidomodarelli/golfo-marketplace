@@ -67,11 +67,14 @@ class TapSyncTests(unittest.TestCase):
                     self.assertEqual(failures, ["clicks[0]"])
 
     def test_release_between_presses_is_not_another_tap(self):
-        self.render(self.original, "drawbox=80:60:160:120:white:t=fill:"
-                    "enable='between(n,30,33)+gte(n,46)'")
         self.plan["clicks"].insert(0, dict(frame=30, x=160, y=120))
-        result = compile_timeline(self.plan, self.original)
-        self.assertEqual([click["frame"] for click in result["clicks"]], [20, 36])
+        for release, second in [(34, 46), (38, 42)]:
+            with self.subTest(release=release):
+                self.render(self.original, "drawbox=80:60:160:120:white:t=fill:"
+                            f"enable='between(n,30,{release-1})+gte(n,{second})'")
+                self.plan["clicks"][1]["frame"] = second
+                result = compile_timeline(self.plan, self.original)
+                self.assertEqual([click["frame"] for click in result["clicks"]], [20, second-10])
 
     def test_option_reading_moves_with_press(self):
         self.plan["segments"] = [dict(start=10, end=46, reading="option"),
