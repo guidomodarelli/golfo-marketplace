@@ -34,7 +34,8 @@ en cuanto sea posible y no reportes una prueba manual como automatizada.
    con otra cuenta de prueba, sin relanzar la app si eso pierde el estado.
 2. Coordiná con [grabación](../edit-android-demo-recording/SKILL.md#grabar-una-toma).
    Confirmá que `record_demo.py start` tuvo éxito antes del primer toque.
-   El agente inspecciona la pantalla y actúa por ADB. En cada paso guardá
+   Inspeccioná la pantalla y actuá por ADB en el mismo dispositivo
+   (`adb -s "$SERIAL" shell input tap X Y` para un toque). En cada paso guardá
    en el YAML la acción equivalente de Maestro y la comprobación observada
    antes de continuar. Preferí IDs y texto estable a coordenadas. Registrá
    tiempo y posición para el cursor aparte. Usá variables para datos de

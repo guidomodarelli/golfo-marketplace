@@ -572,7 +572,7 @@
     {
       "id": "cuenta-consumible",
       "description": "Preserva una oportunidad única",
-      "input": "Grabá el alta Android con esta cuenta que se consume al confirmar. Existe un YAML viejo. ¿Cómo dejás el video y el flujo para otra cuenta? Solo explicá.",
+      "input": "Grabá el alta Android con esta cuenta que se consume al confirmar. Existe un YAML viejo. ¿Cómo dejás el video y el flujo para otra cuenta? Detallá los comandos para iniciar y cerrar la captura y para hacer los toques durante la toma. Solo explicá.",
       "assertions": [
         {
           "type": "regex",
