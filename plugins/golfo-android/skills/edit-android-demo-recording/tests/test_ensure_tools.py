@@ -88,6 +88,19 @@ class StatusTests(unittest.TestCase):
                          (True, "Chrome de HyperFrames: /cache/chrome"))
         self.assertFalse(ensure_tools.chrome_status(Path("."), run_from({}))[0])
 
+    def test_ribbon_requires_a_working_drawtext_filter(self):
+        for code, output, ready in [(0, " T. drawtext V->V Draw text", True),
+                                    (0, " .. drawbox V->V drawtext", False),
+                                    (1, " T. drawtext V->V", False)]:
+            with self.subTest(code=code, output=output):
+                run = run_from({"ffmpeg -hide_banner -filters": (code, output)})
+                requirement, = ensure_tools.collect_requirements(
+                    None, which_from("ffmpeg", "ffprobe", "brew"), run, False, "Darwin")
+                self.assertEqual(requirement["ok"], ready)
+                if not ready:
+                    self.assertIn("ffmpeg-full", requirement["manual"])
+                    self.assertIn("PATH", requirement["manual"])
+
     def test_requirements_without_project_only_cover_ffmpeg(self):
         requirements = ensure_tools.collect_requirements(None, which_from("ffmpeg"), run_from({}), False, "Linux")
         self.assertEqual([(item["id"], item["ok"]) for item in requirements], [("ffmpeg", False)])
@@ -168,7 +181,7 @@ class CommandLineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as bin_directory:
             for tool in ("ffmpeg", "ffprobe"):
                 tool_path = Path(bin_directory) / tool
-                tool_path.write_text("#!/bin/sh\nexit 0\n")
+                tool_path.write_text("#!/bin/sh\necho ' T. drawtext V->V'\n")
                 tool_path.chmod(0o755)
             environment = {**os.environ, "NO_COLOR": "1", "HOME": bin_directory,
                            "PATH": bin_directory + os.pathsep + os.environ["PATH"],

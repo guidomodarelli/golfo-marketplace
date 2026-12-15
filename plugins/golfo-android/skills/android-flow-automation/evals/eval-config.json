@@ -159,6 +159,28 @@
           "description": "Comprueba cancel|interrup|recuper|persist|vecin"
         }
       ]
+    },
+    {
+      "id": "estado-entre-casos",
+      "description": "estado entre casos",
+      "input": "En macOS sin Maestro preparo dos casos Android de debug. Tras un éxito, con el backend en 503 vuelve la pantalla anterior. ¿Cómo instalo la CLI con brew y aíslo los casos sin perder el login? Solo explicá.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "mobile-dev-inc/tap/maestro",
+          "description": "Fórmula móvil"
+        },
+        {
+          "type": "regex",
+          "pattern": "shared_prefs|preferencias|base local|(datos|estado) persistid",
+          "description": "Estado local"
+        },
+        {
+          "type": "regex",
+          "pattern": "limpi|borr|restable|reset|elimin",
+          "description": "Restablece el flujo"
+        }
+      ]
     }
   ]
 }

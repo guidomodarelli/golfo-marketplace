@@ -117,6 +117,12 @@ def create_workspace(video, parent=None):
     parent = Path(parent) if parent else workspace_parent()
     base_name = safe_name(video.stem)
     extension = video.suffix.lower() or ".mp4"
+    # A recording from record_demo already occupies its canonical stage path.
+    folder_name = video.parent.name
+    if (folder_name == safe_name(folder_name) and not video.parent.is_symlink()
+            and video.parent.parent.resolve() == parent.resolve()
+            and video == stage_paths(video.parent, folder_name, extension)[STAGE_ORIGINAL]):
+        base_name = folder_name
     counter = 1
     while True:
         name = base_name if counter == 1 else f"{base_name}-{counter}"

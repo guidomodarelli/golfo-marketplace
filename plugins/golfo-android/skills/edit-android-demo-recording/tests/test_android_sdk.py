@@ -92,7 +92,7 @@ class EnsureToolsAdbTests(unittest.TestCase):
                 unittest.mock.patch.object(Path, "home", return_value=Path(home)):
             os.environ.pop("ANDROID_HOME", None)
             os.environ.pop("ANDROID_SDK_ROOT", None)
-            which = lambda name: "/usr/bin/ffmpeg" if name in ("ffmpeg", "ffprobe") else None  # noqa: E731
+            which = lambda name: None  # noqa: E731
             requirements = ensure_tools.collect_requirements(None, which, None, False, "Linux", record=True)
             adb = requirements[0]
             self.assertEqual(adb["id"], "adb")
