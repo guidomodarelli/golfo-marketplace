@@ -40,6 +40,26 @@ origen cuando la entrega sea para GitHub en tamaño original.
   compilador desplaza los clics posteriores y rechaza un corte que borra
   un clic o su inicio de aproximación.
 
+## Sincronizar cada toque
+
+Anotá en `frame` el primer fotograma con el control presionado, no el último
+estable antes de navegar. Usá `--original <grabación completa>` en las dos
+compilaciones, para el recorte y para HyperFrames. El compilador informa por
+stderr cuánto corrigió cada estimación sin modificar el JSON y conserva al
+menos cuatro fotogramas desde la pulsación si hay espacio antes del próximo tramo.
+
+Busca el primer cambio medio absoluto de brillo superior a 5 sobre 255 entre
+fotogramas consecutivos en una zona de hasta 240 × 160 px alrededor del punto,
+desde 45 fotogramas antes hasta 15 después de la estimación. Entre clics vecinos
+la búsqueda se divide en el punto medio de sus estimaciones. Para un radio sutil
+probá `"threshold": 0.3` en ese clic. Si falla o detecta una transición anterior,
+revisá las coordenadas y aislá el control estable en su propio segmento.
+En una opción mueve también el final de la lectura hasta la pulsación.
+
+Pasá el mismo `--original`, `--timeline timeline.json` y `--source <demo-CURSOR.mp4>`
+a `verify_demo.py`. Compara la zona de la punta con el recorte en el instante
+detectado. Sin los argumentos nuevos se conserva el modo manual sin esta comprobación.
+
 ## Tiempo quieto antes de moverse
 
 El compilador mide, por clic, cuánto queda la flecha quieta antes de empezar
@@ -73,7 +93,7 @@ sus 300 ms iniciales. Por ejemplo, en una pantalla de 1600 ms empieza a los
 Para acortar el video, recorta las esperas fuera de la lectura. Los menús
 siguen el tratamiento de [opciones](#ritmo-de-lectura).
 
-Ejecuta `python3 scripts/compile_timeline.py timeline.json` usando la
+Ejecuta `python3 scripts/compile_timeline.py timeline.json --original <grabación completa>` usando la
 [ruta del compilador](../scripts/compile_timeline.py) de la skill. El JSON
 devuelto contiene el filtro para `ffmpeg -filter_complex`, la duración, el
 recuento de fotogramas, los clics trasladados al tiempo de salida y el bloque

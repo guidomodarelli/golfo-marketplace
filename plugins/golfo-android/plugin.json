@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "golfo-android",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "Automatiza pruebas con Maestro y graba un video por escenario Android con pausas de lectura y cursor animado para producto y técnica.",
   "author": {
     "name": "Guido Modarelli"
