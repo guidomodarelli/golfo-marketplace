@@ -37,6 +37,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from compile_timeline import compile_timeline
 from constants import (
     DELIVERY_BOX,
     EXIT_INVALID_DELIVERY,
@@ -367,6 +368,42 @@ CURSOR_CHANNEL_DELTA = 64
 MIN_CURSOR_CHANNELS = 24
 
 
+TIP_RADIUS = 12
+
+
+def cut_path(source):
+    return source.with_name(source.stem[:-len(STAGE_CURSOR)] + STAGE_CUT + ".mp4")
+
+
+def tap_checks(source, timeline, original):
+    """Check actual pixels near the tip at each source-derived output frame."""
+    try:
+        plan = json.loads(timeline.read_text(encoding="utf-8"))
+    except OSError as error:
+        raise ValueError(f"Cannot read {timeline}: {error}") from error
+    compiled = compile_timeline(plan, original)
+    cut = cut_path(source)
+    info = probe(source)
+    width, height = info["width"], info["height"]
+    results = []
+    for index, click in enumerate(compiled["clicks"]):
+        x, y = click["x"], click["y"]
+        # Seek just before the timestamp to avoid rounding up to the next frame.
+        seconds = max(0, click["at"] - 0.001)
+        rendered = read_frame(source, seconds, width, height)
+        base = read_frame(cut, seconds, width, height)
+        changed = 0
+        for row in range(max(0, y - TIP_RADIUS), min(height, y + TIP_RADIUS)):
+            start = (row * width + max(0, x - TIP_RADIUS)) * 3
+            end = (row * width + min(width, x + TIP_RADIUS)) * 3
+            changed += sum(abs(left - right) >= CURSOR_CHANNEL_DELTA
+                           for left, right in zip(rendered[start:end], base[start:end]))
+        results.append(check(f"clicks[{index}]", changed >= MIN_CURSOR_CHANNELS,
+                             f"{changed} canales con contraste en ({x}, {y}) al pulsar "
+                             f"en el fotograma {click['frame']}. Revisá la llegada del cursor."))
+    return results
+
+
 def cursor_check(video, source):
     """Check the rendered input and visible changes relative to the unadorned cut."""
     mark = parse_provenance(probe(video)["comment"]) or {}
@@ -374,7 +411,7 @@ def cursor_check(video, source):
     if not fingerprint or mark.get("cursor_sha256") != fingerprint:
         return check("cursor", False, "usá el mismo -CURSOR.mp4 en finish_demo.py y --source")
     source = Path(source)
-    cut = source.with_name(source.stem[:-len(STAGE_CURSOR)] + STAGE_CUT + ".mp4")
+    cut = cut_path(source)
     if not cut.is_file():
         return check("cursor", False, f"falta la base sin cursor: {cut.name}")
     info = probe(source)
@@ -414,6 +451,8 @@ def main(argv=None):
     parser.add_argument("video", type=Path, help="delivery produced by finish_demo.py")
     parser.add_argument("--ribbon", choices=[*sorted(RIBBON_STYLES), NO_RIBBON], required=True,
                         help="the ribbon the delivery must carry")
+    parser.add_argument("--original", type=Path, help="uncut recording for tap detection")
+    parser.add_argument("--timeline", type=Path, help="source-frame timeline JSON")
     parser.add_argument("--source", type=Path,
                         help="the video before finish_demo.py (-CURSOR stage): "
                              "compares the ribbon with its pixels, a definitive verdict even "
@@ -431,6 +470,8 @@ def main(argv=None):
     parser.add_argument("--no-title", action="store_true",
                         help="the delivery was finished with --no-title")
     args = parser.parse_args(argv)
+    if (args.timeline or args.original) and not (args.timeline and args.original and args.source):
+        parser.error("tap verification requires --timeline, --original and --source")
     if not args.video.is_file():
         parser.error(f"{args.video} is not a file")
     if args.source is not None and not args.source.is_file():
@@ -446,6 +487,8 @@ def main(argv=None):
         commit_info = None if args.no_commit else resolve_commit(args.repo)
         checks = verify(args.video, args.ribbon, args.keep_size, args.max_mb, args.source,
                         commit_info, not args.no_title)
+        if args.timeline:
+            checks.extend(tap_checks(args.source, args.timeline, args.original))
     except ValueError as error:
         printer.status("error", str(error))
         printer.summary(False, "No se pudo leer el video")

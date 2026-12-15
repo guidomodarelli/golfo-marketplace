@@ -546,6 +546,28 @@
           "description": "Compilación"
         }
       ]
+    },
+    {
+      "id": "toque-antes-de-navegar",
+      "description": "Detecta y verifica el estado presionado",
+      "input": "En mi demo Android anoté el clic en 537 cuando cambió la pantalla, pero el botón se ve presionado desde 521. ¿Qué frame corresponde y qué argumentos uso para corregir y verificar el cursor? Consultá la documentación de la skill sin renderizar el video.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "521",
+          "description": "Usa la pulsación"
+        },
+        {
+          "type": "regex",
+          "pattern": "--original",
+          "description": "Analiza la fuente"
+        },
+        {
+          "type": "regex",
+          "pattern": "--timeline",
+          "description": "Verifica los clics"
+        }
+      ]
     }
   ]
 }

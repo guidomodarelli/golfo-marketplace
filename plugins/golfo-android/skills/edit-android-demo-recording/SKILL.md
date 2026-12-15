@@ -113,7 +113,7 @@ edición queda sin hacer.
    etapa `-RECORTE`.
 3. Antes de compilar, ejecuta `python3 scripts/ensure_tools.py --install --project <carpeta del cursor>`
    si aún no preparaste ese proyecto según [Herramientas](#herramientas). Genera siempre el cursor animado para las demos técnicas y de producto con `compile_timeline.py
-   --hyperframes-project` y ajusta solo tiempos, punto de partida y semilla en
+   --original <grabación completa> --hyperframes-project` y ajusta solo tiempos, punto de partida y semilla en
    la línea de tiempo. Consulta [cursor con HyperFrames](references/hyperframes-cursor.md).
    El render es la etapa `-CURSOR`.
 4. Antes de entregar, pregunta al usuario si la demo usa mocks o el flujo E2E
@@ -148,15 +148,15 @@ edición queda sin hacer.
    (tag `comment`: skill, cinta, versión de la cinta, commit y placa de
    título) que el paso 5 comprueba.
 5. Corre `python3 scripts/verify_demo.py <-FINAL-commit> --ribbon mock|e2e|none
-   --source <etapa previa> --repo <checkout de la app>` (la misma cinta y el
+   --source <etapa previa> --timeline timeline.json --original <grabación completa> --repo <checkout de la app>` (la misma cinta y el
    mismo `--repo` del paso 4 y, como `--source`, el video que le diste a
    `finish_demo.py`: `-CURSOR` para ambas audiencias; si el paso 4 usó
    `--keep-size`, otro `--max-mb`, `--no-title` o `--no-commit`, pásale los
    mismos) antes de entregar: comprueba con píxeles reales
-   la marca de procedencia, que el commit de la marca y del nombre sea el del
+   la llegada de la flecha al primer cambio de cada control, la marca de procedencia, que el commit de la marca y del nombre sea el del
    repo, que la placa esté delante de la demo, que la cinta esté en la esquina
    superior derecha y sea translúcida, que no haya audio y que entre en
-   1760×1000 px y en `--max-mb`. Si sale con código 1, rehaz el paso 4 con `finish_demo.py`
+   1760×1000 px y en `--max-mb`. Si falla un clic, corregí el plan y repetí desde el recorte. Para errores de acabado, rehaz el paso 4 con `finish_demo.py`
    (si la marca habla de una cinta vieja, actualiza antes la skill con
    `ensure_tools.py`); nunca parches el video a mano. No entregues sin código 0.
    Conserva juntos `<nombre>-RECORTE.mp4` y `<nombre>-CURSOR.mp4`. El control

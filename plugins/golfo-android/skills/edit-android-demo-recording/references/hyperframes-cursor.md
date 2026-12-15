@@ -1,7 +1,7 @@
 # Cursor opcional con HyperFrames
 
 La composición no se escribe a mano: `scripts/compile_timeline.py
---hyperframes-project <carpeta> --video <base>` la genera desde la
+--original <grabación completa> --hyperframes-project <carpeta> --video <base>` la genera desde la
 [línea de tiempo](timeline.md). Las herramientas (Node.js, la última versión
 de `hyperframes` y `gsap` y el Chrome de render) las detecta e instala
 `scripts/ensure_tools.py --install --project <carpeta>`, sin pedir permiso
