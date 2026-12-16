@@ -11,9 +11,9 @@ colors:
   primary:           "#1A1A1A"   # Tinta profunda — títulos, énfasis, body fuerte
   body:              "#333333"   # Texto corrido — párrafos, listas, celdas
   muted:             "#555555"   # Sutil — subtítulos, descripciones secundarias
-  label:             "#6B6B6B"   # Metadatos, labels mono, números de sección (≥4.5:1 en todas las superficies)
-  link:              "#1A4F7A"   # Links en prosa (mismo tono que info-text)
-  focus-ring:        "#1A4F7A"   # Outline de :focus-visible (≥3:1 sobre cualquier superficie clara)
+  label:             "#6B6B6B"   # Metadatos y etiquetas secundarias (≥4.5:1 en todas las superficies)
+  link:              "#11596A"   # Links en prosa (mismo tono que info-text)
+  focus-ring:        "#11596A"   # Outline de :focus-visible (≥3:1 sobre cualquier superficie clara)
   # Superficies neutras
   background:        "#F8F7F4"   # Fondo principal — limestone cálido
   surface-alt:       "#F0EDE6"   # Beige cálido — headers de tabla, code inline, badges neutros
@@ -29,7 +29,7 @@ colors:
   # Callout — Info (azul broadsheet)
   info-bg:           "#EAF3FB"
   info-border:       "#5A9FD4"
-  info-text:         "#1A4F7A"
+  info-text:         "#11596A"
   # Callout — Warn (amber)
   warn-bg:           "#FDF5E0"
   warn-border:       "#D4A44C"
@@ -52,13 +52,14 @@ colors:
 
 typography:
   doc-title:
+    letterSpacing: -0.035em
     fontFamily: DM Sans
-    fontSize: 28px
+    fontSize: clamp(32px, 5vw, 48px)
     fontWeight: 600
     lineHeight: 1.2
   doc-sub:
     fontFamily: DM Sans
-    fontSize: 14px
+    fontSize: 17px
     fontWeight: 400
     lineHeight: 1.5
   doc-label:
@@ -73,7 +74,7 @@ typography:
     fontWeight: 400
   part-title:
     fontFamily: DM Sans
-    fontSize: 22px
+    fontSize: 28px
     fontWeight: 600
     lineHeight: 1.2
   section-num:
@@ -83,18 +84,19 @@ typography:
     letterSpacing: 0.12em
     # uso: text-transform: uppercase, color label
   section-title:
+    letterSpacing: -0.02em
     fontFamily: DM Sans
-    fontSize: 20px
+    fontSize: 24px
     fontWeight: 600
     lineHeight: 1.3
   body-md:
     fontFamily: DM Sans
-    fontSize: 14px
+    fontSize: 16px
     fontWeight: 400
     lineHeight: 1.7
   body-callout:
     fontFamily: DM Sans
-    fontSize: 13px
+    fontSize: 14px
     fontWeight: 400
     lineHeight: 1.6
   table-header:
@@ -128,11 +130,11 @@ typography:
     fontWeight: 500
   step-label:
     fontFamily: DM Sans
-    fontSize: 14px
+    fontSize: 16px
     fontWeight: 600
   step-desc:
     fontFamily: DM Sans
-    fontSize: 13px
+    fontSize: 14px
     fontWeight: 400
     lineHeight: 1.6
   accordion-title:
@@ -142,7 +144,7 @@ typography:
     lineHeight: 1.4
   toc-item:
     fontFamily: DM Sans
-    fontSize: 13px
+    fontSize: 15px
     fontWeight: 400
     lineHeight: 1.5
   back-to-top:
@@ -187,6 +189,7 @@ layout:
   # Medidas que no son de la escala spacing: reservas de layout y alineaciones de alto.
   # check-layout-tokens.mjs acepta en padding, margin y gap solo spacing, estas medidas,
   # 0 y hasta 2px (chips inline).
+  touch-target:               44px   # alto mínimo de controles flotantes en móvil
   stage-menu-reserve:          280px  # menú de etapas 224px + 32px de separación + 24px de borde
   rail-reserve:                96px   # mapa de secciones 48px + 24px a cada lado
   lang-switch-inset:           3px    # aro interno de la píldora segmentada de idioma
@@ -224,7 +227,7 @@ components:
     padding:         "0 0 20px 0"
     # border-bottom: 2px solid {colors.border-ink}, margin-bottom: 40px
   doc-header-label:
-    textColor:       "{colors.label}"
+    textColor:       "{colors.link}"
     typography:      "{typography.doc-label}"
   doc-header-title:
     textColor:       "{colors.primary}"
@@ -259,14 +262,14 @@ components:
     padding:         "0"
     # margin-bottom: 40px; elemento: <section>
   section-num:
-    textColor:       "{colors.label}"
+    textColor:       "{colors.link}"
     typography:      "{typography.section-num}"
   section-title:
     textColor:       "{colors.primary}"
     typography:      "{typography.section-title}"
     # elemento: <h2>; padding-bottom: 8px, border-bottom: 1px solid {colors.border}
 
-  # —— Índice (TOC) para documentos con 5+ secciones
+  # —— Índice (TOC) para lectura lineal
   toc:
     padding:         "0"
     # elemento: <nav aria-labelledby>, margin-bottom: 40px, lista a 2 columnas (1 en mobile)
@@ -276,10 +279,10 @@ components:
   toc-item:
     textColor:       "{colors.primary}"
     typography:      "{typography.toc-item}"
-    padding:         "4px 0"
+    padding:         "8px 0"
     # link sin subrayado en reposo (navegación, no prosa); hover y foco lo muestran
   toc-num:
-    textColor:       "{colors.label}"
+    textColor:       "{colors.link}"
     typography:      "{typography.section-num}"
     # mismo número que el section-num de destino
 
@@ -572,29 +575,41 @@ components:
     typography:      "{typography.doc-label}"
 ---
 
+# Heritage Spec
+
+**Manuales · Especificaciones · Guías de operación**
+
+[Composición](#overview) · [Color](#colors) · [Tipografía](#typography) · [Página](#layout) · [Movimiento](#motion) · [Componentes](#components) · [Implementación](#implementación) · [Verificación](#checklist-de-conformidad)
+
 ## Overview
 
-Minimalismo arquitectónico + gravitas periodística. La interfaz emula un
-broadsheet premium o una galería contemporánea: fondo de piedra caliza
-cálida, tinta profunda para titulares, y un único acento por familia de
-callout en lugar de paletas saturadas.
+La página tiene tres niveles de lectura. El titular identifica la tarea, la numeración
+permite recorrerla a saltos y la prosa sostiene la lectura continua. La tinta oscura
+sobre papel caliza conserva el contraste. El azul petróleo enlaza la cabecera, los
+números del índice y la marca que aparece al llegar a una sección.
 
-El sistema fue diseñado para **documentos densos en información**: specs
-técnicas, reglas de negocio, RFCs, runbooks. Prioriza legibilidad
-prolongada por sobre impacto visual, y conviene leerse impreso o en
-pantalla sin perder jerarquía.
+### Componer una página
 
-**Características clave:**
+| Momento | Qué necesita el lector | Decisión editorial |
+| --- | --- | --- |
+| Al abrir | Saber si llegó al lugar correcto | [Cabecera](#doc-header) con área, título y resultado esperado. Dejá la fecha y la audiencia en segundo plano. |
+| Al explorar | Elegir un camino | [Índice](#índice-toc) para consultar en cualquier orden. Usá [etapas](#lectura-por-etapas) si hace falta aprender en secuencia. |
+| Al actuar | Reconocer el siguiente paso | [Pasos](#steps) con verbos concretos. Si importa la ubicación de un control, vinculá el paso con un [punto en la captura](#puntos-sobre-capturas). |
+| Al decidir | Comparar alternativas | [Tabla](#tables) para reglas por rol o estado. Reservá la [comparación](#comparación-antes--después) para un cambio visual. |
+| Al consultar | Resolver una duda sin perder la posición | [Acordeón](#accordion-bloques-colapsables) para el detalle y [glosario](#glosario) para términos recurrentes. Una advertencia previa a la acción queda visible. |
 
-- Dos familias tipográficas únicas — **DM Sans** para lectura, **DM Mono** para metadatos.
-- Fondo `#F8F7F4` (no blanco puro) para reducir fatiga visual.
-- Numeración explícita de secciones (`01`, `02`, …) en mono uppercase como guía estructural.
-- Cuatro tonos de callout (info, warn, ok, red) que cubren todo el espectro de aviso.
-- Ningún componente usa sombras pesadas: la jerarquía se logra con tipografía y bordes finos.
-- Todo par texto/fondo cumple **WCAG AA** (≥4.5:1); ver [Accesibilidad](#accesibilidad).
+**Ejemplo de cabecera**
 
-**Fuera de alcance:** modo oscuro. La estética es de papel impreso; el
-documento declara `color-scheme: light` y no redefine la paleta.
+> ESTUDIO SUR · FOTOGRAFÍA
+>
+> **Entrega de fotografías**
+>
+> Compartí una colección privada con tu cliente y controlá el acceso a los originales.
+
+El título nombra la tarea. La bajada aclara quién recibe el resultado y qué puede controlar
+el lector. Si repite el título, reescribila. Dejá que el navegador equilibre los renglones.
+
+El sistema usa `color-scheme: light`. En [impresión](#impresión) el papel pasa a blanco.
 
 ## Colors
 
@@ -617,8 +632,8 @@ Falla (exit `1`) si falta una variable, sobra una o un valor no coincide.
 - **primary (`#1A1A1A`)** — Tinta profunda para titulares, énfasis, body en negrita.
 - **body (`#333333`)** — Texto corrido en párrafos, listas, celdas de tabla. Es lo que el lector lee por más tiempo; por eso no es negro absoluto.
 - **muted (`#555555`)** — Subtítulos, descripciones secundarias de un step. Lo suficientemente legible pero claramente subordinado.
-- **label (`#6B6B6B`)** — Metadatos, números de sección, headers de tabla en mono uppercase. Texto que "guía" sin reclamar atención. Es el gris más claro permitido para texto: el anterior `#888888` no llegaba a 4.5:1 en ninguna superficie.
-- **link (`#1A4F7A`)** — Links dentro de prosa, siempre subrayados. Comparte tono con `info-text` para no sumar un acento nuevo.
+- **label (`#6B6B6B`)** — Metadatos y headers de tabla en mono uppercase. Texto que "guía" sin reclamar atención. Es el gris más claro permitido para texto: el anterior `#888888` no llegaba a 4.5:1 en ninguna superficie.
+- **link (`#11596A`)** — Acento de orientación en la etiqueta de cabecera, los números de sección e índice y los enlaces. En prosa, los enlaces siempre van subrayados. Comparte tono con `info-text` para no sumar un acento nuevo.
 
 ### Superficies
 
@@ -665,16 +680,17 @@ navegador; el boilerplate los fija en 600.
 
 | Token | Tamaño | Peso | Uso |
 | --- | --- | --- | --- |
-| `doc-title` | 28px | 600 | Título de documento (1× por página, `<h1>`) |
-| `part-title` | 22px | 600 | División entre partes mayores (Parte A / Parte B) |
-| `section-title` | 20px | 600 | Encabezado de sección numerada (`<h2>`) |
-| `body-md` | 14px | 400 | Párrafos y listas |
-| `body-callout` | 13px | 400 | Texto dentro de callouts (más compacto) |
+| `doc-title` | clamp(32px, 5vw, 48px) | 600 | Título de documento (1× por página, `<h1>`) |
+| `doc-sub` | 17px | 400 | Bajada de la cabecera |
+| `part-title` | 28px | 600 | División entre partes mayores (Parte A / Parte B) |
+| `section-title` | 24px | 600 | Encabezado de sección numerada (`<h2>`) |
+| `body-md` | 16px | 400 | Párrafos y listas |
+| `body-callout` | 14px | 400 | Texto dentro de callouts (más compacto) |
 | `table-cell` | 13px | 400 | Celdas de tabla |
-| `step-label` | 14px | 600 | Etiqueta de cada paso |
-| `step-desc` | 13px | 400 | Descripción bajo la etiqueta del paso |
+| `step-label` | 16px | 600 | Etiqueta de cada paso |
+| `step-desc` | 14px | 400 | Descripción bajo la etiqueta del paso |
 | `accordion-title` | 16px | 600 | Título del `summary` de un accordion |
-| `toc-item` | 13px | 400 | Entradas del índice |
+| `toc-item` | 15px | 400 | Entradas del índice |
 | `rail-preview-title` | 13px | 600 | Título en la vista previa del mapa de secciones |
 
 Line-height: **1.7** para body, **1.6** para callouts, **1.5** para celdas.
@@ -709,7 +725,7 @@ Si es un identificador, número, label, código o estado, va en **DM Mono**.
 - Ancho máximo: **`860px`**, centrado horizontalmente.
 - Padding del body: **`48px`** arriba, **`24px`** a los lados, **`80px`** abajo.
 - Fondo `{colors.background}` sólido (no gradientes).
-- En mobile (`<720px`) el padding lateral baja a `16px` y las tablas scrollean horizontalmente dentro de `.table-wrap`; la tipografía se mantiene en los mismos tamaños. Nunca debe haber scroll horizontal de la página.
+- En mobile (`<720px`) el padding lateral baja a `16px` y las tablas scrollean horizontalmente dentro de `.table-wrap`; el titular se adapta al ancho. Nunca debe haber scroll horizontal de la página.
 - Toda media query de ancho usa un token `breakpoints` (`min-width: <token>` o `max-width: <token> - 1px`), y toda medida de layout que no está en `spacing` tiene nombre en `layout`. `node scripts/check-layout-tokens.mjs` lo verifica.
 
 ### Lectura por etapas
@@ -793,6 +809,20 @@ Volver a correrlo actualiza los bloques incrustados. El marcado:
   encabezado de etapa. Aplicar el contrato de [Copiar enlace](#copiar-enlace-a-una-sección)
   también a carga inicial, recarga, historial y navegación desde cualquier índice.
 
+### Ritmo de lectura
+
+- La etiqueta de cabecera abre con una marca de tinta de 32 × 2 px. El titular se ajusta
+  entre 32 y 48 px. Usá espaciado de letras de −0,035 em en el titular y −0,02 em en
+  títulos de sección. Ambos equilibran las líneas con `text-wrap: balance`.
+- La bajada ocupa hasta 64ch y los párrafos directos de sección hasta 72ch. Las tablas y
+  capturas aprovechan la columna completa. Alineá todos estos bloques por la izquierda.
+- En la lectura por etapas, el título de etapa comparte escala con `part-title`. El encabezado
+  del documento aporta el filete superior de la primera vista. La recapitulación se separa
+  del texto con una línea fina y conserva el mismo fondo.
+- En móvil, las entradas del índice tienen 12px de relleno vertical por lado. «Inicio» y
+  la píldora miden al menos `layout.touch-target` de alto. El documento reserva 80px al
+  desplazar el foco hacia el borde inferior.
+
 ### Densidad
 
 - Separación entre secciones: **`40px`**.
@@ -806,9 +836,9 @@ Un documento típico se estructura así, de arriba a abajo:
 
 ```
 doc-header           ← encabezado completo del documento (<header>, título en <h1>)
-[toc]                ← (opcional, 5+ secciones) índice con links a cada sección
-[section-rail]       ← (opcional, va con el índice) mapa lateral fijo, lo arma el script
-[section-pill]       ← (opcional, va con el mapa) sección actual + índice en hoja
+[toc]                ← (lectura lineal) índice con links a cada sección
+[section-rail]       ← (manual) mapa lateral fijo, lo arma el script
+[section-pill]       ← (manual) sección actual + índice en hoja
 section 01           ← cada sección numerada (<section>, título en <h2>)
 section 02
 section 03
@@ -863,6 +893,18 @@ que el lector hizo algo, nunca decora.
 | `motion.duration-base` | 200ms | Abrir un accordion, aparecer el botón "Inicio" |
 | `motion.easing-standard` | `cubic-bezier(0.2, 0, 0, 1)` | Todas las transiciones: entra rápido y se asienta sin rebote |
 
+### Respuesta al lector
+
+| Interacción | Señal | Con movimiento reducido |
+| --- | --- | --- |
+| Recorrer el índice con teclado o puntero | El enlace se subraya y su número avanza 4px en `duration-fast`. | Subrayado y color inmediatos, número fijo. |
+| Saltar a una sección | Una marca de 48px se extiende sobre el filete del título en `duration-base` y se retrae al perder foco. | La marca aparece completa. |
+| Enfocar una etapa o capítulo | El título sube 4px hasta su posición en `duration-base`. El texto permanece quieto. | Título en posición final. |
+| Explorar una fila, un acordeón o el menú de etapas | Cambia la superficie en `duration-fast`. El acordeón abierto conserva el fondo del encabezado. | El estado cambia de inmediato. |
+
+La marca de sección acompaña al foco. Evitá temporizadores para retirarla mientras
+el lector sigue en el destino. Conservá el contorno de teclado.
+
 **Qué se anima**
 
 - Cambios de estado ante una acción: color, borde, opacidad y grosor del subrayado.
@@ -892,13 +934,12 @@ que el lector hizo algo, nunca decora.
 
 **Reglas**
 
-- Solo `opacity`, `transform: translateY()` de hasta 4px y propiedades de color. Excepciones: el alto
-  y el padding del cuerpo del accordion, la escala del latido y la manito, y el foco temporal.
-- Ninguna transición supera `motion.duration-base` (200ms). Las excepciones son el latido de destino
-  (3 latidos de `2 × motion.duration-base`) y el toque de la manito al pasar el puntero
-  (`3 × motion.duration-base` por toque, en loop solo mientras el puntero sigue sobre el paso), el
-  foco temporal (que dura lo que el latido) y la apertura y el cierre del accordion
-  (`1,5 × motion.duration-base`).
+- Para señales locales, usá color, opacidad, subrayado o un desplazamiento de hasta
+  4px. La marca del título usa `scaleX` sobre el filete. El texto mantiene su tamaño.
+- Las señales locales duran como máximo `duration-base`. La hoja, el panel de etapas,
+  el acordeón y el cambio de idioma usan 1,5 veces esa duración. Los gestos de
+  [puntos sobre capturas](#puntos-sobre-capturas) y la [navegación entre documentos](#navegación-entre-documentos)
+  siguen los tiempos y excepciones de sus componentes.
 - Todo el movimiento va dentro de `@media (prefers-reduced-motion: no-preference)`: con
   "reducir movimiento" activo no hay transiciones y el scroll es instantáneo.
 - En impresión no hay transiciones ni animaciones.
@@ -944,7 +985,7 @@ la hoja inferior cumple esta función y se omite el índice superior duplicado. 
 ```
 
 - `<nav class="toc" aria-labelledby="toc-label">` con una `<ol>` a dos columnas (una en mobile).
-- Cada entrada es un link al `id` del `section-title`, con el número en `toc-num` (mono, color `label`) y el título en `toc-item`.
+- Cada entrada es un link al `id` del `section-title`, con el número en `toc-num` (mono, color `link`) y el título en `toc-item`.
 - Es navegación, no prosa: el link va sin subrayado en reposo y lo muestra en hover y foco.
 - **Scroll suave** hasta la sección con el script de navegación del boilerplate: alinea la
   `<section>` completa (número incluido) 16px debajo del borde, mueve el foco al título y
@@ -958,7 +999,7 @@ la hoja inferior cumple esta función y se omite el índice superior duplicado. 
 Separa partes mayores de un documento largo (Parte A / Parte B). Abre con
 `border-top: 2px solid {colors.border-ink}`, `margin-top: 56px` y
 `padding-top: 32px`. Lleva un `part-header-label` mono uppercase
-(`PARTE B`) y un `part-header-title` (`<h2>`, 22/600). Si el documento tiene
+(`PARTE B`) y un `part-header-title` (`<h2>`, 28/600). Si el documento tiene
 una sola parte, no usarlo.
 
 ### Section
@@ -966,8 +1007,8 @@ una sola parte, no usarlo.
 Bloque numerado. Estructura:
 
 ```
-[section-num]    "01", "02", … (mono uppercase, color label)
-[section-title]  Título de la sección (<h2>, DM Sans 20/600)
+[section-num]    "01", "02", … (mono uppercase, color link)
+[section-title]  Título de la sección (<h2>, DM Sans 24/600)
 [contenido]      párrafos, listas, callouts, tablas, code, mockups, steps
 ```
 
@@ -1624,7 +1665,7 @@ El documento debe imprimirse (o exportarse a PDF) sin perder jerarquía:
 - **No anides callouts dentro de callouts** ni callouts dentro de tablas.
 - **No uses iconos decorativos** (emojis, lucide a granel). El sistema confía en tipografía y color. Excepción: un emoji muy puntual dentro de un title de step (📦, 🎯) si suma información concreta.
 - **No agregues efectos hover llamativos** en documentos estáticos. Si el doc es interactivo, los hovers deben ser cambios sutiles de borde o fondo, nunca elevación dramática.
-- **No animes la entrada de contenido al scrollear**, ni uses rebotes, escalas, parallax o duraciones de más de 200ms.
+- **Mantené quieto el contenido al desplazar la página.** Consultá [Motion](#motion) para los gestos y sus excepciones.
 - **No uses fondos blancos puros para el body** en pantalla. El `#F8F7F4` está calibrado para que `surface-card` (blanco) destaque por encima. (En impresión sí se usa blanco.)
 - **No uses tarjetas (cards)** para agrupar o destacar contenido, salvo que sea indispensable (ver [Sin tarjetas](#sin-tarjetas)).
 - **No uses más de un `doc-title` por archivo.** Para sub-documentos, usar `part-header`.
@@ -1662,96 +1703,7 @@ la regla (no la repite); entre paréntesis, el script que la verifica cuando hay
   localhost no prueba la sincronización ni las restricciones del host. Si no se puede acceder,
   informar exactamente qué quedó sin validar.
 
-## Changelog
-
-Cambios que alteran cómo se ve o se escribe un documento. Los documentos
-viejos siguen funcionando: los nombres de clase no cambiaron.
-
-### 2026-11-17
-
-- **Sin tarjetas:** los documentos no usan cards para agrupar o destacar contenido; cada necesidad
-  tiene su componente (tabla, callout, steps, accordion, example box) y solo quedan las excepciones
-  indispensables de [Sin tarjetas](#sin-tarjetas).
-
-### 2026-10-27
-
-- **Boilerplate en archivos:** el CSS, el script de navegación y el esqueleto pasan a `assets/boilerplate/`;
-  `scripts/build-manual.mjs --boilerplate` arma un documento nuevo y `build-manual.mjs <manual.html>` actualiza
-  uno existente. `check-manual.mjs` compara el script de navegación con `navigation.js`.
-- **Índice superior:** siempre en lectura lineal, también con pocas secciones (ya lo exigía `check-manual.mjs`).
-- **Tokens de layout:** breakpoints `stage-menu` y `wide`, medidas con nombre en `layout` y
-  `check-layout-tokens.mjs`; los paddings fuera de escala del selector de idioma, la barra de etapas y el
-  índice de etapa pasan de 14px y 18px a 16px.
-- **Etapas:** niveles de título para lectores de pantalla y textos de interfaz en el diccionario único.
-- **Checklist:** cada ítem remite a la sección que define la regla, sin repetirla.
-
-### 2026-10-26
-
-- **Lectura por etapas:** variante para manuales largos con menú derecho, sidebar móvil,
-  orientación y recapitulación, conservando el boilerplate lineal para documentos breves. CSS,
-  script y plantilla en `assets/staged-reading/`, incrustados con `scripts/build-manual.mjs`.
-  Capítulos opcionales dentro de cada etapa, contenido de la etapa activa en el menú, progreso de
-  lectura, etapa anterior y siguiente en la recapitulación y grupos en la hoja del índice.
-- **Navegación:** índice sin duplicación, título completo de sección actual, píldora anclada
-  a la esquina y enlaces adaptados al contrato del visor, verificados en destino. El script de
-  navegación suma puntos de extensión (`window.HeritageNavigation`, `window.HeritageViewer`,
-  `heritage:visibility-change`, barras con `data-heritage-offset`), el adaptador de visor en
-  `assets/viewer-adapters/`, el foco al destino al elegirlo en la hoja del índice y el destino de
-  un salto como sección actual aunque no llegue a la línea activa.
-- **Diagramas y alcance:** conservar representaciones legibles, evitar ampliación y librerías
-  por defecto, y distinguir advertencias específicas de badges conceptuales repetitivos.
-
-### 2026-10-02
-
-- **Selector de idioma:** el cambio de idioma conserva la posición de lectura (el bloque que se veía arriba queda en el mismo lugar), en vez de volver al inicio de la sección.
-- **Puntos sobre capturas:** la pista del pie dice «Hacé click en un número…» con mouse y «Tocá un número…» en pantallas táctiles (antes, siempre «Tocá»).
-- **Accordions:** nunca hay dos abiertos en todo el documento (antes, uno por sección); también al abrirse por un salto del glosario.
-- **Glosario:** cada término muestra superíndices con sus menciones en el documento; cada número lleva a la mención. Los saltos del glosario (término → definición, superíndice → mención) abren el accordion que contiene el destino y lo hacen latir 3 veces bajo el foco temporal, ajustado a su texto. Los destinos del final del documento (el glosario) también quedan centrados, y el foco no se corre cuando la palabra empieza a latir.
-- **Puntos sobre capturas:** la lista de pasos va antes de la captura que la acompaña (antes iba después del `figcap`). Lo mismo para el texto con referencias en línea: va justo antes de la captura de sus puntos. Los puntos se numeran de arriba hacia abajo y de izquierda a derecha. Las referencias en el texto se mencionan en ese orden.
-- **Referencias a secciones:** se escriben como link con el título de la sección; un link dentro de un paso o de una referencia ya no dispara el punto de la captura ni muestra "Ver en la captura".
-- **Puntos sobre capturas:** una referencia dentro del texto de un paso lleva a su propio punto; antes el clic seguía hasta el paso y resaltaba también el punto de ese paso.
-
-- **Componentes:** menú de manuales (`menu-stage` + `menu-link` sobre la captura real del menú de la app) y "Ir al menú" (`menu-back`, fijo arriba a la izquierda).
-- **Navegación entre documentos:** script propio (`a[data-document-link]`) que abre en la página entera dentro de un visor embebido, lleva `?lang` y funde salida y llegada.
-- **Idioma:** también se lee `?lang` de la URL del visor.
-- **Saltos:** `landingOffset` deja la sección debajo de cualquier control fijo que tape la columna (selector o "Ir al menú").
-
-### 2026-10-01
-
-- **Componentes:** mapa de secciones (`section-rail`): marcas laterales fijas, una por sección, con vista previa al pasar el mouse o enfocar, efecto lupa sobre las marcas vecinas, sección actual resaltada y el mismo scroll que el índice. Lo arma el script de navegación.
-- **Mapa de secciones:** progreso de lectura en la marca actual y atajos al pie de la vista previa (sin estado de lectura entre visitas).
-- **Componentes:** píldora de sección con índice en hoja inferior (todos los anchos), copiar enlace a una sección, glosario con tarjeta (`a.term` + `dl.glossary`), puntos sobre capturas (`hotspot`) y comparación antes / después (`compare`).
-- **Teclado:** `Alt`/`⌥` + `↑` `↓` cambia de sección, `Alt`/`⌥` + `I` va al índice, `Escape` cierra las vistas previas.
-- **Tokens:** tipografía `rail-preview-title` y breakpoint `rail` (1024px).
-- **Mockups:** modificador `.mockup--mobile` para capturas de celular y leyenda `.figcap`.
-- **Puntos sobre capturas:** `data-target` (+ `data-target-text`) los ancla a un elemento de la captura; el runtime los ubica después de cada ajuste y no se corren con el ancho del lector.
-- **Origen del código:** línea `Código: <rama> @ <commit>` en el pie del documento (`doc-footer`), con link al commit en GitHub, y metas `heritage:source-*` en documentos que describen código.
-- **Quitado:** marcas de novedad (`data-change`, badges "Nuevo" / "Actualizado", "Novedades" en el `doc-meta`). Los documentos no marcan cambios.
-
-### 2026-09-28
-
-- **Motion:** nuevos tokens `motion` (`duration-fast`, `duration-base`, `easing-standard`) con sus variables `--motion-*`, verificadas por `check-design-tokens.sh`. Sección nueva con qué se anima y qué no.
-- **Componentes:** botón "Inicio" (volver al inicio) y script de navegación: scroll suave del índice y del botón, alineación de la sección completa y corrección por contenido diferido (evento `heritage:before-scroll`).
-- **Transiciones:** subrayado de links, apertura del accordion y aparición del botón "Inicio", todo bajo `prefers-reduced-motion: no-preference` y apagado en impresión.
-
-### 2026-09-27
-
-- **Contraste:** `label` pasa de `#888888` a `#6B6B6B` y `syntax-comment` de `#64748B` a `#7C8BA1` para cumplir WCAG AA. Nuevos tokens `link`, `focus-ring` y `border-neutral`.
-- **Tipografía:** `table-header` y `badge` suben de 10px a 11px (nuevo piso). Nuevo token `accordion-title` (16/600): el `summary` deja de usar el tamaño de `section-title`. Stack de fallback de sistema para ambas familias.
-- **Spacing:** la escala suma 10, 32 y 56px y se renombra en orden; los paddings fuera de escala se ajustan (callouts `12px 16px`, example box `16px 20px`, accordion `12px 16px`, code inline `1px 6px`, indentación de listas `24px`).
-- **Componentes nuevos:** índice (TOC), estilos de link, `mockup-body` y `.table-wrap`.
-- **Boilerplate:** HTML semántico (`<h1>`, `<h2>`, `<section>`, `<ol>`), variables CSS con el mismo nombre que los tokens, CSS de todos los componentes, foco visible, breakpoint mobile e impresión.
-- **Tooling:** `scripts/check-design-tokens.sh` (en la skill user-manual) verifica que front matter y `:root` no se desalineen.
-
-### 2026-06-26
-
-- Componente accordion para documentos densos.
-
-### 2026-05-25
-
-- Versión inicial del sistema.
-
----
+## Implementación
 
 ### Boilerplate HTML mínimo
 
@@ -1826,7 +1778,7 @@ otras skills (por ejemplo `user-manual`) dependen de ellos.
 // Navegación entre documentos Heritage — contenido en assets/boilerplate/document-links.js; build-manual.mjs lo completa.
 </script>
 
-<!-- Índice (TOC): después del doc-header, solo con 5+ secciones -->
+<!-- Índice (TOC): después del doc-header, solo en lectura lineal -->
 <nav class="toc" aria-labelledby="toc-label">
   <div class="toc-label" id="toc-label">Contenido</div>
   <ol>
@@ -1957,3 +1909,98 @@ document.addEventListener('heritage:before-scroll', (event) => {
   // renderizar los elementos diferidos que están antes de event.detail.target
 });
 ```
+
+## Changelog
+
+Cambios que alteran cómo se ve o se escribe un documento. Los documentos
+viejos siguen funcionando: los nombres de clase no cambiaron.
+
+### 2026-12-16
+
+- Nueva [escala tipográfica](#typography), acento de orientación y [ritmo de lectura](#ritmo-de-lectura).
+- [Transiciones por interacción](#respuesta-al-lector) y estados equivalentes sin movimiento.
+- El esquema y los ejemplos reflejan el índice obligatorio en lectura lineal.
+
+### 2026-11-17
+
+- **Sin tarjetas:** los documentos no usan cards para agrupar o destacar contenido; cada necesidad
+  tiene su componente (tabla, callout, steps, accordion, example box) y solo quedan las excepciones
+  indispensables de [Sin tarjetas](#sin-tarjetas).
+
+### 2026-10-27
+
+- **Boilerplate en archivos:** el CSS, el script de navegación y el esqueleto pasan a `assets/boilerplate/`;
+  `scripts/build-manual.mjs --boilerplate` arma un documento nuevo y `build-manual.mjs <manual.html>` actualiza
+  uno existente. `check-manual.mjs` compara el script de navegación con `navigation.js`.
+- **Índice superior:** siempre en lectura lineal, también con pocas secciones (ya lo exigía `check-manual.mjs`).
+- **Tokens de layout:** breakpoints `stage-menu` y `wide`, medidas con nombre en `layout` y
+  `check-layout-tokens.mjs`; los paddings fuera de escala del selector de idioma, la barra de etapas y el
+  índice de etapa pasan de 14px y 18px a 16px.
+- **Etapas:** niveles de título para lectores de pantalla y textos de interfaz en el diccionario único.
+- **Checklist:** cada ítem remite a la sección que define la regla, sin repetirla.
+
+### 2026-10-26
+
+- **Lectura por etapas:** variante para manuales largos con menú derecho, sidebar móvil,
+  orientación y recapitulación, conservando el boilerplate lineal para documentos breves. CSS,
+  script y plantilla en `assets/staged-reading/`, incrustados con `scripts/build-manual.mjs`.
+  Capítulos opcionales dentro de cada etapa, contenido de la etapa activa en el menú, progreso de
+  lectura, etapa anterior y siguiente en la recapitulación y grupos en la hoja del índice.
+- **Navegación:** índice sin duplicación, título completo de sección actual, píldora anclada
+  a la esquina y enlaces adaptados al contrato del visor, verificados en destino. El script de
+  navegación suma puntos de extensión (`window.HeritageNavigation`, `window.HeritageViewer`,
+  `heritage:visibility-change`, barras con `data-heritage-offset`), el adaptador de visor en
+  `assets/viewer-adapters/`, el foco al destino al elegirlo en la hoja del índice y el destino de
+  un salto como sección actual aunque no llegue a la línea activa.
+- **Diagramas y alcance:** conservar representaciones legibles, evitar ampliación y librerías
+  por defecto, y distinguir advertencias específicas de badges conceptuales repetitivos.
+
+### 2026-10-02
+
+- **Selector de idioma:** el cambio de idioma conserva la posición de lectura (el bloque que se veía arriba queda en el mismo lugar), en vez de volver al inicio de la sección.
+- **Puntos sobre capturas:** la pista del pie dice «Hacé click en un número…» con mouse y «Tocá un número…» en pantallas táctiles (antes, siempre «Tocá»).
+- **Accordions:** nunca hay dos abiertos en todo el documento (antes, uno por sección); también al abrirse por un salto del glosario.
+- **Glosario:** cada término muestra superíndices con sus menciones en el documento; cada número lleva a la mención. Los saltos del glosario (término → definición, superíndice → mención) abren el accordion que contiene el destino y lo hacen latir 3 veces bajo el foco temporal, ajustado a su texto. Los destinos del final del documento (el glosario) también quedan centrados, y el foco no se corre cuando la palabra empieza a latir.
+- **Puntos sobre capturas:** la lista de pasos va antes de la captura que la acompaña (antes iba después del `figcap`). Lo mismo para el texto con referencias en línea: va justo antes de la captura de sus puntos. Los puntos se numeran de arriba hacia abajo y de izquierda a derecha. Las referencias en el texto se mencionan en ese orden.
+- **Referencias a secciones:** se escriben como link con el título de la sección; un link dentro de un paso o de una referencia ya no dispara el punto de la captura ni muestra "Ver en la captura".
+- **Puntos sobre capturas:** una referencia dentro del texto de un paso lleva a su propio punto; antes el clic seguía hasta el paso y resaltaba también el punto de ese paso.
+
+- **Componentes:** menú de manuales (`menu-stage` + `menu-link` sobre la captura real del menú de la app) y "Ir al menú" (`menu-back`, fijo arriba a la izquierda).
+- **Navegación entre documentos:** script propio (`a[data-document-link]`) que abre en la página entera dentro de un visor embebido, lleva `?lang` y funde salida y llegada.
+- **Idioma:** también se lee `?lang` de la URL del visor.
+- **Saltos:** `landingOffset` deja la sección debajo de cualquier control fijo que tape la columna (selector o "Ir al menú").
+
+### 2026-10-01
+
+- **Componentes:** mapa de secciones (`section-rail`): marcas laterales fijas, una por sección, con vista previa al pasar el mouse o enfocar, efecto lupa sobre las marcas vecinas, sección actual resaltada y el mismo scroll que el índice. Lo arma el script de navegación.
+- **Mapa de secciones:** progreso de lectura en la marca actual y atajos al pie de la vista previa (sin estado de lectura entre visitas).
+- **Componentes:** píldora de sección con índice en hoja inferior (todos los anchos), copiar enlace a una sección, glosario con tarjeta (`a.term` + `dl.glossary`), puntos sobre capturas (`hotspot`) y comparación antes / después (`compare`).
+- **Teclado:** `Alt`/`⌥` + `↑` `↓` cambia de sección, `Alt`/`⌥` + `I` va al índice, `Escape` cierra las vistas previas.
+- **Tokens:** tipografía `rail-preview-title` y breakpoint `rail` (1024px).
+- **Mockups:** modificador `.mockup--mobile` para capturas de celular y leyenda `.figcap`.
+- **Puntos sobre capturas:** `data-target` (+ `data-target-text`) los ancla a un elemento de la captura; el runtime los ubica después de cada ajuste y no se corren con el ancho del lector.
+- **Origen del código:** línea `Código: <rama> @ <commit>` en el pie del documento (`doc-footer`), con link al commit en GitHub, y metas `heritage:source-*` en documentos que describen código.
+- **Quitado:** marcas de novedad (`data-change`, badges "Nuevo" / "Actualizado", "Novedades" en el `doc-meta`). Los documentos no marcan cambios.
+
+### 2026-09-28
+
+- **Motion:** nuevos tokens `motion` (`duration-fast`, `duration-base`, `easing-standard`) con sus variables `--motion-*`, verificadas por `check-design-tokens.sh`. Sección nueva con qué se anima y qué no.
+- **Componentes:** botón "Inicio" (volver al inicio) y script de navegación: scroll suave del índice y del botón, alineación de la sección completa y corrección por contenido diferido (evento `heritage:before-scroll`).
+- **Transiciones:** subrayado de links, apertura del accordion y aparición del botón "Inicio", todo bajo `prefers-reduced-motion: no-preference` y apagado en impresión.
+
+### 2026-09-27
+
+- **Contraste:** `label` pasa de `#888888` a `#6B6B6B` y `syntax-comment` de `#64748B` a `#7C8BA1` para cumplir WCAG AA. Nuevos tokens `link`, `focus-ring` y `border-neutral`.
+- **Tipografía:** `table-header` y `badge` suben de 10px a 11px (nuevo piso). Nuevo token `accordion-title` (16/600): el `summary` deja de usar el tamaño de `section-title`. Stack de fallback de sistema para ambas familias.
+- **Spacing:** la escala suma 10, 32 y 56px y se renombra en orden; los paddings fuera de escala se ajustan (callouts `12px 16px`, example box `16px 20px`, accordion `12px 16px`, code inline `1px 6px`, indentación de listas `24px`).
+- **Componentes nuevos:** índice (TOC), estilos de link, `mockup-body` y `.table-wrap`.
+- **Boilerplate:** HTML semántico (`<h1>`, `<h2>`, `<section>`, `<ol>`), variables CSS con el mismo nombre que los tokens, CSS de todos los componentes, foco visible, breakpoint mobile e impresión.
+- **Tooling:** `scripts/check-design-tokens.sh` (en la skill user-manual) verifica que front matter y `:root` no se desalineen.
+
+### 2026-06-26
+
+- Componente accordion para documentos densos.
+
+### 2026-05-25
+
+- Versión inicial del sistema.

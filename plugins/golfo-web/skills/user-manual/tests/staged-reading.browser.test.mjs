@@ -86,6 +86,33 @@ describe('staged reading in a real browser', { skip: skipReason, timeout: SUITE_
 		return target.evaluate(() => window.__umCheckRendered());
 	};
 
+	for (const reducedMotion of ['reduce', 'no-preference']) {
+		test(`El índice lineal señala el destino por teclado y respeta el movimiento (${reducedMotion})`, async () => {
+			const { page, context } = await openPage('/linear.html', { viewport: { ...PHONE, width: 360 }, reducedMotion });
+			try {
+				const entry = page.locator('.toc a[href="#audience"]');
+				await entry.focus();
+				assert.ok((await entry.boundingBox()).height >= 44);
+				await page.keyboard.press('Enter');
+				await waitForLanding(page, 'audience');
+				const destination = page.locator('#audience');
+				const marker = await destination.evaluate((title) => {
+					const style = getComputedStyle(title, '::after');
+					return { duration: parseFloat(style.transitionDuration), width: style.width, focus: title.matches(':focus-visible') };
+				});
+				assert.ok(marker.focus);
+				assert.equal(marker.width, '48px');
+				assert.equal(marker.duration > 0, reducedMotion === 'no-preference');
+				assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+				await page.emulateMedia({ media: 'print' });
+				assert.equal(await page.locator('.section-pill').isVisible(), false);
+				assert.equal(await destination.evaluate((title) => getComputedStyle(title, '::after').content), 'none');
+			} finally {
+				await context.close();
+			}
+		});
+	}
+
 	test('shows one stage with its orientation, reading estimate and recap', async () => {
 		const { page, context, warnings } = await openPage('/manual.html');
 		assert.deepEqual(await stageState(page), { mode: 'stage', stage: 'orientation', stages: Object.keys(STAGE_SECTIONS) });

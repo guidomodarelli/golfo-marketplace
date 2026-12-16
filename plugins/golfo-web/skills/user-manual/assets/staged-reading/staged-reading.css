@@ -2,13 +2,14 @@
    modal (<820px). Los controles existen solo cuando el script validó las etapas (html.has-stages). */
 .stage-intro{border-top:2px solid var(--border-ink);margin:56px 0 40px;padding-top:32px;}
 .doc-header+.stage-intro,.stage-bar+.stage-intro{margin-top:0;}
+html.has-stages .stage-intro{border-top:0;padding-top:0;}
 .stage-intro:focus{outline:none;}
 .stage-intro:focus-visible{outline:2px solid var(--focus-ring);outline-offset:4px;}
 .stage-label,.stage-menu-label,.stage-recap-label{font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:0.14em;text-transform:uppercase;color:var(--label);margin-bottom:8px;}
-.stage-title{font-size:22px;line-height:1.2;margin-bottom:12px;}
+.stage-title{font-size:28px;text-wrap:balance;overflow-wrap:anywhere;line-height:1.2;margin-bottom:12px;}
 .stage-reading{font-family:var(--mono);font-size:11px;line-height:1.5;color:var(--label);}
 .stage-reading:empty{display:none;}
-.stage-recap{background:var(--surface-alt);border:1px solid var(--border);border-radius:8px;padding:16px 20px;margin:0 0 40px;}
+.stage-recap{border-top:1px solid var(--border-strong);padding:16px 0;margin:0 0 40px;}
 .stage-recap>:last-child{margin-bottom:0;}
 .stage-recap-meta{font-family:var(--mono);font-size:11px;line-height:1.5;color:var(--label);margin-bottom:8px;}
 /* Capítulo: subdivisión de una etapa, más liviana que la etapa (filete fino, título menor). */
@@ -29,9 +30,10 @@
 .stage-controls ol{list-style:none;padding:0;margin:0;}
 .stage-controls li{margin:0;}
 .stage-option{display:flex;align-items:baseline;gap:10px;width:100%;padding:10px 8px;border:0;border-bottom:1px solid var(--border);background:none;font-family:var(--sans);font-size:14px;line-height:1.4;color:var(--primary);text-align:left;cursor:pointer;}
-.stage-option:hover .stage-option-title{text-decoration:underline;text-underline-offset:2px;}
+.stage-option:is(:hover,:focus-visible){background:var(--surface-alt);}
+.stage-option:is(:hover,:focus-visible) .stage-option-title{text-decoration:underline;text-underline-offset:2px;}
 /* La etapa elegida se reconoce sin depender del color: peso y filete a la izquierda. */
-.stage-option[aria-pressed="true"]{font-weight:600;box-shadow:inset 2px 0 0 var(--border-ink);}
+.stage-option[aria-pressed="true"]{color:var(--link);font-weight:600;box-shadow:inset 2px 0 0 currentColor;}
 .stage-option-num,.stage-option-meta{flex-shrink:0;font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:0.12em;color:var(--label);}
 .stage-option-title{flex:1;min-width:0;}
 /* Etapa leída: palabra, no color ni ícono solo. */
@@ -78,6 +80,8 @@ html.has-open-stage-drawer{overflow:hidden;}
 @keyframes heritage-drawer-in{from{transform:translateX(100%);}to{transform:none;}}
 @keyframes heritage-backdrop-in{from{opacity:0;}to{opacity:1;}}
 @media (prefers-reduced-motion:no-preference){
+  .stage-option{transition:background-color var(--motion-duration-fast) var(--motion-easing-standard),color var(--motion-duration-fast) var(--motion-easing-standard);}
+  .stage-intro:focus .stage-title,.stage-chapter:focus .stage-chapter-title{animation:heritage-rise var(--motion-duration-base) var(--motion-easing-standard);}
   .stage-drawer[open]{animation:heritage-drawer-in calc(var(--motion-duration-base) * 1.5) var(--motion-easing-standard);}
   .stage-drawer[open]::backdrop{animation:heritage-backdrop-in calc(var(--motion-duration-base) * 1.5) var(--motion-easing-standard);}
 }
