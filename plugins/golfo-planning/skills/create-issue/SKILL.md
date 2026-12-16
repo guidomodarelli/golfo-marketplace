@@ -69,7 +69,7 @@ in the issue. If the area is brand new with no existing code, say so.
 
 ### Title
 Short imperative phrase in English describing the planned change.
-Format: `[type]: <description>`.
+Format: `<type>: <description>`.
 Types: `feat`, `fix`, `refactor`, `chore`, `docs`.
 Example: `feat: add corporate information accordion to user detail sidebar`
 
@@ -115,8 +115,8 @@ Name real files and symbols when the codebase reveals them. Omit any sub-group w
 Determine this **yourself** by inspecting the code (route definitions, controllers, OpenAPI/
 AsyncAPI specs, fetch/REST client calls). Identify endpoints that the planned change will add,
 modify, or remove. Do not rely on the user to mention them.
-Omit the entire section only if, after inspecting the code, there is genuinely no API surface
-involved (e.g. a pure styling change).
+Include this section only for endpoint changes. If inspection is unavailable, use the stated scope.
+For frontend-only refactors omit the heading and body entirely, including any “Sin cambios” note.
 
 ---
 
@@ -191,5 +191,4 @@ Include applicable tasks only. Never drop a requirement to reach completion.
 - [ ] Actualizar documentación (si aplica).
 ```
 
-Drop any "Áreas Impactadas" sub-group with nothing to list. Omit the "Cambios en la API"
-section entirely only if your code inspection found no API surface involved.
+Drop any "Áreas Impactadas" sub-group with nothing to list. Follow “API changes section” above.
