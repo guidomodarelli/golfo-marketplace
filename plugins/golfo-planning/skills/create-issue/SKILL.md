@@ -7,7 +7,7 @@ description: >
   "crear la issue", "documentar lo que voy a hacer", or similar, before any implementation.
 license: MIT
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
   author: "Guido Modarelli"
   category: "spec-driven-development"
   tags: "issue, planning, acceptance-criteria, tasks"
@@ -82,7 +82,7 @@ The proposed implementation approach: which components, services, or areas will 
 Write in future tense since no code exists yet.
 
 ### Change type checkbox
-Mark with `x` only the one that matches the planned work:
+Include only the matching checked option. Omit all alternatives so they cannot block completion:
 - Bug → 🐛 Bug Fix
 - New functionality → ✨ New Feature
 - Breaks existing behavior → 💥 Breaking Change
@@ -123,9 +123,15 @@ involved (e.g. a pure styling change).
 ## Output
 
 Print a single fenced Markdown block. Nothing before or after it.
+Keep the GitHub alert below verbatim in every issue and subissue, even with a custom template.
+When publishing, use the heading as the title and the unfenced remainder as the body.
+Include applicable tasks only. Never drop a requirement to reach completion.
 
 ```markdown
 # <Title>
+
+> [!IMPORTANT]
+> **Cierre obligatorio al 100 %.** Este issue debe permanecer abierto hasta que estén marcadas todas las casillas de todas las listas, se haya demostrado cada criterio de aceptación y estén cerradas como completadas todas las subissues, incluidas las anidadas y las que se agreguen después. Un PR fusionado, un cierre automático, una subissue cancelada o una entrega parcial no bastan. Si algo se bloquea, documentar el motivo y mantener abierto. No eliminar requisitos para conseguir el cierre.
 
 ## 📝 Descripción
 
@@ -139,12 +145,7 @@ Print a single fenced Markdown block. Nothing before or after it.
 
 ## 🚀 Tipo de Cambio
 
-- [ ] 🐛 **Bug Fix** (un cambio no disruptivo que soluciona un problema)
-- [ ] ✨ **New Feature** (un cambio no disruptivo que agrega funcionalidad)
-- [ ] 💥 **Breaking Change** (un cambio que podría causar que la funcionalidad existente no opere como se esperaba)
-- [ ] 📄 **Documentation** (si el cambio es exclusivamente sobre documentación)
-- [ ] 🧹 **Refactor** (una reestructuración de código que no arregla un bug ni agrega una funcionalidad)
-- [ ] ⚙️ **Chore** (actualización de dependencias, configuración de CI/CD, etc.)
+- [x] <emoji> **<matching change type>**
 
 ---
 

@@ -10,6 +10,16 @@
       "assertions": [
         {
           "type": "regex",
+          "pattern": "^> \\[!IMPORTANT\\]$",
+          "description": "Incluye el marcador de alerta de GitHub"
+        },
+        {
+          "type": "regex",
+          "pattern": "^> \\*\\*Cierre obligatorio al 100 %\\.\\*\\* Este issue debe permanecer abierto hasta que estén marcadas todas las casillas de todas las listas, se haya demostrado cada criterio de aceptación y estén cerradas como completadas todas las subissues, incluidas las anidadas y las que se agreguen después\\. Un PR fusionado, un cierre automático, una subissue cancelada o una entrega parcial no bastan\\. Si algo se bloquea, documentar el motivo y mantener abierto\\. No eliminar requisitos para conseguir el cierre\\.$",
+          "description": "Conserva íntegra la condición de cierre"
+        },
+        {
+          "type": "regex",
           "pattern": "# feat(\\([a-z0-9_-]+\\))?: [a-z]",
           "description": "Usa un título en inglés con prefijo feat"
         },
@@ -56,9 +66,9 @@
           "description": "Marca el checkbox de Bug Fix"
         },
         {
-          "type": "regex",
-          "pattern": "\\[ \\] .{0,6}\\*\\*New Feature",
-          "description": "Deja sin marcar los demás tipos de cambio"
+          "type": "not_contains_any",
+          "values": ["New Feature", "Breaking Change", "Documentation", "Refactor", "Chore"],
+          "description": "Omite los tipos que no corresponden"
         },
         {
           "type": "regex",
