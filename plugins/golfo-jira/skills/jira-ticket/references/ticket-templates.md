@@ -146,7 +146,7 @@ Cambiar un estado es tocar el emoji de la línea del paso y su sub-item `Estado`
 
 ## Operaciones
 
-En HTML, usar `tracking` sobre una representación ADF solo de los pasos actuales con sus estados y notas, generada con `adf` a partir de las filas releídas. Para crear, partir de un documento vacío con `--create`. Aplicar el resultado solo a las celdas, filas y progreso que cambian, siguiendo «Editar una descripción existente» de `rich-format.md`. Nunca pasar HTML a `tracking`.
+En HTML usar `tracking --html` según [Editar una descripción existente](rich-format.md#editar-una-descripción-existente).
 
 La sección `## Pasos` no se redacta a mano: se calcula con `scripts/jira-ticket.py tracking`, pasando por stdin `{"description": <descripción releída de la subtarea>, "steps": [...]}` con cada paso (`title`, `state` = `done|in_progress|todo|blocked` y, opcional, `note`). `description` es el documento ADF en modo enriquecido o el texto en modo Markdown, y el helper devuelve el mismo tipo. Cambia solo las celdas `Estado` y `Nota` de los pasos que cambiaron, agrega al final los que faltan, recalcula `Progreso` y deja idéntico todo lo demás. Sin `note`, la nota actual se conserva, salvo al salir de 🚫, que vuelve a `—`. Devuelve `description`, `changed`, `added`, `updated`, `progress` y `rows_without_step` (filas cuyo paso no vino en la entrada: se conservan y se informan). Con `changed: false` no se escribe. Sin sección devuelve `section: missing` y no la crea salvo `--create`, que la agrega al final (en ADF, después de un divisor).
 

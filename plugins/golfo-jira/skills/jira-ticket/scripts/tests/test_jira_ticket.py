@@ -1417,3 +1417,56 @@ def test_panel_limit(monkeypatch, capsys, command):
 def test_html_rejects_active_link(monkeypatch, capsys):
     code, output, error = run_cli(monkeypatch, capsys, ["html"], "[X](javascript:alert)")
     assert code == jira_ticket.EXIT_USAGE and not output and "enlace" in error
+
+
+def html_change(monkeypatch, capsys, command, description, **payload):
+    code, output, error = run_cli(monkeypatch, capsys, command, json.dumps(dict(description=description, **payload)))
+    assert code == 0, error
+    return json.loads(output)
+
+
+def test_html_section_preserves_other_blocks_and_heading(monkeypatch, capsys):
+    prefix = '<p data-local-id="abc">A &amp; B</p>\n<h2 id="x">Resumen</h2>'
+    suffix = '<h2>Otro</h2><div data-type="media"><img src="x"></div>'
+    command = ["section", "--html", "--heading", "Resumen"]
+    current = prefix + "<p>Anterior</p>" + suffix
+    result = html_change(monkeypatch, capsys, command, current, markdown="**Actual**")
+    assert result["description"] == prefix + "<p><strong>Actual</strong></p>" + suffix
+    assert not html_change(monkeypatch, capsys, command, result["description"], markdown="**Actual**")["changed"]
+    removed = html_change(monkeypatch, capsys, command, current, markdown="")
+    assert removed["description"] == prefix.split("<h2")[0] + suffix
+    added = html_change(monkeypatch, capsys, command + ["--before", "Otro"], suffix, markdown="Nuevo")
+    assert added["description"] == "<h2>Resumen</h2><p>Nuevo</p>" + suffix
+
+
+def test_html_tracking_preserves_foreign_cells_and_attributes(monkeypatch, capsys):
+    prefix = '<p data-local-id="abc">A &amp; B</p>'
+    suffix = '<h2>Otros</h2><img src="x">'
+    command = ["tracking", "--html"]
+    steps = [{"title": "Uno", "state": "todo", "note": "Conservar"}]
+    original = html_change(monkeypatch, capsys, command + ["--create"], prefix, steps=steps)["description"]
+    mention = '<span data-type="mention">Conservar</span>'
+    current = original.replace("Conservar", mention).replace("<td>", '<td class="x">') + suffix
+    steps = [{"title": "Uno", "state": "done"}, {"title": "Dos", "state": "blocked", "note": "Falta API"}]
+    result = html_change(monkeypatch, capsys, command, current, steps=steps)
+    assert result["updated"] == ["Uno"] and result["added"] == ["Dos"]
+    output = result["description"]
+    assert output.startswith(prefix) and output.endswith(suffix) and mention in output
+    assert output.count('<td class="x">') == 3 and "Falta API" in output
+    assert not html_change(monkeypatch, capsys, command, output, steps=steps)["changed"]
+
+
+def test_html_section_rejects_incomplete_source(monkeypatch, capsys):
+    payload = json.dumps({"description": "<h2>Uno</h2><p>Sin cierre", "markdown": "Texto"})
+    code, output, error = run_cli(monkeypatch, capsys, ["section", "--html", "--heading", "Uno"], payload)
+    assert code == jira_ticket.EXIT_USAGE and not output and "HTML incompleto" in error
+
+
+def test_html_tracking_adds_table_without_removing_separator(monkeypatch, capsys):
+    source = '<h2>Pasos</h2><p id="progress">Progreso: viejo</p><hr><h2>Otro</h2>'
+    command = ["tracking", "--html"]
+    steps = [{"title": "Uno", "state": "done"}]
+    result = html_change(monkeypatch, capsys, command, source, steps=steps)
+    assert '<p id="progress">' in result["description"]
+    assert result["description"].endswith("</table><hr><h2>Otro</h2>")
+    assert not html_change(monkeypatch, capsys, command, result["description"], steps=steps)["changed"]

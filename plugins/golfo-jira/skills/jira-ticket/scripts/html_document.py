@@ -33,7 +33,7 @@ def _text(node: dict) -> str:
     return content
 
 
-def _render(node: dict) -> str:
+def render_node(node: dict) -> str:
     kind = node["type"]
     attrs = node.get("attrs", {})
     children = node.get("content", [])
@@ -41,9 +41,9 @@ def _render(node: dict) -> str:
         return _text(node)
     if kind == "table":
         header, *rows = children
-        body = "".join(map(_render, rows))
-        return f"<table><thead>{_render(header)}</thead><tbody>{body}</tbody></table>"
-    content = "".join(map(_render, children))
+        body = "".join(map(render_node, rows))
+        return f"<table><thead>{render_node(header)}</thead><tbody>{body}</tbody></table>"
+    content = "".join(map(render_node, children))
     if kind == "doc":
         return content
     if kind == "rule":
@@ -74,4 +74,4 @@ def _render(node: dict) -> str:
 
 def markdown_to_html(markdown: str) -> str:
     """Compila antes de emitir para compartir validaciones y evitar salidas parciales."""
-    return _render(adf.markdown_to_document(markdown))
+    return render_node(adf.markdown_to_document(markdown))

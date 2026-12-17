@@ -36,6 +36,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import adf_document as adf  # noqa: E402  (módulo hermano del script)
 import html_document  # noqa: E402
+import html_updates  # noqa: E402
 
 # --- Configuración ---------------------------------------------------------
 
@@ -1362,12 +1363,14 @@ def build_parser() -> argparse.ArgumentParser:
     backlink_cmd.add_argument("action", choices=["apply", "verify"])
     backlink_cmd.add_argument("--key", required=True)
     tracking_cmd = sub.add_parser("tracking", help="Actualiza la tabla de pasos (`## Pasos`) de la descripción de una subtarea (stdin JSON: description y steps).")
+    tracking_cmd.add_argument("--html", action="store_true", help="Actualiza una descripción HTML de Jira.")
     tracking_cmd.add_argument("--create", action="store_true", help="Crea la sección si la descripción no la tiene.")
     tracking_cmd.add_argument("--list", dest="as_list", action="store_true", help="Solo descripciones Markdown: deja los pasos como lista anidada en vez de tabla.")
     sub.add_parser("adf", help="Compila Markdown enriquecido (stdin) a un documento ADF.")
     sub.add_parser("html", help="Compila Markdown enriquecido (stdin) a HTML de Jira.")
     sub.add_parser("plain", help="Convierte Markdown enriquecido (stdin) a Markdown plano, sin elementos que solo existen en ADF.")
     section_cmd = sub.add_parser("section", help="Reescribe una sola sección de una descripción (stdin JSON: description y markdown).")
+    section_cmd.add_argument("--html", action="store_true", help="Edita una sección de HTML de Jira.")
     section_cmd.add_argument("--heading", required=True, help="Texto del heading de la sección, sin `##`.")
     section_cmd.add_argument("--before", help="Heading antes del cual crear la sección si no existe.")
     dependency_cmd = sub.add_parser("dependency", help="Planifica o verifica links de bloqueo sobre un issue (stdin JSON: issue, link_types y blockers).")
@@ -1423,7 +1426,12 @@ def main(argv: list[str] | None = None, environ: dict[str, str] | None = None) -
             description = payload.get("description") if isinstance(payload, dict) else None
             if not isinstance(description, (str, dict)):
                 raise JiraTicketError("jira-ticket: tracking espera por stdin un objeto con `description` (Markdown o documento ADF) y `steps` (lista)")
-            if isinstance(description, dict):
+            if args.html:
+                if not isinstance(description, str) or args.as_list:
+                    raise JiraTicketError("jira-ticket: tracking --html requiere texto HTML y no admite --list")
+                emit(html_updates.tracking(description, payload.get("steps", []), args.create,
+                                           STEPS_HEADING.lstrip("# "), PROGRESS_LABEL, update_tracking_adf))
+            elif isinstance(description, dict):
                 if args.as_list:
                     raise JiraTicketError("jira-ticket: tracking --list solo aplica a descripciones Markdown; en ADF los pasos son siempre una tabla")
                 emit(update_tracking_adf(description, payload.get("steps", []), args.create))
@@ -1440,7 +1448,10 @@ def main(argv: list[str] | None = None, environ: dict[str, str] | None = None) -
             description = payload.get("description") if isinstance(payload, dict) else None
             if not isinstance(description, (str, dict)) or not isinstance(payload.get("markdown"), str):
                 raise JiraTicketError("jira-ticket: section espera por stdin un objeto con `description` (Markdown o documento ADF) y `markdown` (contenido de la sección)")
-            emit(update_section(description, args.heading, payload["markdown"], args.before))
+            if args.html and not isinstance(description, str):
+                raise JiraTicketError("jira-ticket: section --html requiere texto HTML")
+            rewrite = html_updates.section if args.html else update_section
+            emit(rewrite(description, args.heading, payload["markdown"], args.before))
         elif args.command == "dependency":
             payload = read_json_stdin()
             if args.action == "plan":

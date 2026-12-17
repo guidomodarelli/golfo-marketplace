@@ -120,14 +120,14 @@ Reglas de uso:
 
 Nunca se recompila la descripción entera: eso pierde nodos que escribió una persona (imágenes, menciones, texto con otro formato). Se cambia solo la sección pedida, sobre la descripción releída:
 
-En HTML, integrar solo el fragmento generado por `html` en la sección correspondiente del original, conservando los nodos y atributos restantes como en «Comentarios». Los siguientes comandos solo admiten ADF o Markdown.
+En HTML, agregar `--html` a `section` y `tracking` y pasar la descripción HTML releída sin modificar. El helper conserva el HTML externo a la sección o a las celdas y progreso editados. Ante HTML incompleto o una estructura no reconocida, detenerse.
 
 | Cambio | Comando |
 |---|---|
 | Pasos de una subtarea | `jira-ticket.py tracking [--create] [--list]`, con `{"description": <releída>, "steps": [...]}` por stdin |
 | Reescribir, crear o quitar una sección | `jira-ticket.py section --heading "<texto del heading>" [--before "<heading>"]`, con `{"description": <releída>, "markdown": "<contenido en Markdown enriquecido, sin el heading>"}` por stdin; `markdown` vacío quita la sección |
 
-- `description` es el documento ADF en modo enriquecido o el texto en modo Markdown; el helper devuelve el mismo tipo en `description` y `changed: false` cuando no hay nada que escribir.
+- `description` es el documento ADF o el texto en modo HTML o Markdown; el helper devuelve el mismo tipo en `description` y `changed: false` cuando no hay nada que escribir.
 - Una sección va de su heading de nivel 2 hasta el siguiente heading de nivel 1 o 2. Todo lo que está fuera queda idéntico.
 - En modo Markdown, pasar por `plain` el contenido de `markdown` antes de enviarlo a `section`.
 - Contenido sin headings, o un cambio dentro de un párrafo ajeno: editar a mano el nodo o la línea mínima y dejar el resto igual.
