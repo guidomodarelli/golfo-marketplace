@@ -1,0 +1,127 @@
+{
+  "latest": null,
+  "schemaVersion": 1,
+  "skill": "measured-performance-optimization",
+  "unitId": "heritage-glosario",
+  "verified": {
+    "baseline": {
+      "analyzer": "babel-tokens/1",
+      "branch": "feature/user-manual-contraste",
+      "commit": "4ce34438ca9bcd1daebb2223d899b3f7ca5ac12a",
+      "files": {
+        "plugins/golfo-web/skills/user-manual/assets/boilerplate/navigation.js": "345afc79cabf3370",
+        "plugins/golfo-web/skills/user-manual/assets/boilerplate/reader.css": "e06fb2714a198aec",
+        "plugins/golfo-web/skills/user-manual/assets/boilerplate/base.css": "e81915445afaf532",
+        "plugins/golfo-web/skills/user-manual/assets/staged-reading/staged-reading.js": "68814c4f49686e4d"
+      },
+      "fingerprint": "sha256:1d64146ca9a4fb20fb252c08254e3906f1e9eac77f385e97d105d512ec97ebc4",
+      "inputs": {
+        "plugins/golfo-web/skills/user-manual/assets/boilerplate/navigation.js#<module>": "21b46dee0f459a0e",
+        "plugins/golfo-web/skills/user-manual/assets/boilerplate/reader.css#*": "e06fb2714a198aec",
+        "plugins/golfo-web/skills/user-manual/assets/boilerplate/base.css#*": "e81915445afaf532",
+        "plugins/golfo-web/skills/user-manual/assets/staged-reading/staged-reading.js#<module>": "d8d607c1d05d26ed"
+      },
+      "signals": {
+        "plugins/golfo-web/skills/user-manual/assets/boilerplate/navigation.js#<module>": {
+          "listeners": 54,
+          "database": 2,
+          "timers": 11
+        },
+        "plugins/golfo-web/skills/user-manual/assets/staged-reading/staged-reading.js#<module>": {
+          "listeners": 16
+        }
+      },
+      "uncommittedFiles": [
+        "plugins/golfo-web/skills/user-manual/assets/boilerplate/base.css",
+        "plugins/golfo-web/skills/user-manual/assets/boilerplate/navigation.js",
+        "plugins/golfo-web/skills/user-manual/assets/boilerplate/reader.css"
+      ]
+    },
+    "evidence": [
+      {
+        "command": "node --test --test-name-pattern='el glosario permite' plugins/golfo-web/skills/user-manual/tests/staged-reading.browser.test.mjs",
+        "durationMs": 2761,
+        "exitCode": 0,
+        "kind": "test",
+        "outcome": "pass",
+        "outputSha256": "89bb8df5b8e1a4d17be2a71ffb03a0bc62333631adf66a776d7fb2b1db9db278",
+        "recordedAt": "2026-12-17T10:38:17.945Z",
+        "source": "witnessed",
+        "summary": "exit code 0"
+      },
+      {
+        "kind": "measurement",
+        "outcome": "measured",
+        "recordedAt": "2026-12-17T10:38:27.889Z",
+        "source": "attested",
+        "summary": "Mediana de milisegundos hasta el primer desplazamiento",
+        "tool": "Playwright Chromium",
+        "metric": "Mediana de milisegundos hasta el primer desplazamiento",
+        "before": "77",
+        "after": "26",
+        "conditions": "HTML por etapas local, Chromium sin interfaz, 1280×800, sin limitación de CPU, red externa bloqueada, sesión nueva por muestra, mediana de tres recorridos de solicitud y regreso"
+      },
+      {
+        "kind": "measurement",
+        "outcome": "measured",
+        "recordedAt": "2026-12-17T10:38:27.971Z",
+        "source": "attested",
+        "summary": "Mediana de milisegundos hasta centrar la definición",
+        "tool": "Playwright Chromium",
+        "metric": "Mediana de milisegundos hasta centrar la definición",
+        "before": "460",
+        "after": "409",
+        "conditions": "HTML por etapas local, Chromium sin interfaz, 1280×800, sin limitación de CPU, red externa bloqueada, sesión nueva por muestra, mediana de tres recorridos de solicitud y regreso"
+      },
+      {
+        "kind": "measurement",
+        "outcome": "measured",
+        "recordedAt": "2026-12-17T10:38:28.053Z",
+        "source": "attested",
+        "summary": "Intervalos mayores a 30 ms con desenfoque completo en la ida y vuelta",
+        "tool": "Playwright Chromium",
+        "metric": "Intervalos mayores a 30 ms con desenfoque completo en la ida y vuelta",
+        "before": "47",
+        "after": "51",
+        "conditions": "HTML por etapas local, Chromium sin interfaz, 1280×800, sin limitación de CPU, red externa bloqueada, sesión nueva por muestra, mediana de tres recorridos de solicitud y regreso"
+      }
+    ],
+    "limitations": [],
+    "mode": "full",
+    "pendingChecks": [],
+    "recordedAt": "2026-12-17T10:38:28.222Z",
+    "result": "verified",
+    "runId": "20261217T103744Z-aec12b",
+    "scope": {
+      "decision": "full",
+      "reasons": [
+        "no previous coverage: the whole unit is analyzed"
+      ],
+      "relevantChangesAtBegin": [],
+      "suggestedScope": [
+        "measure the complete flow heritage-glosario before and after, same build, data and throttling; median of 3 for noisy metrics"
+      ]
+    },
+    "skill": {
+      "definitionFiles": {
+        "SKILL.md": "8009d7570e41afa2",
+        "references/bundle-lazy-loading.md": "687fd1107d865e9c",
+        "references/database-queries-n-plus-one.md": "ec9d1142b952aad1",
+        "references/images-fonts-scripts.md": "693a7bf147c99358",
+        "references/incremental-sweep-jobs.md": "c5c8e71bdba2e4a9",
+        "references/large-lists-dom.md": "8c39b8868ea4dc47",
+        "references/main-thread-long-tasks.md": "1b4d1e196e177f07",
+        "references/measurement-tools.md": "09a90a3ad362375e",
+        "references/memory-leaks.md": "c4b83fb18b23d59b",
+        "references/react-doctor-react-scan.md": "eac78118d89eb6b3",
+        "references/requests-caching.md": "e633dece788fb495",
+        "references/ssr-ttfb-streaming.md": "4af4c2c9b2ea71ef",
+        "references/unnecessary-renders.md": "286241722e646774"
+      },
+      "definitionHash": "sha256:5b37c6755ff2c070dfbea07faa90510925b8fd17a47da267f3961777c585ca28",
+      "name": "measured-performance-optimization",
+      "version": "1.8.0"
+    },
+    "report": "runs/20261217T103744Z-aec12b.json"
+  }
+}

@@ -2,7 +2,7 @@
 
 ## Paleta de DESIGN.md
 
-`DESIGN.md` de esta skill es la fuente única del design system Heritage Spec, también para otros repos que lo consulten.
+[`DESIGN.md`](../../references/DESIGN.md) del plugin `golfo-web` es la fuente única del design system Heritage Spec, también para otros repos que lo consulten.
 
 Si se modifica la paleta o los tokens de motion de `DESIGN.md` (front matter) o el `:root` de `assets/boilerplate/base.css`, ejecutar `bash scripts/check-design-tokens.sh` desde esta carpeta y su suite `tests/check-design-tokens.bats`. Si se tocan breakpoints, espaciados o medidas de layout (tokens `breakpoints`, `spacing`, `layout` o el CSS de `assets/`), ejecutar `node scripts/check-layout-tokens.mjs`.
 

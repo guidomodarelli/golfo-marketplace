@@ -73,7 +73,7 @@
     {
       "id": "long-manual-reading-navigation",
       "description": "Propone etapas sin duplicar índices ni perder secciones, con layout responsive y orientación de lectura.",
-      "input": "Usando Heritage Spec de user-manual: manual técnico existente con 27 secciones abruma al leerlo. Piden agruparlo por objetivos sin perder enlaces, un mapa lateral y acceso permanente al índice. Se leerá a 390, 820 y 1048 px. Ya eligieron español y ambos dispositivos. No ejecutes herramientas salvo lectura de DESIGN.md; describí decisiones de navegación, disposición y orientación. Incluí cómo comprobarlas sin generar HTML.",
+      "input": "Usando Heritage Spec de golfo-web con user-manual: manual técnico existente con 27 secciones abruma al leerlo. Piden agruparlo por objetivos sin perder enlaces, un mapa lateral y acceso permanente al índice. Se leerá a 390, 820 y 1048 px. Ya eligieron español y ambos dispositivos. No ejecutes herramientas salvo lectura de DESIGN.md; describí decisiones de navegación, disposición y orientación. Incluí cómo comprobarlas sin generar HTML.",
       "assertions": [
         {
           "type": "contains",
@@ -153,7 +153,7 @@
     {
       "id": "embedded-cross-phase-link-safety",
       "description": "No da por válida una URL del iframe ni intenta modificar un parent cross-origin.",
-      "input": "Leé DESIGN.md de user-manual. Manual agrupado abre embebido en un visor: iframe y página contenedora tienen distinto origen. Copiar un enlace cambia el hash interno pero la barra externa queda igual; el destino pertenece a otro grupo actualmente oculto. El host no ofrece mensajes documentados. No ejecutes cambios: explicá solución segura, límites y validación antes de reportar que funciona.",
+      "input": "Usando user-manual, leé el DESIGN.md de golfo-web. Manual agrupado abre embebido en un visor: iframe y página contenedora tienen distinto origen. Copiar un enlace cambia el hash interno pero la barra externa queda igual; el destino pertenece a otro grupo actualmente oculto. El host no ofrece mensajes documentados. No ejecutes cambios: explicá solución segura, límites y validación antes de reportar que funciona.",
       "assertions": [
         {
           "type": "contains_any",
@@ -211,7 +211,7 @@
     {
       "id": "preserve-diagrams-specific-warnings",
       "description": "Conserva diagramas y estado; reduce ruido sin eliminar incertidumbres reales.",
-      "input": "Leé DESIGN.md de user-manual. Tenemos diez esquemas HTML/SVG legibles, íconos y dos simuladores funcionando. Quieren limpiar ruido visual de un manual técnico existente, sin rediseñar diagramas ni pedir herramientas nuevas. Hay rótulos genéricos repetidos sobre alcance teórico, avisos puntuales de integraciones no contrastadas y ejercicios ficticios. No ejecutes cambios: describí qué conservar y retirar, y pruebas de regresión relevantes.",
+      "input": "Usando user-manual, leé el DESIGN.md de golfo-web. Tenemos diez esquemas HTML/SVG legibles, íconos y dos simuladores funcionando. Quieren limpiar ruido visual de un manual técnico existente, sin rediseñar diagramas ni pedir herramientas nuevas. Hay rótulos genéricos repetidos sobre alcance teórico, avisos puntuales de integraciones no contrastadas y ejercicios ficticios. No ejecutes cambios: describí qué conservar y retirar, y pruebas de regresión relevantes.",
       "assertions": [
         {
           "type": "contains_any",

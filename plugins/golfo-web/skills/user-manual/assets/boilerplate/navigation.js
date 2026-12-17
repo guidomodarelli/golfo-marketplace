@@ -10,7 +10,7 @@
   var language = document.documentElement.getAttribute('data-language') || 'es';
   var UI_TEXT = {
     es: {
-      copyLink: 'Copiar enlace', copyLinkTo: 'Copiar enlace a la sección ', linkCopied: 'Enlace copiado', copyFailed: 'No se pudo copiar',
+      copyCode: 'Copiar código', codeCopied: 'Código copiado', copyLink: 'Copiar enlace', copyLinkTo: 'Copiar enlace a la sección ', linkCopied: 'Enlace copiado', copyFailed: 'No se pudo copiar',
       shortcutSections: ' ↑ ↓ secciones', shortcutIndex: ' I índice', start: 'Inicio: ', currentSection: 'Sección actual: ', openIndex: '. Abrir índice',
       startHeading: 'Inicio', currentSectionHeading: 'Sección actual',
       hintSteps: 'Tocá un número para ir a su paso.', hintMentions: 'Tocá un número para ir a su mención en el texto.',
@@ -24,16 +24,17 @@
       readerLarger: 'Ampliar texto', readerReset: 'Restablecer texto', readerIndex: 'Abrir el índice',
       readerBookmark: 'Marcar {title} para esta visita', readerSaved: 'Marcaste {title} para esta visita',
       readerRemoved: 'Quitaste la marca', readerReturn: 'Volver a mi marca',
+      readerBar: 'Navegación del manual', readerContents: 'Índice',
       contents: 'Contenido', close: 'Cerrar', languageLabel: 'Idioma',
       // Lectura por etapas ({nombre} se reemplaza con text(clave, valores)).
       stages: 'Etapas', stageViewAll: 'Ver todo', stage: 'Etapa ', stageWholeManual: 'Todo el manual', stageOpenSelector: 'Abrir el selector de etapas. ',
       stageMinutes: ' min', stageRead: 'leída', stagePrevious: 'Etapa anterior: ', stageNext: 'Etapa siguiente: ', stageOutline: 'Contenido de la etapa ',
       stagePosition: 'Etapa {number} de {total} · {minutes} min',
       stageReading: 'Lectura estimada: {minutes} min (referencia de {rate} palabras por minuto; no incluye ejercicios ni simuladores).',
-      chapterReading: 'Lectura estimada del capítulo: {minutes} min.'
+      chapterReading: '{minutes} min de lectura'
     },
     pt: {
-      copyLink: 'Copiar link', copyLinkTo: 'Copiar link da seção ', linkCopied: 'Link copiado', copyFailed: 'Não foi possível copiar',
+      copyCode: 'Copiar código', codeCopied: 'Código copiado', copyLink: 'Copiar link', copyLinkTo: 'Copiar link da seção ', linkCopied: 'Link copiado', copyFailed: 'Não foi possível copiar',
       shortcutSections: ' ↑ ↓ seções', shortcutIndex: ' I índice', start: 'Início: ', currentSection: 'Seção atual: ', openIndex: '. Abrir índice',
       startHeading: 'Início', currentSectionHeading: 'Seção atual',
       hintSteps: 'Toque em um número para ir ao passo.', hintMentions: 'Toque em um número para ir à menção no texto.',
@@ -47,12 +48,13 @@
       readerLarger: 'Ampliar texto', readerReset: 'Restaurar texto', readerIndex: 'Abrir o índice',
       readerBookmark: 'Marcar {title} para esta visita', readerSaved: 'Você marcou {title} para esta visita',
       readerRemoved: 'Marca removida', readerReturn: 'Voltar à minha marca',
+      readerBar: 'Navegação do manual', readerContents: 'Índice',
       contents: 'Conteúdo', close: 'Fechar', languageLabel: 'Idioma',
       stages: 'Etapas', stageViewAll: 'Ver tudo', stage: 'Etapa ', stageWholeManual: 'Manual completo', stageOpenSelector: 'Abrir o seletor de etapas. ',
       stageMinutes: ' min', stageRead: 'lida', stagePrevious: 'Etapa anterior: ', stageNext: 'Próxima etapa: ', stageOutline: 'Conteúdo da etapa ',
       stagePosition: 'Etapa {number} de {total} · {minutes} min',
       stageReading: 'Leitura estimada: {minutes} min (referência de {rate} palavras por minuto; não inclui exercícios nem simuladores).',
-      chapterReading: 'Leitura estimada do capítulo: {minutes} min.'
+      chapterReading: '{minutes} min de leitura'
     }
   };
   var ui = UI_TEXT[language] || UI_TEXT.es;
@@ -111,6 +113,7 @@
   var REST_TICK_WIDTH_PX = 12;
   var MAGNIFIED_TICK_WIDTH_PX = 40;
   var MAGNIFIER_RADIUS_PX = 48;
+  var TERM_MARK_FACTOR = 6;
   var TERM_HIDE_DELAY_MS = 150;
   var COPY_FEEDBACK_MS = 1600;
   var HOTSPOT_REVEAL_MS = 2600;
@@ -129,7 +132,7 @@
     '<g class="tap-hand-fill"><path d="M8 2.6a1.5 1.5 0 0 1 1.5 1.5V9.6l.6-.3a1.6 1.6 0 0 1 3.4.4l.4-.2a1.6 1.6 0 0 1 3.6 1l.6-.1a1.5 1.5 0 0 1 3.4.9v2.8a7.5 7.5 0 0 1-7.5 7.4h-2c-2.6 0-4.2-.8-5.6-2.2L3.2 16a1.5 1.5 0 0 1 2.2-2.1L6.5 15V4.1A1.5 1.5 0 0 1 8 2.6z"/></g>' +
     '<g class="tap-hand-rays"><path d="M4.6 0.4 3.2-1"/><path d="M8 -0.6V-2.6"/><path d="M11.4 0.4 12.8-1"/></g>' +
     '<g class="tap-hand-line">' + TAP_HAND_PATHS + '</g></svg>';
-  var stopSettling = null;
+  var activeScroll = null;
   var frameRequested = false;
   var currentEntry = null;
   // Sección a la que llevó el último salto; se olvida cuando el lector scrollea por su cuenta.
@@ -162,36 +165,83 @@
     });
     return offset;
   }
-  // 'instant' explícito: con html{scroll-behavior:smooth}, un scrollTo común también sería suave.
-  function jump(target) { window.scrollTo({ top: targetTop(target), behavior: 'instant' }); }
+  /** Gives a single jump ownership of deferred work, including accordion and image layout changes.
+   * @returns {AbortController} Invalidated by the next interaction or navigation.
+   */
+  function beginScroll() {
+    if (activeScroll) activeScroll.abort();
+    var operation = new AbortController();
+    activeScroll = operation;
+    var cancel = function () { operation.abort(); };
+    ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(function (type) {
+      window.addEventListener(type, cancel, { capture: true, passive: true, signal: operation.signal });
+    });
+    operation.signal.addEventListener('abort', function () { activeScroll = null; }, { once: true });
+    return operation;
+  }
 
-  // El contenido de arriba puede cambiar de alto mientras se scrollea (imágenes o capturas diferidas):
-  // mantiene el destino alineado hasta que el layout se asienta, salvo que el lector scrollee por su cuenta.
-  function settleOn(target) { holdPosition(function () { jump(target); }); }
-  // Repite place() cada vez que la página cambia de alto, durante SETTLE_MS o hasta que el lector scrollee.
-  function holdPosition(place) {
-    if (stopSettling) stopSettling();
-    var observer = new ResizeObserver(place);
-    var stop = function () {
+  /** Keeps a paragraph or a destination stable as deferred content gains height.
+   * @param {Function} place - Aligns the visible content with the reader's position.
+   * @param {AbortController} [operation] - The current jump, if already in progress.
+   * @returns {void} Releases the observer when interrupted or after the settling window.
+   */
+  function holdPosition(place, operation) {
+    operation = operation || beginScroll();
+    var observer = new ResizeObserver(function () { if (!operation.signal.aborted) place(); });
+    var timeout = setTimeout(function () { operation.abort(); }, SETTLE_MS);
+    operation.signal.addEventListener('abort', function () {
+      clearTimeout(timeout);
       observer.disconnect();
-      ['wheel', 'touchstart', 'keydown'].forEach(function (type) { window.removeEventListener(type, stop); });
-      stopSettling = null;
-    };
-    ['wheel', 'touchstart', 'keydown'].forEach(function (type) { window.addEventListener(type, stop, { passive: true }); });
+    }, { once: true });
     observer.observe(document.body);
     place();
-    setTimeout(stop, SETTLE_MS);
-    stopSettling = stop;
+  }
+
+  /** Scrolls once, ignoring stale scrollend events from a previous destination.
+   * @param {AbortController} operation - Current navigation.
+   * @param {Function} measure - Returns a document-relative scroll offset in CSS pixels.
+   * @param {Function} [arrive] - Marks the destination after the movement.
+   * @returns {void} Interrupted jumps never reclaim the viewport.
+   */
+  function moveTo(operation, measure, arrive) {
+    if (operation.signal.aborted) return;
+    var destination = Math.min(measure(), Math.max(0, document.documentElement.scrollHeight - window.innerHeight));
+    var finished = false;
+    var timeout;
+    function align() {
+      var next = measure();
+      if (Math.abs(window.scrollY - next) > 1) window.scrollTo({ top: next, behavior: 'instant' });
+    }
+    function finish() {
+      if (finished || operation.signal.aborted) return;
+      finished = true;
+      clearTimeout(timeout);
+      window.removeEventListener('scrollend', reached);
+      holdPosition(align, operation);
+      if (arrive) arrive();
+    }
+    function reached() {
+      if (Math.abs(window.scrollY - destination) <= 1) finish();
+    }
+    if (reduceMotion.matches || Math.abs(window.scrollY - destination) <= 1) { finish(); return; }
+    operation.signal.addEventListener('abort', function () {
+      clearTimeout(timeout);
+      if (!finished) window.scrollTo({ top: window.scrollY, behavior: 'instant' });
+    }, { once: true });
+    window.addEventListener('scrollend', reached, { signal: operation.signal });
+    timeout = setTimeout(finish, FALLBACK_MS);
+    window.scrollTo({ top: destination, behavior: 'smooth' });
   }
 
   // Lo que el lector tiene arriba de la pantalla: el primer bloque del contenido que todavía se ve y su
   // distancia al borde. Los nodos no cambian al traducir, así que sirve de ancla aunque el texto cambie de largo.
   var READING_BLOCKS = ':is(.doc-header, nav.toc, section.section) :is(h1, h2, p, li, dt, dd, tr, summary, .section-num, .mockup, .figcap, .callout, .example-box)';
   function readingAnchor() {
+    var visibleTop = landingOffset(document.body) - TARGET_OFFSET_PX;
     var blocks = document.querySelectorAll(READING_BLOCKS);
     for (var index = 0; index < blocks.length; index++) {
       var box = blocks[index].getBoundingClientRect();
-      if (box.height && box.bottom > 0) return { element: blocks[index], offset: box.top };
+      if (box.height && box.bottom > visibleTop) return { element: blocks[index], offset: box.top };
     }
     return null;
   }
@@ -216,20 +266,9 @@
   }
 
   function scrollToTarget(target, updateHash) {
-    // Avisa a los componentes diferidos que se rendericen antes de medir el destino.
+    var operation = beginScroll();
     document.dispatchEvent(new CustomEvent('heritage:before-scroll', { detail: { target: target } }));
-    setTimeout(function () {
-      var settled = false;
-      var finish = function () {
-        if (settled) return;
-        settled = true;
-        settleOn(target);
-      };
-      window.scrollTo({ top: targetTop(target), behavior: reduceMotion.matches ? 'auto' : 'smooth' });
-      // El navegador puede saltear o frenar el scroll suave (pestaña en segundo plano, visor embebido).
-      if ('onscrollend' in window) window.addEventListener('scrollend', finish, { once: true });
-      setTimeout(finish, FALLBACK_MS);
-    }, 50);
+    moveTo(operation, function () { return targetTop(target); });
     if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
     target.focus({ preventScroll: true });
     if (updateHash && target.id) setHash(target.id);
@@ -304,8 +343,12 @@
     if (!heading || !heading.id) return;
     var numberElement = section.querySelector('.section-num');
     var firstParagraph = section.querySelector('p');
+    // A stage or chapter introduction belongs to the first section that follows it.
+    var start = section;
+    while (start.previousElementSibling?.matches('.stage-intro, .stage-chapter')) start = start.previousElementSibling;
     entries.push({
       section: section,
+      start: start,
       heading: heading,
       numberElement: numberElement,
       number: numberElement ? numberElement.textContent.trim() : '',
@@ -353,10 +396,12 @@
       field.value = text;
       field.setAttribute('readonly', '');
       document.body.appendChild(field);
+      var previousFocus = document.activeElement;
       field.select();
       var copied = false;
       try { copied = document.execCommand('copy'); } catch (copyError) { copied = false; }
       field.remove();
+      if (previousFocus) previousFocus.focus({ preventScroll: true });
       if (copied) resolve();
       else reject(new Error('Heritage:copyText failed: clipboard unavailable in this viewer'));
     });
@@ -367,34 +412,73 @@
     }
     return copyWithSelection(text);
   }
-  entries.forEach(function (entry) {
-    if (!entry.numberElement) return;
-    var copyButton = createElement('button', 'section-link');
-    copyButton.type = 'button';
-    whenLanguage(function () {
-      if (!copyButton.classList.contains('is-copied')) copyButton.textContent = ui.copyLink;
-      copyButton.setAttribute('aria-label', ui.copyLinkTo + (entry.number || entry.title));
-    });
-    copyButton.addEventListener('click', function () {
-      var url = shareUrlFor(entry.heading.id);
-      // La barra de direcciones también pasa a la sección, también la del visor.
-      setHash(entry.heading.id);
-      var showFeedback = function (message) {
-        copyButton.textContent = message;
-        copyButton.classList.add('is-copied');
-        copyButton.focus({ preventScroll: true });
-        announce(message);
-        setTimeout(function () {
-          copyButton.textContent = ui.copyLink;
-          copyButton.classList.remove('is-copied');
-        }, COPY_FEEDBACK_MS);
-      };
-      copyText(url).then(function () { showFeedback(ui.linkCopied); }, function (copyError) {
-        console.warn('Heritage:copySectionLink failed', { sectionId: entry.heading.id, error: copyError });
-        showFeedback(ui.copyFailed);
+  var copyToast = createElement('div', 'copy-toast');
+  copyToast.setAttribute('role', 'status');
+  document.body.appendChild(copyToast);
+  var copyTimer;
+  var copySequence = 0;
+  var clearFeedback;
+  var COPY_ICONS = {
+    section: 'M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7 M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7',
+    code: 'M8 8h12v13H8zM4 16H3V3h12v1'
+  };
+
+  /** Shares one confirmation across section links and snippets. Only the latest request may announce.
+   * @param {HTMLElement} parent - Toolbar or section number that owns the button.
+   * @param {HTMLElement} source - Heading with a stable id, or a preformatted code sample.
+   * @param {object} [entry] - A navigation entry for section links.
+   * @returns {void} Adds a keyboard-accessible copy button without changing the source text.
+   */
+  function addCopyButton(parent, source, entry) {
+    var button = createElement('button', entry ? 'section-link copy-action' : 'code-copy copy-action');
+    var label = createElement('span');
+    button.type = 'button';
+    button.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true">' +
+      '<path d="' + (entry ? COPY_ICONS.section : COPY_ICONS.code) + '"/><path class="copy-check" d="m4 12 5 5L20 6" pathLength="1"/></svg>';
+    button.appendChild(label);
+    function reset() {
+      button.classList.remove('is-copied');
+      label.textContent = entry ? ui.copyLink : ui.copyCode;
+      if (entry) button.setAttribute('aria-label', ui.copyLinkTo + (entry.number || entry.title));
+    }
+    whenLanguage(reset);
+    button.addEventListener('click', function () {
+      var request = ++copySequence;
+      clearTimeout(copyTimer);
+      if (clearFeedback) clearFeedback();
+      var value = entry ? shareUrlFor(source.id) : source.textContent;
+      if (entry) setHash(source.id);
+      function feedback(success) {
+        if (request !== copySequence) return;
+        var message = success ? (entry ? ui.linkCopied : ui.codeCopied) : ui.copyFailed;
+        button.classList.toggle('is-copied', success);
+        if (success) label.textContent = message;
+        copyToast.classList.toggle('is-failed', !success);
+        copyToast.textContent = message;
+        clearFeedback = function () {
+          reset();
+          copyToast.textContent = '';
+        };
+        copyTimer = setTimeout(clearFeedback, COPY_FEEDBACK_MS);
+      }
+      copyText(value).then(function () { feedback(true); }, function (copyError) {
+        console.warn('Heritage:copy failed', { sectionId: source.closest('section')?.getAttribute('aria-labelledby'), type: entry ? 'section' : 'code', error: copyError });
+        feedback(false);
       });
     });
-    entry.numberElement.appendChild(copyButton);
+    parent.appendChild(button);
+  }
+  entries.forEach(function (entry) {
+    if (entry.numberElement) addCopyButton(entry.numberElement, entry.heading, entry);
+  });
+  document.querySelectorAll('.code-block > pre').forEach(function (source) {
+    var block = source.parentElement;
+    if (block.closest('.app-frame, .mockup, [contenteditable]')) return;
+    var toolbar = createElement('div', 'code-tools');
+    var language = block.dataset.language || '';
+    if (language) toolbar.appendChild(createElement('span', 'code-language', language));
+    addCopyButton(toolbar, source);
+    block.insertBefore(toolbar, source);
   });
 
   // Una sección oculta (por ejemplo, de otra etapa) no cuenta para el mapa, la sección actual ni los atajos;
@@ -594,7 +678,8 @@
     var atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 1;
     var current = visibleEntries[0];
     visibleEntries.forEach(function (entry) {
-      if (entry.section.getBoundingClientRect().top <= activeLine) current = entry;
+      var start = entry.start || entry.section;
+      if (start.getBoundingClientRect().top <= activeLine) current = entry;
     });
     if (atBottom) current = visibleEntries[visibleEntries.length - 1];
     // Tras un salto, el destino es la sección actual mientras se vea, aunque no llegue a la línea activa
@@ -686,6 +771,9 @@
   document.querySelectorAll('.glossary dt[id]').forEach(function (definitionTerm) {
     var mentions = document.querySelectorAll('a.term[href="#' + definitionTerm.id + '"]');
     if (!mentions.length) return;
+    var label = createElement('span', 'glossary-label');
+    label.append(...definitionTerm.childNodes);
+    definitionTerm.appendChild(label);
     var references = createElement('sup', 'glossary-mentions');
     mentions.forEach(function (mention, index) {
       if (!mention.id) mention.id = definitionTerm.id + '-mention-' + (index + 1);
@@ -747,7 +835,7 @@
   });
 
   // —— Foco temporal sobre el destino de un salto: se abre al llegar y se va enseguida (vida total
-  // SPOTLIGHT_LIFETIME_MS), o si el lector scrollea. Lo usan los puntos y el glosario.
+  // SPOTLIGHT_LIFETIME_MS), o si el lector scrollea. Compartido por las capturas y el glosario.
   function spotlightOn(destination) {
     if (reduceMotion.matches) return;
     var spot = document.querySelector('.hotspot-spotlight');
@@ -756,23 +844,18 @@
       spot.setAttribute('aria-hidden', 'true');
       document.body.appendChild(spot);
     }
-    var rect = destination.getBoundingClientRect();
-    spot.style.setProperty('--spot-x', (rect.left + rect.width / 2) + 'px');
-    spot.style.setProperty('--spot-y', (rect.top + rect.height / 2) + 'px');
-    spot.style.setProperty('--spot-target', (Math.max(rect.width, rect.height) / 2 + SPOTLIGHT_MARGIN_PX) + 'px');
+    positionSpotlight(spot, destination);
     spot.classList.remove('is-on', 'is-leaving');
     void spot.offsetWidth;
     spot.classList.add('is-on');
     clearTimeout(spotlightTimer);
     spotlightTimer = setTimeout(spotlightOff, SPOTLIGHT_LIFETIME_MS / 2);
   }
-  // Mueve el foco temporal con su destino, sin reiniciarlo.
-  function spotlightFollow(destination) {
-    var spot = document.querySelector('.hotspot-spotlight');
-    if (!spot || !spot.classList.contains('is-on')) return;
+  function positionSpotlight(spot, destination) {
     var rect = destination.getBoundingClientRect();
     spot.style.setProperty('--spot-x', (rect.left + rect.width / 2) + 'px');
     spot.style.setProperty('--spot-y', (rect.top + rect.height / 2) + 'px');
+    spot.style.setProperty('--spot-target', (Math.max(rect.width, rect.height) / 2 + SPOTLIGHT_MARGIN_PX) + 'px');
   }
   function spotlightOff() {
     var spot = document.querySelector('.hotspot-spotlight');
@@ -806,51 +889,35 @@
     if (visible < spacerHeight()) scrollSpacer.style.height = visible + 'px';
   }, { passive: true });
 
-  // Centra un destino en la pantalla (aunque ya se vea) y avisa al llegar. Después lo mantiene centrado
-  // mientras la página se acomoda (capturas o accordions que cambian de alto) y avisa cada corrección,
-  // salvo que el lector scrollee por su cuenta.
-  function centerOnTarget(destination, onArrive, onMove) {
-    var destinationTop = function () {
-      var top = destination.getBoundingClientRect().top + window.scrollY - (window.innerHeight - destination.offsetHeight) / 2;
-      makeRoomFor(top);
-      return Math.max(0, top);
-    };
+  /** Centers a pin or a previously revealed term, making room for the last definition.
+   * @param {HTMLElement} destination - Visible target of the jump.
+   * @param {Function} onArrive - Local feedback to show on arrival.
+   * @param {AbortController} [operation] - Existing jump if its stage is already visible.
+   * @returns {void} Keeps the destination centered while the page settles.
+   */
+  function centerOnTarget(destination, onArrive, operation) {
+    if (!operation) {
+      operation = beginScroll();
+      document.dispatchEvent(new CustomEvent('heritage:before-scroll', { detail: { target: destination } }));
+    }
+    if (operation.signal.aborted) return;
     centering = true;
-    // Las capturas diferidas de arriba se renderizan antes de medir, para que el destino no se corra.
-    document.dispatchEvent(new CustomEvent('heritage:before-scroll', { detail: { target: destination } }));
-    setTimeout(function () {
-      var arrived = false;
-      // Al terminar el scroll (o si el navegador lo salteó: pestaña en segundo plano, visor embebido).
-      var arrive = function () {
-        if (arrived) return;
-        arrived = true;
-        if (Math.abs(window.scrollY - destinationTop()) > 1) window.scrollTo({ top: destinationTop(), behavior: 'instant' });
-        onArrive();
-        if (!onMove) { centering = false; return; }
-        var observer = new ResizeObserver(function () {
-          if (Math.abs(window.scrollY - destinationTop()) <= 1) return;
-          window.scrollTo({ top: destinationTop(), behavior: 'instant' });
-          onMove();
-        });
-        var stop = function () {
-          observer.disconnect();
-          centering = false;
-          ['wheel', 'touchstart', 'keydown'].forEach(function (type) { window.removeEventListener(type, stop); });
-        };
-        ['wheel', 'touchstart', 'keydown'].forEach(function (type) { window.addEventListener(type, stop, { passive: true }); });
-        observer.observe(document.body);
-        setTimeout(stop, SETTLE_MS);
-      };
-      if (Math.abs(window.scrollY - destinationTop()) <= 1) { arrive(); return; }
-      window.scrollTo({ top: destinationTop(), behavior: reduceMotion.matches ? 'auto' : 'smooth' });
-      if ('onscrollend' in window) window.addEventListener('scrollend', arrive, { once: true });
-      setTimeout(arrive, FALLBACK_MS);
-    }, 50);
+    operation.signal.addEventListener('abort', function () { centering = false; }, { once: true });
+    moveTo(operation, function () {
+      var box = destination.getBoundingClientRect();
+      var top = Math.max(0, box.top + window.scrollY - (window.innerHeight - box.height) / 2);
+      makeRoomFor(top);
+      var marker = destination.matches('.is-marked-term') ? destination : destination.querySelector('.is-marked-term');
+      var spot = document.querySelector('.hotspot-spotlight.is-on');
+      if (marker && spot) positionSpotlight(spot, marker);
+      return top;
+    }, onArrive);
   }
 
   // —— Saltos a un texto (de un término a su definición y de la definición a cada mención): abre los
-  // accordions que lo contienen, lo centra, lo resalta y lo hace latir 3 veces bajo el foco temporal.
+  // accordions que lo contienen y señala solo la palabra sin mover el resto de la línea.
   function revealText(target) {
+    var operation = beginScroll();
     // Antes de abrir accordions y enfocar: un destino oculto (otra etapa) se muestra primero.
     document.dispatchEvent(new CustomEvent('heritage:before-scroll', { detail: { target: target } }));
     var closed = [];
@@ -860,42 +927,28 @@
     closed.forEach(function (accordion) { setAccordion(accordion, true); });
     if (!target.hasAttribute('tabindex') && !target.matches('a[href]')) target.setAttribute('tabindex', '-1');
     target.focus({ preventScroll: true });
+    hideTermCard();
     if (target.id) setHash(target.id);
     // Se centra cuando terminan de abrirse y cerrarse los accordions: antes, el destino todavía se mueve.
     var animations = [];
     document.querySelectorAll('details.acc').forEach(function (accordion) {
       if (accordion.__accordionAnimation) animations.push(accordion.__accordionAnimation.finished.catch(function () {}));
     });
-    var spotTarget = target;
-    // El resaltado (que hace del término un inline-block para poder latir) va antes de medir y centrar.
-    target.classList.remove('is-text-pulsing', 'is-text-revealed');
-    void target.offsetWidth;
-    target.classList.add('is-text-revealed');
-    // Si el navegador pausa las animaciones (pestaña en segundo plano), centra igual al rato.
+    // A paused animation in an embedded viewer must not block the jump.
     var animationsDone = new Promise(function (resolve) { setTimeout(resolve, FALLBACK_MS); });
     Promise.race([Promise.all(animations), animationsDone]).then(function () {
       centerOnTarget(target, function () {
-        // En un bloque (el término en el glosario) el foco se centra en la palabra: no en todo el ancho ni
-        // en los superíndices de menciones que la siguen.
-        if (getComputedStyle(target).display === 'block') {
-          var range = document.createRange();
-          var mentions = target.querySelector('.glossary-mentions');
-          range.setStart(target, 0);
-          if (mentions) range.setEndBefore(mentions); else range.setEnd(target, target.childNodes.length);
-          spotTarget = { getBoundingClientRect: function () { return range.getBoundingClientRect(); } };
-        }
-        spotlightOn(spotTarget);
-        // Con "reducir movimiento" no late: el resaltado dura lo mismo que los latidos.
-        if (reduceMotion.matches) {
-          setTimeout(function () { target.classList.remove('is-text-revealed'); }, HOTSPOT_REVEAL_MS);
-          return;
-        }
-        target.classList.add('is-text-pulsing');
-        target.addEventListener('animationend', function () {
-          target.classList.remove('is-text-pulsing', 'is-text-revealed');
+        var word = target.querySelector('.glossary-label') || target;
+        word.classList.add('is-marked-term');
+        spotlightOn(word);
+        var clear = function () {
+          clearTimeout(timer);
           spotlightOff();
-        }, { once: true });
-      }, function () { spotlightFollow(spotTarget); });
+          word.classList.remove('is-marked-term');
+        };
+        var timer = setTimeout(clear, motionDurationMs(TERM_MARK_FACTOR));
+        operation.signal.addEventListener('abort', clear, { once: true });
+      }, operation);
     });
   }
 

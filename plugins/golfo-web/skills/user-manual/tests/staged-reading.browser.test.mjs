@@ -78,7 +78,7 @@ describe('staged reading in a real browser', { skip: skipReason, timeout: SUITE_
 		const element = document.getElementById(targetId);
 		if (!element || document.activeElement !== element) return false;
 		const box = element.getBoundingClientRect();
-		const bar = document.querySelector('.stage-bar');
+		const bar = document.querySelector('.folio-tools') || document.querySelector('.stage-bar');
 		const barBottom = bar && bar.getClientRects().length ? bar.getBoundingClientRect().bottom : 0;
 		return box.top >= barBottom && box.bottom <= window.innerHeight;
 	}, id, { timeout: STEP_TIMEOUT_MS });
@@ -130,7 +130,7 @@ describe('staged reading in a real browser', { skip: skipReason, timeout: SUITE_
 			test(`la hoja del libro responde al foco según la preferencia de movimiento (${reducedMotion})`, async () => {
 				const { page, context } = await openPage('/linear.html', { reducedMotion });
 				try {
-					await page.locator('.doc-header .folio-search').focus();
+					await page.locator('.folio-tools .folio-search').focus();
 					const turned = await page.locator('.folio-leaf').evaluate(async (leaf) => {
 						await Promise.all(leaf.getAnimations().map((effect) => effect.finished));
 						return getComputedStyle(leaf).transform !== 'none';
@@ -143,7 +143,7 @@ describe('staged reading in a real browser', { skip: skipReason, timeout: SUITE_
 						return { animated: transitions.length > 0, opacity: getComputedStyle(element).opacity };
 					});
 					assert.deepEqual(moon, { animated: reducedMotion === 'no-preference', opacity: '1' });
-					await page.locator('.doc-header .folio-search').focus();
+					await page.locator('.folio-tools .folio-search').focus();
 					await page.keyboard.press('Enter');
 					await page.keyboard.press('Tab');
 					assert.ok(await page.getByRole('button', { name: 'Cerrar' }).evaluate((button) => button.matches(':focus')));
@@ -162,7 +162,7 @@ describe('staged reading in a real browser', { skip: skipReason, timeout: SUITE_
 					if (night) await page.getByRole('button', { name: 'Modo noche' }).click();
 					assert.equal((await paper()) !== day, night);
 					await checkContrast(page, ['body', '.doc-title', '.doc-label', '.section>p', '.section-num', '.stage-option-num',
-						'.stage-option-title', '.folio-theme', '.folio-dock .folio-search', '.folio-tools .folio-search']);
+						'.stage-option-title', '.folio-theme', '.folio-index', '.folio-tools .folio-search', '.section-pill']);
 					await page.keyboard.press('Control+k');
 					await page.getByRole('combobox').fill('limite');
 					await checkContrast(page, ['.folio-query input', '.folio-group', '[role=option][aria-selected=true]', '#folio-results small', 'mark']);
@@ -178,6 +178,108 @@ describe('staged reading in a real browser', { skip: skipReason, timeout: SUITE_
 				assert.deepEqual(warnings, []);
 			} finally { await context.close(); }
 		});
+
+		test('la navegación conserva el índice, la píldora blanca e Inicio con tinta uniforme', async () => {
+			const { page, context } = await openPage('/manual.html#practice', { reducedMotion: 'reduce' });
+			try {
+				await waitForLanding(page, 'practice');
+				const bar = page.getByRole('navigation', { name: 'Navegación del manual' });
+				const indexButton = bar.getByRole('button', { name: 'Índice' });
+				await indexButton.click();
+				await page.locator('#toc-sheet').waitFor({ state: 'visible' });
+				await page.keyboard.press('Escape');
+				assert.ok(await indexButton.evaluate((button) => button.matches(':focus')));
+				const pill = page.locator('.section-pill');
+				await pill.hover();
+				assert.equal(await pill.evaluate((button) => getComputedStyle(button).backgroundColor), 'rgb(255, 255, 255)');
+				// Sample the composited pixels. An overlay outside the button is invisible to getComputedStyle.
+				const screenshot = await page.locator('.back-to-top').screenshot();
+				const [upper, lower] = await page.evaluate(async (encoded) => {
+					const image = new Image();
+					image.src = 'data:image/png;base64,' + encoded;
+					await image.decode();
+					const canvas = document.createElement('canvas');
+					canvas.width = image.width;
+					canvas.height = image.height;
+					const drawing = canvas.getContext('2d');
+					drawing.drawImage(image, 0, 0);
+					const pixel = (y) => Array.from(drawing.getImageData(Math.floor(image.width / 2), y, 1, 1).data);
+					return [pixel(6), pixel(image.height - 7)];
+				}, screenshot.toString('base64'));
+				assert.deepEqual(upper, lower);
+				await checkContrast(page, ['.back-to-top', '.section-pill-num', '.section-pill-title']);
+			} finally { await context.close(); }
+		});
+
+		test('Ver todo mantiene espacio entre el texto y el foco aun al seleccionarlo con teclado', async () => {
+			const { page, context } = await openPage('/manual.html', { reducedMotion: 'reduce' });
+			try {
+				const button = page.getByRole('button', { name: 'Ver todo' });
+				await button.focus();
+				await page.keyboard.press('Enter');
+				assert.equal(await button.getAttribute('aria-pressed'), 'true');
+				const spacing = await button.evaluate((control) => {
+					const label = new Range();
+					label.selectNodeContents(control);
+					const box = control.getBoundingClientRect();
+					const offset = parseFloat(getComputedStyle(control).outlineOffset);
+					return {
+						left: label.getBoundingClientRect().left - box.left + offset,
+						height: box.height,
+						focused: control.matches(':focus-visible'),
+						inside: offset <= 0
+					};
+				});
+				assert.ok(spacing.focused && spacing.inside && spacing.left >= 10 && spacing.height >= 44, JSON.stringify(spacing));
+			} finally { await context.close(); }
+		});
+
+		for (const variant of ['/manual.html', '/linear.html']) {
+			test(`copia enlaces y código resaltado sin alterar la sangría ni el foco en ${variant}`, async () => {
+				const { page, context } = await openPage(variant + '#practice', { reducedMotion: 'reduce' });
+				try {
+					await waitForLanding(page, 'practice');
+					const section = page.locator('section[aria-labelledby="practice"]');
+					const toast = page.locator('.copy-toast[role=status]');
+					const link = section.getByRole('button', { name: /Copiar enlace/ });
+					assert.equal(await link.evaluate((button) => getComputedStyle(button).opacity), '1');
+					await link.click();
+					await toast.filter({ hasText: 'Enlace copiado' }).waitFor();
+					assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await page.locator('meta[name="heritage:share-url"]').getAttribute('content') + '#practice');
+					const snippet = section.locator('pre');
+					assert.equal(await snippet.locator('.c-num').textContent(), '2');
+					const colors = await snippet.locator('span').evaluateAll((tokens) => tokens.map((token) => getComputedStyle(token).color));
+					assert.ok(new Set(colors).size >= 3);
+					const copy = section.getByRole('button', { name: 'Copiar código' });
+					await copy.focus();
+					await page.keyboard.press('Enter');
+					await toast.filter({ hasText: 'Código copiado' }).waitFor();
+					assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await snippet.textContent());
+					assert.ok(await section.locator('.code-copy:focus').isVisible());
+					assert.equal(await toast.evaluate((notice) => notice.getAnimations().length), 0);
+					await page.emulateMedia({ media: 'print' });
+					assert.equal(await page.locator('.copy-action:visible, .copy-toast:visible, .practice-action:visible').count(), 0);
+				} finally { await context.close(); }
+			});
+		}
+
+		for (const reducedMotion of ['no-preference', 'reduce']) {
+			test(`el glosario permite ir y volver sin superponer dos marcadores (${reducedMotion})`, async () => {
+				const { page, context, warnings } = await openPage('/manual.html', { reducedMotion });
+				try {
+					const term = page.locator('a.term').first();
+					await term.click();
+					await page.locator('#term-request:focus .is-marked-term').waitFor({ timeout: STEP_TIMEOUT_MS });
+					assert.equal(await page.locator('.hotspot-spotlight.is-on:visible').count(), reducedMotion === 'reduce' ? 0 : 1);
+					await page.locator('.glossary-mentions a').first().click();
+					await page.locator('a.term.is-marked-term:focus').waitFor({ timeout: STEP_TIMEOUT_MS });
+					assert.equal(await page.locator('.is-marked-term').count(), 1);
+					assert.equal(await page.locator('.term-card:visible').count(), 0);
+					assert.equal(await page.evaluate(() => location.hash), '#' + await term.getAttribute('id'));
+					assert.deepEqual(warnings, []);
+				} finally { await context.close(); }
+			});
+		}
 
 		test('el número de la sección mantiene contraste al pasar el puntero y el resultado abre el acordeón correspondiente', async () => {
 			const { page, context } = await openPage('/linear.html#purpose', { reducedMotion: 'reduce' });
@@ -199,7 +301,7 @@ describe('staged reading in a real browser', { skip: skipReason, timeout: SUITE_
 				assert.equal(await page.getByRole('option').locator('mark').textContent(), 'miércoles');
 				await page.keyboard.press('Enter');
 				await waitForLanding(page, 'faq');
-				assert.ok(await page.getByText(/Caduca el/).isVisible());
+				assert.ok(await page.locator('details[open]').getByText(/Caduca el/).isVisible());
 				assert.equal(await page.locator('details[open] .folio-match').count(), 1);
 				await page.keyboard.press('Tab');
 				assert.equal(await page.locator('.folio-match').count(), 0);
@@ -317,7 +419,7 @@ describe('staged reading in a real browser', { skip: skipReason, timeout: SUITE_
 				const bookmark = page.getByRole('button', { name: /^Marcar Práctica/ });
 				await bookmark.click();
 				assert.equal(await bookmark.getAttribute('aria-pressed'), 'true');
-				const magnifier = page.locator('.folio-dock .folio-search');
+				const magnifier = page.locator('.folio-tools .folio-search');
 				await magnifier.click();
 				await page.getByRole('combobox').fill('09');
 				await page.keyboard.press('Enter');
@@ -337,17 +439,17 @@ describe('staged reading in a real browser', { skip: skipReason, timeout: SUITE_
 			try {
 				const size = () => page.locator('section p').first().evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
 				const initial = await size();
-				await page.locator('.doc-header .folio-search').click();
+				await page.locator('.folio-tools .folio-search').click();
 				assert.equal(await page.getByRole('dialog').evaluate((element) => element.getAnimations().length), 0);
 				await page.getByRole('option', { name: 'Ampliar texto' }).click();
 				assert.ok(await size() > initial);
 				await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
 				await page.locator('.back-to-top').waitFor({ state: 'visible' });
 				assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
-					document.querySelector('.folio-dock').getBoundingClientRect().right < document.querySelector('.back-to-top').getBoundingClientRect().left));
-				await page.locator('.folio-dock .folio-search').click();
+					document.querySelector('.section-pill').getBoundingClientRect().right < document.querySelector('.back-to-top').getBoundingClientRect().left));
+				await page.locator('.folio-tools .folio-search').click();
 				await page.emulateMedia({ media: 'print' });
-				assert.equal(await page.locator('.folio-dock:visible, .folio-palette:visible, .folio-book:visible, .folio-bookmark:visible, .folio-search:visible').count(), 0);
+				assert.equal(await page.locator('.folio-tools:visible, .folio-palette:visible, .folio-book:visible, .folio-bookmark:visible, .folio-search:visible').count(), 0);
 				assert.equal(await size(), initial);
 				await page.emulateMedia({ media: 'screen' });
 				await page.getByRole('option', { name: 'Restablecer texto' }).click();
@@ -359,7 +461,7 @@ describe('staged reading in a real browser', { skip: skipReason, timeout: SUITE_
 			const { page, context } = await openPage(`/d/${DOCUMENT_ID}/view?lang=pt`);
 			try {
 				const frame = await manualFrame(page);
-				await frame.locator('.doc-header .folio-search').click();
+				await frame.locator('.folio-tools .folio-search').click();
 				await frame.getByRole('combobox').fill('preguntas');
 				await frame.getByRole('option', { name: /Preguntas frecuentes/, selected: true }).click();
 				await waitForLanding(frame, 'faq');
@@ -427,6 +529,22 @@ describe('staged reading in a real browser', { skip: skipReason, timeout: SUITE_
 		await context.close();
 	});
 
+	test('la tipografía refleja etapa, capítulo y sección a cada ancho y la píldora sigue la introducción', async () => {
+		const { page, context } = await openPage('/manual.html#stage-workflow', { reducedMotion: 'reduce' });
+		try {
+			await waitForLanding(page, 'stage-workflow');
+			await page.locator('.stage-option-all').click();
+			for (const width of [1280, 820, 360, 320]) {
+				await page.setViewportSize({ width, height: 850 });
+				await page.evaluate(() => window.HeritageNavigation.scrollTo(document.getElementById('stage-workflow'), false));
+				await page.waitForFunction(() => document.querySelector('.section-pill-title').textContent === document.getElementById('access').textContent);
+				const sizes = await page.evaluate(() => ['.doc-title', '#stage-workflow .stage-title', '#chapter-create .stage-chapter-title', '#access', '#access + p']
+					.map((selector) => parseFloat(getComputedStyle(document.querySelector(selector)).fontSize)));
+				assert.ok(sizes.every((size, index) => !index || size < sizes[index - 1]), JSON.stringify({ width, sizes }));
+			}
+		} finally { await context.close(); }
+	});
+
 	test('chapters: reading estimate, grouped index sheet and deep links', async () => {
 		const { page, context } = await openPage('/manual.html#chapter-create', { viewport: PHONE });
 		await waitForLanding(page, 'chapter-create');
@@ -435,7 +553,7 @@ describe('staged reading in a real browser', { skip: skipReason, timeout: SUITE_
 			{ id: 'create', sections: ['access', 'happy-path'] },
 			{ id: 'practice-and-errors', sections: ['practice', 'unhappy-paths'] },
 		]);
-		assert.match(await page.locator('#chapter-create .stage-chapter-reading').textContent(), /^Lectura estimada del capítulo: [1-9]\d* min\.$/);
+		assert.match(await page.locator('#chapter-create .stage-chapter-reading').textContent(), /^[1-9]\d* min de lectura$/);
 		// Screen readers hear stage > chapter > section, although section titles stay h2.
 		const levels = await page.evaluate(() => ({
 			chapter: document.querySelector('#chapter-create .stage-chapter-title').getAttribute('aria-level'),
@@ -485,24 +603,33 @@ describe('staged reading in a real browser', { skip: skipReason, timeout: SUITE_
 		await context.close();
 	});
 
-	test('the compact stage bar stays below the fixed language switch', async () => {
-		const { page, context } = await openPage('/manual.html', { viewport: PHONE });
-		await page.evaluate(() => {
-			const languageSwitch = document.createElement('div');
-			languageSwitch.className = 'lang-switch';
-			languageSwitch.innerHTML = '<button type="button" data-lang="es">ES</button><button type="button" data-lang="pt">PT</button>';
-			document.body.prepend(languageSwitch);
-			window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+	test('a 320 px la barra integra idioma, menú y etapas sin tapar el destino de la búsqueda', async () => {
+		const { page, context, warnings } = await openPage('/bilingual-stages.html#practice', {
+			viewport: { width: 320, height: 640 }, reducedMotion: 'reduce'
 		});
-		const layout = await page.evaluate(() => {
-			const switchBox = document.querySelector('.lang-switch').getBoundingClientRect();
-			const barBox = document.querySelector('.stage-bar').getBoundingClientRect();
-			const center = document.elementFromPoint(switchBox.left + switchBox.width / 2, switchBox.top + switchBox.height / 2);
-			return { barTop: barBox.top, switchBottom: switchBox.bottom, switchReachable: Boolean(center && center.closest('.lang-switch')) };
-		});
-		assert.ok(layout.barTop >= layout.switchBottom, JSON.stringify(layout));
-		assert.equal(layout.switchReachable, true);
-		await context.close();
+		try {
+			await waitForLanding(page, 'practice');
+			const bar = page.getByRole('navigation', { name: 'Navegación del manual' });
+			await bar.getByRole('radio', { name: 'Português' }).click();
+			const translated = page.getByRole('navigation', { name: 'Navegação do manual' });
+			assert.ok(await translated.getByRole('link', { name: 'Ir ao menu' }).isVisible());
+			await translated.locator('.stage-bar-toggle').click();
+			await page.keyboard.press('Escape');
+			await translated.getByRole('button', { name: 'Buscar no manual' }).click();
+			await page.getByRole('combobox').fill('de uso');
+			await page.keyboard.press('Enter');
+			await waitForLanding(page, 'limits');
+			assert.equal(await page.locator('.folio-search').count(), 1);
+			assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+			const layout = await translated.evaluate((tools) => ({
+				top: tools.getBoundingClientRect().top,
+				gap: tools.querySelector('.stage-bar').getBoundingClientRect().top - tools.querySelector('.lang-switch').getBoundingClientRect().bottom,
+				clearance: document.querySelector('#limits').closest('section').getBoundingClientRect().top - tools.getBoundingClientRect().bottom
+			}));
+			assert.equal(layout.top, 0);
+			assert.ok(layout.gap >= 0 && layout.clearance >= 15, JSON.stringify(layout));
+			assert.deepEqual(warnings, []);
+		} finally { await context.close(); }
 	});
 
 	test('the index reaches a section of a hidden stage and shows the full current title', async () => {

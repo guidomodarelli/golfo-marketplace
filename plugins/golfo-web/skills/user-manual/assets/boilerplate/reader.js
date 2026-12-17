@@ -20,7 +20,9 @@
   const close = dialog.querySelector('.folio-close');
   const launcher = fragment.querySelector('.folio-search');
   const theme = fragment.querySelector('.folio-theme');
-  const quickSearch = launcher.cloneNode(true);
+  const tools = fragment.querySelector('.folio-tools');
+  const indexButton = tools.querySelector('.folio-index');
+  const progress = tools.querySelector('.folio-progress');
   const bookmark = fragment.querySelector('.folio-bookmark');
   const bookmarks = new Map();
   const root = document.documentElement;
@@ -29,14 +31,13 @@
   let active = -1;
   let index = [];
 
-  const tools = document.createElement('div');
-  tools.className = 'folio-tools';
-  tools.append(launcher, theme);
-  header.append(fragment.querySelector('.folio-book'), tools);
-  const dock = document.createElement('div');
-  dock.className = 'folio-dock';
-  pill.before(dock);
-  dock.append(pill, quickSearch);
+  // Preserve existing listeners and the single set of language, menu and stage controls.
+  tools.querySelector('.folio-links').append(...document.querySelectorAll('body > .menu-back, body > .lang-switch'));
+  const stages = document.querySelector('.stage-bar');
+  if (stages) tools.querySelector('.folio-controls').prepend(stages);
+  document.body.prepend(tools);
+  header.append(fragment.querySelector('.folio-book'));
+  indexButton.addEventListener('click', navigation.openIndex);
   dialog.querySelector('.folio-query').prepend(launcher.querySelector('svg').cloneNode(true));
   document.body.append(dialog);
 
@@ -47,10 +48,6 @@
     const distance = root.scrollHeight - window.innerHeight;
     progress.style.transform = 'scaleX(' + (distance > 0 ? Math.min(1, Math.max(0, window.scrollY / distance)) : 0) + ')';
   }
-  const progress = document.createElement('div');
-  progress.className = 'folio-progress';
-  progress.setAttribute('aria-hidden', 'true');
-  document.body.append(progress);
   window.addEventListener('scroll', updateProgress, { passive: true });
   window.addEventListener('resize', updateProgress);
   new ResizeObserver(updateProgress).observe(document.body);
@@ -84,12 +81,13 @@
   function localize() {
     labelTheme();
     const label = text('readerSearch');
-    for (const trigger of [launcher, quickSearch]) {
-      trigger.querySelector('span').textContent = label;
-      trigger.querySelector('kbd').textContent = shortcuts.search;
-      trigger.setAttribute('aria-label', label);
-      trigger.title = label + ' · ' + shortcuts.search;
-    }
+    tools.setAttribute('aria-label', text('readerBar'));
+    indexButton.querySelector('span').textContent = text('readerContents');
+    indexButton.title = text('readerIndex') + ' · ' + shortcuts.index;
+    launcher.querySelector('span').textContent = label;
+    launcher.querySelector('kbd').textContent = shortcuts.search;
+    launcher.setAttribute('aria-label', label);
+    launcher.title = label + ' · ' + shortcuts.search;
     for (const [entry, button] of bookmarks) {
       button.title = text('readerBookmark', entry);
       button.setAttribute('aria-label', button.title);
@@ -104,6 +102,15 @@
     if (dialog.open) refreshIndex();
   }
   localize();
+
+  /** Reserves the full bar height even when optional controls wrap or text is enlarged.
+   * @returns {void} Keeps the reading surface below the fixed navigation.
+   */
+  function measureBar() {
+    root.style.setProperty('--folio-bar-height', tools.offsetHeight + 'px');
+  }
+  measureBar();
+  new ResizeObserver(measureBar).observe(tools);
   document.addEventListener('heritage:language-change', localize);
 
   /** Folds Spanish and Portuguese accents without treating the query as a regular expression.
@@ -115,7 +122,7 @@
   }
 
   const PASSAGES = 'p, li:not(.step-item), .step-label, .step-desc, summary, dt, dd, th, td, .figcap';
-  const EXCLUDED = 'script, style, .app-frame, .mockup, .example-box, .glossary-mentions, [aria-hidden=true], .visually-hidden, button, input, textarea, select, output, [contenteditable]';
+  const EXCLUDED = 'script, style, .app-frame, .mockup, .example-box, .practice, .glossary-mentions, [aria-hidden=true], .visually-hidden, button, input, textarea, select, output, [contenteditable]';
 
   /** Reads authored prose without indexing interactive controls or embedded captures.
    * @param {Element} section - A section, including one hidden by staged reading.
@@ -297,7 +304,6 @@
   }
 
   launcher.addEventListener('click', open);
-  quickSearch.addEventListener('click', open);
   close.addEventListener('click', () => dialog.close());
   clear.addEventListener('click', () => { input.value = ''; input.focus(); render(); });
   dialog.addEventListener('close', () => {

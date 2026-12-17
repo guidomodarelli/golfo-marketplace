@@ -41,7 +41,7 @@ body{color:var(--primary);}
 EOF
 }
 
-@test "el DESIGN.md de la skill tiene front matter y :root sincronizados" {
+@test "el DESIGN.md compartido de golfo-web tiene front matter y :root sincronizados" {
   run bash "${CHECK_SCRIPT}"
 
   [ "${status}" -eq 0 ]

@@ -25,14 +25,14 @@ DESIGN.md ("Índice (TOC)", "Mapa de secciones", "Píldora de sección", "Copiar
 - **Section map always**: never write its ticks by hand. Start each section with a paragraph that
   works as a one-line summary, because the map preview shows it. The map hides below 1024 px.
 - **Section pill and TOC sheet always**: visible at every width and from the first screen (at the top
-  it shows the document title), the only shortcut below 1024 px. The map, the sheet and the pill
+  it shows the document title). The map, the sheet and the pill
   start with the document title, which leads back to the start. The header needs `id="top"` and a
   `.doc-title`, as in the boilerplate.
 - **The URL follows the reader:** jumps and "Copiar enlace" write `#<slug>` (the start clears it), also in
   the address bar of an embedding viewer, so a reload lands on the same section.
-- **Reader controls and keyboard shortcuts** come from [DESIGN.md](../DESIGN.md#atajos-de-teclado).
+- **Reader controls and keyboard shortcuts** come from [DESIGN.md](../../../references/DESIGN.md#atajos-de-teclado).
   Verify search, bookmark return and keyboard focus in the final viewer using its
-  [checklist](../DESIGN.md#checklist-de-conformidad).
+  [checklist](../../../references/DESIGN.md#checklist-de-conformidad).
 - **Share URL** when the manual is published inside an iframe viewer: add
   `<meta name="heritage:share-url" content="<public document URL>">`, the URL readers open in the
   viewer; `<share URL>#<slug>` opens the manual at that section. When the viewer has its own link
