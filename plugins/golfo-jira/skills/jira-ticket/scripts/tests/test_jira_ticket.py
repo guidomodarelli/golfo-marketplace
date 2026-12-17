@@ -1497,3 +1497,42 @@ def test_validate_integrated_body(monkeypatch, capsys, as_html):
     for body in invalid:
         code, output, error = run_cli(monkeypatch, capsys, command, body)
         assert code == jira_ticket.EXIT_USAGE and not output and error
+
+
+@pytest.mark.parametrize("block", ["<blockquote><p>Cita</p></blockquote>", '<div data-type="panel-info"><p>Info</p></div>'])
+def test_nested_html_rejects_unsupported_blocks(monkeypatch, capsys, block):
+    body = f'<details><summary>A</summary><details data-type="nested-expand"><summary>B</summary>{block}</details></details>'
+    code, output, error = run_cli(monkeypatch, capsys, ["validate-body", "--html"], body)
+    assert code == jira_ticket.EXIT_USAGE and not output and "expand" in error
+
+
+def test_html_step_with_line_break_matches_same_title(monkeypatch, capsys):
+    steps = [{"title": "Revisar API", "state": "todo"}]
+    command = ["tracking", "--html"]
+    original = html_change(monkeypatch, capsys, command + ["--create"], "", steps=steps)
+    body = original["description"].replace("Revisar API", "Revisar<br>API")
+    steps[0]["state"] = "done"
+    result = html_change(monkeypatch, capsys, command, body, steps=steps)
+    assert result["updated"] == ["Revisar API"] and not result["added"]
+    assert "Revisar<br>API" in result["description"]
+
+
+@pytest.mark.parametrize("as_html", [True, False])
+def test_comment_preserves_attributes_and_siblings(monkeypatch, capsys, as_html):
+    command = ["comment"]
+    if as_html:
+        command.append("--html")
+        body = '<p data-local-id="abc">Estado: Pendiente<span data-type="mention">@A</span></p><img src="x">'
+        expected = body.replace("Pendiente", '<span data-type="status" data-color="green">Listo</span>')
+    else:
+        mention = {"type": "mention", "attrs": {"id": "123"}}
+        paragraph = jira_ticket.adf.paragraph([jira_ticket.adf.text_node("Estado: Pendiente"), mention])
+        paragraph["attrs"] = {"localId": "abc"}
+        body = jira_ticket.adf.document([paragraph])
+        expected = jira_ticket.adf.document([{**paragraph, "content": [
+            jira_ticket.adf.text_node("Estado: "), jira_ticket.adf.status_node("Listo", "green"), mention]}])
+    payload = dict(body=body, target="Pendiente", markdown="{status:green:Listo}")
+    code, output, error = run_cli(monkeypatch, capsys, command, json.dumps(payload))
+    assert code == 0 and json.loads(output) == {"body": expected, "changed": True}, error
+    payload["target"] = "Ausente"
+    assert run_cli(monkeypatch, capsys, command, json.dumps(payload))[0] == jira_ticket.EXIT_USAGE

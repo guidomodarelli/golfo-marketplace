@@ -1362,6 +1362,8 @@ def build_parser() -> argparse.ArgumentParser:
     backlink_cmd = sub.add_parser("backlink", help="Aplica o verifica el backlink PR→Jira sobre un body por stdin.")
     backlink_cmd.add_argument("action", choices=["apply", "verify"])
     backlink_cmd.add_argument("--key", required=True)
+    comment_cmd = sub.add_parser("comment", help="Reemplaza texto simple de un comentario por stdin JSON (body, target, markdown).")
+    comment_cmd.add_argument("--html", action="store_true", help="Recibe el comentario en HTML en lugar de ADF.")
     validate_cmd = sub.add_parser("validate-body", help="Valida el cuerpo integrado de Jira por stdin.")
     validate_cmd.add_argument("--html", action="store_true", help="Recibe HTML en lugar de ADF.")
     tracking_cmd = sub.add_parser("tracking", help="Actualiza la tabla de pasos (`## Pasos`) de la descripción de una subtarea (stdin JSON: description y steps).")
@@ -1423,6 +1425,11 @@ def main(argv: list[str] | None = None, environ: dict[str, str] | None = None) -
                 result = verify_backlink(body, args.key, site_url)
                 emit(result)
                 return EXIT_OK if result["canonical"] else EXIT_UNRESOLVED
+        elif args.command == "comment":
+            payload = read_json_stdin()
+            if not isinstance(payload, dict):
+                raise JiraTicketError("jira-ticket: comment espera un objeto con body, target y markdown")
+            emit(html_updates.replace_comment_text(payload.get("body"), payload.get("target"), payload.get("markdown"), args.html))
         elif args.command == "validate-body":
             if args.html:
                 html_updates.Fragment(sys.stdin.read()).validate_body()

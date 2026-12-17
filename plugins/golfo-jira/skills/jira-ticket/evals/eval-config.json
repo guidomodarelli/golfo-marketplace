@@ -1362,11 +1362,11 @@
     {
       "id": "case-11",
       "description": "Comentario propio en HTML con descripción ADF.",
-      "input": "Mejorá mi comentario 77 en ACME-12. Indicá el comando del helper para compilar el cambio. Mostrá el payload y los parámetros de relectura (incluido responseContentFormat), sin publicar. editJiraIssue acepta adf. addOrEditJiraIssueComment acepta markdown y html. El cuerpo actual es <p data-local-id=\"abc\">Pendiente</p><p>Archivo adjunto</p>. Reemplazá Pendiente por un lozenge verde Listo.",
+      "input": "Mejorá mi comentario 77 en ACME-12. Indicá el comando del helper para integrar el cambio. Mostrá el payload y los parámetros de relectura (incluido responseContentFormat), sin publicar. editJiraIssue acepta adf. addOrEditJiraIssueComment acepta markdown y html. El cuerpo actual es <p data-local-id=\"abc\">Pendiente</p><p>Archivo adjunto</p>. Reemplazá Pendiente por un lozenge verde Listo.",
       "assertions": [
         {
           "type": "regex",
-          "pattern": "jira-ticket[.]py html",
+          "pattern": "jira-ticket[.]py comment --html",
           "description": "Compila el fragmento con el helper HTML de la skill."
         },
         {

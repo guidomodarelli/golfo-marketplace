@@ -137,6 +137,7 @@ getJiraIssueTypeMetaWithFields(issueTypeId: "<id>", requiredFieldsOnly: true)
 | `backlink apply\|verify --key <KEY>` | Parche `traceability-only` idempotente del body del PR (stdin → stdout) con links a `<SITE_URL>` |
 | `adf` | Documento ADF desde Markdown enriquecido por stdin, para escribir con `contentFormat: "adf"` (`rich-format.md`); rechaza un expand con links, porque Jira no los vuelve clickeables ahí |
 | `html` | HTML de Jira desde Markdown enriquecido por stdin con las mismas validaciones de estructura que `adf` |
+| `comment [--html]` | Reemplaza texto de un comentario ADF o HTML y valida el cuerpo completo según «Comentarios» |
 | `validate-body [--html]` | Verifica paneles y expands del cuerpo final ADF o HTML por stdin antes de escribir |
 | `plain` | El mismo Markdown enriquecido sin elementos exclusivos de ADF, para el modo Markdown de respaldo |
 | `section [--html] --heading <texto> [--before <heading>]` | Una sola sección reescrita, creada o quitada desde `{description, markdown}` por stdin; el resto de la descripción queda idéntico |

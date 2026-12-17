@@ -1,11 +1,14 @@
 """Edita fragmentos HTML de Jira por posición, sin reserializar los nodos ajenos."""
 
+import copy
 from dataclasses import dataclass, field
+from html import escape
 from html.parser import HTMLParser
 
 import adf_document as adf
 from html_document import markdown_to_html, render_node
 
+NESTED_BLOCKS = {"summary", "p", "h1", "h2", "h3", "h4", "h5", "h6", "img"}
 VOID = set("area base br col embed hr img input link meta param source track wbr".split())
 
 
@@ -40,6 +43,7 @@ class Fragment(HTMLParser):
         self.stack = [self.root]
         self.panels = 0
         self.expand_errors = []
+        self.text_runs = []
         self.feed(source)
         self.close()
         if len(self.stack) != 1:
@@ -52,7 +56,12 @@ class Fragment(HTMLParser):
     def handle_starttag(self, tag, attrs):
         start = self.source_offset()
         depth = sum(element.tag == "details" for element in self.stack)
-        if depth and (tag == "a" or (depth >= adf.MAX_EXPAND_DEPTH and tag in ("details", "table", "ul", "ol", "pre"))):
+        if tag == "br":
+            self.handle_data("\n")
+        nested = depth >= adf.MAX_EXPAND_DEPTH
+        media = dict(attrs).get("data-type") in {"media", "mediaGroup", "media-group", "mediaSingle", "media-single"}
+        unsupported = self.stack[-1].tag == "details" and tag not in NESTED_BLOCKS and not media
+        if (depth and tag == "a") or (nested and (unsupported or tag in {"details", "ul", "ol", "pre", "table", "blockquote"})):
             self.expand_errors.append(tag)
         end = start + len(self.get_starttag_text())
         element = Element(tag, start, end, end, end)
@@ -76,6 +85,12 @@ class Fragment(HTMLParser):
 
     def handle_data(self, data):
         tags = {element.tag for element in self.stack}
+        if "p" in tags and data.strip() and self.stack[-1].tag == "p":
+            start = self.source_offset()
+            end = self.source.find("<", start)
+            self.text_runs.append((start, end, data))
+        if self.stack[-1].tag == "details" and data.strip() and sum(item.tag == "details" for item in self.stack) >= adf.MAX_EXPAND_DEPTH:
+            self.expand_errors.append("texto sin párrafo")
         if "details" in tags and not tags.intersection({"code", "pre"}) and adf.BARE_URL_REGEX.search(data):
             self.expand_errors.append("URL")
         for element in self.stack[1:]:
@@ -171,3 +186,43 @@ def tracking(source, steps, create, heading, progress_label, update):
                 edits.append((target.close, target.close, additions))
     output = fragment.patch(edits)
     return {**result, "format": "html-table", "description": output, "changed": source != output}
+
+
+def replace_comment_text(body, target, markdown, as_html):
+    """Sustituye una coincidencia inequívoca en texto simple de un párrafo."""
+    if not isinstance(target, str) or not target.strip() or not isinstance(markdown, str):
+        raise adf.AdfError("jira-ticket: indicá target no vacío y markdown para editar el comentario")
+    blocks = adf.markdown_to_nodes(markdown)
+    if len(blocks) != 1 or blocks[0]["type"] != "paragraph":
+        raise adf.AdfError("jira-ticket: el reemplazo debe ser un solo párrafo")
+    replacement = blocks[0]["content"]
+    mismatch = "jira-ticket: target debe aparecer una sola vez en texto simple de un párrafo"
+    if as_html:
+        if not isinstance(body, str):
+            raise adf.AdfError("jira-ticket: se espera el cuerpo HTML del comentario")
+        fragment = Fragment(body)
+        matches = [(start, end, text) for start, end, text in fragment.text_runs if target in text]
+        if len(matches) != 1 or matches[0][2].count(target) != 1:
+            raise adf.AdfError(mismatch)
+        start, end, text = matches[0]
+        left, _, right = text.partition(target)
+        content = escape(left) + "".join(map(render_node, replacement)) + escape(right)
+        updated = fragment.patch([(start, end, content)])
+    else:
+
+        updated = copy.deepcopy(adf.ensure_document(body))
+
+        def candidates(node):
+            for index, child in enumerate(node.get("content", [])):
+                if node["type"] == "paragraph" and child["type"] == "text" and not child.get("marks") and target in child["text"]:
+                    yield node["content"], index, child["text"]
+                yield from candidates(child)
+
+        matches = list(candidates(updated))
+        if len(matches) != 1 or matches[0][2].count(target) != 1:
+            raise adf.AdfError(mismatch)
+        children, index, text = matches[0]
+        left, _, right = text.partition(target)
+        children[index:index + 1] = ([adf.text_node(left)] if left else []) + replacement + ([adf.text_node(right)] if right else [])
+        adf.validate_body(updated)
+    return {"body": updated, "changed": updated != body}
