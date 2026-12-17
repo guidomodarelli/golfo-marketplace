@@ -30,9 +30,9 @@ DESIGN.md ("Índice (TOC)", "Mapa de secciones", "Píldora de sección", "Copiar
   `.doc-title`, as in the boilerplate.
 - **The URL follows the reader:** jumps and "Copiar enlace" write `#<slug>` (the start clears it), also in
   the address bar of an embedding viewer, so a reload lands on the same section.
-- **Keyboard shortcuts** come with the script and are listed at the foot of the map preview:
-  `⌥`/`Alt` + `↑` `↓` previous / next section, `⌥`/`Alt` + `I` table of contents, `Escape` closes
-  previews. Nothing to add per manual; verify them.
+- **Reader controls and keyboard shortcuts** come from [DESIGN.md](../DESIGN.md#atajos-de-teclado).
+  Verify search, bookmark return and keyboard focus in the final viewer using its
+  [checklist](../DESIGN.md#checklist-de-conformidad).
 - **Share URL** when the manual is published inside an iframe viewer: add
   `<meta name="heritage:share-url" content="<public document URL>">`, the URL readers open in the
   viewer; `<share URL>#<slug>` opens the manual at that section. When the viewer has its own link

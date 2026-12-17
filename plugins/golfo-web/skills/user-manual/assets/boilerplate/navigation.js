@@ -17,6 +17,13 @@
       hintStepsPointer: 'Hacé click en un número para ir a su paso.', hintMentionsPointer: 'Hacé click en un número para ir a su mención en el texto.',
       goToStep: 'Ir al paso ', goToMention: 'Ir a su mención en el texto', seeInCapture: 'Ver en la captura', mentionIn: 'Mención en ',
       before: 'Antes ', after: '%, después ', backToTop: 'Volver al inicio', backToTopText: 'Inicio', sectionMap: 'Mapa de secciones',
+      readerDay: 'Modo día', readerNight: 'Modo noche',
+      readerSearch: 'Buscar en el manual', readerPrompt: 'Buscá un tema o una acción', readerClear: 'Borrar búsqueda',
+      readerActions: 'Acciones', readerSections: 'Secciones', readerEmpty: 'Sin coincidencias. Probá con otra palabra o un número.',
+      readerCount: 'Resultados: {count}', readerHelp: '↑ ↓ elegir   ·   Enter abrir   ·   Esc cerrar',
+      readerLarger: 'Ampliar texto', readerReset: 'Restablecer texto', readerIndex: 'Abrir el índice',
+      readerBookmark: 'Marcar {title} para esta visita', readerSaved: 'Marcaste {title} para esta visita',
+      readerRemoved: 'Quitaste la marca', readerReturn: 'Volver a mi marca',
       contents: 'Contenido', close: 'Cerrar', languageLabel: 'Idioma',
       // Lectura por etapas ({nombre} se reemplaza con text(clave, valores)).
       stages: 'Etapas', stageViewAll: 'Ver todo', stage: 'Etapa ', stageWholeManual: 'Todo el manual', stageOpenSelector: 'Abrir el selector de etapas. ',
@@ -33,6 +40,13 @@
       hintStepsPointer: 'Clique em um número para ir ao passo.', hintMentionsPointer: 'Clique em um número para ir à menção no texto.',
       goToStep: 'Ir ao passo ', goToMention: 'Ir à menção no texto', seeInCapture: 'Ver na captura', mentionIn: 'Menção em ',
       before: 'Antes ', after: '%, depois ', backToTop: 'Voltar ao início', backToTopText: 'Início', sectionMap: 'Mapa de seções',
+      readerDay: 'Modo dia', readerNight: 'Modo noturno',
+      readerSearch: 'Buscar no manual', readerPrompt: 'Busque um tema ou uma ação', readerClear: 'Limpar busca',
+      readerActions: 'Ações', readerSections: 'Seções', readerEmpty: 'Nenhum resultado. Tente outra palavra ou um número.',
+      readerCount: 'Resultados: {count}', readerHelp: '↑ ↓ escolher   ·   Enter abrir   ·   Esc fechar',
+      readerLarger: 'Ampliar texto', readerReset: 'Restaurar texto', readerIndex: 'Abrir o índice',
+      readerBookmark: 'Marcar {title} para esta visita', readerSaved: 'Você marcou {title} para esta visita',
+      readerRemoved: 'Marca removida', readerReturn: 'Voltar à minha marca',
       contents: 'Conteúdo', close: 'Fechar', languageLabel: 'Idioma',
       stages: 'Etapas', stageViewAll: 'Ver tudo', stage: 'Etapa ', stageWholeManual: 'Manual completo', stageOpenSelector: 'Abrir o seletor de etapas. ',
       stageMinutes: ' min', stageRead: 'lida', stagePrevious: 'Etapa anterior: ', stageNext: 'Próxima etapa: ', stageOutline: 'Conteúdo da etapa ',
@@ -239,7 +253,40 @@
     var template = ui[key] !== undefined ? ui[key] : UI_TEXT.es[key];
     return values ? String(template).replace(/\{(\w+)\}/g, function (match, name) { return values[name] !== undefined ? values[name] : match; }) : template;
   }
-  window.HeritageNavigation = { scrollTo: scrollToTarget, setLocation: setHash, text: uiText };
+  /** Toggles large print while keeping the first visible passage in place.
+   * @returns {void} Updates the reading surface in place.
+   */
+  function toggleReadingSize() {
+    var anchor = window.scrollY > 0 ? readingAnchor() : null;
+    document.documentElement.classList.toggle('folio-large');
+    if (anchor) holdPosition(function () {
+      window.scrollTo({ top: anchor.element.getBoundingClientRect().top + window.scrollY - anchor.offset, behavior: 'instant' });
+    });
+    requestUpdate();
+  }
+
+  /** Opens the complete index for the active reading mode.
+   * @returns {void} Moves focus to the index or opens its modal sheet.
+   */
+  function openIndex() {
+    if (toc) scrollToTarget(toc, false);
+    else if (sheetReady) pill.click();
+  }
+
+  /** Keeps document shortcuts out of text entry, IME composition and modal dialogs.
+   * @param {KeyboardEvent} event - Shortcut dispatched by the document.
+   * @returns {boolean} Whether this event belongs to a different control.
+   */
+  function shortcutBlocked(event) {
+    return event.defaultPrevented || event.isComposing || Boolean(document.querySelector('dialog[open]')) ||
+      Boolean(event.target.closest?.('input, textarea, select, [contenteditable], [role=textbox]'));
+  }
+
+  window.HeritageNavigation = {
+    scrollTo: scrollToTarget, setLocation: setHash, text: uiText, announce: announce,
+    toggleReadingSize: toggleReadingSize, openIndex: openIndex, shortcutBlocked: shortcutBlocked,
+    sections: function () { return entries.filter(function (entry) { return !entry.isStart; }); }
+  };
 
   // —— Utilidades
   function createElement(tagName, className, text) {
@@ -373,6 +420,7 @@
   var hidePreview = function () { if (preview) preview.hidden = true; };
   var isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   var modifierLabel = isMac ? '⌥' : 'Alt';
+  window.HeritageNavigation.shortcuts = { search: isMac ? '⌘ K' : 'Ctrl K', index: modifierLabel + ' I' };
   if (rail && entries.length >= MIN_RAIL_SECTIONS) {
     var railList = createElement('ol');
     preview = createElement('div', 'section-rail-preview');
@@ -568,6 +616,11 @@
     }
     var rect = current.section.getBoundingClientRect();
     var progress = atBottom ? 1 : Math.min(Math.max((activeLine - rect.top) / rect.height, 0), 1);
+    if (current !== currentEntry) {
+      document.querySelector('.stage-outline-link[aria-current]')?.removeAttribute('aria-current');
+      var outline = document.querySelector('.stage-outline-link[href="#' + CSS.escape(current.heading.id) + '"]');
+      if (outline) outline.setAttribute('aria-current', 'location');
+    }
     currentEntry = current;
     renderCurrent(current, progress);
   }
@@ -692,19 +745,16 @@
   document.addEventListener('keydown', function (event) {
     if (event.key === 'Escape') { hidePreview(); hideTermCard(); return; }
     if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    if (event.target.closest && event.target.closest('input, textarea, select, [contenteditable]')) return;
-    if (sheet && sheet.open) return;
+    if (shortcutBlocked(event)) return;
     var navigable = renderedEntries();
     var currentIndex = navigable.indexOf(currentEntry);
     var destination = null;
     if (event.key === 'ArrowDown' && navigable[currentIndex + 1]) destination = navigable[currentIndex + 1].heading;
     else if (event.key === 'ArrowUp' && navigable[currentIndex - 1]) destination = navigable[currentIndex - 1].heading;
-    else if (event.code === 'KeyI' && toc) destination = toc;
-    // Sin índice superior (lectura por etapas), Alt+I abre la hoja, que es el índice completo.
-    else if (event.code === 'KeyI' && sheetReady) { event.preventDefault(); pill.click(); return; }
+    else if (event.code === 'KeyI' && (toc || sheetReady)) { event.preventDefault(); openIndex(); return; }
     if (!destination) return;
     event.preventDefault();
-    scrollToTarget(destination, destination !== toc);
+    scrollToTarget(destination, true);
   });
 
   // —— Foco temporal sobre el destino de un salto: se abre al llegar y se va enseguida (vida total

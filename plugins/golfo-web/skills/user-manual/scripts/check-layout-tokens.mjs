@@ -10,7 +10,7 @@
  * Usage:
  *   node check-layout-tokens.mjs [--design <DESIGN.md>] [file ...]
  *
- * Without files it checks assets/boilerplate/base.css, assets/boilerplate/navigation.js and the CSS and
+ * Without files it checks base, navigation and reader assets, and the CSS and
  * scripts of assets/staged-reading/. Exit code: 0 when everything uses the tokens, 1 with problems, 2 on
  * bad usage or a missing token block.
  */
@@ -23,6 +23,8 @@ const DEFAULT_DESIGN_PATH = path.join(SKILL_DIR, 'DESIGN.md');
 const DEFAULT_FILES = [
 	path.join(SKILL_DIR, 'assets', 'boilerplate', 'base.css'),
 	path.join(SKILL_DIR, 'assets', 'boilerplate', 'navigation.js'),
+	path.join(SKILL_DIR, 'assets', 'boilerplate', 'reader.css'),
+	path.join(SKILL_DIR, 'assets', 'boilerplate', 'reader.js'),
 	path.join(SKILL_DIR, 'assets', 'staged-reading', 'staged-reading.css'),
 	path.join(SKILL_DIR, 'assets', 'staged-reading', 'staged-reading.js'),
 ];

@@ -9,11 +9,10 @@
  *   node build-manual.mjs --example <out.html> [--linear] [--viewer document]
  *
  *   --boilerplate  writes assets/boilerplate/skeleton.html with base.css and navigation.js embedded: the
- *                  starting point of a new document.
+ *                  starting point of a new document, including the reader from DESIGN.md.
  *   <manual.html>  refreshes an existing manual: replaces its navigation, language and document-link scripts
  *                  (the ones it has; a script holding just its marker line gets filled) with the current
- *                  assets and,
- *                  with <meta name="heritage:reading-mode" content="stages">, embeds the staged CSS, contract
+ *                  assets and refreshes the DESIGN.md reader on a manual. With <meta name="heritage:reading-mode" content="stages">, embeds the staged CSS, contract
  *                  and script. The blocks are replaced on every run. Written in place unless --out is given.
  *   --viewer document  also embeds the document viewer adapter (public URL /d/<doc_id>/view?href=<id>,
  *                  manual in an iframe /d/<doc_id>/raw). A refresh without --viewer keeps the adapter
@@ -43,6 +42,9 @@ const NAVIGATION_SCRIPT_PLACEHOLDER = '// heritage:navigation-script';
 const STAGED_MODE_META = /<meta name="heritage:reading-mode" content="stages">/;
 const BLOCK_START = (name) => `<!-- heritage:${name}:start -->`;
 const BLOCK_END = (name) => `<!-- heritage:${name}:end -->`;
+const DESIGN_PATH = path.join(SKILL_DIR, 'DESIGN.md');
+const READER_STYLE_BLOCK = 'reader-style';
+const READER_BLOCK = 'reader';
 const STAGED_STYLE_BLOCK = 'staged-reading-style';
 const STAGED_SCRIPT_BLOCK = 'staged-reading-script';
 const VIEWER_BLOCK = 'viewer-adapter';
@@ -58,7 +60,8 @@ const replaceLiteral = (text, search, replacement) => text.replace(search, () =>
 export const readBoilerplate = () => {
 	const skeleton = readText(SKELETON_PATH);
 	if (!skeleton.includes(BASE_STYLE_PLACEHOLDER) || !skeleton.includes(NAVIGATION_SCRIPT_PLACEHOLDER)) throw new Error('build-manual: assets/boilerplate/skeleton.html lost its base-style or navigation-script placeholder');
-	return replaceLiteral(replaceLiteral(skeleton, BASE_STYLE_PLACEHOLDER, readText(BASE_STYLE_PATH).trim()), NAVIGATION_SCRIPT_PLACEHOLDER, readText(NAVIGATION_SCRIPT_PATH).trim());
+	const styled = replaceLiteral(skeleton, BASE_STYLE_PLACEHOLDER, readText(BASE_STYLE_PATH).trim());
+	return refreshManual(replaceLiteral(styled, NAVIGATION_SCRIPT_PLACEHOLDER, NAVIGATION_SCRIPT_MARKER));
 };
 
 // Scripts a manual carries inline, found by the marker on their first line. Navigation is required; the
@@ -93,12 +96,46 @@ const embeddedViewer = (html) => {
 	return Object.keys(VIEWER_ADAPTER_PATHS).find((name) => embedded.includes(readText(VIEWER_ADAPTER_PATHS[name]).split('\n')[0])) || null;
 };
 
-/** Refreshes a manual: current navigation script, plus the staged reading assets and the viewer adapter that apply. */
+/**
+ * Assembles the reusable reader straight from DESIGN.md, including on older manuals.
+ * Supply missing palette variables without replacing author styles or existing tokens.
+ * @param {string} html - Document without previously managed blocks.
+ * @returns {{style: string, body: string}} Managed head and body fragments.
+ */
+const readerBlocks = (html) => {
+	const markup = between(readText(DESIGN_PATH), READER_BLOCK);
+	const base = readText(BASE_STYLE_PATH);
+	const head = html.slice(0, html.indexOf('</head>'));
+	const declared = new Set(head.match(/--folio-[a-z-]+(?=\s*:)/g));
+	const missing = [...base.matchAll(/(--folio-[a-z-]+):#[a-f0-9]+;/gi)]
+		.filter(([, name]) => !declared.has(name)).map(([declaration]) => declaration);
+	const fallback = missing.length ? `:root{${missing.join('')}}\n` : '';
+	const style = readText(path.join(BOILERPLATE_DIR, 'reader.css')).trim();
+	const script = readText(path.join(BOILERPLATE_DIR, 'reader.js')).trim();
+	return {
+		style: block(READER_STYLE_BLOCK, `<style>\n${fallback}${style}\n</style>`),
+		body: block(READER_BLOCK, `${markup.trim()}\n<script>\n${script}\n</script>`),
+	};
+};
+
+/**
+ * Checks both generated reader blocks against the same inputs as a refresh.
+ * @param {string} document - Original manual, without any embedded capture payload.
+ * @returns {boolean} Whether the reader template, script and stylesheet are complete and current.
+ */
+export const readerIsCurrent = (document) => {
+	const normalized = document.replace(/\r\n/g, '\n');
+	const { style, body } = readerBlocks(removeBlock(normalized, READER_STYLE_BLOCK));
+	return normalized.includes(style.trim()) && normalized.includes(body.trim());
+};
+
+/** Refreshes the reader, navigation and any staged reading assets and viewer adapter. */
 export const refreshManual = (html, { viewer: requestedViewer = null } = {}) => {
 	const viewer = requestedViewer || embeddedViewer(html);
 	const staged = STAGED_MODE_META.test(html);
 	if (viewer && !VIEWER_ADAPTER_PATHS[viewer]) throw new Error(`build-manual: unknown viewer "${viewer}" (known: ${Object.keys(VIEWER_ADAPTER_PATHS).join(', ')})`);
-	let output = refreshScripts([STAGED_STYLE_BLOCK, STAGED_SCRIPT_BLOCK, VIEWER_BLOCK].reduce(removeBlock, html));
+	let output = refreshScripts([READER_STYLE_BLOCK, READER_BLOCK, STAGED_STYLE_BLOCK, STAGED_SCRIPT_BLOCK, VIEWER_BLOCK].reduce(removeBlock, html));
+	const reader = MENU_KIND_META.test(output) ? null : readerBlocks(output);
 	// After the navigation script (a menu has none: before </body>): the adapter first, so the staged script
 	// reads the viewer's initial target.
 	const navigationStart = output.indexOf(NAVIGATION_SCRIPT_MARKER);
@@ -108,12 +145,14 @@ export const refreshManual = (html, { viewer: requestedViewer = null } = {}) => 
 		viewer ? block(VIEWER_BLOCK, `<script>\n${readText(VIEWER_ADAPTER_PATHS[viewer]).trim()}\n</script>`) : '',
 		// The contract goes in its own <script>, before the staged script that reads it.
 		staged ? block(STAGED_SCRIPT_BLOCK, `<script>\n${readText(STAGE_CONTRACT_PATH).trim()}\n</script>\n<script>\n${readText(STAGED_SCRIPT_PATH).trim()}\n</script>`) : '',
+		reader?.body || '',
 	].join('');
 	output = output.slice(0, navigationEnd) + scripts + output.slice(navigationEnd);
-	if (staged) {
+	if (staged || reader) {
 		const headEnd = output.indexOf('</head>');
 		if (headEnd === -1) throw new Error('build-manual: the manual has no </head>');
-		output = `${output.slice(0, headEnd).replace(/\n$/, '')}${block(STAGED_STYLE_BLOCK, `<style>\n${readText(STAGED_STYLE_PATH).trim()}\n</style>`)}\n${output.slice(headEnd)}`;
+		const stageStyle = staged ? block(STAGED_STYLE_BLOCK, `<style>\n${readText(STAGED_STYLE_PATH).trim()}\n</style>`) : '';
+		output = `${output.slice(0, headEnd).replace(/\n$/, '')}${stageStyle}${reader?.style || ''}\n${output.slice(headEnd)}`;
 	}
 	return output;
 };

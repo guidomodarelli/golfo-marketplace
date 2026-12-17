@@ -12,7 +12,7 @@ description: >
 metadata:
   tags: "context-optimized-v1.20.1"
   author: "Guido Modarelli"
-  version: "2.9.0"
+  version: "2.10.0"
 ---
 
 # User Manual Generator
@@ -330,8 +330,8 @@ manual only lives in its destination (for example a document in a hosted viewer 
 ### HTML skeleton (from the skill assets)
 
 Start every new manual with `node scripts/build-manual.mjs --boilerplate <manual.html>`: it writes
-`assets/boilerplate/skeleton.html` with `base.css` and `navigation.js` embedded, the same files the
-validators and tests use. Never retype or paste the CSS or the navigation script by hand. To bring an
+the skeleton with the reader template from [DESIGN.md](DESIGN.md#buscador-de-secciones-y-acciones),
+styles and scripts embedded. Never recreate these components by hand. To bring an
 existing manual up to date (`check-manual.mjs` warns when its navigation script is outdated), run
 `node scripts/build-manual.mjs <manual.html>`.
 
@@ -499,7 +499,7 @@ pointed to is authorized by the request; any other document needs confirmation.
 | `scripts/check-manual.mjs` | Terminal | Static checks of the final HTML (structure, navigation, pins, hosts, secrets, real values, quoted texts vs translations, change markers, source metas, outdated navigation script) |
 | `scripts/check-rendered.js` | Manual page / viewer tab | `__umCheckRendered(view)`: captures rendered, fit, anchored pin distance; staged contract (`stages`) |
 | `scripts/check-rendered.mjs` | Terminal | Runs `check-rendered.js` in headless Chromium at 1280 and 390 px (`--widths` to change them); exit 1 when any width fails |
-| `scripts/build-manual.mjs` | Terminal | `--boilerplate <out>` writes the starting document from `assets/boilerplate/`; `<manual.html>` refreshes its navigation script and embeds `assets/staged-reading/` (staged manuals) and, with `--viewer document`, `assets/viewer-adapters/document-viewer-adapter.js`; `--example <out>` builds the staged template |
+| `scripts/build-manual.mjs` | Terminal | `--boilerplate <out>` writes the starting document from `assets/boilerplate/`; `<manual.html>` refreshes its reader and navigation and embeds `assets/staged-reading/` (staged manuals) and, with `--viewer document`, `assets/viewer-adapters/document-viewer-adapter.js`; `--example <out>` builds the staged template |
 | `scripts/check-layout-tokens.mjs` | Terminal | Spacing, layout and breakpoint values of the asset CSS and scripts against the DESIGN.md tokens |
 | `scripts/source-trace.py` | Terminal | `record` writes the source metas and "Código:" line; `diff` lists what changed in the documented paths since then |
 

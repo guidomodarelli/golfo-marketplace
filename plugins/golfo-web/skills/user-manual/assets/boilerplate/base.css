@@ -3,6 +3,12 @@
 :root{
   color-scheme:light;
   --primary:#1a1a1a;--body:#333;--muted:#555;--label:#6b6b6b;--link:#11596a;--focus-ring:#11596a;
+  --folio-ink:#192040;--folio-blue:#3645c8;--folio-rust:#a23d27;
+  --folio-green:#126553;--folio-sun:#ffca47;--folio-coral:#ff7356;
+  --folio-mint:#60d8b3;--folio-lilac:#b9b3ff;--folio-wash:#e9eaff;
+  --folio-night-sky:#14182d;--folio-night-panel:#202640;--folio-night-wash:#303858;
+  --folio-night-edge:#727fa6;--folio-night-label:#c0c7e1;--folio-night-blue:#b7c2ff;
+  --folio-night-rust:#ffa28b;
   --background:#f8f7f4;--surface-alt:#f0ede6;--surface-card:#fff;
   --border:#e0ddd6;--border-strong:#d0cdc6;--border-neutral:#ccc;--border-ink:#1a1a1a;
   --surface-dark:#1a1a2e;--on-dark:#e2e8f0;
