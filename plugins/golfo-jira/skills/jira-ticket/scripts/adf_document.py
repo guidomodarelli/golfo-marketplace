@@ -41,6 +41,7 @@ DETAILS_CLOSE = "</details>"
 # (https://developer.atlassian.com/cloud/jira/platform/apis/document/nodes/nestedExpand/).
 NESTED_EXPAND_CONTENT_TYPES = ("paragraph", "heading", "mediaGroup", "mediaSingle")
 MAX_EXPAND_DEPTH = 2
+MAX_PANELS = 2
 BARE_URL_REGEX = re.compile(r"https?://\S+")
 SMART_LINK_TYPES = ("inlineCard", "blockCard", "embedCard")
 CODE_BLOCK_TYPE = "codeBlock"
@@ -399,8 +400,15 @@ def markdown_to_nodes(markdown: str) -> list[dict[str, Any]]:
     return _blocks(markdown.splitlines())
 
 
+def _panel_count(node: dict[str, Any]) -> int:
+    return int(node["type"] == "panel") + sum(_panel_count(child) for child in node.get("content", []))
+
+
 def markdown_to_document(markdown: str) -> dict[str, Any]:
-    return document(markdown_to_nodes(markdown))
+    result = document(markdown_to_nodes(markdown))
+    if _panel_count(result) > MAX_PANELS:
+        raise AdfError(f"jira-ticket: usá como máximo {MAX_PANELS} paneles por documento")
+    return result
 
 
 # --- Markdown enriquecido → Markdown plano ----------------------------------

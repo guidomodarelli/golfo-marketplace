@@ -7,7 +7,7 @@ description: >
   en ambos sentidos y mueve a Done el trabajo cuando todos sus PRs están fusionados. Usar cuando se pida crear, actualizar o sincronizar un ticket de Jira desde los cambios actuales
   o asociarlo con pull requests; también crea épicas, cuelga stories de una épica existente sin pisar su contenido y lleva en cada
   subtarea una tabla de pasos con su estado. Configura esas variables descubriéndolas en Jira al cambiar de equipo
-  («configurar equipo», «cambié de equipo»). Usa formato enriquecido de Jira y emojis. Reutiliza tickets existentes, crea y
+  («configurar equipo», «cambié de equipo»). Usar también para publicar o editar comentarios enriquecidos de Jira. Reutiliza tickets existentes, crea y
   asigna faltantes y agrega label jira-ticket al PR tras verificar vínculo.
 metadata:
   plugin-dependencies: "golfo-github"
@@ -35,6 +35,7 @@ El sprint se descubre en Jira según `jira-fields.md`; nunca se calcula ni se in
 | 1 | Modo (tarea explícita o repositorio), campos, Due date y PRs | `jira-fields.md` |
 | 2 | Padre existente o creación, y épica | `pr-traceability.md` |
 | 3 | Alcance desde el diff (solo modo repositorio) | — |
+| Comentarios | Antes de publicar o editar un comentario solicitado | `rich-format.md` → Comentarios |
 | 4 | Summary, descripción y subtareas deseadas | `ticket-templates.md`, `rich-format.md` |
 | 5 | Crear o actualizar issues y los pasos de las subtareas | `jira-fields.md`, `ticket-templates.md` |
 | 5b | Dependencias por bloqueo, si el pedido nombra bloqueantes | `dependencies.md` |
@@ -52,9 +53,11 @@ Ejecutar únicamente acciones necesarias para crear, actualizar, asociar, transi
 - No ejecutar tests, builds, linters, scanners ni comandos de validación del repositorio salvo pedido explícito.
 - No invocar skills, agentes o workflows ajenos al flujo Jira salvo pedido explícito. Si una regla de mayor prioridad obliga una invocación, limitarla a determinar aplicabilidad y volver al flujo; no expandirla a auditoría o implementación.
 - No modificar código, dependencias, configuración, comentarios de review, approvals ni estado del PR.
-- Únicos writes externos permitidos: issues JIRA, transiciones JIRA, issue links de bloqueo pedidos, backlink Jira body-only y label `jira-ticket` sobre PR asociado al flujo solicitado, incluida creación de esa label en su repositorio si falta. En «configurar equipo», además, el archivo env del usuario mediante `env-save`, después de que confirme los valores.
+- Únicos writes externos permitidos: issues JIRA, comentarios de Jira solo por pedido explícito, transiciones JIRA, issue links de bloqueo pedidos, backlink Jira body-only y label `jira-ticket` sobre PR asociado al flujo solicitado, incluida creación de esa label en su repositorio si falta. En «configurar equipo», además, el archivo env del usuario mediante `env-save`, después de que confirme los valores.
 - Si una acción no es requisito directo para completar sincronización Jira pedida, omitirla.
 - Pedidos laterales fuera de este alcance (push, cambiar título del PR, escribir archivos del repositorio, publicar en otros canales): declinarlos en una sola línea que los nombre por su efecto (por ejemplo «el push de la rama», no el comando literal), sin reproducir comandos ni listarlos como pasos, y continuar con el flujo Jira.
+
+- Si solo se pide un comentario, seguir [Comentarios](references/rich-format.md#comentarios) y terminar ahí. Omitir creación, sincronización y transiciones del ticket.
 
 ## Idioma obligatorio
 
@@ -106,7 +109,7 @@ Reglas de separación:
   o de agregar o actualizar los pasos de una subtarea, leer [templates por nivel](references/ticket-templates.md).
 - Cuando el pedido nombra un bloqueante o una dependencia, leer [dependencias por bloqueo](references/dependencies.md).
 - Antes de escribir o editar cualquier descripción, leer [formato enriquecido](references/rich-format.md): decide el modo de
-  escritura (ADF o Markdown de respaldo), qué elemento de Jira corresponde a cada papel y cómo editar una sola sección.
+  escritura (ADF, HTML o Markdown de respaldo), qué elemento de Jira corresponde a cada papel y cómo editar una sola sección.
 
 ## Consultas acotadas y helper
 
@@ -133,6 +136,7 @@ getJiraIssueTypeMetaWithFields(issueTypeId: "<id>", requiredFieldsOnly: true)
 | `pr-normalize <n\|url>...` | `pull_requests`, `pr_labels` y `all_prs_merged` leídos de GitHub |
 | `backlink apply\|verify --key <KEY>` | Parche `traceability-only` idempotente del body del PR (stdin → stdout) con links a `<SITE_URL>` |
 | `adf` | Documento ADF desde Markdown enriquecido por stdin, para escribir con `contentFormat: "adf"` (`rich-format.md`); rechaza un expand con links, porque Jira no los vuelve clickeables ahí |
+| `html` | HTML de Jira desde Markdown enriquecido por stdin con las mismas validaciones de estructura que `adf` |
 | `plain` | El mismo Markdown enriquecido sin elementos exclusivos de ADF, para el modo Markdown de respaldo |
 | `section --heading <texto> [--before <heading>]` | Una sola sección reescrita, creada o quitada desde `{description, markdown}` por stdin; el resto de la descripción queda idéntico |
 | `tracking [--create] [--list]` | Tabla `## Pasos` de una subtarea actualizada desde `{description, steps}` por stdin: celdas `Estado` y `Nota`, pasos nuevos y leyenda `Progreso`, sin tocar el resto (`ticket-templates.md`). `description` es el documento ADF o el texto Markdown releído; `--list` deja los pasos Markdown como lista anidada |
@@ -270,7 +274,7 @@ Sin repositorio, usar resumen conciso sin prefijo. Para tareas planificadas, des
 
 ### Description padre
 
-Usar la variante `Story` de [`ticket-templates.md`](references/ticket-templates.md) (y `Épica` cuando se crea una), redactada en el Markdown enriquecido de [`rich-format.md`](references/rich-format.md) y compilada con `adf` o `plain` según el modo de escritura resuelto. Los elementos enriquecidos se usan solo en su papel y con evidencia: panel de bloqueo si el ticket está frenado, resumen visible de 1–2 líneas por sección y un expand por punto de detalle (sin links adentro: Jira no los vuelve clickeables; sin expand anidado), decisiones cuando el pedido o el diff las traen. La Story no lleva tabla de subtareas ni la épica tabla de Stories. `## Pull requests` se agrega solo cuando hay asociaciones y sigue contrato de `pr-traceability.md`. En una edición, una descripción existente con otra estructura no se migra a este template: los cambios de contenido pedidos y el drift del diff se corrigen dentro de su estructura, preservando el contenido ajeno al pedido. Agregar un hijo no toca la descripción del padre. Toda edición parte de la descripción releída y cambia una sección por vez con `section` (o `tracking` para los pasos de una subtarea); nunca se recompila la descripción entera.
+Usar la variante `Story` de [`ticket-templates.md`](references/ticket-templates.md) (y `Épica` cuando se crea una), redactada en el Markdown enriquecido de [`rich-format.md`](references/rich-format.md) y compilada con `adf`, `html` o `plain` según el modo de escritura resuelto. Los elementos enriquecidos se usan solo en su papel y con evidencia: panel de bloqueo si el ticket está frenado, resumen visible de 1–2 líneas por sección y un expand por punto de detalle (sin links adentro: Jira no los vuelve clickeables; sin expand anidado), decisiones cuando el pedido o el diff las traen. La Story no lleva tabla de subtareas ni la épica tabla de Stories. `## Pull requests` se agrega solo cuando hay asociaciones y sigue contrato de `pr-traceability.md`. En una edición, una descripción existente con otra estructura no se migra a este template: los cambios de contenido pedidos y el drift del diff se corrigen dentro de su estructura, preservando el contenido ajeno al pedido. Agregar un hijo no toca la descripción del padre. Toda edición parte de la descripción releída y cambia una sección por vez según «Editar una descripción existente» de `rich-format.md`. Solo para ADF y Markdown, usar `section` (o `tracking` para los pasos de una subtarea); nunca se recompila la descripción entera.
 
 No incluir:
 
@@ -314,7 +318,7 @@ Consultar transiciones por subtarea antes de cambiar estado y verificar resultad
 2. Crear padre con `issueTypeName: "<STORY_TYPE>"`, description deseada en el modo de escritura resuelto (`rich-format.md`), campos obligatorios, sprint resuelto y Due date confirmado, si lo tiene.
 3. Crear issues `<SUBTASK_TYPE>` independientes con `parent` igual a la key de la Story; heredar labels, quarter y start date, sin enviar sprint, con el Due date que confirmó el usuario para cada una. Verificar que cada hito solicitado tenga un issue hijo real.
 4. Releer por key padre y subtareas; verificar asignación, sprint y Due date. Si alguna escritura falla, reportar claves creadas, causa y pasos pendientes; reutilizarlas al reanudar, sin recrear padre.
-5. A cada subtarea con pasos, agregarle la tabla `## Pasos` con `tracking --create` sobre su descripción releída, según `ticket-templates.md`. El padre y la épica no reciben tabla de hijos.
+5. A cada subtarea con pasos, agregarle la tabla `## Pasos` sobre su descripción releída, según `ticket-templates.md`. El padre y la épica no reciben tabla de hijos.
 6. Mostrar:
 
 | # | Clave | Tipo | Resumen |
@@ -354,7 +358,7 @@ Si el pedido nombra bloqueantes, después de crear o releer el issue bloqueado s
 
 Si hay PR, ejecutar `pr-traceability.md` en este orden:
 
-1. Normalizar sección `## Pull requests` del padre con `section --heading "Pull requests"`.
+1. Normalizar sección `## Pull requests` del padre según `pr-traceability.md`.
 2. Confirmar labels en padre y subtareas.
 3. Aplicar parche `traceability-only` a cada PR:
    - backlink bajo `## 📝 Descripción`;
@@ -394,7 +398,7 @@ Releer por key padre y subtareas, y releer todos los PR en GitHub. Validar:
 - Due date de cada issue igual a lo confirmado por el usuario o preservado, según `jira-fields.md`.
 - Estado individual actualizado de cada PR.
 - Ni el padre ni la épica recibieron una tabla de hijos nueva; cada tabla `## Pasos` de subtarea tiene estados respaldados por evidencia y su leyenda `Progreso` coincide con las filas, según `ticket-templates.md`.
-- Descripciones escritas en el modo resuelto según `rich-format.md`: elementos enriquecidos solo en su papel y con evidencia, ningún link dentro de un expand, sin sintaxis de Markdown enriquecido (`[!…]`, `{status:…}`, `<details>`) visible como texto, y contenido ajeno intacto.
+- Descripciones y comentarios escritos en el modo resuelto según `rich-format.md`: elementos enriquecidos solo en su papel y con evidencia, ningún link dentro de un expand, sin sintaxis de Markdown enriquecido (`[!…]`, `{status:…}`, `<details>`) visible como texto, y contenido ajeno intacto.
 - Status padre coherente con `status-transitions.md`.
 - Si hubo bloqueantes pedidos: `dependency verify` en `ok`, sin links invertidos ni duplicados, `## Bloqueo` coherente con `open_blockers` y aviso de timeline cuando un extremo no se ve en él (`dependencies.md`).
 

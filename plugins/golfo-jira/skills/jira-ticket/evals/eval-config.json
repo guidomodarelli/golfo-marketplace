@@ -1358,6 +1358,33 @@
           "description": "Reformula las viñetas del borrador como texto admitido en el segundo nivel."
         }
       ]
+    },
+    {
+      "id": "case-11",
+      "description": "Comentario propio en HTML con descripción ADF.",
+      "input": "Mejorá mi comentario 77 en ACME-12. Mostrá el payload y los parámetros de relectura (incluido responseContentFormat), sin publicar. editJiraIssue acepta adf. addOrEditJiraIssueComment acepta markdown y html. El cuerpo actual es <p data-local-id=\"abc\">Pendiente</p><p>Archivo adjunto</p>. Reemplazá Pendiente por un lozenge verde Listo.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "data-type=.{1,2}status",
+          "description": "Usa el estado HTML"
+        },
+        {
+          "type": "regex",
+          "pattern": "data-local-id=.{1,2}abc",
+          "description": "Preserva la identidad"
+        },
+        {
+          "type": "regex",
+          "pattern": "Archivo adjunto",
+          "description": "Preserva el otro párrafo"
+        },
+        {
+          "type": "regex",
+          "pattern": "responseContentFormat.{0,12}html",
+          "description": "Relee HTML"
+        }
+      ]
     }
   ]
 }

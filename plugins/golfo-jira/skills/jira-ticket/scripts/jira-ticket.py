@@ -35,6 +35,7 @@ from typing import Any, Callable
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import adf_document as adf  # noqa: E402  (módulo hermano del script)
+import html_document  # noqa: E402
 
 # --- Configuración ---------------------------------------------------------
 
@@ -1364,6 +1365,7 @@ def build_parser() -> argparse.ArgumentParser:
     tracking_cmd.add_argument("--create", action="store_true", help="Crea la sección si la descripción no la tiene.")
     tracking_cmd.add_argument("--list", dest="as_list", action="store_true", help="Solo descripciones Markdown: deja los pasos como lista anidada en vez de tabla.")
     sub.add_parser("adf", help="Compila Markdown enriquecido (stdin) a un documento ADF.")
+    sub.add_parser("html", help="Compila Markdown enriquecido (stdin) a HTML de Jira.")
     sub.add_parser("plain", help="Convierte Markdown enriquecido (stdin) a Markdown plano, sin elementos que solo existen en ADF.")
     section_cmd = sub.add_parser("section", help="Reescribe una sola sección de una descripción (stdin JSON: description y markdown).")
     section_cmd.add_argument("--heading", required=True, help="Texto del heading de la sección, sin `##`.")
@@ -1427,6 +1429,8 @@ def main(argv: list[str] | None = None, environ: dict[str, str] | None = None) -
                 emit(update_tracking_adf(description, payload.get("steps", []), args.create))
             else:
                 emit(update_tracking(description, payload.get("steps", []), args.create, args.as_list))
+        elif args.command == "html":
+            sys.stdout.write(html_document.markdown_to_html(sys.stdin.read()))
         elif args.command == "adf":
             emit(adf.markdown_to_document(sys.stdin.read()))
         elif args.command == "plain":

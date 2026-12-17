@@ -1351,3 +1351,69 @@ Se conserva la moneda.
     plain = jira_ticket.adf.markdown_to_plain(markdown)
     assert plain.index("**Áreas que cambian**") < plain.index("Tarifas") < plain.index("Se conserva")
     assert plain.index("Se conserva") < plain.index("**Cobertura automática**") < plain.index("Redondeo")
+
+
+@pytest.mark.parametrize("panel", ["info", "note", "success", "warning", "error"])
+def test_html_panel(monkeypatch, capsys, panel):
+    markdown = f"> [!{panel.upper()}]\n> Prueba & control"
+    assert run_cli(monkeypatch, capsys, ["html"], markdown) == (
+        0, f'<div data-type="panel-{panel}"><p>Prueba &amp; control</p></div>', ""
+    )
+
+
+@pytest.mark.parametrize(("markdown", "expected"), [
+    ("{status:green:Listo}", '<p><span data-type="status" data-color="green">Listo</span></p>'),
+    ("{date:1969-12-31}", '<p><time datetime="1969-12-31">1969-12-31</time></p>'),
+    ("> [!DECISION]\n> - Sí", '<ul data-type="decision-list"><li data-type="decision-item" data-state="DECIDED">Sí</li></ul>'),
+    ("| A | B |\n|---|---|\n| 1 | 2 |", "<table><thead><tr><th><p>A</p></th><th><p>B</p></th></tr></thead>"
+     "<tbody><tr><td><p>1</p></td><td><p>2</p></td></tr></tbody></table>"),
+    ('**[<API>](https://example.org/?x="&y)**', '<p><strong><a href="https://example.org/?x=&quot;&amp;y">&lt;API&gt;</a></strong></p>'),
+    ("<details><summary>A & B</summary>\n\nTexto\n\n</details>", "<details><summary>A &amp; B</summary><p>Texto</p></details>"),
+])
+def test_html_element(monkeypatch, capsys, markdown, expected):
+    assert run_cli(monkeypatch, capsys, ["html"], markdown) == (0, expected, "")
+
+
+def test_html_complete_comment(monkeypatch, capsys):
+    markdown = """> [!INFO]
+> {status:blue:En curso} {date:2026-12-17}
+
+> [!DECISION]
+> - Aprobar
+
+| A | B |
+|---|---|
+| 1 | 2 |
+
+""" + NESTED_MARKDOWN
+    code, output, error = run_cli(monkeypatch, capsys, ["html"], markdown)
+    assert code == 0 and not error
+    for fragment in ('panel-info', 'data-color="blue"', '<time datetime="2026-12-17">',
+                     'data-state="DECIDED"', '<table><thead>', '<tbody>', '<details><summary>',
+                     '<details data-type="nested-expand"><summary>Transición rechazada</summary>'):
+        assert fragment in output
+
+
+@pytest.mark.parametrize("body", [
+    "[API](https://example.org)", "- lista", "```\ncode\n```", "| A | B |\n|---|---|\n| 1 | 2 |",
+    "<details><summary>Tercero</summary>\n\nTexto\n\n</details>",
+])
+def test_html_and_adf_share_expand_errors(monkeypatch, capsys, body):
+    markdown = NESTED_MARKDOWN.replace("Seis requests con 400.", body)
+    result = run_cli(monkeypatch, capsys, ["html"], markdown)
+    assert result == run_cli(monkeypatch, capsys, ["adf"], markdown)
+    assert result[:2] == (jira_ticket.EXIT_USAGE, "")
+    assert ("Tercero" if body.startswith("<details>") else "Transición rechazada") in result[2]
+
+
+@pytest.mark.parametrize("command", ["adf", "html"])
+def test_panel_limit(monkeypatch, capsys, command):
+    panel = "> [!INFO]\n> Texto\n\n"
+    assert run_cli(monkeypatch, capsys, [command], panel * 2)[0] == 0
+    code, output, error = run_cli(monkeypatch, capsys, [command], panel * 3)
+    assert code == jira_ticket.EXIT_USAGE and not output and "2 paneles" in error
+
+
+def test_html_rejects_active_link(monkeypatch, capsys):
+    code, output, error = run_cli(monkeypatch, capsys, ["html"], "[X](javascript:alert)")
+    assert code == jira_ticket.EXIT_USAGE and not output and "enlace" in error

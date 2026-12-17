@@ -2,7 +2,7 @@
 
 Leer antes de redactar o editar la descripción de una épica, una Story o una subtarea, y antes de agregar o actualizar los pasos de una subtarea. Este archivo define qué secciones lleva cada nivel. Cómo se escribe cada elemento (paneles, lozenges, expand, fechas), en qué formato se envía a Jira y cómo se edita una sección sin tocar el resto vive en [`rich-format.md`](rich-format.md); campos, labels y tipos, en [`jira-fields.md`](jira-fields.md); la sección `## Pull requests` y la concurrencia de escritura, en [`pr-traceability.md`](pr-traceability.md).
 
-Los templates están en el Markdown enriquecido de `rich-format.md`: se compilan con `adf` (modo enriquecido) o `plain` (modo Markdown), nunca se envían tal cual.
+Los templates se compilan según [Modo de escritura](rich-format.md#modo-de-escritura). Nunca enviar el Markdown enriquecido tal cual.
 
 ## Reglas comunes
 
@@ -146,9 +146,11 @@ Cambiar un estado es tocar el emoji de la línea del paso y su sub-item `Estado`
 
 ## Operaciones
 
+En HTML, usar `tracking` sobre una representación ADF solo de los pasos actuales con sus estados y notas, generada con `adf` a partir de las filas releídas. Para crear, partir de un documento vacío con `--create`. Aplicar el resultado solo a las celdas, filas y progreso que cambian, siguiendo «Editar una descripción existente» de `rich-format.md`. Nunca pasar HTML a `tracking`.
+
 La sección `## Pasos` no se redacta a mano: se calcula con `scripts/jira-ticket.py tracking`, pasando por stdin `{"description": <descripción releída de la subtarea>, "steps": [...]}` con cada paso (`title`, `state` = `done|in_progress|todo|blocked` y, opcional, `note`). `description` es el documento ADF en modo enriquecido o el texto en modo Markdown, y el helper devuelve el mismo tipo. Cambia solo las celdas `Estado` y `Nota` de los pasos que cambiaron, agrega al final los que faltan, recalcula `Progreso` y deja idéntico todo lo demás. Sin `note`, la nota actual se conserva, salvo al salir de 🚫, que vuelve a `—`. Devuelve `description`, `changed`, `added`, `updated`, `progress` y `rows_without_step` (filas cuyo paso no vino en la entrada: se conservan y se informan). Con `changed: false` no se escribe. Sin sección devuelve `section: missing` y no la crea salvo `--create`, que la agrega al final (en ADF, después de un divisor).
 
-Si el helper no puede ejecutarse, aplicar estas mismas reglas a mano en modo Markdown e informarlo.
+En modo Markdown, si el helper no puede ejecutarse, aplicar estas mismas reglas a mano en modo Markdown e informarlo.
 
 ### Crear
 
