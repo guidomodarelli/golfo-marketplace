@@ -1362,6 +1362,8 @@ def build_parser() -> argparse.ArgumentParser:
     backlink_cmd = sub.add_parser("backlink", help="Aplica o verifica el backlink PR→Jira sobre un body por stdin.")
     backlink_cmd.add_argument("action", choices=["apply", "verify"])
     backlink_cmd.add_argument("--key", required=True)
+    validate_cmd = sub.add_parser("validate-body", help="Valida el cuerpo integrado de Jira por stdin.")
+    validate_cmd.add_argument("--html", action="store_true", help="Recibe HTML en lugar de ADF.")
     tracking_cmd = sub.add_parser("tracking", help="Actualiza la tabla de pasos (`## Pasos`) de la descripción de una subtarea (stdin JSON: description y steps).")
     tracking_cmd.add_argument("--html", action="store_true", help="Actualiza una descripción HTML de Jira.")
     tracking_cmd.add_argument("--create", action="store_true", help="Crea la sección si la descripción no la tiene.")
@@ -1421,6 +1423,12 @@ def main(argv: list[str] | None = None, environ: dict[str, str] | None = None) -
                 result = verify_backlink(body, args.key, site_url)
                 emit(result)
                 return EXIT_OK if result["canonical"] else EXIT_UNRESOLVED
+        elif args.command == "validate-body":
+            if args.html:
+                html_updates.Fragment(sys.stdin.read()).validate_body()
+            else:
+                adf.validate_body(read_json_stdin())
+            emit({"valid": True})
         elif args.command == "tracking":
             payload = read_json_stdin()
             description = payload.get("description") if isinstance(payload, dict) else None

@@ -39,6 +39,7 @@ class Fragment(HTMLParser):
         self.root = Element("", 0, 0, len(source), len(source))
         self.stack = [self.root]
         self.panels = 0
+        self.expand_errors = []
         self.feed(source)
         self.close()
         if len(self.stack) != 1:
@@ -50,6 +51,9 @@ class Fragment(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         start = self.source_offset()
+        depth = sum(element.tag == "details" for element in self.stack)
+        if depth and (tag == "a" or (depth >= adf.MAX_EXPAND_DEPTH and tag in ("details", "table", "ul", "ol", "pre"))):
+            self.expand_errors.append(tag)
         end = start + len(self.get_starttag_text())
         element = Element(tag, start, end, end, end)
         self.stack[-1].children.append(element)
@@ -71,15 +75,23 @@ class Fragment(HTMLParser):
         element.end = self.source.index(">", element.close) + 1
 
     def handle_data(self, data):
+        tags = {element.tag for element in self.stack}
+        if "details" in tags and not tags.intersection({"code", "pre"}) and adf.BARE_URL_REGEX.search(data):
+            self.expand_errors.append("URL")
         for element in self.stack[1:]:
             element.text += data
+
+    def validate_body(self):
+        if self.panels > adf.MAX_PANELS:
+            raise adf.AdfError(f"jira-ticket: usá como máximo {adf.MAX_PANELS} paneles por documento")
+        if self.expand_errors:
+            raise adf.AdfError(f"jira-ticket: elemento inválido dentro del expand: {self.expand_errors[0]}")
 
     def patch(self, edits):
         result = self.source
         for start, end, replacement in sorted(edits, reverse=True):
             result = result[:start] + replacement + result[end:]
-        if Fragment(result).panels > max(self.panels, adf.MAX_PANELS):
-            raise adf.AdfError(f"jira-ticket: usá como máximo {adf.MAX_PANELS} paneles por documento")
+        Fragment(result).validate_body()
         return result
 
 

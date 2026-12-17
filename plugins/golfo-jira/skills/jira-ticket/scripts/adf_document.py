@@ -233,10 +233,10 @@ def _decision_list(lines: list[str]) -> dict[str, Any]:
     return {"type": "decisionList", "attrs": {"localId": str(uuid.uuid5(uuid.NAMESPACE_URL, "jira-ticket:decisions:" + "|".join(decisions)))}, "content": items}
 
 
-def _quote_block(lines: list[str]) -> dict[str, Any]:
+def _quote_block(lines: list[str], expand_depth: int) -> dict[str, Any]:
     callout = CALLOUT_REGEX.match(lines[0].strip()) if lines else None
     if callout is None:
-        return {"type": "blockquote", "content": _blocks(lines)}
+        return {"type": "blockquote", "content": _blocks(lines, expand_depth)}
     marker = callout.group("marker")
     body = lines[1:]
     if marker == DECISION_MARKER:
@@ -244,7 +244,7 @@ def _quote_block(lines: list[str]) -> dict[str, Any]:
     if marker not in PANEL_TYPES:
         raise AdfError(f"jira-ticket: bloque [!{marker[:ERROR_EXCERPT_LENGTH]}] desconocido; se espera {', '.join([*PANEL_TYPES, DECISION_MARKER])}")
     title = [paragraph(parse_inline(callout.group("title"), [{"type": "strong"}]))] if callout.group("title") else []
-    content = title + _blocks(body)
+    content = title + _blocks(body, expand_depth)
     if not content:
         raise AdfError(f"jira-ticket: el panel [!{marker}] no tiene contenido")
     return {"type": "panel", "attrs": {"panelType": PANEL_TYPES[marker]}, "content": content}
@@ -363,7 +363,7 @@ def _blocks(lines: list[str], expand_depth: int = 0) -> list[dict[str, Any]]:
             end = index
             while end < len(lines) and QUOTE_REGEX.match(lines[end]):
                 end += 1
-            nodes.append(_quote_block([QUOTE_REGEX.match(quoted).group("text") for quoted in lines[index:end]]))
+            nodes.append(_quote_block([QUOTE_REGEX.match(quoted).group("text") for quoted in lines[index:end]], expand_depth))
             index = end
         elif line.startswith("|") and next_line is not None and TABLE_SEPARATOR_REGEX.match(next_line.rstrip()):
             end = index + 2
@@ -406,8 +406,7 @@ def _panel_count(node: dict[str, Any]) -> int:
 
 def markdown_to_document(markdown: str) -> dict[str, Any]:
     result = document(markdown_to_nodes(markdown))
-    if _panel_count(result) > MAX_PANELS:
-        raise AdfError(f"jira-ticket: usá como máximo {MAX_PANELS} paneles por documento")
+    validate_body(result)
     return result
 
 
@@ -493,3 +492,24 @@ def replace_section(doc: dict[str, Any], heading_text: str, body: list[dict[str,
     insert_at = anchor[0] if anchor is not None else len(content)
     content[insert_at:insert_at] = section
     return result, "created"
+
+
+def validate_body(doc: dict[str, Any]) -> None:
+    """Comprueba las restricciones del cuerpo integrado antes de enviarlo a Jira."""
+    if _panel_count(ensure_document(doc)) > MAX_PANELS:
+        raise AdfError(f"jira-ticket: usá como máximo {MAX_PANELS} paneles por documento")
+
+    def visit(node, depth):
+        if node.get("type") in ("expand", "nestedExpand"):
+            title = node.get("attrs", {}).get("title", "")
+            children = node.get("content", [])
+            if depth >= MAX_EXPAND_DEPTH or node["type"] != ("nestedExpand" if depth else "expand"):
+                raise AdfError(f"jira-ticket: nivel inválido en expand '{title}'")
+            if _first_link(parse_inline(title)) or _first_link(children):
+                raise AdfError(f"jira-ticket: mover el enlace fuera del expand '{title}'")
+            _expand_node(title, children, depth)
+            depth += 1
+        for child in node.get("content", []):
+            visit(child, depth)
+
+    visit(doc, 0)

@@ -1470,3 +1470,30 @@ def test_html_tracking_adds_table_without_removing_separator(monkeypatch, capsys
     assert '<p id="progress">' in result["description"]
     assert result["description"].endswith("</table><hr><h2>Otro</h2>")
     assert not html_change(monkeypatch, capsys, command, result["description"], steps=steps)["changed"]
+
+
+@pytest.mark.parametrize("command", ["adf", "html"])
+def test_expand_in_quote_keeps_parent_depth(monkeypatch, capsys, command):
+    markdown = "<details><summary>Externo</summary>\n\n> <details><summary>Interno</summary>\n> - Lista\n> </details>\n\n</details>"
+    code, output, error = run_cli(monkeypatch, capsys, [command], markdown)
+    assert code == jira_ticket.EXIT_USAGE and not output and "Interno" in error
+
+
+@pytest.mark.parametrize("as_html", [True, False])
+def test_validate_integrated_body(monkeypatch, capsys, as_html):
+    command = ["validate-body"]
+    if as_html:
+        command.append("--html")
+        panel = '<div data-type="panel-info"><p>Info</p></div>'
+        valid = panel * 2
+        invalid = [panel * 3, '<details><summary>Detalle</summary><a href="/pr">PR</a></details>']
+    else:
+        panel = jira_ticket.adf.markdown_to_nodes("> [!INFO]\n> Info")
+        valid = json.dumps(jira_ticket.adf.document(panel * 2))
+        expand = jira_ticket.adf.markdown_to_document("<details><summary>Detalle</summary>\nTexto\n</details>")
+        expand["content"][0]["content"].append(jira_ticket.adf.paragraph([jira_ticket.adf.link_text("PR", "/pr")]))
+        invalid = [json.dumps(jira_ticket.adf.document(panel * 3)), json.dumps(expand)]
+    assert run_cli(monkeypatch, capsys, command, valid)[0] == 0
+    for body in invalid:
+        code, output, error = run_cli(monkeypatch, capsys, command, body)
+        assert code == jira_ticket.EXIT_USAGE and not output and error

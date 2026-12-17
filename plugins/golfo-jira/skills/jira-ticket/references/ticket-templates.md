@@ -12,8 +12,8 @@ Los templates se compilan según [Modo de escritura](rich-format.md#modo-de-escr
 - **Un paso no es un hito pedido.** Los hitos que el pedido nombra (`PR creado`, `PR testeado`…) siguen siendo subtareas reales de la Story. `## Pasos` desglosa el trabajo de una sola subtarea en tareas más chicas, y solo cuando el pedido, el diff o la subtarea las respaldan; no se inventan pasos.
 - **Marcadores.** Los headings de este template (`## Objetivo`, `## Problema`, `## Qué hacer`, `## Pasos`…) delimitan secciones: la skill reescribe una sección desde su heading hasta el siguiente `##` y no toca nada más. Por eso todo elemento, también un panel, vive dentro de una sección con heading.
 - **Dos niveles.** Cada sección abre con un resumen visible de 1–2 líneas; el detalle de cada punto va en su propio expand, según `Resumen y detalle` en [`rich-format.md`](rich-format.md).
-- **Secciones opcionales solo con evidencia.** `## Bloqueo`, `## Decisiones` y `## Pasos` se agregan cuando el pedido, el diff o Jira las respaldan, y `## Bloqueo` se quita cuando deja de aplicar (`section` con `markdown` vacío).
-- **Seguimiento heredado.** Una épica o Story creada con una versión anterior de la skill puede tener una tabla `## Stories` o `## Tareas`. No se actualiza ni se borra sola: se deja como está y se quita solo si el usuario lo pide (`section` con `markdown` vacío).
+- **Secciones opcionales solo con evidencia.** `## Bloqueo`, `## Decisiones` y `## Pasos` se agregan cuando el pedido, el diff o Jira las respaldan, y `## Bloqueo` se quita cuando deja de aplicar (`section` según `rich-format.md` con `markdown` vacío).
+- **Seguimiento heredado.** Una épica o Story creada con una versión anterior de la skill puede tener una tabla `## Stories` o `## Tareas`. No se actualiza ni se borra sola: se deja como está y se quita solo si el usuario lo pide (`section` según `rich-format.md` con `markdown` vacío).
 
 ## Épica
 

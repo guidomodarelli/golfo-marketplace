@@ -1386,6 +1386,11 @@
         },
         {
           "type": "regex",
+          "pattern": "(^|[^[:alpha:]])contentFormat.{0,12}html",
+          "description": "Escribe en HTML con la herramienta de comentarios."
+        },
+        {
+          "type": "regex",
           "pattern": "responseContentFormat.{0,12}html",
           "description": "Relee HTML"
         }

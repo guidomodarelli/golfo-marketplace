@@ -41,6 +41,7 @@ Elegir por operación según el schema real de cada herramienta (`createJiraIssu
 - Publicar o editar solo si el pedido lo indica expresamente. Elegir el modo con la herramienta de comentarios (`addCommentToJiraIssue` o `addOrEditJiraIssueComment` según el conector), independientemente del formato de la descripción. Confirmar que admite la operación solicitada.
 - El autor es la cuenta que escribe. Editar solo comentarios propios, por ID. Si la autoría no coincide o no hay edición disponible, avisar y detenerse sin publicar otro comentario.
 - La edición reemplaza el cuerpo entero. Releer el comentario en el formato elegido justo antes de escribir. Compilar solo el fragmento pedido, integrarlo en el cuerpo original y conservar media, menciones, atributos como `data-local-id` y demás nodos ajenos. Ante cambios concurrentes, reaplicar sobre la última lectura si es inequívoco. Si hay conflicto, detenerse.
+- Para un cambio en línea, insertar solo los hijos del párrafo compilado dentro del párrafo original. Mantener su etiqueta y atributos. Antes de enviar, pasar el cuerpo integrado por `jira-ticket.py validate-body` (ADF) o `jira-ticket.py validate-body --html` (HTML). Corregir cualquier error antes del envío.
 - Verificar en el cuerpo final el mismo máximo de dos paneles por comentario y los enlaces fuera de ambos niveles de expand. Releer por ID y comprobar el resultado.
 
 ## Un elemento por papel
