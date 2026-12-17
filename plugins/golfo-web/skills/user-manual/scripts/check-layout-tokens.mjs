@@ -17,14 +17,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DESIGN_PATH } from './build-manual.mjs';
 
 const SKILL_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DEFAULT_DESIGN_PATH = path.join(SKILL_DIR, 'DESIGN.md');
 const DEFAULT_FILES = [
 	path.join(SKILL_DIR, 'assets', 'boilerplate', 'base.css'),
 	path.join(SKILL_DIR, 'assets', 'boilerplate', 'navigation.js'),
 	path.join(SKILL_DIR, 'assets', 'boilerplate', 'reader.css'),
 	path.join(SKILL_DIR, 'assets', 'boilerplate', 'reader.js'),
+	path.join(SKILL_DIR, 'assets', 'boilerplate', 'syntax.js'),
 	path.join(SKILL_DIR, 'assets', 'staged-reading', 'staged-reading.css'),
 	path.join(SKILL_DIR, 'assets', 'staged-reading', 'staged-reading.js'),
 ];
@@ -75,7 +76,7 @@ export const checkSource = (source, tokens, fileName) => {
 };
 
 const parseArguments = (argv) => {
-	const options = { design: DEFAULT_DESIGN_PATH, files: [] };
+	const options = { design: DESIGN_PATH, files: [] };
 	for (let index = 0; index < argv.length; index += 1) {
 		if (argv[index] === '--design') options.design = argv[(index += 1)];
 		else options.files.push(argv[index]);

@@ -26,20 +26,25 @@ const listen = (routes) => new Promise((resolve) => {
 	server.listen(0, LOOPBACK_HOST, () => resolve({ server, origin: `http://${LOOPBACK_HOST}:${server.address().port}` }));
 });
 
-/** Builds both forms of the bilingual reader with their original inline scripts.
+/** Builds the bilingual examples with their original inline scripts.
  * @param {string} linear - Standalone linear manual produced by the public builder.
- * @returns {{manual: string, menu: string}} Fixtures with the same translation table and language switch.
+ * @param {string} staged - Manual with stages and an optional menu link.
+ * @returns {{manual: string, stages: string, menu: string}} Fixtures with the same translation table and language switch.
  */
-const translatedExamples = (linear) => {
+const translatedExamples = (linear, staged) => {
 	const marker = (name) => MANUAL_SCRIPTS.find((script) => script.name === name).marker;
 	const controls = `<div class="lang-switch" role="radiogroup" aria-label="Idioma">
 		<button type="button" role="radio" data-lang="es" lang="es" aria-checked="true">Español</button>
 		<button type="button" role="radio" data-lang="pt" lang="pt-BR" aria-checked="false">Português</button>
 	</div>`;
-	const translations = `<script type="application/json" id="heritage-translations">{"pt":{"htmlLang":"pt-BR","document":{"Límites":"Limites de uso"}}}</script>
+	const translations = `<script type="application/json" id="heritage-translations">{"pt":{"htmlLang":"pt-BR","document":{"Límites":"Limites de uso","Ir al menú":"Ir ao menu"}}}</script>
 	<script>\n${marker('language')}\n</script>`;
+	const translate = (manual, link = '') => refreshManual(manual
+		.replace('<body>', () => '<body>' + link + controls)
+		.replace('</footer>', () => '</footer>' + translations));
 	return {
-		manual: refreshManual(linear.replace('<body>', () => '<body>' + controls).replace('</footer>', () => '</footer>' + translations)),
+		manual: translate(linear),
+		stages: translate(staged, '<a class="menu-back" href="/menu.html"><span aria-hidden="true">←</span> Ir al menú</a>'),
 		menu: refreshManual(`<!DOCTYPE html><html lang="es"><head><meta name="heritage:kind" content="menu"></head>
 			<body>${controls}<h1>Límites</h1>${translations}<script>\n${marker('document links')}\n</script></body></html>`),
 	};
@@ -53,9 +58,10 @@ export const startManualServers = async () => {
 	const embedded = buildExample({ viewer: 'document' }).replace(/<meta name="heritage:share-url" content="[^"]*">/, `<meta name="heritage:share-url" content="${PUBLIC_VIEW_URL}">`);
 	const viewerTemplate = fs.readFileSync(VIEWER_TEMPLATE_PATH, 'utf8');
 	const viewer = (manualSource) => viewerTemplate.replace('{{MANUAL_SRC}}', manualSource);
-	const bilingual = translatedExamples(linear);
+	const bilingual = translatedExamples(linear, staged);
 	const manualRoutes = {
 		'/bilingual.html': bilingual.manual,
+		'/bilingual-stages.html': bilingual.stages,
 		'/menu.html': bilingual.menu,
 		'/manual.html': staged,
 		'/linear.html': linear,

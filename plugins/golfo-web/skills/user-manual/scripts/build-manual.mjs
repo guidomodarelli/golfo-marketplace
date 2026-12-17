@@ -27,6 +27,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SKILL_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+/** Shared editorial reference shipped at the plugin level. */
+export const DESIGN_PATH = path.join(SKILL_DIR, '..', '..', 'references', 'DESIGN.md');
 const BOILERPLATE_DIR = path.join(SKILL_DIR, 'assets', 'boilerplate');
 export const SKELETON_PATH = path.join(BOILERPLATE_DIR, 'skeleton.html');
 export const BASE_STYLE_PATH = path.join(BOILERPLATE_DIR, 'base.css');
@@ -42,7 +44,6 @@ const NAVIGATION_SCRIPT_PLACEHOLDER = '// heritage:navigation-script';
 const STAGED_MODE_META = /<meta name="heritage:reading-mode" content="stages">/;
 const BLOCK_START = (name) => `<!-- heritage:${name}:start -->`;
 const BLOCK_END = (name) => `<!-- heritage:${name}:end -->`;
-const DESIGN_PATH = path.join(SKILL_DIR, 'DESIGN.md');
 const READER_STYLE_BLOCK = 'reader-style';
 const READER_BLOCK = 'reader';
 const STAGED_STYLE_BLOCK = 'staged-reading-style';
@@ -111,7 +112,7 @@ const readerBlocks = (html) => {
 		.filter(([, name]) => !declared.has(name)).map(([declaration]) => declaration);
 	const fallback = missing.length ? `:root{${missing.join('')}}\n` : '';
 	const style = readText(path.join(BOILERPLATE_DIR, 'reader.css')).trim();
-	const script = readText(path.join(BOILERPLATE_DIR, 'reader.js')).trim();
+	const script = ['syntax.js', 'reader.js'].map((file) => readText(path.join(BOILERPLATE_DIR, file)).trim()).join('\n');
 	return {
 		style: block(READER_STYLE_BLOCK, `<style>\n${fallback}${style}\n</style>`),
 		body: block(READER_BLOCK, `${markup.trim()}\n<script>\n${script}\n</script>`),

@@ -377,7 +377,7 @@ Durante una tarea, corré solo lo que cubre el cambio y dejá la suite completa 
 | Hook de respuestas de PR de `golfo-github` (`plugins/golfo-github/hooks/**`) o los templates de `codex-comment-closeout` e `inline-thread-autofix` | `pnpm run test:pr-reply-hook` |
 | Lanzador o kit de terminal de `vivid-visual-output` (`plugins/golfo-engineering/skills/vivid-visual-output/scripts/launcher/**` o `scripts/terminal/**`) | `pnpm run test:vivid-launcher` |
 | Un archivo de `shared/`, `shared/shared-files.json`, un link entre skills o `metadata.plugin-dependencies` | `pnpm sync-shared-files --check`, `pnpm check-plugin-boundaries` y `bash scripts/run-bats.sh tests/sync-shared-files.bats tests/check-plugin-boundaries.bats` |
-| `user-manual`: navegación de `DESIGN.md`, `scripts/check-*`, `build-manual.mjs` o `assets/` | `pnpm run test:user-manual` (con Playwright para la suite de navegador) y, si se tocó la paleta, `bash scripts/run-bats.sh plugins/golfo-web/skills/user-manual/tests/check-design-tokens.bats` |
+| `user-manual` y [Heritage Spec](plugins/golfo-web/references/DESIGN.md): navegación, `scripts/check-*`, `build-manual.mjs` o `assets/` | `pnpm run test:user-manual` (con Playwright para la suite de navegador) y, si se tocó la paleta, `bash scripts/run-bats.sh plugins/golfo-web/skills/user-manual/tests/check-design-tokens.bats` |
 | `pr-flow-graph`: el modelo de flujo, `scripts/` o `assets/flow-graph-template.html` | `pnpm run test:pr-flow-graph` (con Playwright para la suite de navegador) |
 | Medidor de `ui-interaction-efficiency` (`scripts/interaction-recorder.js`) | `pnpm run test:ui-interaction-efficiency` (con Playwright) |
 | Emojis de `vivid-visual-output` (`scripts/emoji/`) | `pnpm run test:vivid-emoji` |

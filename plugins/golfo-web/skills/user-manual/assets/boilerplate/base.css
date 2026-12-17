@@ -6,9 +6,9 @@
   --folio-ink:#192040;--folio-blue:#3645c8;--folio-rust:#a23d27;
   --folio-green:#126553;--folio-sun:#ffca47;--folio-coral:#ff7356;
   --folio-mint:#60d8b3;--folio-lilac:#b9b3ff;--folio-wash:#e9eaff;
-  --folio-night-sky:#14182d;--folio-night-panel:#202640;--folio-night-wash:#303858;
-  --folio-night-edge:#727fa6;--folio-night-label:#c0c7e1;--folio-night-blue:#b7c2ff;
-  --folio-night-rust:#ffa28b;
+  --folio-night-paper:#1b1a18;--folio-night-card:#262521;--folio-night-selection:#393630;
+  --folio-night-border:#827e74;--folio-night-muted:#cbc6bb;--folio-night-blue:#b7c2ff;
+  --folio-night-text:#f7f5ee;--folio-night-rust:#ffa28b;
   --background:#f8f7f4;--surface-alt:#f0ede6;--surface-card:#fff;
   --border:#e0ddd6;--border-strong:#d0cdc6;--border-neutral:#ccc;--border-ink:#1a1a1a;
   --surface-dark:#1a1a2e;--on-dark:#e2e8f0;
@@ -179,11 +179,6 @@ code{font-family:var(--mono);background:var(--surface-alt);color:var(--primary);
 .glossary-mentions a{display:inline-block;min-width:16px;padding:0 2px;color:var(--link);text-align:center;text-decoration:none;border-radius:4px;}
 .glossary-mentions a:hover{text-decoration:underline;}
 .glossary-mentions a:focus-visible{outline:2px solid var(--focus-ring);outline-offset:1px;}
-/* Destino de un salto del glosario (término ↔ mención): late como un punto, sin fondo. */
-/* Se aplica antes de centrar: el término no cambia de lugar al empezar a latir. */
-.term.is-text-revealed{display:inline-block;}
-dt.is-text-pulsing{transform-origin:left center;}
-dt.is-text-revealed{width:fit-content;}
 /* Lugar al pie para centrar destinos del final (el glosario); lo agrega y lo achica el script. */
 .scroll-spacer{pointer-events:none;}
 .hotspot-stage{position:relative;}
@@ -290,14 +285,12 @@ dt.is-text-revealed{width:fit-content;}
   @keyframes heritage-rise{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:none;}}
   /* Latido de destino: `scale` (no `transform`) para no pisar el translate que centra el punto. */
   .is-pulsing{animation:heritage-pulse calc(var(--motion-duration-base) * 2) var(--motion-easing-standard) 3;}
-  .is-text-pulsing{animation:heritage-text-pulse calc(var(--motion-duration-base) * 2) var(--motion-easing-standard) 3;}
   /* Gesto de toque: se repite mientras el puntero sigue sobre el paso; el índice baja y destella. */
   .step-item[data-hotspot]:hover .tap-hand{animation:heritage-tap-press calc(var(--motion-duration-base) * 3) var(--motion-easing-standard) infinite;}
   .step-item[data-hotspot]:hover .tap-hand-rays{animation:heritage-tap-rays calc(var(--motion-duration-base) * 3) var(--motion-easing-standard) infinite;}
   @keyframes heritage-tap-press{0%,60%,100%{translate:0 0;}30%{translate:-2px -2px;}}
   @keyframes heritage-tap-rays{0%,20%{opacity:0;}35%{opacity:1;}70%,100%{opacity:0;}}
   @keyframes heritage-pulse{0%,100%{scale:1;}50%{scale:1.25;}}
-  @keyframes heritage-text-pulse{0%,100%{scale:1;}50%{scale:1.08;}}
 }
 @media (max-width:719px){
   .lang-switch{top:12px;right:16px;}

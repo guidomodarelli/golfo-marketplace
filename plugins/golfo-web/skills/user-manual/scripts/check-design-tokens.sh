@@ -9,7 +9,7 @@ set -euo pipefail
 
 SCRIPT_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SCRIPT_DIRECTORY
-readonly DEFAULT_DESIGN_FILE="${SCRIPT_DIRECTORY}/../DESIGN.md"
+readonly DEFAULT_DESIGN_FILE="${SCRIPT_DIRECTORY}/../../../references/DESIGN.md"
 readonly DEFAULT_STYLE_FILE="${SCRIPT_DIRECTORY}/../assets/boilerplate/base.css"
 readonly EXIT_INVALID_INPUT=2
 

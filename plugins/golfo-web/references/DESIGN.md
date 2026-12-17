@@ -13,7 +13,7 @@ colors:
   label:             "#6B6B6B"   # Metadatos y etiquetas secundarias (≥4.5:1 en todas las superficies)
   link:              "#11596A"   # Links en prosa (mismo tono que info-text)
   focus-ring:        "#11596A"   # Outline de :focus-visible (≥3:1 sobre cualquier superficie clara)
-  # Portada, navegación y buscador. Sol, coral, menta y lila son tintas de ilustración.
+  # Ilustración y pequeños acentos de orientación. La barra y el buscador usan los neutros.
   folio-ink:         "#192040"
   folio-blue:        "#3645C8"
   folio-rust:        "#A23D27"
@@ -23,12 +23,13 @@ colors:
   folio-mint:        "#60D8B3"
   folio-lilac:       "#B9B3FF"
   folio-wash:        "#E9EAFF"
-  # Lectura nocturna. Las tintas semánticas claras se reutilizan sobre superficies oscuras.
-  folio-night-sky:   "#14182D"
-  folio-night-panel: "#202640"
-  folio-night-wash:  "#303858"
-  folio-night-edge:  "#727FA6"
-  folio-night-label: "#C0C7E1"
+  # Papel y tinta de noche. Los fondos conservan el matiz cálido del papel de día.
+  folio-night-paper:   "#1B1A18"
+  folio-night-card: "#262521"
+  folio-night-selection: "#393630"
+  folio-night-border: "#827E74"
+  folio-night-muted: "#CBC6BB"
+  folio-night-text:  "#F7F5EE"
   folio-night-blue:  "#B7C2FF"
   folio-night-rust:  "#FFA28B"
   # Superficies neutras
@@ -100,6 +101,21 @@ typography:
     fontSize: 28px
     fontWeight: 600
     lineHeight: 1.2
+  stage-title:
+    fontFamily: DM Sans
+    fontSize: clamp(1.875rem, 3vw, 2.25rem)
+    fontWeight: 600
+    lineHeight: 1.2
+  chapter-title:
+    fontFamily: DM Sans
+    fontSize: clamp(1.5rem, 2.4vw, 1.75rem)
+    fontWeight: 600
+    lineHeight: 1.25
+  chapter-section-title:
+    fontFamily: DM Sans
+    fontSize: clamp(1.25rem, 1.8vw, 1.375rem)
+    fontWeight: 600
+    lineHeight: 1.3
   section-num:
     fontFamily: DM Mono
     fontSize: 11px
@@ -247,13 +263,18 @@ components:
 
   # —— Portada interactiva (en pantalla, sobre la cabecera base)
   folio-cover:
-    textColor:       "{colors.folio-ink}"
+    textColor:       "{colors.primary}"
     accentColor:     "{colors.folio-blue}"
     typography:      "{typography.folio-title}"
+  folio-tools:
+    backgroundColor: "{colors.surface-card}"
+    textColor:       "{colors.primary}"
+    borderColor:     "{colors.border}"
+    padding:         "8px 24px"
   folio-palette:
     backgroundColor: "{colors.surface-card}"
-    textColor:       "{colors.folio-ink}"
-    selectedColor:   "{colors.folio-wash}"
+    textColor:       "{colors.primary}"
+    selectedColor:   "{colors.surface-alt}"
     width:           "{layout.palette-width}"
   # —— Cabecera de base, también para papel
   doc-header:
@@ -296,10 +317,10 @@ components:
     padding:         "0"
     # margin-bottom: 40px; elemento: <section>
   section-num:
-    textColor:       "{colors.folio-blue}"
+    textColor:       "{colors.label}"
     typography:      "{typography.section-num}"
   section-title:
-    textColor:       "{colors.folio-ink}"
+    textColor:       "{colors.primary}"
     typography:      "{typography.section-title}"
     # En pantalla el filete acompaña al número. En papel va debajo del <h2>.
 
@@ -311,12 +332,12 @@ components:
     textColor:       "{colors.label}"
     typography:      "{typography.doc-label}"
   toc-item:
-    textColor:       "{colors.folio-ink}"
+    textColor:       "{colors.primary}"
     typography:      "{typography.toc-item}"
     padding:         "8px 0"
     # Fila con flecha de destino. El foco conserva su contorno.
   toc-num:
-    textColor:       "{colors.folio-blue}"
+    textColor:       "{colors.label}"
     typography:      "{typography.section-num}"
     # mismo número que el section-num de destino
 
@@ -403,14 +424,14 @@ components:
 
   # —— Steps (proceso numerado con línea conectora)
   step-circle:
-    backgroundColor: "{colors.folio-blue}"
+    backgroundColor: "{colors.primary}"
     textColor:       "{colors.surface-card}"
     typography:      "{typography.step-num}"
     rounded:         "{rounded.full}"
     width:           "32px"
     height:          "32px"
   step-label:
-    textColor:       "{colors.folio-ink}"
+    textColor:       "{colors.primary}"
     typography:      "{typography.step-label}"
   step-desc:
     textColor:       "{colors.muted}"
@@ -514,7 +535,7 @@ components:
 
   # —— Botón "Inicio" (volver al inicio, flotante)
   back-to-top:
-    backgroundColor: "{colors.surface-dark}"
+    backgroundColor: "{colors.primary}"
     textColor:       "{colors.surface-card}"
     typography:      "{typography.back-to-top}"
     rounded:         "{rounded.full}"
@@ -556,12 +577,13 @@ components:
 
   # —— Píldora de sección + índice en hoja inferior (todos los anchos)
   section-pill:
-    backgroundColor: "{colors.folio-ink}"
-    textColor:       "{colors.surface-card}"
+    backgroundColor: "{colors.surface-card}"
+    textColor:       "{colors.primary}"
+    borderColor:     "{colors.border-strong}"
     typography:      "{typography.toc-item}"
     rounded:         "{rounded.full}"
     padding:         "8px 16px"
-    # Abajo a la izquierda, junto a la lupa, con 24px de margen (16px en móvil).
+    # Abajo a la izquierda, con 24px de margen (16px en móvil).
   toc-sheet:
     backgroundColor: "{colors.surface-card}"
     padding:         "20px 24px 24px"
@@ -569,9 +591,14 @@ components:
 
   # —— Copiar enlace a una sección
   section-link:
-    textColor:       "{colors.link}"
+    textColor:       "{colors.muted}"
     typography:      "{typography.doc-meta}"
-    # dentro del section-num; visible al pasar por la sección, al enfocarlo y en pantallas táctiles
+    # Dentro de section-num y siempre visible, con el mismo gesto que en los bloques de código.
+  copy-toast:
+    backgroundColor: "{colors.primary}"
+    textColor:       "{colors.surface-card}"
+    rounded:         "{rounded.lg}"
+    padding:         "12px 16px"
 
   # —— Glosario
   term:
@@ -613,13 +640,25 @@ components:
 
 **Manuales · Especificaciones · Guías de operación**
 
-[Portada](#portada-y-herramientas-de-lectura) · [Buscador](#buscador-de-secciones-y-acciones) · [Color](#colors) · [Tipografía](#typography) · [Página](#layout) · [Movimiento](#motion) · [Componentes](#components) · [Implementación](#implementación) · [Verificación](#checklist-de-conformidad)
+[Portada](#portada-y-herramientas-de-lectura) · [Navegación](#barra-de-navegación) · [Buscador](#buscador-de-secciones-y-acciones) · [Color](#colors) · [Tipografía](#typography) · [Página](#layout) · [Movimiento](#motion) · [Componentes](#components) · [Implementación](#implementación) · [Verificación](#checklist-de-conformidad)
+
+## Cómo usar esta guía
+
+Heritage Spec es la referencia visual de `golfo-web`. Para aplicar el estilo a otro documento
+podés usar este archivo por sí solo. Tomá los tokens del encabezado YAML, elegí la
+[composición](#componer-una-página) y usá los [componentes](#components) que necesites.
+Los ejemplos de código, el índice y la navegación por etapas son opcionales según el documento.
+
+Desde un `SKILL.md` de este plugin, enlazá `../../references/DESIGN.md`. Para consultar la guía
+directamente en el repositorio usá `plugins/golfo-web/references/DESIGN.md`.
+La [implementación de referencia](#implementación) para manuales HTML vive en `skills/user-manual/`
+dentro del plugin. Las rutas `assets/` y `scripts/` de esta guía son relativas a esa carpeta.
 
 ## Overview
 
 La página tiene tres niveles de lectura. El titular identifica la tarea, la numeración
 permite recorrerla a saltos y la prosa sostiene la lectura continua. La tinta oscura
-sobre papel caliza conserva el contraste. El cobalto señala las acciones de lectura. El azul petróleo identifica los enlaces de la prosa.
+sobre papel caliza conserva el contraste. Reservá el cobalto para trazos de progreso, marcas de posición y detalles de la ilustración. El azul petróleo identifica los enlaces de la prosa.
 
 ### Portada y herramientas de lectura
 
@@ -629,7 +668,7 @@ y la cinta del señalador comparten silueta. La numeración y el menú de etapas
 colores de las páginas. El color de una etapa indica posición, nunca éxito o error.
 
 - **Portada.** A partir de 36rem de ancho de la cabecera, reservá el 64 % para el título,
-  bajada, metadatos y búsqueda. El libro ocupa el 33 % junto a un 3 % de aire. En una columna
+  bajada y metadatos. El libro ocupa el 33 % junto a un 3 % de aire. En una columna
   angosta, el libro se reduce junto a la etiqueta y el título recupera el ancho. El lector
   llega al contenido sin pasar por una pantalla de bienvenida.
 - **Exploración.** Cada etapa tiene un lugar en un recorrido vertical. El número relleno, el
@@ -638,12 +677,28 @@ colores de las páginas. El color de una etapa indica posición, nunca éxito o 
   hacia el destino. Se conserva la numeración del documento.
 - **Posición.** El trazo superior sigue el desplazamiento en el contenido visible. Al cambiar de
   etapa se vuelve a medir. No certifica lectura. La [píldora](#píldora-de-sección) sigue abriendo
-  el índice. A su derecha, una lupa abre la misma búsqueda que la portada, incluso con el título
-  fuera de pantalla.
+  el índice desde cualquier altura.
 - **Señalador.** El botón de cinta junto a «Copiar enlace» marca una sección por vez. Otra
   pulsación la desmarca. La marca viaja entre etapas y cambia de idioma con el título. Al abrir
   el buscador, «Volver a mi marca» queda primero. El relleno de la cinta, su estado pulsado y
   un anuncio confirman el cambio. La marca y el tamaño de lectura duran hasta recargar la página.
+
+### Barra de navegación
+
+En los manuales HTML, una sola barra fija reúne el índice, la búsqueda y el tema.
+Usá `surface-card`, tinta `primary` y un borde inferior `border`. Debajo, un trazo
+de 2px indica el avance. La portada empieza 32px después de la barra, o 24px en móvil.
+Medí su alto al cambiar de idioma, tamaño o ancho y dejá los destinos de navegación
+16px por debajo de su borde inferior.
+
+- Alineá «Índice» con la columna y dejá a la derecha el buscador y el cambio de tema.
+  El buscador usa fondo `background`, borde `border-strong` y texto `muted`. Al enfocar,
+  usá tinta neutra y superficie `surface-alt`. En el diálogo, la fila elegida muestra ↵.
+- Integrá «Ir al menú» y el selector de idioma si existen. Por debajo de 820px reservá
+  una fila para ambos. En lectura por etapas, mostrá el estado y «Etapas» en lugar
+  de «Índice» y reducí el buscador a una lupa de 44px con nombre accesible.
+- Dejá la píldora de sección y «Inicio» en las esquinas inferiores. El buscador tiene
+  un único disparador visible. Al imprimir, ocultá toda la navegación.
 
 ### Buscador de secciones y acciones
 
@@ -699,16 +754,30 @@ y no se presentan controles inertes. El menú de manuales conserva su pantalla �
     </g>
     <path fill="var(--surface-card)" d="M104 98q3 18 16 22-11 1-10 16-4-17-17-22 12 1 11-16"/>
   </svg>
-  <button class="folio-search" type="button" aria-haspopup="dialog" aria-controls="folio-palette" aria-keyshortcuts="Meta+k Control+k">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-    <span></span><kbd aria-hidden="true"></kbd>
-  </button>
-  <button class="folio-theme" type="button">
-    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path class="folio-dark" d="M20.6 14.5A9 9 0 0 1 9.5 3.4a9 9 0 1 0 11.1 11.1Z"/>
-      <g class="folio-day"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
-    </svg>
-  </button>
+  <nav class="folio-tools" data-heritage-offset>
+    <div class="folio-bar">
+      <div class="folio-links"></div>
+      <div class="folio-controls">
+        <button class="folio-index" type="button" aria-keyshortcuts="Alt+i">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11"/>
+          </svg>
+          <span></span>
+        </button>
+        <button class="folio-search" type="button" aria-haspopup="dialog" aria-controls="folio-palette" aria-keyshortcuts="Meta+k Control+k">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <span></span><kbd aria-hidden="true"></kbd>
+        </button>
+        <button class="folio-theme" type="button">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path class="folio-dark" d="M20.6 14.5A9 9 0 0 1 9.5 3.4a9 9 0 1 0 11.1 11.1Z"/>
+            <g class="folio-day"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+          </svg>
+        </button>
+      </div>
+    </div>
+    <div class="folio-progress" aria-hidden="true"></div>
+  </nav>
   <button class="folio-bookmark" type="button" aria-pressed="false">
     <svg width="18" height="20" viewBox="0 0 18 20" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h12v16l-6-4-6 4z"/></svg>
   </button>
@@ -753,11 +822,11 @@ el lector. Si repite el título, reescribila. Dejá que el navegador equilibre l
 ### Lectura nocturna
 
 El manual comienza en papel claro. La luna junto al buscador y la acción «Modo noche»
-cambian el ambiente a tinta azul oscura. El sol del libro se convierte en luna creciente cuando un disco de tinta lo cubre en parte.
+cambian el papel a carbón cálido. El sol del libro se convierte en luna creciente cuando un disco de tinta lo cubre en parte.
 El botón pasa a mostrar un sol y la acción «Modo día». El cambio dura hasta recargar.
 
-- Usá `folio-night-sky` como papel, `folio-night-panel` para el buscador y `folio-night-wash`
-  para la selección. Los enlaces pasan a celeste, el foco a amarillo y los títulos a tinta clara.
+- Usá `folio-night-paper` como papel, `folio-night-card` para el buscador y `folio-night-selection`
+  para la selección. Los enlaces pasan a menta, el foco general a amarillo y los títulos a tinta clara.
 - Conservá los colores de la aplicación capturada y del código. Nunca inviertas una página
   completa con un filtro. En [impresión](#impresión) recuperá los colores de día sobre blanco,
   con las secciones completas y sin controles ni ilustración.
@@ -768,13 +837,12 @@ En pantalla, la guía combina tres familias con funciones distintas.
 
 | Función | Durante el día | Durante la noche |
 | --- | --- | --- |
-| Leer | Papel caliza y tinta `folio-ink` en títulos | Papel `folio-night-sky` y tinta clara |
-| Orientarse | `folio-blue` para buscar y numerar. `folio-rust` y `folio-green` alternan en las etapas. | `folio-night-blue`, `folio-night-rust` y `folio-mint` sobre fondo oscuro |
+| Leer | Papel caliza y tinta `primary` en títulos | Papel `folio-night-paper` y tinta clara |
+| Orientarse | `folio-blue` en la línea de progreso. `folio-rust` y `folio-green` alternan en las etapas. | `folio-night-blue`, `folio-night-rust` y `folio-mint` sobre fondo oscuro |
 | Interpretar un estado | Las cuatro familias [semánticas](#acentos-semánticos) | El mismo significado, con texto luminoso sobre el panel oscuro |
 
 Reservá los colores más vivos para la ilustración, la cinta, los resaltados y los detalles
-sobre tinta oscura. Al enfocar o apuntar la píldora, el número toma el color de su título
-para conservar el contraste. Todo color sale del front matter.
+sobre tinta oscura. Todo color sale del front matter.
 
 El front matter es la **fuente de verdad**. El `:root` de `assets/boilerplate/base.css` declara
 una variable CSS por token, con el mismo nombre (`label` → `--label`) y el
@@ -798,8 +866,8 @@ Falla (exit `1`) si falta una variable, sobra una o un valor no coincide.
 
 - **background (`#F8F7F4`)** — Limestone cálido. Reemplaza el blanco puro para suavizar la lectura.
 - **surface-alt (`#F0EDE6`)** — Beige cálido para headers de tabla, code inline, badges neutros. Diferencia sutil del fondo.
-- **surface-card (`#FFFFFF`)** — Único uso del blanco puro: dentro de mockups, example boxes y accordions que necesitan destacarse como "pieza encajada" sobre el fondo.
-- **surface-dark (`#1A1A2E`)** — Tinta nocturna para code blocks y step circles. Único elemento muy oscuro de la página: por eso ancla la mirada cuando aparece.
+- **surface-card (`#FFFFFF`)** — Papel blanco en la barra, la píldora, el buscador abierto, las capturas y los ejemplos.
+- **surface-dark (`#1A1A2E`)** — Superficie oscura de código en la presentación de base.
 
 ### Acentos semánticos
 
@@ -883,7 +951,7 @@ Si es un identificador, número, label, código o estado, va en **DM Mono**.
 ### Página
 
 - Ancho máximo: **`860px`**, centrado horizontalmente.
-- Padding del body: **`48px`** arriba, **`24px`** a los lados, **`80px`** abajo.
+- Padding base sin [barra de navegación](#barra-de-navegación): **`48px`** arriba, **`24px`** a los lados, **`80px`** abajo.
 - Fondo `{colors.background}` sólido (no gradientes).
 - En mobile (`<720px`) el padding lateral baja a `16px` y las tablas scrollean horizontalmente dentro de `.table-wrap`; el titular se adapta al ancho. Nunca debe haber scroll horizontal de la página.
 - Toda media query de ancho usa un token `breakpoints` (`min-width: <token>` o `max-width: <token> - 1px`), y toda medida de layout que no está en `spacing` tiene nombre en `layout`. `node scripts/check-layout-tokens.mjs` lo verifica.
@@ -937,7 +1005,10 @@ Volver a correrlo actualiza los bloques incrustados. El marcado:
   nuevo se agrega en un solo lugar.
 
 - Mantener las secciones originales, sus IDs y su orden. Una etapa visible por vez y
-  opción **«Ver todo»**; cambiar de etapa no recrea nodos ni reinicia simuladores.
+  opción **«Ver todo»**. Cambiar de etapa conserva los nodos y los simuladores.
+  Dale a «Ver todo» 12px de espacio lateral y al menos 44px de alto. Al seleccionarlo,
+  aparece una tilde a la derecha. Dibujá el contorno de teclado 2px hacia adentro
+  para que el menú desplazable lo muestre completo.
 - Usar un único modelo de etapas y secciones para menú, mapa, hoja de índice y enlaces.
   El índice completo incluye también las secciones de etapas ocultas. El mapa representa
   las visibles; cualquier salto a una oculta activa su etapa **antes** de medir o scrollear.
@@ -946,7 +1017,7 @@ Volver a correrlo actualiza los bloques incrustados. El marcado:
   para el menú y `32px` de separación; reservar también espacio para el mapa. El mapa
   conserva su breakpoint `rail`: ocultarlo cuando no haya margen, no forzar su aparición
   desde el breakpoint del menú. Nunca superponer navegación y contenido.
-- Por debajo de `820px`, reemplazar el menú fijo por una barra sticky compacta con
+- Por debajo de `820px`, integrar el selector en la [barra de navegación](#barra-de-navegación) con
   «etapa actual / total · título» y botón **«Etapas»**. El listado no se despliega en el
   flujo superior: abre un sidebar modal desde la **derecha**, de hasta `340px` de ancho
   y como máximo `calc(100vw - 32px)`, con scroll propio y fondo atenuado.
@@ -977,9 +1048,21 @@ Volver a correrlo actualiza los bloques incrustados. El marcado:
   de ambos con `text-wrap: balance`.
 - La bajada ocupa hasta 64ch y los párrafos directos de sección hasta 72ch. Las tablas y
   capturas aprovechan la columna completa. Alineá todos estos bloques por la izquierda.
-- El título de etapa mide entre 1,875 y 2,25 rem, con el acento de la etapa en su etiqueta.
-  La barra compacta aporta el filete en móvil. La recapitulación se separa del texto con
-  una línea fina y conserva el mismo fondo.
+La escala acompaña la estructura que anuncia el lector de pantalla. El título de la página
+es el único nivel 1. Usá estos tamaños de referencia con la raíz de 16px.
+
+| Nivel | Bloque | Móvil | Escritorio | Señal de inicio |
+| --- | --- | ---: | ---: | --- |
+| 2 | Etapa | 30px | 36px | Trazo de color, número, objetivo y duración |
+| 3 | Capítulo | 24px | 28px | Etiqueta en mono y duración en la misma línea |
+| 4 | Sección del capítulo | 20px | 22px | Número, filete fino, copia y señalador |
+
+- Entre capítulos dejá 56px antes del filete y 24px después. Acercá el título de capítulo a su
+  primera sección. Las secciones se separan 40px. Al entrar en una etapa o capítulo,
+  la píldora identifica su primera sección hasta alcanzar la siguiente.
+- Sin capítulos, la sección depende directamente de la etapa y mide 24px. En lectura
+  lineal, conservá el título de sección de 24px bajo el título del documento.
+- La recapitulación conserva el fondo del papel y una línea fina del color de la etapa.
 - En móvil, las entradas del índice tienen 12px de relleno vertical por lado. «Inicio» y
   la píldora miden al menos `layout.touch-target` de alto. El documento reserva 80px al
   desplazar el foco hacia el borde inferior.
@@ -996,10 +1079,11 @@ Volver a correrlo actualiza los bloques incrustados. El marcado:
 Un documento típico se estructura así, de arriba a abajo:
 
 ```
+[folio-tools]        ← barra de navegación en pantalla
 doc-header           ← encabezado completo del documento (<header>, título en <h1>)
 [toc]                ← (lectura lineal) índice con links a cada sección
 [section-rail]       ← (manual) mapa lateral fijo, lo arma el script
-[section-pill]       ← (manual) sección actual + índice en hoja, junto a la lupa del buscador
+[section-pill]       ← (manual) sección actual + índice en hoja
 section 01           ← cada sección numerada (<section>, título en <h2>)
 section 02
 section 03
@@ -1013,8 +1097,7 @@ section 05
 
 Hay dos familias de líneas y no se mezclan:
 
-- **Divisores.** Separá la portada y las partes con 2px de tinta. En móvil por etapas alcanza
-  con el borde de la barra. Usá 1px de `border` junto al número de sección, entre filas del
+- **Divisores.** Separá la portada y las partes con 2px de tinta. Usá 1px de `border` junto al número de sección, entre filas del
   índice y de tablas y en `.divider`. En papel, el filete de sección pasa debajo del título.
 - **Contornos** (delimitan una pieza encajada): `1px` en accordions y badges, `1.5px` `{colors.border-strong}` en mockups y example boxes, `3px` a la izquierda en callouts para indicar el tono.
 
@@ -1060,7 +1143,7 @@ quieta y legible durante cada gesto.
 
 | Interacción | Señal | Con movimiento reducido |
 | --- | --- | --- |
-| Enfocar la búsqueda de portada o pasar el puntero | Una página gira 12° desde el lomo en dos veces `duration-base`. | Libro quieto, borde y fondo de búsqueda activos. |
+| Enfocar la búsqueda de la barra o pasar el puntero | Una página gira 12° desde el lomo en dos veces `duration-base`. | Libro quieto, borde y fondo de búsqueda activos. |
 | Abrir el buscador | El diálogo sube 4px y el fondo se atenúa en `duration-base`. El campo queda fijo al filtrar. | Diálogo y fondo inmediatos. |
 | Marcar una sección | La cinta baja 4px en `duration-base` y se llena de amarillo. | Relleno inmediato y confirmación hablada. |
 | Cambiar día y noche | El papel cambia de color y un disco cruza el sol en 1,5 × `duration-base`. Usá transiciones CSS locales, sin capturar toda la página. | Cambio directo de paleta y de astro. |
@@ -1152,7 +1235,7 @@ la hoja inferior cumple esta función y se omite el índice superior duplicado. 
 ```
 
 - `<nav class="toc" aria-labelledby="toc-label">` con una `<ol>` a dos columnas (una en mobile).
-- Cada fila enlaza el `id` del `section-title` y lleva un número `toc-num` en cobalto,
+- Cada fila enlaza el `id` del `section-title` y lleva un número `toc-num` en `label`,
   el título y una flecha al extremo derecho. El foco muestra un contorno y cambia la superficie.
 - **Scroll suave** hasta la sección con el script de navegación del boilerplate: alinea la
   `<section>` completa (número incluido) 16px debajo del borde, mueve el foco al título y
@@ -1174,7 +1257,7 @@ una sola parte, no usarlo.
 Bloque numerado. Estructura:
 
 ```
-[section-num]    "01", "02", … (mono, folio-blue) ─── Copiar enlace · Señalador
+[section-num]    "01", "02", … (mono, label) ─── Copiar enlace · Señalador
 [section-title]  Título de la sección (<h2>, DM Sans 24/600)
 [contenido]      párrafos, listas, callouts, tablas, code, mockups, steps
 ```
@@ -1255,19 +1338,37 @@ Lista vertical numerada con línea conectora. Estructura:
 ```
 
 - Se marca como `<ol class="steps">`; el número del `step-circle` es decorativo (`aria-hidden="true"`) porque la lista ordenada ya lo anuncia.
-- `step-circle` es un círculo de `32×32px`, fondo `folio-blue` y texto mono en `surface-card`.
+- `step-circle` es un círculo de `32×32px`, fondo `primary` y texto mono en `surface-card`.
 - La línea conectora es `1px solid {colors.border}`, vertical, desde el bottom del circle hasta el siguiente; el último step no la tiene.
 - Usar steps para **secuencias temporales o procesos accionables** ("1. cancela → 2. se re-suscribe"). No usar para listas de items independientes — para eso, `<ul>`.
+
+### Práctica interactiva
+
+Un ejercicio reúne el resultado y la acción en una franja entre dos filetes. Usá una
+cifra tabular de 32px con `<output>` y nombre accesible junto a la unidad. Alineá el
+botón a la derecha. Cuando falta ancho, dejá que baje y ocupe la fila completa.
+El texto previo aclara si es una simulación. El envío real de datos queda fuera del ejemplo.
+
+El botón de acción ocupa al menos 44px de alto. Usá tinta `primary` sobre el papel,
+el subrayado de los enlaces y una flecha fina alineada con la etiqueta. Al pasar el
+puntero, el papel toma el tono `surface-alt` y la flecha avanza 4px. Al navegar con
+teclado, el contorno queda a 4px. El valor nuevo sube 4px en `duration-base`.
+Con movimiento reducido, actualizá el valor directamente. Mantené el contador
+al cambiar de etapa. Al imprimir, omití el botón.
 
 ### Code
 
 - **Inline (`<code>`)**: fondo `{colors.surface-alt}`, padding `1px 6px`, radius `3px`. Para nombres de archivo, identificadores, valores literales en prosa.
-- **Block (`.code-block`)**: fondo `{colors.surface-dark}`, texto `{colors.on-dark}`, padding `20px 24px`, radius `8px`, `overflow-x: auto`. Para snippets de SQL, HTML, JS, configuración. Escapar `<`, `>` y `&` dentro del `<pre>`.
+- **Bloque.** Para código en pantalla usá `.code-block` con `data-language` y un `<pre>`.
+  Dejá el nombre del lenguaje y [Copiar código](#botones-de-copia) arriba del fragmento.
+  Aplicá papel carbón, texto claro en DM Mono de 14px y 16px de espacio interior.
+  Si una línea es larga, solo se desplaza el `pre`. Escapá `<`, `>` y `&` al escribir HTML.
 
-Sintaxis: usar `<span>` con clases `c-comment`, `c-key`, `c-str`, `c-num`,
-`c-fn`, `c-tag` para colorear manualmente. Los colores están en
-`colors.syntax-*`. **No incluir números de línea** salvo que sean
-referenciados desde el texto.
+El lector resalta JSON, JavaScript (`js`), TypeScript (`ts`), HTML y SQL localmente.
+También reconoce `language-…` en `<code>`. Asigná los tokens `syntax-*` a comentarios,
+palabras clave, cadenas, números, funciones y etiquetas. Conservá los fragmentos
+ya coloreados a mano y los lenguajes desconocidos. Copiá el texto íntegro del `pre`,
+incluidos los espacios y saltos de línea. El código de ejemplo se trata como texto.
 
 ### Mockup
 
@@ -1377,7 +1478,7 @@ tenga que scrollear todo de nuevo. Usarlo junto con el índice.
 
 - `<a class="back-to-top" href="#top" aria-label="Volver al inicio" hidden>` con `↑` decorativo (`aria-hidden="true"`) y el texto **Inicio**.
 - El `doc-header` lleva `id="top"` y `tabindex="-1"` para recibir el foco después del salto.
-- Fijo abajo a la derecha (24px; 16px en mobile), fondo `surface-dark`, texto `surface-card`, mono 12/500, radio circular y la sombra mínima documentada.
+- Fijo abajo a la derecha (24px; 16px en mobile), fondo sólido `primary` sin degradados ni capas superpuestas, texto `surface-card`, mono 12/500, radio circular y la sombra mínima documentada.
 - Está oculto (`hidden`) hasta los primeros 480px de scroll; aparece con fade en `motion.duration-base`. Al ocultarse desaparece sin transición, para no quedar clickeable mientras se desvanece.
 - Scroll suave hasta `0`, no hasta la posición del header, porque el header tiene margen superior.
 - Funciona dentro de visores embebidos que scrollean un iframe: usa `window` del propio documento.
@@ -1444,7 +1545,8 @@ conserva el acceso al índice completo aunque el mapa se oculte. Con etapas, con
 la barra compacta: cada control cumple una función distinta.
 
 - Anclarla al **viewport**, no al contenedor centrado ni al menú: `left:24px; bottom:24px`,
-  y `16px` en ambos bordes por debajo de `720px`. El conjunto incluye la lupa y deja libre el botón «Inicio».
+  y `16px` en ambos bordes por debajo de `720px`. Dejá libre el botón «Inicio».
+- Conservá el blanco `surface-card` de día, con borde `border-strong` y texto `primary`. De noche usá `folio-night-card`.
 - El título compacto puede truncarse, pero `title` y nombre accesible lo conservan completo.
   En la hoja mostrar **«Sección actual · número · título completo»**, sin ellipsis, y
   exactamente una entrada con `aria-current="location"`, reconocible sin depender del color.
@@ -1453,9 +1555,9 @@ la barra compacta: cada control cumple una función distinta.
 ```
 ┌─────────────────────────────────────┐
 │ …                                   │
-│ ╭────────────────╮ ╭─╮ ╭──────────╮ │
-│ │ 03 Quién ve qué│ │⌕│ │ ↑ Inicio │ │
-│ ╰────────────────╯ ╰─╯ ╰──────────╯ │
+│ ╭────────────────╮     ╭──────────╮ │
+│ │ 03 Quién ve qué│     │ ↑ Inicio │ │
+│ ╰────────────────╯     ╰──────────╯ │
 └─────────────────────────────────────┘
 ```
 
@@ -1468,11 +1570,24 @@ la barra compacta: cada control cumple una función distinta.
 - La hoja suma, antes de la primera sección, el título del documento como entrada que lleva al
   inicio (`#top`, la URL queda sin hash).
 - La hoja es un `<dialog>` modal: atrapa el foco, cierra con `Escape`, con "Cerrar" o tocando el
-  fondo, y devuelve el foco a la píldora. La sección actual va en negrita
+  fondo, y devuelve el foco al disparador. La sección actual va en negrita
   (`aria-current="location"`). Al elegir una entrada cierra y scrollea como el índice. Abre subiendo
   desde abajo y cierra bajando (ver Motion).
 - `aria-label` de la píldora: "Sección actual: 03 Quién ve qué. Abrir índice".
 - No se imprime.
+
+### Botones de copia
+
+Mostrá la acción desde el primer vistazo. Usá dos hojas delineadas para el código y
+dos eslabones para el enlace, siempre con texto y un área de al menos 44px de alto.
+El botón conserva su lugar. Tras una copia confirmada, el icono dibuja una tilde en
+`duration-base` y el aviso «Código copiado» o «Enlace copiado» aparece sobre el papel.
+El aviso se ubica en el centro, por encima de los controles inferiores. Usá un único
+`role="status"` para la copia, sin mover el foco. Al repetir, renová el mismo aviso.
+
+Si falla el portapapeles, mostrá «No se pudo copiar» con un signo de exclamación.
+No muestres la tilde de éxito. Con movimiento reducido, cambiá de estado al instante.
+Al imprimir, omití los botones y el aviso.
 
 ### Copiar enlace a una sección
 
@@ -1481,8 +1596,7 @@ el link directo a la sección. El boilerplate resuelve hashes genéricos; los fo
 específicos de un visor requieren adaptar generación, lectura y sincronización, y probar esa
 integración. Declarar `heritage:share-url` no implementa por sí solo un adaptador del host.
 
-- Lo agrega el script; no se escribe a mano. Visible al pasar por la sección o al enfocarlo, y
-  siempre en pantallas táctiles (`hover: none`).
+- Lo agrega el script según [Botones de copia](#botones-de-copia).
 - En una página directa copia `<URL base>#<id del section-title>`. En visores embebidos la
   URL del iframe no es la que ve el lector: declarar la pública con
   `<meta name="heritage:share-url" content="…">` y aplicar el formato del host descrito abajo.
@@ -1524,13 +1638,9 @@ integración. Declarar `heritage:share-url` no implementa por sí solo un adapta
 Solo en documentos que tienen versión en portugués: un documento **solo en español no lleva
 selector**. El script de idioma vive en `assets/boilerplate/language.js`: el documento lleva la línea
 marcador del snippet y `build-manual.mjs` la completa y la actualiza. Cuando la tiene, puede leerse en **español (por defecto) y portugués**. El lector elige con una píldora
-segmentada **fija arriba a la derecha** (`Español · Português`), visible en todo el recorrido como el
-botón "Inicio" y la píldora de sección; la opción activa lleva fondo `surface-card`, borde `1.5px` `link`
-y peso 600, y las demás quedan en `muted`. En pantallas angostas se achica y se acerca al borde
-(`top:12px`, `right:16px`), y el `doc-header` suma `28px` arriba para que no tape la etiqueta ni el título.
-Cuando el selector cae sobre la columna del texto, los saltos (índice, mapa, enlaces directos, cambio
-de idioma) dejan la sección `16px` debajo del selector en lugar de `16px` debajo del borde, así el
-número de la sección y su "Copiar enlace" quedan a la vista.
+segmentada «Español · Português» dentro de la [barra](#barra-de-navegación). La opción
+activa lleva fondo `surface-card`, borde de 1,5px `link` y peso 600. Las demás quedan en
+`muted`. En documentos sin barra, el selector queda fijo arriba a la derecha.
 
 - **Un solo markup, en español, y una tabla de traducciones.** El documento se escribe una vez, en
   español; el portugués es una tabla JSON en `<script type="application/json" id="heritage-translations">`
@@ -1564,12 +1674,10 @@ número de la sección y su "Copiar enlace" quedan a la vista.
 
 ### Ir al menú
 
-En los documentos que se abren desde un **menú de manuales**: un link **fijo arriba a la izquierda**,
-espejo del selector de idioma (mismo fondo, borde, radio y alto) y visible en todo
-el recorrido: la flecha `←` (en un `span` con `aria-hidden`, como la `↑` del botón "Inicio") y "Ir al menú". Lleva a la URL pública del menú (en un visor, su URL para compartir). Mientras cae sobre la columna del
-texto (hasta 1199px), el `doc-header` suma `28px` arriba y los saltos dejan la sección `16px` debajo de
-él, como con el selector. No se imprime. Es el primer hijo del `<body>`; el texto va en la tabla de
-traducciones ("Ir ao menu").
+Si el documento se abre desde un menú de manuales, incluí «Ir al menú» como primer hijo
+del `body` con la flecha `←` decorativa y la traducción «Ir ao menu». Enlazá la URL pública
+del menú. El lector lo integra a la izquierda de la [barra](#barra-de-navegación).
+Sin barra, queda fijo arriba a la izquierda. Ocultalo al imprimir.
 
 ### Tarjeta destacada en una captura
 
@@ -1679,12 +1787,18 @@ Términos del dominio con su definición a mano, sin salir del párrafo.
   lo menciona en el documento (`1 2 3`, en orden de aparición). Cada número lleva a esa mención y su
   tooltip dice la sección ("Mención en Permisos y prerrequisitos"). No se escriben a mano: salen de los
   `a.term` del texto, así que agregar o quitar una mención actualiza el glosario solo. No se imprimen.
-- **Saltos del glosario:** del término a su definición y de un superíndice a su mención, el destino se
-  centra y late 3 veces (`scale 1 → 1.08 → 1`) bajo el foco temporal, como un punto de una captura, sin
-  fondo de color. El foco se centra en la palabra del destino: no en el ancho de su bloque ni en sus superíndices. Si está dentro de un
-  accordion cerrado, el accordion se abre antes. El resaltado se aplica antes de medir, para que la palabra no se mueva
-  al empezar a latir. Un destino del final (el glosario) también queda centrado: un espaciador (`.scroll-spacer`)
-  agrega lugar al pie durante el salto y se achica solo cuando el lector vuelve a subir. Con "reducir movimiento" no late ni aparece el foco.
+- **Ida y vuelta.** Al tocar un término, cerrá la vista previa y enfocá su definición.
+  Al elegir un superíndice, volvé a la mención. Mostrá primero la etapa y abrí los acordeones
+  que contienen el destino. Centrá la palabra en la pantalla. Si falta espacio al pie, agregá
+  un espaciador temporal que se reduzca al volver a subir.
+- **Señal de lectura.** Al llegar, resaltá solo la palabra con una pasada de marcador amarillo
+  que se desvanece en seis veces `duration-base`. Usá el mismo foco circular que en los puntos sobre capturas.
+  Mantené la palabra nítida con 44px de margen y desenfocá el resto de la pantalla 6px.
+  El círculo se cierra sobre el término en 500ms y el velo desaparece en otros 500ms.
+  Conservá el ancho del texto y los saltos de línea. Con movimiento reducido, el salto
+  es inmediato y se ve solo el marcador fijo durante el mismo intervalo.
+- Cancelá la corrección de posición al hacer otro salto o si el lector mueve la página.
+  Evitá que reaparezca la vista previa durante el regreso a la mención.
 
 ### Puntos sobre capturas
 
@@ -1783,8 +1897,8 @@ Dos capturas superpuestas con un divisor que se arrastra. Para "¿Qué cambió?"
 
 | Acción | Mac | Otros teclados | Con puntero o tacto |
 | --- | --- | --- | --- |
-| Buscar o ejecutar una acción | `⌘ K` | `Ctrl K` | Buscador de portada o lupa fija |
-| Ver el índice | `⌥ I` | `Alt I` | Píldora de sección |
+| Buscar o ejecutar una acción | `⌘ K` | `Ctrl K` | Buscador de la barra |
+| Ver el índice | `⌥ I` | `Alt I` | Índice o píldora de sección |
 | Recorrer secciones visibles | `⌥ ↑` y `⌥ ↓` | `Alt ↑` y `Alt ↓` | Mapa o índice |
 
 Dentro del buscador, escribí para filtrar, usá `↑` y `↓` para recorrer resultados y
@@ -1861,6 +1975,8 @@ la regla (no la repite); entre paréntesis, el script que la verifica cuando hay
 - [ ] Sin sombras ni redondeos fuera de [Elevation & Depth](#elevation--depth) y [Shapes](#shapes).
 - [ ] Sin scroll horizontal de página a 360px; impresión según [Impresión](#impresión); movimiento según [Motion](#motion).
 - [ ] Buscá un término sin tildes en el [buscador](#buscador-de-secciones-y-acciones). Probá una coincidencia en una etapa oculta, cero resultados, navegación por teclado y cancelación con retorno del foco.
+- [ ] Verificá la jerarquía de etapa, capítulo y sección en «Ver todo» y el foco completo del selector.
+- [ ] Copiá un enlace y un bloque de código. Comprobá la URL, la sangría, el aviso y el retorno al texto desde el glosario.
 - [ ] Marcá una sección, cambiá de etapa y volvé a la marca. Verificá que se conserven los ejercicios. Probá la lupa a 320px, el tamaño ampliado y [ambos temas](#lectura-nocturna), también al imprimir.
 - [ ] Navegación: [índice](#índice-toc), [botón «Inicio»](#botón-inicio-volver-al-inicio), [mapa](#mapa-de-secciones), [píldora](#píldora-de-sección) y [copiar enlace](#copiar-enlace-a-una-sección) funcionan también en el visor final (`check-rendered.js`).
 - [ ] [Sin marcas de novedad](#sin-marcas-de-novedad) (`check-manual.mjs`).
@@ -1896,6 +2012,7 @@ los manuales comparten la portada, los controles y los gestos que validan las pr
 | `assets/boilerplate/skeleton.html` | Esqueleto del documento: `<head>` con fuentes, `doc-header`, una sección de ejemplo, `doc-footer`, botón «Inicio», mapa, píldora, hoja del índice y el script que abre los accordions al imprimir. |
 | `assets/boilerplate/base.css` | Estilos de base e impresión y variables de los tokens en `:root`. |
 | `assets/boilerplate/reader.css` | Composición en pantalla, colores de noche y gestos de la portada, la navegación y el buscador. |
+| `assets/boilerplate/syntax.js` | Resaltado local del código sin ejecutar el ejemplo. |
 | `assets/boilerplate/reader.js` | Activa la plantilla de esta guía. Comparte secciones, idioma, foco y enlaces con la navegación. |
 | `assets/boilerplate/navigation.js` | Script de navegación e interacciones (índice, mapa, píldora, «Inicio», atajos, copiar enlace, glosario, puntos sobre capturas, comparación antes/después). |
 | `assets/boilerplate/language.js` | Script de idioma (selector es/pt con la tabla `heritage-translations`); solo en documentos con versión en portugués. |
@@ -1993,9 +2110,9 @@ otras skills (por ejemplo `user-manual`) dependen de ellos.
   </li>
 </ol>
 
-<!-- Code block -->
-<div class="code-block"><pre><span class="c-comment">// comentario</span>
-<span class="c-key">const</span> total = <span class="c-fn">sum</span>(<span class="c-num">1</span>, <span class="c-num">2</span>);</pre></div>
+<!-- Código -->
+<div class="code-block" data-language="javascript"><pre>// Total de solicitudes
+const total = sumar(1, 2);</pre></div>
 
 <!-- Mockup -->
 <div class="mockup">
@@ -2095,6 +2212,12 @@ document.addEventListener('heritage:before-scroll', (event) => {
 
 Cambios que alteran cómo se ve o se escribe un documento. Los documentos
 viejos siguen funcionando: los nombres de clase no cambiaron.
+
+### 2026-12-17
+
+- Heritage Spec pasa a ser una referencia compartida de `golfo-web`.
+- Barra de navegación, superficies neutras, jerarquía por niveles y controles de práctica.
+- Copia con confirmación, sintaxis en color y saltos del glosario que se pueden interrumpir.
 
 ### 2026-12-16
 

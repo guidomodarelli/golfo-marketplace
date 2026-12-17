@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "heritage-glosario",
+  "kind": "ui-flow",
+  "hierarchy": {
+    "module": "Heritage Spec",
+    "page": null,
+    "section": null,
+    "subflow": "Consultar el glosario y volver al texto"
+  },
+  "entries": [
+    {
+      "path": "plugins/golfo-web/skills/user-manual/assets/boilerplate/navigation.js",
+      "symbol": "*"
+    },
+    {
+      "path": "plugins/golfo-web/skills/user-manual/assets/boilerplate/reader.css",
+      "symbol": "*"
+    },
+    {
+      "path": "plugins/golfo-web/skills/user-manual/assets/boilerplate/base.css",
+      "symbol": "*"
+    },
+    {
+      "path": "plugins/golfo-web/skills/user-manual/assets/staged-reading/staged-reading.js",
+      "symbol": "*"
+    }
+  ],
+  "origin": "manual"
+}

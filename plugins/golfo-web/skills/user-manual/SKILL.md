@@ -4,7 +4,7 @@ description: >
   Genera o actualiza un manual de usuario .html autocontenido (nunca .htm) para una feature o flow, o un
   menú de manuales (una réplica del menú de la app que enlaza cada card con su manual),
   escrito como user story para lectores no técnicos, a partir del diff de una branch o del código actual. Usa
-  el design system Heritage Spec del DESIGN.md de la skill. Documenta las reglas de visibilidad
+  el design system Heritage Spec de DESIGN.md del plugin golfo-web. Documenta las reglas de visibilidad
   de UI según permisos, roles y contexto del usuario. Los mockups son capturas reales de la app
   (con cualquier design system) en el dispositivo donde se usa el flow, con mocks temporales para cada
   variante de pantalla y datos sanitizados; los manuales se pueden publicar en un document viewer embebido. Usar cuando se pida documentar
@@ -12,20 +12,15 @@ description: >
 metadata:
   tags: "context-optimized-v1.20.1"
   author: "Guido Modarelli"
-  version: "2.10.0"
+  version: "2.11.0"
 ---
 
 # User Manual Generator
 
 Produce a `.html` file (never `.htm`) written as a user story manual for non-technical readers,
 either from the diff of a branch vs a base (default `develop`) or, when updating an existing
-manual, from what the current code does. The visual system is Heritage Spec — read it in full from:
-
-```
-DESIGN.md   # in this skill's folder, next to SKILL.md
-```
-
-Read that file **before** writing a single line of HTML. Every color, font, spacing, and
+manual, from what the current code does. Read the shared [Heritage Spec](../../references/DESIGN.md)
+in full **before** writing a single line of HTML. Every color, font, spacing, and
 component token must come from it.
 
 Helpers live in `scripts/` (see "Helpers" at the end). Use them instead of rewriting the same code.
@@ -330,7 +325,7 @@ manual only lives in its destination (for example a document in a hosted viewer 
 ### HTML skeleton (from the skill assets)
 
 Start every new manual with `node scripts/build-manual.mjs --boilerplate <manual.html>`: it writes
-the skeleton with the reader template from [DESIGN.md](DESIGN.md#buscador-de-secciones-y-acciones),
+the skeleton with the reader template from [DESIGN.md](../../references/DESIGN.md#buscador-de-secciones-y-acciones),
 styles and scripts embedded. Never recreate these components by hand. To bring an
 existing manual up to date (`check-manual.mjs` warns when its navigation script is outdated), run
 `node scripts/build-manual.mjs <manual.html>`.
