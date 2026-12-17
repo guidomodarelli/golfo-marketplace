@@ -15,6 +15,7 @@ import { CHECK_RENDERED_PATH, DOCUMENT_ID, PUBLIC_VIEW_URL, startManualServers }
 
 const require = createRequire(import.meta.url);
 const PLAYWRIGHT_CANDIDATES = [process.env.PLAYWRIGHT_MODULE, 'playwright', 'playwright-core'].filter(Boolean);
+const MIN_TEXT_CONTRAST = 4.5;
 const DESKTOP = { width: 1280, height: 900 };
 const PHONE = { width: 390, height: 844 };
 const STAGE_SECTIONS = {
@@ -85,6 +86,289 @@ describe('staged reading in a real browser', { skip: skipReason, timeout: SUITE_
 		await target.addScriptTag({ path: CHECK_RENDERED_PATH });
 		return target.evaluate(() => window.__umCheckRendered());
 	};
+
+	/** Measures opaque sRGB text against the closest painted ancestor of each visible element.
+	 * @param {import('playwright-core').Page} page - Manual in its current theme.
+	 * @param {string[]} selectors - Text and icon samples that must be visible.
+	 * @returns {Promise<void>} Rejects when a sample is absent or below the design threshold.
+	 */
+	const checkContrast = async (page, selectors) => {
+		const samples = await page.evaluate((targets) => {
+			const luminance = (color) => {
+				const [red, green, blue] = color.match(/\d+/g).map((channel) => Number(channel) / 255)
+					.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+				return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+			};
+			return targets.map((selector) => {
+				const elements = [...document.querySelectorAll(selector)].filter((element) => element.getClientRects().length);
+				const ratios = elements.map((element) => {
+					let surface = element;
+					while (getComputedStyle(surface).backgroundColor === 'rgba(0, 0, 0, 0)') surface = surface.parentElement;
+					const ink = luminance(getComputedStyle(element).color);
+					const paper = luminance(getComputedStyle(surface).backgroundColor);
+					return (Math.max(ink, paper) + 0.05) / (Math.min(ink, paper) + 0.05);
+				});
+				return [selector, ratios.length ? Math.min(...ratios) : 0];
+			});
+		}, selectors);
+		for (const [selector, ratio] of samples) assert.ok(ratio >= MIN_TEXT_CONTRAST, selector + ' ' + ratio.toFixed(2));
+	};
+
+	describe('Portada y buscador de DESIGN.md', () => {
+		test('sin JavaScript se puede leer el contenido completo sin controles inertes de búsqueda', async () => {
+			const context = await browser.newContext({ javaScriptEnabled: false, viewport: PHONE });
+			try {
+				const page = await context.newPage();
+				await page.goto(servers.origin + '/manual.html');
+				assert.deepEqual(await shownSections(page), ALL_SECTIONS);
+				assert.equal(await page.locator('.folio-book:visible, .folio-search:visible, .folio-bookmark:visible').count(), 0);
+				assert.ok(await page.getByRole('heading', { name: 'Límites' }).isVisible());
+			} finally { await context.close(); }
+		});
+
+		for (const reducedMotion of ['reduce', 'no-preference']) {
+			test(`la hoja del libro responde al foco según la preferencia de movimiento (${reducedMotion})`, async () => {
+				const { page, context } = await openPage('/linear.html', { reducedMotion });
+				try {
+					await page.locator('.doc-header .folio-search').focus();
+					const turned = await page.locator('.folio-leaf').evaluate(async (leaf) => {
+						await Promise.all(leaf.getAnimations().map((effect) => effect.finished));
+						return getComputedStyle(leaf).transform !== 'none';
+					});
+					assert.equal(turned, reducedMotion === 'no-preference');
+					await page.getByRole('button', { name: 'Modo noche' }).click();
+					const moon = await page.locator('.folio-moon').evaluate(async (element) => {
+						const transitions = element.getAnimations();
+						await Promise.all(transitions.map((effect) => effect.finished));
+						return { animated: transitions.length > 0, opacity: getComputedStyle(element).opacity };
+					});
+					assert.deepEqual(moon, { animated: reducedMotion === 'no-preference', opacity: '1' });
+					await page.locator('.doc-header .folio-search').focus();
+					await page.keyboard.press('Enter');
+					await page.keyboard.press('Tab');
+					assert.ok(await page.getByRole('button', { name: 'Cerrar' }).evaluate((button) => button.matches(':focus')));
+					await page.keyboard.press('Tab');
+					assert.ok(await page.getByRole('combobox').evaluate((input) => input.matches(':focus')));
+				} finally { await context.close(); }
+			});
+		}
+
+		test('el texto y la selección conservan el contraste al leer de noche y el papel recupera su tinta al imprimir', async () => {
+			const { page, context, warnings } = await openPage('/manual.html', { reducedMotion: 'reduce' });
+			try {
+				const paper = () => page.locator('body').evaluate((body) => getComputedStyle(body).backgroundColor);
+				const day = await paper();
+				for (const night of [false, true]) {
+					if (night) await page.getByRole('button', { name: 'Modo noche' }).click();
+					assert.equal((await paper()) !== day, night);
+					await checkContrast(page, ['body', '.doc-title', '.doc-label', '.section>p', '.section-num', '.stage-option-num',
+						'.stage-option-title', '.folio-theme', '.folio-dock .folio-search', '.folio-tools .folio-search']);
+					await page.keyboard.press('Control+k');
+					await page.getByRole('combobox').fill('limite');
+					await checkContrast(page, ['.folio-query input', '.folio-group', '[role=option][aria-selected=true]', '#folio-results small', 'mark']);
+					await page.keyboard.press('Escape');
+				}
+				await page.emulateMedia({ media: 'print' });
+				assert.equal(await paper(), 'rgb(255, 255, 255)');
+				assert.equal(await page.locator('.folio-theme:visible').count(), 0);
+				await page.emulateMedia({ media: 'screen' });
+				await page.keyboard.press('Control+k');
+				await page.getByRole('option', { name: 'Modo día' }).click();
+				assert.equal(await paper(), day);
+				assert.deepEqual(warnings, []);
+			} finally { await context.close(); }
+		});
+
+		test('el número de la sección mantiene contraste al pasar el puntero y el resultado abre el acordeón correspondiente', async () => {
+			const { page, context } = await openPage('/linear.html#purpose', { reducedMotion: 'reduce' });
+			try {
+				await waitForLanding(page, 'purpose');
+				await page.locator('.section-pill').hover();
+				await checkContrast(page, ['.section-pill-num', '.section-pill-title']);
+				await page.locator('#faq').evaluate((title) => {
+					const accordion = document.createElement('details');
+					accordion.className = 'acc';
+					accordion.innerHTML = '<summary>Plazos</summary><div class="acc-body"><p>Caduca el mie\u0301rcoles al mediodía.</p></div>';
+					title.after(accordion);
+				});
+				await page.keyboard.press('Control+k');
+				const input = page.getByRole('combobox');
+				await input.fill('solicitudes enviadas en la práctica');
+				assert.equal(await page.getByRole('option').count(), 0);
+				await input.fill('miercoles');
+				assert.equal(await page.getByRole('option').locator('mark').textContent(), 'miércoles');
+				await page.keyboard.press('Enter');
+				await waitForLanding(page, 'faq');
+				assert.ok(await page.getByText(/Caduca el/).isVisible());
+				assert.equal(await page.locator('details[open] .folio-match').count(), 1);
+				await page.keyboard.press('Tab');
+				assert.equal(await page.locator('.folio-match').count(), 0);
+			} finally { await context.close(); }
+		});
+
+		test('el menú bilingüe conserva sus parámetros y no muestra los controles de lectura del manual', async () => {
+			const { page, context } = await openPage('/menu.html?source=docs#top');
+			try {
+				await page.getByRole('radio', { name: 'Português' }).click();
+				assert.equal(await page.getByRole('heading').textContent(), 'Limites de uso');
+				assert.equal(await page.locator('.folio-search').count(), 0);
+				assert.equal(new URL(page.url()).search, '?source=docs&lang=pt');
+				await page.reload();
+				assert.equal(await page.getByRole('heading').textContent(), 'Limites de uso');
+				await page.getByRole('radio', { name: 'Español' }).click();
+				assert.equal(await page.getByRole('heading').textContent(), 'Límites');
+				assert.equal(new URL(page.url()).search, '?source=docs');
+				assert.equal(new URL(page.url()).hash, '#top');
+			} finally { await context.close(); }
+		});
+
+		test('la búsqueda y la marca siguen al idioma activo sin perder la sección', async () => {
+			const { page, context } = await openPage('/bilingual.html');
+			try {
+				await page.getByRole('button', { name: 'Marcar Límites para esta visita' }).click();
+				await page.getByRole('radio', { name: 'Português' }).click();
+				assert.equal(new URL(page.url()).search, '?lang=pt');
+				await page.keyboard.press('Control+k');
+				const input = page.getByRole('combobox', { name: 'Buscar no manual' });
+				assert.match(await page.getByRole('option', { selected: true }).innerText(), /Voltar à minha marca\s*Limites de uso/);
+				await input.fill('de uso');
+				await page.keyboard.press('Enter');
+				await waitForLanding(page, 'limits');
+				await page.getByRole('radio', { name: 'Español' }).click();
+				assert.equal(new URL(page.url()).search, '');
+				assert.equal(new URL(page.url()).hash, '#limits');
+				assert.equal(await page.getByRole('button', { name: 'Marcar Límites para esta visita' }).getAttribute('aria-pressed'), 'true');
+				await page.getByRole('radio', { name: 'Português' }).click();
+				await page.reload();
+				await waitForLanding(page, 'limits');
+				assert.equal(await page.locator('#limits').textContent(), 'Limites de uso');
+				assert.equal(await page.getByRole('button', { name: 'Marcar Limites de uso para esta visita' }).getAttribute('aria-pressed'), 'false');
+			} finally { await context.close(); }
+		});
+
+		test('Ctrl+K encuentra una etapa oculta, prioriza títulos y permite elegir una coincidencia en la prosa', async () => {
+			const { page, context, warnings } = await openPage('/manual.html');
+			try {
+				await page.keyboard.press('Control+k');
+				const query = page.getByRole('combobox', { name: 'Buscar en el manual' });
+				assert.ok(await query.evaluate((element) => element.matches(':focus')));
+				await page.getByRole('dialog').evaluate((dialog) => Promise.all(dialog.getAnimations().map((animation) => animation.finished)));
+				const top = (await query.boundingBox()).y;
+				await query.fill('liMITE');
+				const selected = page.getByRole('option', { selected: true });
+				assert.equal(await selected.locator('mark').textContent(), 'Límite');
+				assert.equal((await query.boundingBox()).y, top);
+				await page.keyboard.press('ArrowDown');
+				assert.match(await selected.textContent(), /fecha límite/);
+				assert.equal(await query.getAttribute('aria-activedescendant'), await selected.getAttribute('id'));
+				await page.keyboard.press('Enter');
+				await waitForLanding(page, 'happy-path');
+				assert.equal((await stageState(page)).stage, 'workflow');
+				assert.equal(new URL(page.url()).hash, '#happy-path');
+				assert.equal(await page.getByRole('dialog').count(), 0);
+				assert.deepEqual(warnings, []);
+			} finally { await context.close(); }
+		});
+
+		test('Meta+K abre el buscador, respeta edición y otros diálogos y devuelve el foco al cancelar', async () => {
+			const { page, context } = await openPage('/linear.html');
+			try {
+				const origin = page.locator('.toc a[href="#audience"]');
+				await origin.focus();
+				await page.keyboard.press('Meta+k');
+				const query = page.getByRole('combobox');
+				await query.fill('<img src=x onerror=alert(1)>');
+				assert.equal(await page.getByRole('option').count(), 0);
+				assert.equal(await page.locator('.folio-palette img').count(), 0);
+				await page.keyboard.press('Enter');
+				await page.getByRole('button', { name: 'Borrar búsqueda' }).click();
+				assert.equal(await query.inputValue(), '');
+				await page.keyboard.press('ArrowUp');
+				assert.match(await page.getByRole('option', { selected: true }).innerText(), /Glosario/);
+				await page.keyboard.press('Escape');
+				assert.ok(await origin.evaluate((element) => element.matches(':focus')));
+				await page.locator('.section-pill').click();
+				await page.keyboard.press('Control+k');
+				assert.equal(await query.count(), 0);
+				assert.ok(await page.locator('#toc-sheet').isVisible());
+				await page.keyboard.press('Escape');
+				await page.locator('#toc-sheet').waitFor({ state: 'hidden' });
+				for (const tag of ['input', 'textarea', 'select', 'div']) {
+					const intercepted = await page.evaluate((name) => {
+						const field = document.body.appendChild(document.createElement(name));
+						if (name === 'div') field.contentEditable = 'true';
+						field.focus();
+						const event = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true });
+						field.dispatchEvent(event);
+						field.remove();
+						return event.defaultPrevented;
+					}, tag);
+					assert.equal(intercepted, false, tag);
+				}
+				assert.equal(await query.count(), 0);
+			} finally { await context.close(); }
+		});
+
+		test('la marca sobrevive al cambio de etapa, conserva el simulador y se olvida al recargar', async () => {
+			const { page, context } = await openPage('/manual.html#practice', { viewport: PHONE, reducedMotion: 'reduce' });
+			try {
+				await waitForLanding(page, 'practice');
+				await page.locator('.simulator-send').click();
+				const bookmark = page.getByRole('button', { name: /^Marcar Práctica/ });
+				await bookmark.click();
+				assert.equal(await bookmark.getAttribute('aria-pressed'), 'true');
+				const magnifier = page.locator('.folio-dock .folio-search');
+				await magnifier.click();
+				await page.getByRole('combobox').fill('09');
+				await page.keyboard.press('Enter');
+				await waitForLanding(page, 'faq');
+				await magnifier.click();
+				assert.match(await page.getByRole('option', { selected: true }).innerText(), /Volver a mi marca/);
+				await page.keyboard.press('Enter');
+				await waitForLanding(page, 'practice');
+				assert.equal(await page.locator('.simulator-count').textContent(), '1');
+				await page.reload();
+				assert.equal(await bookmark.getAttribute('aria-pressed'), 'false');
+			} finally { await context.close(); }
+		});
+
+		test('la portada móvil, los controles fijos y la lectura ampliada caben en 320 px y desaparecen al imprimir', async () => {
+			const { page, context } = await openPage('/linear.html', { viewport: { width: 320, height: 640 }, reducedMotion: 'reduce' });
+			try {
+				const size = () => page.locator('section p').first().evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+				const initial = await size();
+				await page.locator('.doc-header .folio-search').click();
+				assert.equal(await page.getByRole('dialog').evaluate((element) => element.getAnimations().length), 0);
+				await page.getByRole('option', { name: 'Ampliar texto' }).click();
+				assert.ok(await size() > initial);
+				await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+				await page.locator('.back-to-top').waitFor({ state: 'visible' });
+				assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+					document.querySelector('.folio-dock').getBoundingClientRect().right < document.querySelector('.back-to-top').getBoundingClientRect().left));
+				await page.locator('.folio-dock .folio-search').click();
+				await page.emulateMedia({ media: 'print' });
+				assert.equal(await page.locator('.folio-dock:visible, .folio-palette:visible, .folio-book:visible, .folio-bookmark:visible, .folio-search:visible').count(), 0);
+				assert.equal(await size(), initial);
+				await page.emulateMedia({ media: 'screen' });
+				await page.getByRole('option', { name: 'Restablecer texto' }).click();
+				assert.equal(await size(), initial);
+			} finally { await context.close(); }
+		});
+
+		test('el buscador dentro del visor conserva el idioma y enlaza el destino público', async () => {
+			const { page, context } = await openPage(`/d/${DOCUMENT_ID}/view?lang=pt`);
+			try {
+				const frame = await manualFrame(page);
+				await frame.locator('.doc-header .folio-search').click();
+				await frame.getByRole('combobox').fill('preguntas');
+				await frame.getByRole('option', { name: /Preguntas frecuentes/, selected: true }).click();
+				await waitForLanding(frame, 'faq');
+				const location = new URL(page.url());
+				assert.equal(location.searchParams.get('href'), 'faq');
+				assert.equal(location.searchParams.get('lang'), 'pt');
+			} finally { await context.close(); }
+		});
+	});
 
 	for (const reducedMotion of ['reduce', 'no-preference']) {
 		test(`El índice lineal señala el destino por teclado y respeta el movimiento (${reducedMotion})`, async () => {

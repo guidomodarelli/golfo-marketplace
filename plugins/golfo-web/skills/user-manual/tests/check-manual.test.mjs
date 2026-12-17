@@ -131,6 +131,24 @@ describe('check-manual: viewer links', () => {
 });
 
 describe('build-manual CLI', () => {
+	test('un manual sin lector se detecta y se puede actualizar sin duplicar controles ni perder estilos propios', () => {
+		const legacy = linear.replace(/<!-- heritage:reader(?:-style)?:start -->[\s\S]*?<!-- heritage:reader(?:-style)?:end -->/g, '')
+			.replace(/--folio-[a-z-]+:#[a-f0-9]+;/gi, '').replace('</head>', '<style>.firma{color:inherit}</style>\n</head>');
+		const before = checkManual('legacy.html', legacy);
+		assert.equal(before.status, 1);
+		assert.match(before.output, /ERROR reader:/);
+		const missingControl = checkManual('missing-control.html', linear.replace(/<button class="folio-theme"[\s\S]*?<\/button>/, ''));
+		assert.equal(missingControl.status, 1);
+		assert.match(missingControl.output, /ERROR reader:/);
+		const file = writeManual('refresh-reader.html', legacy);
+		assert.equal(run(BUILD, file).status, 0);
+		const updated = fs.readFileSync(file, 'utf8');
+		assert.equal(checkManual('updated.html', updated).status, 0);
+		assert.ok(updated.includes('<style>.firma{color:inherit}</style>'));
+		assert.equal(run(BUILD, file).status, 0);
+		assert.equal(fs.readFileSync(file, 'utf8'), updated);
+	});
+
 	test('refreshes the embedded assets instead of duplicating them', () => {
 		const file = writeManual('embed-twice.html', staged);
 		assert.equal(run(BUILD, file).status, 0);

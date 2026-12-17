@@ -29,6 +29,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { readerIsCurrent } from './build-manual.mjs';
 
 const DEFAULT_ALLOWED_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'www.w3.org'];
 const SKILL_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -457,6 +458,7 @@ const checkDocument = (html, options, label, source) => {
 		for (const required of ['class="section-rail"', 'class="section-pill"', 'class="toc-sheet"', 'class="back-to-top"']) {
 			if (!visible.includes(required)) errors.push(`navigation: ${required} missing`);
 		}
+		if (!readerIsCurrent(document)) errors.push('reader: el lector está incompleto o desactualizado. Regenerá su plantilla, estilos y buscador con scripts/build-manual.mjs');
 		if (!compareScript(NAVIGATION_SCRIPT_MARKER, 'navigation', readSource(NAVIGATION_SCRIPT_PATH), 'assets/boilerplate/navigation.js (refresh it with scripts/build-manual.mjs)')) errors.push('navigation: the Heritage navigation script is missing');
 	}
 
