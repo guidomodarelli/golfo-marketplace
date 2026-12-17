@@ -74,9 +74,21 @@
     document.documentElement.setAttribute('data-language', current);
     document.dispatchEvent(new CustomEvent('heritage:language-change', { detail: { language: current } }));
   }
+  /** Applies a reader's selection in place and preserves the section in the shareable URL.
+   * @param {string} language - Language code selected from the manual or its menu.
+   * @returns {void} Updates the current history entry without storing a preference.
+   */
+  function select(language) {
+    set(language);
+    var url = new URL(location.href);
+    if (current === 'es') url.searchParams.delete('lang');
+    else url.searchParams.set('lang', current);
+    history.replaceState(history.state, '', url.href);
+  }
   window.HeritageLanguage = {
     get current() { return current; },
     set: set,
+    select: select,
     // Las capturas se traducen al renderizarse (embed-app-frames.mjs) con la parte "captures".
     translate: translate,
     captureTemplate: function (name) {

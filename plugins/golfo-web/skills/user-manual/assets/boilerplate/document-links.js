@@ -70,17 +70,8 @@
       option.addEventListener('click', function () {
         var chosen = option.getAttribute('data-lang');
         if (chosen === window.HeritageLanguage.current) return;
-        var change = function () {
-          window.HeritageLanguage.set(chosen);
-          markChosen();
-          var query = new URLSearchParams(location.search);
-          if (chosen === 'es') query.delete('lang');
-          else query.set('lang', chosen);
-          var search = query.toString() ? '?' + query.toString() : '';
-          history.replaceState(history.state, '', location.pathname + search + location.hash);
-        };
-        if (document.startViewTransition && !reduceMotion.matches) document.startViewTransition(change);
-        else change();
+        window.HeritageLanguage.select(chosen);
+        markChosen();
       });
     });
   }

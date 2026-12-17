@@ -271,9 +271,11 @@ dt.is-text-revealed{width:fit-content;}
   .section-link,.hotspot{transition:opacity var(--motion-duration-fast) var(--motion-easing-standard);}
   .hotspot,.hotspot-ref,.step-circle{transition:opacity var(--motion-duration-fast) var(--motion-easing-standard),scale var(--motion-duration-fast) var(--motion-easing-standard);}
   .hotspot-return{transition:opacity var(--motion-duration-fast) var(--motion-easing-standard);}
-  /* Cambio de idioma en la misma página (document.startViewTransition): funde el antes y el después en 1,5 × base. */
-  ::view-transition-old(root),::view-transition-new(root){animation-duration:calc(var(--motion-duration-base) * 1.5);animation-timing-function:var(--motion-easing-standard);}
-  .lang-switch button{transition:color var(--motion-duration-fast) var(--motion-easing-standard),background-color var(--motion-duration-fast) var(--motion-easing-standard),border-color var(--motion-duration-fast) var(--motion-easing-standard);}
+  /* El fundido se limita al selector. El contenido traducido mantiene el ancla de lectura. */
+  .lang-switch button{
+    --language-fade:calc(1.5 * var(--motion-duration-base)) var(--motion-easing-standard);
+    transition:color var(--language-fade),background-color var(--language-fade),border-color var(--language-fade);
+  }
   .menu-back{transition:color var(--motion-duration-fast) var(--motion-easing-standard),border-color var(--motion-duration-fast) var(--motion-easing-standard);}
   .menu-link{transition:box-shadow var(--motion-duration-fast) var(--motion-easing-standard),scale var(--motion-duration-fast) var(--motion-easing-standard);}
   /* Entre documentos (menú ↔ manuales): se desvanece en motion.duration-base antes de irse y aparece en lo mismo al llegar. */

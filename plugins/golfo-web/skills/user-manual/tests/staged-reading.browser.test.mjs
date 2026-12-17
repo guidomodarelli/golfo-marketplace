@@ -11,12 +11,10 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { after, before, describe, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { CHECK_RENDERED_PATH, DOCUMENT_ID, PUBLIC_VIEW_URL, startManualServers } from './support/manual-server.mjs';
 
 const require = createRequire(import.meta.url);
 const PLAYWRIGHT_CANDIDATES = [process.env.PLAYWRIGHT_MODULE, 'playwright', 'playwright-core'].filter(Boolean);
-const LANGUAGE_SCRIPT = fileURLToPath(new URL('../assets/boilerplate/language.js', import.meta.url));
 const MIN_TEXT_CONTRAST = 4.5;
 const DESKTOP = { width: 1280, height: 900 };
 const PHONE = { width: 390, height: 844 };
@@ -138,6 +136,14 @@ describe('staged reading in a real browser', { skip: skipReason, timeout: SUITE_
 						return getComputedStyle(leaf).transform !== 'none';
 					});
 					assert.equal(turned, reducedMotion === 'no-preference');
+					await page.getByRole('button', { name: 'Modo noche' }).click();
+					const moon = await page.locator('.folio-moon').evaluate(async (element) => {
+						const transitions = element.getAnimations();
+						await Promise.all(transitions.map((effect) => effect.finished));
+						return { animated: transitions.length > 0, opacity: getComputedStyle(element).opacity };
+					});
+					assert.deepEqual(moon, { animated: reducedMotion === 'no-preference', opacity: '1' });
+					await page.locator('.doc-header .folio-search').focus();
 					await page.keyboard.press('Enter');
 					await page.keyboard.press('Tab');
 					assert.ok(await page.getByRole('button', { name: 'Cerrar' }).evaluate((button) => button.matches(':focus')));
@@ -200,27 +206,43 @@ describe('staged reading in a real browser', { skip: skipReason, timeout: SUITE_
 			} finally { await context.close(); }
 		});
 
-		test('la búsqueda y la marca siguen al idioma activo sin perder la sección', async () => {
-			const { page, context } = await openPage('/linear.html', { reducedMotion: 'reduce' });
+		test('el menú bilingüe conserva sus parámetros y no muestra los controles de lectura del manual', async () => {
+			const { page, context } = await openPage('/menu.html?source=docs#top');
 			try {
-				await page.evaluate(() => {
-					const translations = document.createElement('script');
-					translations.type = 'application/json';
-					translations.id = 'heritage-translations';
-					translations.textContent = JSON.stringify({ pt: { htmlLang: 'pt-BR', document: { 'Límites': 'Limites de uso' } } });
-					document.body.append(translations);
-				});
-				await page.addScriptTag({ path: LANGUAGE_SCRIPT });
+				await page.getByRole('radio', { name: 'Português' }).click();
+				assert.equal(await page.getByRole('heading').textContent(), 'Limites de uso');
+				assert.equal(await page.locator('.folio-search').count(), 0);
+				assert.equal(new URL(page.url()).search, '?source=docs&lang=pt');
+				await page.reload();
+				assert.equal(await page.getByRole('heading').textContent(), 'Limites de uso');
+				await page.getByRole('radio', { name: 'Español' }).click();
+				assert.equal(await page.getByRole('heading').textContent(), 'Límites');
+				assert.equal(new URL(page.url()).search, '?source=docs');
+				assert.equal(new URL(page.url()).hash, '#top');
+			} finally { await context.close(); }
+		});
+
+		test('la búsqueda y la marca siguen al idioma activo sin perder la sección', async () => {
+			const { page, context } = await openPage('/bilingual.html');
+			try {
 				await page.getByRole('button', { name: 'Marcar Límites para esta visita' }).click();
-				await page.evaluate(() => window.HeritageLanguage.set('pt'));
+				await page.getByRole('radio', { name: 'Português' }).click();
+				assert.equal(new URL(page.url()).search, '?lang=pt');
 				await page.keyboard.press('Control+k');
 				const input = page.getByRole('combobox', { name: 'Buscar no manual' });
 				assert.match(await page.getByRole('option', { selected: true }).innerText(), /Voltar à minha marca\s*Limites de uso/);
 				await input.fill('de uso');
 				await page.keyboard.press('Enter');
 				await waitForLanding(page, 'limits');
-				await page.evaluate(() => window.HeritageLanguage.set('es'));
+				await page.getByRole('radio', { name: 'Español' }).click();
+				assert.equal(new URL(page.url()).search, '');
+				assert.equal(new URL(page.url()).hash, '#limits');
 				assert.equal(await page.getByRole('button', { name: 'Marcar Límites para esta visita' }).getAttribute('aria-pressed'), 'true');
+				await page.getByRole('radio', { name: 'Português' }).click();
+				await page.reload();
+				await waitForLanding(page, 'limits');
+				assert.equal(await page.locator('#limits').textContent(), 'Limites de uso');
+				assert.equal(await page.getByRole('button', { name: 'Marcar Limites de uso para esta visita' }).getAttribute('aria-pressed'), 'false');
 			} finally { await context.close(); }
 		});
 

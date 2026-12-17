@@ -89,24 +89,13 @@
         var chosen = option.getAttribute('data-lang');
         if (chosen === language || !window.HeritageLanguage) return;
         var anchor = window.scrollY > 0 ? readingAnchor() : null;
-        var change = function () {
-          window.HeritageLanguage.set(chosen);
-          // La URL dice el idioma (?lang=pt), así un enlace compartido abre igual; no se guarda ninguna preferencia.
-          var query = new URLSearchParams(location.search);
-          if (chosen === 'es') query.delete('lang'); else query.set('lang', chosen);
-          var search = query.toString() ? '?' + query.toString() : '';
-          history.replaceState(history.state, '', location.pathname + search + location.hash);
-          if (anchor) {
-            document.dispatchEvent(new CustomEvent('heritage:before-scroll', { detail: { target: anchor.element } }));
-            holdPosition(function () {
-              window.scrollTo({ top: anchor.element.getBoundingClientRect().top + window.scrollY - anchor.offset, behavior: 'instant' });
-            });
-          }
-        };
-        // Mismo documento: el navegador funde el antes y el después (view transition); sin soporte o con
-        // "reducir movimiento", cambia al instante.
-        if (document.startViewTransition && !reduceMotion.matches) document.startViewTransition(change);
-        else change();
+        window.HeritageLanguage.select(chosen);
+        if (anchor) {
+          document.dispatchEvent(new CustomEvent('heritage:before-scroll', { detail: { target: anchor.element } }));
+          holdPosition(function () {
+            window.scrollTo({ top: anchor.element.getBoundingClientRect().top + window.scrollY - anchor.offset, behavior: 'instant' });
+          });
+        }
       });
     });
   }

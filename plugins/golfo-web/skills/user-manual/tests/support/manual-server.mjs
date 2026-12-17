@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildExample } from '../../scripts/build-manual.mjs';
+import { buildExample, MANUAL_SCRIPTS, refreshManual } from '../../scripts/build-manual.mjs';
 
 const TESTS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VIEWER_TEMPLATE_PATH = path.join(TESTS_DIR, 'fixtures', 'local-viewer.html');
@@ -26,6 +26,25 @@ const listen = (routes) => new Promise((resolve) => {
 	server.listen(0, LOOPBACK_HOST, () => resolve({ server, origin: `http://${LOOPBACK_HOST}:${server.address().port}` }));
 });
 
+/** Builds both forms of the bilingual reader with their original inline scripts.
+ * @param {string} linear - Standalone linear manual produced by the public builder.
+ * @returns {{manual: string, menu: string}} Fixtures with the same translation table and language switch.
+ */
+const translatedExamples = (linear) => {
+	const marker = (name) => MANUAL_SCRIPTS.find((script) => script.name === name).marker;
+	const controls = `<div class="lang-switch" role="radiogroup" aria-label="Idioma">
+		<button type="button" role="radio" data-lang="es" lang="es" aria-checked="true">Español</button>
+		<button type="button" role="radio" data-lang="pt" lang="pt-BR" aria-checked="false">Português</button>
+	</div>`;
+	const translations = `<script type="application/json" id="heritage-translations">{"pt":{"htmlLang":"pt-BR","document":{"Límites":"Limites de uso"}}}</script>
+	<script>\n${marker('language')}\n</script>`;
+	return {
+		manual: refreshManual(linear.replace('<body>', () => '<body>' + controls).replace('</footer>', () => '</footer>' + translations)),
+		menu: refreshManual(`<!DOCTYPE html><html lang="es"><head><meta name="heritage:kind" content="menu"></head>
+			<body>${controls}<h1>Límites</h1>${translations}<script>\n${marker('document links')}\n</script></body></html>`),
+	};
+};
+
 /** Starts the manual origin and a second, foreign origin for the cross-origin viewer. */
 export const startManualServers = async () => {
 	const staged = buildExample();
@@ -34,7 +53,10 @@ export const startManualServers = async () => {
 	const embedded = buildExample({ viewer: 'document' }).replace(/<meta name="heritage:share-url" content="[^"]*">/, `<meta name="heritage:share-url" content="${PUBLIC_VIEW_URL}">`);
 	const viewerTemplate = fs.readFileSync(VIEWER_TEMPLATE_PATH, 'utf8');
 	const viewer = (manualSource) => viewerTemplate.replace('{{MANUAL_SRC}}', manualSource);
+	const bilingual = translatedExamples(linear);
 	const manualRoutes = {
+		'/bilingual.html': bilingual.manual,
+		'/menu.html': bilingual.menu,
 		'/manual.html': staged,
 		'/linear.html': linear,
 		[`/d/${DOCUMENT_ID}/raw`]: embedded,

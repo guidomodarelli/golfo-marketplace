@@ -75,13 +75,8 @@
   }
 
   function toggleTheme() {
-    const change = () => {
-      root.classList.toggle('folio-night');
-      labelTheme();
-    };
-    if (document.startViewTransition && window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
-      document.startViewTransition(change);
-    } else change();
+    root.classList.toggle('folio-night');
+    labelTheme();
   }
 
   theme.addEventListener('click', toggleTheme);

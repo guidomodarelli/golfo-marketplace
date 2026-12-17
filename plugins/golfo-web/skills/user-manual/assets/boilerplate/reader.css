@@ -241,7 +241,8 @@
   .folio-night .folio-leaf path[stroke]{stroke:var(--folio-ink);}
   .folio-night .folio-book>g:first-child{stroke:var(--folio-night-blue);}
   .folio-night .folio-book>path:first-of-type{fill:var(--folio-night-blue);}
-  .folio-night .folio-book .folio-moon{fill:var(--background);}
+  .folio-book .folio-moon{fill:var(--folio-night-sky);opacity:0;transform:translate(-20px,-12px);}
+  .folio-night .folio-book .folio-moon{opacity:1;transform:none;}
   .folio-night .folio-palette::backdrop{background:color-mix(in srgb,var(--background) 72%,transparent);}
   .folio-theme{
     display:grid;place-items:center;flex:none;width:48px;height:48px;color:var(--folio-ink);
@@ -252,6 +253,10 @@
   .folio-night .folio-theme .folio-day{display:block;color:var(--folio-sun);}
 }
 @media screen and (prefers-reduced-motion:no-preference){
+  /* Local CSS also works on embedded readers that cannot snapshot the whole view. */
+  :root{--folio-dusk:calc(1.5 * var(--motion-duration-base)) var(--motion-easing-standard);}
+  body,.stage-bar{transition:background-color var(--folio-dusk),color var(--folio-dusk);}
+  .folio-moon{transition:opacity var(--folio-dusk),transform var(--folio-dusk);}
   .toc a::after{transition:transform var(--motion-duration-fast) var(--motion-easing-standard);}
   .toc a:is(:hover,:focus-visible)::after{transform:translate(-4px,2px);}
   .folio-leaf{transform-origin:155px 199px;transition:transform calc(2 * var(--motion-duration-base)) var(--motion-easing-standard);}

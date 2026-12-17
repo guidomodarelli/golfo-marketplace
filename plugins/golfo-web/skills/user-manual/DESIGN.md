@@ -753,7 +753,7 @@ el lector. Si repite el título, reescribila. Dejá que el navegador equilibre l
 ### Lectura nocturna
 
 El manual comienza en papel claro. La luna junto al buscador y la acción «Modo noche»
-cambian el ambiente a tinta azul oscura. El sol del libro se convierte en luna creciente.
+cambian el ambiente a tinta azul oscura. El sol del libro se convierte en luna creciente cuando un disco de tinta lo cubre en parte.
 El botón pasa a mostrar un sol y la acción «Modo día». El cambio dura hasta recargar.
 
 - Usá `folio-night-sky` como papel, `folio-night-panel` para el buscador y `folio-night-wash`
@@ -1063,7 +1063,7 @@ quieta y legible durante cada gesto.
 | Enfocar la búsqueda de portada o pasar el puntero | Una página gira 12° desde el lomo en dos veces `duration-base`. | Libro quieto, borde y fondo de búsqueda activos. |
 | Abrir el buscador | El diálogo sube 4px y el fondo se atenúa en `duration-base`. El campo queda fijo al filtrar. | Diálogo y fondo inmediatos. |
 | Marcar una sección | La cinta baja 4px en `duration-base` y se llena de amarillo. | Relleno inmediato y confirmación hablada. |
-| Cambiar día y noche | Fundido de 1,5 × `duration-base` si el navegador admite transiciones de vista. | Cambio directo de paleta y de astro. |
+| Cambiar día y noche | El papel cambia de color y un disco cruza el sol en 1,5 × `duration-base`. Usá transiciones CSS locales, sin capturar toda la página. | Cambio directo de paleta y de astro. |
 | Recorrer el índice con teclado o puntero | El número y la flecha se acercan 4px en `duration-fast`. | Fondo y color inmediatos, número y flecha fijos. |
 | Saltar a una sección | Una marca de 48px se extiende debajo del título en `duration-base` y se retrae al perder foco. | La marca aparece completa. |
 | Enfocar una etapa o capítulo | El título sube 4px hasta su posición en `duration-base`. El texto permanece quieto. | Título en posición final. |
@@ -1547,15 +1547,16 @@ número de la sección y su "Copiar enlace" quedan a la vista.
   cookies) y vive solo en `?lang=pt` (la URL del documento o, dentro de un visor embebido, la del
   visor), así que dura mientras se lee y viaja en un enlace compartido.
 - **Al elegir**, el cambio es **en la misma página, sin red ni recarga**: el script de navegación llama
-  a `HeritageLanguage.set`, reescribe sus propios textos, las capturas se traducen y vuelven a ubicar
+  a `HeritageLanguage.select`, reescribe sus propios textos, las capturas se traducen y vuelven a ubicar
   sus puntos, la URL pasa a `?lang=pt` (o lo pierde) conservando `#sNN`, y **la pantalla queda donde
   estaba**: el primer bloque que se veía arriba (párrafo, paso, fila, captura) sigue a la misma distancia
   del borde. El ancla es ese bloque y no el `scrollY`, porque el texto traducido tiene otro largo; se
-  mantiene mientras las capturas se vuelven a acomodar. El navegador funde
-  el antes y el después con `document.startViewTransition` en `1,5 × motion.duration-base` (300ms); sin
-  soporte o con "reducir movimiento", cambia al instante.
+  mantiene mientras las capturas se vuelven a acomodar. El contenido cambia al instante.
+  El fondo, el borde y la tinta del selector se funden en `1,5 × motion.duration-base` (300ms)
+  mediante CSS local, tanto en un manual como en su menú. Con movimiento reducido, el
+  selector también cambia al instante.
 - Los textos de la interfaz que arma el script de navegación (copiar enlace, tooltips, pista de las
-  capturas, mapa, píldora, hoja del índice, botón "Inicio") salen de su diccionario `UI_TEXT` y se
+  capturas, mapa, píldora, hoja del índice, buscador, señalador y botón "Inicio") salen de su diccionario `UI_TEXT` y se
   vuelven a escribir con cada cambio de idioma (`whenLanguage`); no van en la tabla.
 - `role="radiogroup"` con `aria-label` "Idioma"; cada opción es un `button` con `role="radio"` y
   `aria-checked`. Cada opción se nombra en su propio idioma. No se imprime.
