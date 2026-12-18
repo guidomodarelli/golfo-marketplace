@@ -9,6 +9,7 @@
  * Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con Ctrl+E.
  */
 
+import { createTerminalUI, keycap, Legend } from './terminal-ui.mjs';
 import { parseArgs } from 'node:util';
 import { ESCAPE, LAUNCHER_EFFECTS, RESET, canDrawWordmark, createTheme, foreground } from './effects.mjs';
 import { ENTER_KEYS, createKeyboard } from './keyboard.mjs';
@@ -30,13 +31,12 @@ const ARROW_UP = '\x1b[A';
 const ARROW_DOWN = '\x1b[B';
 const SPINNER_FRAMES = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏';
 const SPINNER_INTERVAL_MS = 80;
-const COLORS = { success: [120, 210, 140], chip: [44, 62, 70] };
+const COLORS = { success: [120, 210, 140] };
 
 const stream = process.stdout;
 const paint = (rgb, text, { bold = false } = {}) => `${bold ? `${ESCAPE}1m` : ''}${foreground(rgb)}${text}${RESET}`;
 const muted = (text) => paint(THEME.muted, text);
 const accent = (text) => paint(THEME.accent, text, { bold: true });
-const chip = (key) => `${ESCAPE}48;2;${COLORS.chip.join(';')}m${ESCAPE}1m${foreground(THEME.highlight)} ${key} ${RESET}`;
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 const USAGE = `Uso: node demo.mjs [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]
@@ -91,7 +91,8 @@ function interrupt() {
 
 // ── Preguntas con la misma sesión de teclado ────────────────────────────────────────────────────────────────
 // Ctrl+E se anuncia en la leyenda superior, debajo de la animación.
-const legend = (pairs) => pairs.map(([key, label]) => `${chip(key)} ${muted(label)}`).join('   ');
+const legend = pairs => createTerminalUI({ key: label => keycap(label, foreground(THEME.highlight)), muted })
+  .render(Legend(pairs, { layout: 'row', gap: 3 }), stream.columns || 80);
 const answered = (question, answer) => `${paint(COLORS.success, '✓')} ${question} ${muted('›')} ${accent(answer)}`;
 
 /**
@@ -135,7 +136,7 @@ function select(question, choices) {
         return label + gap + muted(choice.detail);
       }),
       '',
-      legend([['↑/↓', 'mover'], ['Enter', 'elegir']]),
+      ...legend([['↑/↓', 'mover'], ['Enter', 'elegir']]),
     ],
     onKey: (key, finish) => {
       if (key === ARROW_UP) cursor = (cursor - 1 + choices.length) % choices.length;
@@ -150,7 +151,7 @@ function confirmProduction() {
   let value = '';
   let error = '';
   return ask({
-    render: () => [accent(question), '  ' + '•'.repeat(value.length), muted(error), legend([['Enter', 'confirmar'], ['Esc', 'vaciar']])],
+    render: () => [accent(question), '  ' + '•'.repeat(value.length), muted(error), ...legend([['Enter', 'confirmar'], ['Esc', 'vaciar']])],
     onKey: (key, finish) => {
       error = '';
       if (ENTER_KEYS.includes(key)) {
@@ -166,7 +167,7 @@ function confirmProduction() {
 
 function confirm(question) {
   return ask({
-    render: () => [`${accent('?')} ${question} ${muted('[S/n]')}`, '', legend([['s', 'sí'], ['n', 'no']])],
+    render: () => [`${accent('?')} ${question} ${muted('[S/n]')}`, '', ...legend([['s', 'sí'], ['n', 'no']])],
     onKey: (key, finish) => {
       if (key.toLowerCase() === 's' || ENTER_KEYS.includes(key)) finish(true, answered(question, 'sí'));
       else if (key.toLowerCase() === 'n') finish(false, answered(question, 'no'));

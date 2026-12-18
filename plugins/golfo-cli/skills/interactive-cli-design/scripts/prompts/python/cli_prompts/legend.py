@@ -2,6 +2,7 @@
 
 from typing import Callable, List, Sequence, Tuple
 
+from .terminal_ui import Legend, TerminalUI
 from .text import visible_width
 
 Pair = Tuple[str, str]
@@ -49,33 +50,6 @@ def layout_legend(pairs: Sequence[Pair], columns: int, paint_key: Callable[[str]
     return shortcut_columns(pairs, columns, paint_key, paint_muted)
 
 
-SHORTCUT_GAP = 3
-MAX_SHORTCUT_COLUMNS = 4
-
-
 def shortcut_columns(pairs, columns, paint_key, paint_muted):
-    """Distribuye los pares de arriba abajo. Alinea teclas y acciones en cada columna por ancho visible."""
-    if not pairs:
-        return []
-    entries = [(paint_key(key), paint_muted(label)) for key, label in pairs]
-    for count in range(min(MAX_SHORTCUT_COLUMNS, len(entries)), 0, -1):
-        height, extra = divmod(len(entries), count)
-        blocks = []
-        start = 0
-        for index in range(count):
-            end = start + height + int(index < extra)
-            group = entries[start:end]
-            key_width = max(visible_width(key) for key, _ in group)
-            lines = [" " * (key_width - visible_width(key)) + key + " " + label for key, label in group]
-            blocks.append((lines, max(map(visible_width, lines))))
-            start = end
-        if sum(width for _, width in blocks) + SHORTCUT_GAP * (count - 1) < columns or count == 1:
-            output = []
-            for row in range(height + int(extra > 0)):
-                parts = []
-                for lines, width in blocks:
-                    if row < len(lines):
-                        line = lines[row]
-                        parts.append(line + " " * (width - visible_width(line)))
-                output.append((" " * SHORTCUT_GAP).join(parts).rstrip())
-            return output
+    """Conserva la API de los kits anteriores."""
+    return TerminalUI(visible_width, paint_key, paint_muted).render(Legend(pairs, gap=3), max(1, columns - 1))

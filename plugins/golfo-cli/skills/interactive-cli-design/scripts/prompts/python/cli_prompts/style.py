@@ -1,6 +1,8 @@
 """Capacidades y pintura del stream de los prompts (stderr), con el contrato de `vivid-visual-output`
 (`references/terminal.md`, «Capacidades» y «Modo agente») y el mismo formato de tema que `style.mjs`."""
 
+from .terminal_ui import keycap
+
 import os
 import re
 import sys
@@ -8,7 +10,6 @@ from typing import Dict, Mapping, NamedTuple, Optional
 
 ESCAPE = "\x1b["
 RESET = f"{ESCAPE}0m"
-KEY_STYLE = f"{ESCAPE}48;2;44;62;70m{ESCAPE}1m{ESCAPE}38;2;236;246;255m"
 BOLD = f"{ESCAPE}1m"
 
 DEFAULT_THEME = {
@@ -165,5 +166,5 @@ class Painter:
     def key(self, key: str) -> str:
         """Chip de una tecla de la leyenda (`vivid-visual-output`, «Leyenda de teclas»)."""
         if self.depth == 24:
-            return f"{KEY_STYLE} {key} {RESET}"
+            return keycap(key)
         return f"[{key}]" if self.plain else self.paint("accent", f" {key} ", bold=True)

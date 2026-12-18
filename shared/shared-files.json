@@ -1,6 +1,15 @@
 {
   "description": "Archivos compartidos entre plugins. La fuente canónica vive en shared/; pnpm sync-shared-files la copia a cada plugin listado y pnpm sync-shared-files --check (CI) falla si una copia difiere.",
   "entries": [
+    { "source": "tools/terminal-ui/README.md", "plugins": ["golfo-cli", "golfo-engineering"] },
+    { "source": "tools/terminal-ui/terminal-text.mjs", "target": "skills/interactive-cli-design/scripts/prompts/node/terminal-text.mjs", "plugins": ["golfo-cli"] },
+    { "source": "tools/terminal-ui/terminal_text.py", "target": "skills/interactive-cli-design/scripts/prompts/python/cli_prompts/terminal_text.py", "plugins": ["golfo-cli"] },
+    { "source": "tools/terminal-ui/terminal-text.mjs", "target": "skills/vivid-visual-output/scripts/launcher/terminal-text.mjs", "plugins": ["golfo-engineering"] },
+    { "source": "tools/terminal-ui/terminal_text.py", "target": "skills/vivid-visual-output/scripts/launcher/terminal_text.py", "plugins": ["golfo-engineering"] },
+    { "source": "tools/terminal-ui/terminal-ui.mjs", "target": "skills/interactive-cli-design/scripts/prompts/node/terminal-ui.mjs", "plugins": ["golfo-cli"] },
+    { "source": "tools/terminal-ui/terminal_ui.py", "target": "skills/interactive-cli-design/scripts/prompts/python/cli_prompts/terminal_ui.py", "plugins": ["golfo-cli"] },
+    { "source": "tools/terminal-ui/terminal-ui.mjs", "target": "skills/vivid-visual-output/scripts/launcher/terminal-ui.mjs", "plugins": ["golfo-engineering"] },
+    { "source": "tools/terminal-ui/terminal_ui.py", "target": "skills/vivid-visual-output/scripts/launcher/terminal_ui.py", "plugins": ["golfo-engineering"] },
     { "source": "tools/cli-audit/README.md", "plugins": ["golfo-cli", "golfo-engineering"] },
     { "source": "tools/cli-audit/audit.py", "plugins": ["golfo-cli", "golfo-engineering"] },
     { "source": "tools/cli-audit/choices.py", "plugins": ["golfo-cli", "golfo-engineering"] },

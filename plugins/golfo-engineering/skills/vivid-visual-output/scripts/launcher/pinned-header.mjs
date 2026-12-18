@@ -11,6 +11,7 @@
  * Cuándo usarlo y qué no hacer: references/launcher.md («Encabezado fijo y Ctrl+E»).
  */
 
+import { createTerminalUI, keycap, Row, Shortcut, Stack, Text } from './terminal-ui.mjs';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -113,7 +114,6 @@ function paletteTheme(name, project) {
   return { ...project, gradient, ember: gradient.slice(-3) };
 }
 
-const CHIP_BACKGROUND = [44, 62, 70];
 const NOTICE_MARK = '✦';
 // Cuatro teclas de cuatro celdas, cuatro espacios y «auto 12s».
 const MINIMUM_CONTROL_COLUMNS = 28;
@@ -250,7 +250,7 @@ export function createPinnedHeader({
   const paint = (rgb, text, { bold = false } = {}) => `${bold ? `${ESCAPE}1m` : ''}${foreground(rgb)}${text}${RESET}`;
   const muted = (text) => paint(theme.muted, text);
   const accent = (text) => paint(theme.accent, text, { bold: true });
-  const chip = (key) => `${ESCAPE}48;2;${CHIP_BACKGROUND.join(';')}m${ESCAPE}1m${foreground(theme.highlight)} ${key} ${RESET}`;
+  const chip = key => keycap(key, foreground(theme.highlight));
 
   const saved = preferences(configFile, onWarning);
   if (saved.effect !== undefined && !effects.includes(saved.effect)) onWarning(`Efecto no disponible en ${configFile}: ${saved.effect}`);
@@ -266,11 +266,12 @@ export function createPinnedHeader({
   /** La leyenda cambia sin mover las filas reservadas al texto ni a la pregunta. */
   function controls(columns) {
     const values = [state.effectName, PALETTE_NAMES[state.palette]];
+    const detailed = columns >= FOUR_COLUMNS && columns < SIDE_THRESHOLD;
     const cells = HEADER_KEYS.map(([key, label], index) =>
-      chip(key) + ' ' + muted(label + (columns >= FOUR_COLUMNS && columns < SIDE_THRESHOLD ? ' · ' + values[index] : '')));
-    if (columns < TWO_COLUMNS) return cells;
-    const mode = state.automatic ? 'auto' : 'manual';
-    return [cells.join('   ') + (columns >= FOUR_COLUMNS && columns < SIDE_THRESHOLD ? '   ' + accent(mode) : '')];
+      Shortcut(key, label + (detailed ? ' · ' + values[index] : '')));
+    if (detailed) cells.push(Text(state.automatic ? 'auto' : 'manual', { tone: 'accent' }));
+    const ui = createTerminalUI({ measure: visibleWidth, key: chip, muted, accent });
+    return ui.render(columns < TWO_COLUMNS ? Stack(cells) : Row(cells, { gap: 3 }), columns);
   }
 
   function metadata(columns) {

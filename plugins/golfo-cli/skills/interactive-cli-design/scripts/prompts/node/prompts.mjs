@@ -14,7 +14,8 @@ import { capture, Navigate, navigation, pageSize, panel } from './flow.mjs';
  * @module prompts
  */
 import { createKeyboard } from './keyboard.mjs';
-import { layoutLegend, legendPairs } from './legend.mjs';
+import { Answer, Button, createTerminalUI, Feedback, Field, Inline, Legend, Option, Question, Stack } from './terminal-ui.mjs';
+import { legendPairs } from './legend.mjs';
 import { choicesShowIcons, displayLabel, MINIMUM_VISIBLE_OPTIONS, rankChoices, physicalWindow, windowSize } from './matching.mjs';
 import { createPainter, DEFAULT_THEME, detectColorDepth, promptAvailability } from './style.mjs';
 import { physicalLines, truncateToWidth, visibleWidth } from './text.mjs';
@@ -200,21 +201,21 @@ export function createPromptSession({
     if (mode === 'rich' && state.activePrompt?.render) draw(state.activePrompt.render());
   }
 
-  const questionLine = (message, suffix = '') =>
-    `${painter.accent(painter.glyphs.question, { bold: true })} ${painter.bold(message)}${suffix}`;
-  const answeredLine = (message, answer) =>
-    mode === 'plain'
-      ? `${painter.glyphs.answered} ${message}: ${answer}`
-      : `${painter.paint('done', painter.glyphs.answered)} ${message} ${painter.muted('›')} ${painter.accent(answer)}`;
-  const errorLine = (problem) => `  ${painter.paint('error', `${painter.glyphs.error} ${problem}`)}`;
+  const renderLine = component => createTerminalUI({ measure: visibleWidth, ...painter })
+    .render(component, Math.max(4, columns() - 1)).join('\n');
+  const questionLine = (message, suffix = '') => renderLine(Question(message, painter, { suffix }));
+  const answeredLine = (message, answer) => renderLine(Answer(message, answer, painter));
+  const errorLine = problem => renderLine(Feedback(problem, painter, { margin: { left: 2 } }));
   const available = () => Math.max(1, (output.rows || 24) - (surface?.rows ?? reservedRows) - 1);
   const commands = [...navigation.values()];
   const isCommand = value => state.navigable && commands.some(command => command.value === value);
   function legendLines(legendState) {
-    const layout = pairs => layoutLegend(pairs, columns(), { paintKey: painter.key, paintMuted: painter.muted });
-    const lines = layout(legendPairs({ ...legendState, shortcuts: legendShortcuts }));
-    if (state.navigable) lines.push('', ...layout([...navigation].map(([key, entry]) => ['Ctrl+' + key.slice(-1).toUpperCase(), entry.label])));
-    return lines;
+    const groups = [Legend(legendPairs({ ...legendState, shortcuts: legendShortcuts }), { gap: 3 })];
+    if (state.navigable) {
+      const commands = [...navigation].map(([key, entry]) => ['Ctrl+' + key.slice(-1).toUpperCase(), entry.label]);
+      groups.push(Legend(commands, { gap: 3, margin: { top: 1 } }));
+    }
+    return createTerminalUI({ measure: visibleWidth, ...painter }).render(Stack(groups), Math.max(1, columns() - 1));
   }
 
   // ── Teclado ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -371,10 +372,9 @@ export function createPromptSession({
     return runRich({
       render: () => [
         questionLine(message),
-        [true, false].map(value => {
-          const label = (value ? '✅ ' : '❌ ') + answerText(value);
-          return value === defaultValue ? painter.accent('❯ ' + label, { bold: true }) : '  ' + label;
-        }).join('   '),
+        renderLine(Inline([true, false].map(value => Button((value ? '✅ ' : '❌ ') + answerText(value), {
+          selected: value === defaultValue, highlight: text => painter.accent(text, { bold: true }),
+        })), { gap: 3 })),
         ...(error ? [errorLine(error)] : []),
         '',
         ...legendLines({ kind: 'confirm', defaultYes: defaultValue }),
@@ -404,9 +404,7 @@ export function createPromptSession({
   }
 
   function fieldLine(value, { masked, placeholder }) {
-    const shown = masked ? painter.glyphs.secret.repeat(Array.from(value).length) : value;
-    const field = shown ? painter.accent(shown) : painter.muted(placeholder ?? '');
-    return `  ${painter.accent(painter.glyphs.pointer)} ${field}${painter.accent(painter.glyphs.caret)}`;
+    return renderLine(Field(value, painter, { masked, placeholder, margin: { left: 2 } }));
   }
 
   async function askText({ message, placeholder, defaultValue, validate = () => undefined, flag, local = false }, { masked = false } = {}) {
@@ -568,14 +566,9 @@ export function createPromptSession({
         const blocks = shown.map((index, position) => {
           const choice = listed[index];
           const focused = position === view.cursor;
-          const pointer = focused ? painter.accent(painter.glyphs.pointer, { bold: true }) : ' ';
-          const box = multiple
-            ? `${view.marked.has(choice.value) ? painter.paint('done', painter.glyphs.checked) : painter.muted(painter.glyphs.unchecked)} `
-            : '';
-          const label = focused ? painter.accent(labelOf(choice), { bold: true }) : labelOf(choice);
-          const gap = ' '.repeat(labelWidth - visibleWidth(label) + 2);
-          const description = choice.description ? gap + painter.muted(choice.description) : '';
-          const line = pointer + ' ' + box + label + description;
+          const label = labelOf(choice);
+          const line = renderLine(Option(label, { focused, painter, checked: multiple ? view.marked.has(choice.value) : null,
+            description: choice.description, alignment: labelWidth - visibleWidth(label) }));
           const wrapped = physicalLines(line, width);
           const block = wrapped.length === 1 ? [line] : wrapped.map(part => focused ? painter.accent(part, { bold: true }) : part);
           return choice === commands[0] ? ['', ...block] : block;

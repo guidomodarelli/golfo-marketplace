@@ -4,6 +4,38 @@
   "description": "Evalúa el contrato de la skill: qué se aplica en cada superficie, cuándo no aplica y el piso de calidad en el código que genera. run-evals fuerza la lectura de SKILL.md y no ejecuta nada, así que la activación real se mide con trigger-evals.json y el comportamiento real corriendo el código de los casos quality-*.",
   "test_cases": [
     {
+      "id": "terminal-components",
+      "description": "Reutilizar atajos sin propagar el margen del panel.",
+      "input": "Con los módulos de terminal del kit en Python, mostrame cómo reutilizar Enter y Esc para cerrar, en el encabezado y dentro de un panel flotante. Solo dentro del panel quiero una fila de separación arriba. ¿Cómo restauro el fondo?",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "terminal_ui",
+          "description": "Importa la biblioteca del kit"
+        },
+        {
+          "type": "regex",
+          "pattern": "Shortcut",
+          "description": "Comparte el atajo"
+        },
+        {
+          "type": "regex",
+          "pattern": "Legend",
+          "description": "Compone la leyenda"
+        },
+        {
+          "type": "regex",
+          "pattern": "Overlay",
+          "description": "Usa la capa flotante"
+        },
+        {
+          "type": "regex",
+          "pattern": "margin.*top",
+          "description": "Configura el margen en el uso"
+        }
+      ]
+    },
+    {
       "id": "macos-header-controls",
       "description": "Atajos del encabezado fijo sin Fn",
       "input": "¿Qué teclas exactas y qué registro del encabezado uso en macOS, Linux y Windows para abrir ambos selectores sin perder una pregunta en edición?",

@@ -26,7 +26,8 @@ from .flow import COMMANDS, NAVIGATION, Navigate, capture, page_size, panel
 from .text import physical_lines
 from .keyboard import Keyboard
 from .keys import Key
-from .legend import layout_legend, legend_pairs
+from .legend import legend_pairs
+from .terminal_ui import Answer, Button, Feedback, Field, Inline, Legend, Option, Question, Stack, TerminalUI
 from .matching import (MINIMUM_VISIBLE_OPTIONS, Choice, choices_show_icons, display_label, rank_choices,
                        physical_window, window_size)
 from .style import DEFAULT_THEME, Painter, detect_color_depth, enable_windows_virtual_terminal, prompt_availability
@@ -298,17 +299,18 @@ class PromptSession:
             self._write(self._back_to_start() + CLEAR_TO_END)
         self._drawn_lines = 0
 
+    def _line(self, component):
+        ui = TerminalUI(visible_width, self.painter.key, self.painter.muted, self.painter.accent)
+        return "\n".join(ui.render(component, max(4, self.columns - 1)))
+
     def _question(self, message: str, suffix: str = "") -> str:
-        return f"{self.painter.accent(self.painter.glyphs['question'], bold=True)} {self.painter.bold(message)}{suffix}"
+        return self._line(Question(message, self.painter, suffix))
 
     def _answered(self, message: str, answer: str) -> str:
-        if self.mode == "plain":
-            return f"{self.painter.glyphs['answered']} {message}: {answer}"
-        return (f"{self.painter.paint('done', self.painter.glyphs['answered'])} {message} "
-                f"{self.painter.muted('›')} {self.painter.accent(answer)}")
+        return self._line(Answer(message, answer, self.painter))
 
     def _error(self, problem: str) -> str:
-        return "  " + self.painter.paint("error", f"{self.painter.glyphs['error']} {problem}")
+        return self._line(Feedback(problem, self.painter, margin={"left": 2}))
 
     def capture(self, next_step):
         return capture(self, next_step)
@@ -320,18 +322,15 @@ class PromptSession:
     def _legend(self, kind: str, **state) -> List[str]:
         shortcuts = [shortcut.legend for shortcut in self.shortcuts if shortcut.legend]
         pairs = legend_pairs(kind, shortcuts=shortcuts, **state)
-        def layout(entries):
-            return layout_legend(entries, self.columns, self.painter.key, self.painter.muted)
-        lines = layout(pairs)
+        groups = [Legend(pairs, gap=3)]
         if self.navigable:
-            lines.extend(["", *layout([("Ctrl+" + key[-1].upper(), entry[1]) for key, entry in NAVIGATION.items()])])
-        return lines
+            commands = [("Ctrl+" + key[-1].upper(), entry[1]) for key, entry in NAVIGATION.items()]
+            groups.append(Legend(commands, gap=3, margin={"top": 1}))
+        ui = TerminalUI(visible_width, self.painter.key, self.painter.muted)
+        return ui.render(Stack(*groups), max(1, self.columns - 1))
 
     def _field(self, value: str, masked: bool, placeholder: str) -> str:
-        glyphs = self.painter.glyphs
-        shown = glyphs["secret"] * len(value) if masked else value
-        field = self.painter.accent(shown) if shown else self.painter.muted(placeholder or "")
-        return f"  {self.painter.accent(glyphs['pointer'])} {field}{self.painter.accent(glyphs['caret'])}"
+        return self._line(Field(value, self.painter, placeholder, masked, margin={"left": 2}))
 
     # ── Teclado ───────────────────────────────────────────────────────────────────────────────────────────────
     def _dispatch(self, key: Key) -> None:
@@ -490,9 +489,9 @@ class PromptSession:
             error = ""
 
             def render(self):
-                return [session._question(message),
-                        "   ".join(session.painter.accent("❯ " + label, bold=True) if self.focused == value else "  " + label
-                                   for value, label in [(True, "✅ " + answer_text(True)), (False, "❌ " + answer_text(False))]),
+                buttons = [Button(label, self.focused == value, lambda text: session.painter.accent(text, bold=True))
+                           for value, label in [(True, "✅ " + answer_text(True)), (False, "❌ " + answer_text(False))]]
+                return [session._question(message), session._line(Inline(*buttons, gap=3)),
                         *([session._error(self.error)] if self.error else []), "",
                         *session._legend("confirm", default_yes=self.focused)]
 
@@ -737,15 +736,10 @@ class PromptSession:
                     for position in range(len(shown)):
                         choice = listed[shown[position]]
                         focused = position == self.cursor
-                        pointer = painter.accent(painter.glyphs["pointer"], bold=True) if focused else " "
-                        box = ""
-                        if multiple:
-                            box = (painter.paint("done", painter.glyphs["checked"]) if choice.value in self.marked
-                                   else painter.muted(painter.glyphs["unchecked"])) + " "
-                        label = painter.accent(label_of(choice), bold=True) if focused else label_of(choice)
-                        gap = " " * (label_width - visible_width(label) + 2)
-                        description = gap + painter.muted(choice.description) if choice.description else ""
-                        line = f"{pointer} {box}{label}{description}"
+                        label = label_of(choice)
+                        line = session._line(Option(label, focused, painter,
+                                                    checked=choice.value in self.marked if multiple else None,
+                                                    description=choice.description, alignment=label_width - visible_width(label)))
                         wrapped = physical_lines(line, width)
                         block = [line] if len(wrapped) == 1 else [painter.accent(part, bold=True) if focused else part for part in wrapped]
                         blocks.append(([""] if choice == COMMANDS[0] else []) + block)

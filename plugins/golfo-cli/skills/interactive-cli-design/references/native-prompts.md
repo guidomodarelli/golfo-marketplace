@@ -16,7 +16,7 @@ Para cuando el proyecto no tiene librería de prompts y no conviene sumar una, o
 
 | Carpeta | Qué hay |
 |---|---|
-| `scripts/prompts/node/` | `index.mjs` (lo que se importa), `prompts.mjs` (la sesión y los prompts), `keyboard.mjs` (modo crudo único), `keys.mjs` (teclas), `matching.mjs` (filtro y ventana), `legend.mjs`, `style.mjs` (capacidades y tema), `text.mjs` (ancho visible) y `example.mjs` |
+| `scripts/prompts/node/` | `index.mjs` (lo que se importa), `prompts.mjs` (la sesión y los prompts), `keyboard.mjs` (modo crudo único), `keys.mjs` (teclas), `matching.mjs` (filtro y ventana), `legend.mjs`, `terminal-ui.mjs` y `terminal-text.mjs` ([componentes](../../../tools/terminal-ui/README.md)), `style.mjs` (capacidades y tema), `text.mjs` (ancho visible) y `example.mjs` |
 | `scripts/prompts/python/` | El paquete `cli_prompts/` con los mismos módulos y `example.py` |
 | `scripts/prompts/tests/` | Lógica pura (`logic.test.mjs`, `test_logic.py`) y escenarios en PTY real contra los dos ejemplos (`test_pty.py`, con `tools/cli-audit/pty_harness.py` del plugin) |
 

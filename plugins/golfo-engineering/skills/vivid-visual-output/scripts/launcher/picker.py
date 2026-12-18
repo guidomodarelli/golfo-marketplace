@@ -1,6 +1,8 @@
 """Selector temporal del encabezado. Usa el mismo lector que la pregunta abierta."""
 
-MODAL_WIDTH = 56
+from effects import visible_width
+from terminal_ui import Button, Overlay, Panel, Row, Shortcut, TerminalUI, Text, overlay_width
+
 NAVIGATION = {
     "\x1b[A": "up", "\x1bOA": "up", "\x1b[B": "down", "\x1bOB": "down",
     "\x1b[5~": "pageUp", "\x1b[6~": "pageDown", "\x1b[H": "home", "\x1b[F": "end",
@@ -12,16 +14,8 @@ PICKER_KEYS = (("↑/↓", "mover"), ("Enter", "elegir"), ("Esc", "volver"))
 
 def key_rows(pairs, columns, chip, muted):
     """Reparte los pares completos sin cortar una tecla de su acción."""
-    rows = []
-    width = 0
-    for key, action in pairs:
-        length = len(key) + len(action) + 3
-        if not width or width + length + 1 > columns:
-            rows.append("")
-            width = 0
-        rows[-1] += (" " if width else "") + chip(key) + " " + muted(action)
-        width += length + (1 if width else 0)
-    return rows
+    ui = TerminalUI(visible_width, chip, muted)
+    return ui.render(Row(*(Shortcut(*pair) for pair in pairs), gap=1), max(1, columns))
 
 
 class Picker:
@@ -70,7 +64,8 @@ class Picker:
         label = f"{self.title} {self.index + 1 if self.matches else 0}/{len(self.matches)}"
         if self.query:
             label += " · " + self.query
-        items = [accent(f"❯ {name}") if index == self.index else f"  {name}"
+        ui = TerminalUI(visible_width, chip, muted, accent)
+        items = [ui.render(Button(name, index == self.index, accent), columns)[0]
                  for index, name in enumerate(self.matches[first:first + self.page], first)]
         if not items:
             items.append("Sin resultados")
@@ -80,16 +75,11 @@ class Picker:
 
 def modal(menu, columns, rows, header_rows, chip, muted, accent, visible_width, move_to):
     """Superpone la caja centrada en la zona de scroll sin desplazar la pregunta."""
-    width = min(MODAL_WIDTH, columns - 4, max(24, columns * 2 // 3))
+    width = overlay_width(columns)
     available = rows - header_rows
     if not menu or width < 24 or available < 8:
         return ""
     inner = width - 4
     lines = menu.lines(inner, max(6, available * 3 // 4 - 2), chip, muted, accent)
-    border = "─" * (width - 2)
-    side = accent("│")
-    body = [f"{side} {line}{' ' * max(0, inner - visible_width(line))} {side}" for line in lines]
-    box = [accent(f"╭{border}╮"), *body, accent(f"╰{border}╯")]
-    top = header_rows + 1 + (available - len(box)) // 2
-    left = 1 + (columns - width) // 2
-    return "".join(move_to(top + offset, left) + line for offset, line in enumerate(box))
+    ui = TerminalUI(visible_width, chip, muted, accent)
+    return Overlay(Panel(*map(Text, lines)), columns, available).draw(ui, move_to, header_rows)

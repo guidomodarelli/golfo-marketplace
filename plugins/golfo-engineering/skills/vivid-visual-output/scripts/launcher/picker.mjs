@@ -1,20 +1,16 @@
 /** Selector temporal del encabezado. El único lector le presta las teclas hasta Enter o Esc. */
-const MODAL_WIDTH = 56;
+import { visibleWidth } from './effects.mjs';
+import { Button, createTerminalUI, Overlay, overlayWidth, Panel, Row, Shortcut, Text } from './terminal-ui.mjs';
 
 /** Dibuja sobre la pregunta con coordenadas absolutas sin alterar el cursor del lector. */
 export function modal(menu, columns, rows, headerRows, { chip, muted, accent, visibleWidth, moveTo }) {
-  const width = Math.min(MODAL_WIDTH, columns - 4, Math.max(24, Math.floor(columns * 2 / 3)));
+  const width = overlayWidth(columns);
   const available = rows - headerRows;
   if (!menu || width < 24 || available < 8) return '';
   const inner = width - 4;
   const lines = menu.lines(inner, Math.max(6, Math.floor(available * 3 / 4) - 2), chip, muted, accent);
-  const border = '─'.repeat(width - 2);
-  const side = accent('│');
-  const box = [accent(`╭${border}╮`), ...lines.map((line) =>
-    `${side} ${line}${' '.repeat(Math.max(0, inner - visibleWidth(line)))} ${side}`), accent(`╰${border}╯`)];
-  const top = headerRows + 1 + Math.floor((available - box.length) / 2);
-  const left = 1 + Math.floor((columns - width) / 2);
-  return box.map((line, offset) => moveTo(top + offset, left) + line).join('');
+  const ui = createTerminalUI({ measure: visibleWidth, key: chip, muted, accent });
+  return Overlay(Panel(lines.map(line => Text(line))), { columns, rows: available }).draw(ui, moveTo, headerRows);
 }
 const NAVIGATION = new Map([
   ['\x1b[A', 'up'], ['\x1bOA', 'up'], ['\x1b[B', 'down'], ['\x1bOB', 'down'],
@@ -24,18 +20,8 @@ const NAVIGATION = new Map([
 
 /** Mantiene cada tecla junto a su acción al repartir la leyenda entre filas. */
 export function keyRows(pairs, columns, chip, muted) {
-  const rows = [];
-  let width = 0;
-  for (const [key, action] of pairs) {
-    const length = key.length + action.length + 3;
-    if (!width || width + length + 1 > columns) {
-      rows.push('');
-      width = 0;
-    }
-    rows[rows.length - 1] += `${width ? ' ' : ''}${chip(key)} ${muted(action)}`;
-    width += length + (width ? 1 : 0);
-  }
-  return rows;
+  const ui = createTerminalUI({ measure: visibleWidth, key: chip, muted });
+  return ui.render(Row(pairs.map(pair => Shortcut(...pair)), { gap: 1 }), Math.max(1, columns));
 }
 
 export const HEADER_KEYS = [['Ctrl+E', 'efectos'], ['Ctrl+G', 'paletas']];
@@ -72,7 +58,9 @@ export function createPicker(title, options, selected) {
       page = Math.max(1, Math.min(options.length, available - legend.length - 3));
       const first = Math.max(0, Math.min(index - Math.floor(page / 2), matches.length - page));
       const label = `${title} ${matches.length ? index + 1 : 0}/${matches.length}${query ? ' · ' + query : ''}`;
-      const items = matches.slice(first, first + page).map((name, offset) => first + offset === index ? accent(`❯ ${name}`) : `  ${name}`);
+      const ui = createTerminalUI({ measure: visibleWidth, key: chip, muted, accent });
+      const items = matches.slice(first, first + page).map((name, offset) =>
+        ui.render(Button(name, { selected: first + offset === index, highlight: accent }), columns)[0]);
       if (!items.length) items.push('Sin resultados');
       while (items.length < page) items.push('');
       return [accent(label.slice(0, columns - 1)), ...items, '', ...legend];

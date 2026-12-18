@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { test } from 'node:test';
+import { createTerminalUI, Key, keycap, Legend, Overlay, Panel, Row, Shortcut, Stack, Text } from '../node/terminal-ui.mjs';
+import { cellSlice, visibleWidth } from '../node/text.mjs';
+
+const ui = createTerminalUI({ measure: visibleWidth });
+const close = Shortcut(['Enter', 'Esc'], 'cerrar');
+const margin = { top: 1, left: 2, right: 1, bottom: 1 };
+const background = Array(9).fill('0123456789'.repeat(6));
+
+test('cada instancia conserva su espacio y el ancho disponible determina el salto', () => {
+  assert.deepEqual(ui.render(Legend([close], { margin }), 40), ['', '  [Enter] [Esc] cerrar ', '']);
+  assert.deepEqual(ui.render(close, 40), ['[Enter] [Esc] cerrar']);
+  assert.deepEqual(ui.render(Row([Key('a'), Key('b')], { gap: 1, margin: { left: 1 } }), 7), [' [a]', ' [b]']);
+  assert.deepEqual(ui.render(Stack([Text('a'), Key('b')], { gap: 1 }), 7), ['a', '', '[b]']);
+  assert.throws(() => ui.render(Key('a', { margin: { left: -1 } }), 40), RangeError);
+});
+
+test('la capa centrada conserva ambos extremos y al cerrar devuelve el fondo vigente', () => {
+  const panel = Panel([Text('🛡️ plan'), close]);
+  const viewport = { columns: 60, rows: 9 };
+  const frame = Overlay(panel, viewport).compose(ui, background, cellSlice);
+  assert.ok(frame[2].startsWith('012345678 ╭'));
+  assert.ok(frame[2].endsWith('╮ 12345678'));
+  assert.ok(frame[4].includes('[Enter] [Esc] cerrar'));
+  assert.equal(background[2], '0123456789'.repeat(6));
+  const refreshed = [...background, 'nuevo'];
+  assert.deepEqual(Overlay(null, viewport).compose(ui, refreshed, cellSlice), refreshed);
+});
+
+test('el panel contiene textos largos incluso con emoji y color', () => {
+  const lines = ui.render(Panel([Text('🛡️'.repeat(30)), Text(keycap('Enter') + ' texto largo')]), 14);
+  for (const line of lines) assert.equal(visibleWidth(line), 14);
+});
+
+test('el resumen conserva rutas completas fuera del borde cuando no caben', () => {
+  const route = '/ruta/con/nombre/largo';
+  const lines = ui.render(Panel([Text(route)], { title: 'Datos', overflow: 'unframed' }), 14);
+  assert.deepEqual(lines, ['╭─ Datos ────╮', route, '╰────────────╯']);
+});
+
+test('Node y Python componen los mismos bytes de color, espaciado y superposición', () => {
+  const theme = createTerminalUI({ measure: visibleWidth, key: label => keycap(label) });
+  const panel = Panel([Text('🛡️ plan'), Legend([close], { margin })]);
+  const result = spawnSync(process.env.PYTHON || 'python3', ['-c', [
+    'import json',
+    'from cli_prompts.terminal_ui import Legend, Shortcut, Overlay, Panel, TerminalUI, Text, keycap',
+    'from cli_prompts.text import visible_width, cell_slice',
+    'ui = TerminalUI(visible_width, keycap)',
+    'close = Shortcut(("Enter", "Esc"), "cerrar")',
+    'panel = Panel(Text("🛡️ plan"), Legend([close], margin=' + JSON.stringify(margin) + '))',
+    'print(json.dumps(Overlay(panel, 60, 9).compose(ui, ["0123456789"*6]*9, cell_slice)))',
+  ].join('\n')], { cwd: new URL('../python/', import.meta.url), encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(Overlay(panel, { columns: 60, rows: 9 }).compose(theme, background, cellSlice), JSON.parse(result.stdout));
+});

@@ -31,7 +31,7 @@ const SYNC_COMMAND = 'pnpm sync-shared-files';
 
 const USAGE = `Usage: ${SYNC_COMMAND} [${CHECK_FLAG}] [${ROOT_FLAG} <repository>]
 
-Copies shared/<source> to plugins/<plugin>/<source> for every entry of shared/${CONFIG_FILE_NAME}.
+Copies shared/<source> to plugins/<plugin>/<target or source> for every entry of shared/${CONFIG_FILE_NAME}.
   ${CHECK_FLAG}   do not write; exit 1 when a copy is missing, differs or has extra files
   ${ROOT_FLAG}    repository root (default: this repository)`;
 
@@ -63,7 +63,7 @@ function listFiles(sourcePath, excluded = []) {
  * Reads and validates the shared files configuration.
  *
  * @param {string} repositoryRoot
- * @returns {{source: string, plugins: string[], exclude?: string[]}[]}
+ * @returns {{source: string, target?: string, plugins: string[], exclude?: string[]}[]}
  */
 function readEntries(repositoryRoot) {
   const configPath = path.join(repositoryRoot, SHARED_DIRECTORY_NAME, CONFIG_FILE_NAME);
@@ -100,8 +100,15 @@ function syncSharedFiles({ repositoryRoot, check }) {
         problems.push(`${entry.source}: plugin ${plugin} does not exist`);
         continue;
       }
-      const targetPath = path.join(pluginRoot, entry.source);
-      const label = `${PLUGINS_DIRECTORY_NAME}/${plugin}/${entry.source}`;
+      // Solo se puede renombrar un archivo. Nunca podar una carpeta de código al redirigir una copia.
+      const target = entry.target ?? entry.source;
+      if (entry.target !== undefined && (sourceFiles[0] !== '' || typeof target !== 'string'
+          || !target.split('/').every(part => /^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(part)))) {
+        problems.push(entry.source + ': invalid file target');
+        continue;
+      }
+      const targetPath = path.join(pluginRoot, target);
+      const label = `${PLUGINS_DIRECTORY_NAME}/${plugin}/${target}`;
       for (const relativeFile of sourceFiles) {
         const sourceFile = relativeFile ? path.join(sourcePath, relativeFile) : sourcePath;
         const targetFile = relativeFile ? path.join(targetPath, relativeFile) : targetPath;
