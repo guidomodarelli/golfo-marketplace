@@ -3,15 +3,14 @@
 import math
 from typing import List, NamedTuple, Optional, Sequence
 
-from .text import normalize_for_match
+from .text import normalize_for_match, visible_width
 
-MAXIMUM_VISIBLE_OPTIONS = 8
+MAXIMUM_VISIBLE_OPTIONS = math.inf
 MINIMUM_VISIBLE_OPTIONS = 3
 NAME_PREFIX_RANK, NAME_RANK, DESCRIPTION_RANK = 0, 1, 2
 
 
 DEFAULT_CHOICE_ICON = "🔹"
-VARIATION_SELECTOR = "️"
 
 
 class Choice(NamedTuple):
@@ -38,11 +37,11 @@ def choices_show_icons(choices: Sequence[Choice], colorful: bool) -> bool:
 
 def display_label(choice: Choice, show_icons: bool) -> str:
     """La etiqueta que se dibuja: `🚨 producción` si el grupo muestra emojis. El emoji va junto a la palabra,
-    nunca en su lugar, y sin U+FE0F (algunas terminales le dan otro ancho y desalinean la fila)."""
+    nunca en su lugar, con su ancho visible."""
     if not show_icons:
         return choice.shown_label
-    icon = (choice.icon or '').replace(VARIATION_SELECTOR, '').strip() or DEFAULT_CHOICE_ICON
-    return f"{icon} {choice.shown_label}"
+    icon = (choice.icon or '').strip() or DEFAULT_CHOICE_ICON
+    return f"{icon}{' ' * max(1, 3 - visible_width(icon))}{choice.shown_label}"
 
 
 class Window(NamedTuple):
@@ -87,4 +86,22 @@ def window_size(terminal_rows: float, fixed_rows: int, maximum: int = MAXIMUM_VI
     available = maximum if math.isinf(terminal_rows) else terminal_rows - fixed_rows
     if available < min(minimum, total):
         return 0
-    return int(min(maximum, available))
+    return min(maximum, available)
+
+
+def physical_window(heights, cursor, capacity):
+    """Centrar por filas físicas. Los indicadores solo ocupan lugar si hay desborde."""
+    if sum(heights) <= capacity:
+        return visible_window(cursor, len(heights), len(heights))
+    start, end = cursor, cursor + 1
+    remaining = capacity - 2 - heights[cursor]
+    while remaining > 0:
+        if start and heights[start - 1] <= remaining:
+            start -= 1
+            remaining -= heights[start]
+        elif end >= len(heights) or heights[end] > remaining:
+            break
+        if end < len(heights) and heights[end] <= remaining:
+            remaining -= heights[end]
+            end += 1
+    return Window(start, end, start, len(heights) - end)

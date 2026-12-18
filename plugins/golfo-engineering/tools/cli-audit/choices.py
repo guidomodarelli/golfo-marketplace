@@ -14,13 +14,17 @@ def width(label):
     """Cuenta una unión de emojis y una bandera como un solo glifo de dos celdas."""
     cells = 0
     joined = False
+    previous = ""
     for character in label:
+        if character == "\ufe0f" and previous and unicodedata.east_asian_width(previous) not in "WF":
+            cells += 1
         if character == "\u200d":
             joined = True
         elif joined:
             joined = False
         elif not (unicodedata.combining(character) or character == "\ufe0f" or "🏻" <= character <= "🏿"):
             cells += 2 if unicodedata.east_asian_width(character) in "WF" else 1
+        previous = character
     return cells
 
 
@@ -41,7 +45,7 @@ def choices(report, current, step, accent=None):
     details = []
     for row in range(start, end + 1):
         match = ROW.match(lines[row])
-        report.check("VIS024", match and EMOJI.match(match[1]), step, row + 1)
+        report.check("VIS024", match and not match[1].startswith("🆕") and EMOJI.match(match[1]), step, row + 1)
         if match:
             gap = DETAIL.search(match[1])
             if gap:

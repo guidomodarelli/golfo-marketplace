@@ -17,6 +17,8 @@ Para un CLI que crea o cambia recursos llamando a APIs (usuarios de prueba, ento
 
 ## Antes del primer efecto
 
+Separar carga, revisión y ejecución incluso en lecturas. Ofrecer contrato, campos, valores admitidos y requisitos de credenciales. Compilar formulario, flags y JSON con la misma validación y constructor de petición. Si stdin trae datos, no preguntar y rechazar dos lectores del mismo stdin. Documentar flags exclusivas de automatización o salida. Exigir por flag las confirmaciones de escritura en modo agente.
+
 - **En el wizard, mostrar el plan y confirmar.** Si se preguntó algo y la acción crea o cambia algo, mostrar el mismo plan que `--dry-run` y confirmar («¿Creo …?», default «sí» si no es peligroso; si lo es, la confirmación fuerte de la fila «Acción peligrosa» del `SKILL.md`). Con «no»: «No se creó nada», exit 0. Con todos los datos por flag no se confirma: el usuario ya fue explícito.
 - **Buscar si ya existe.** Consultar si el recurso equivalente ya existe. Si existe, cortar con sus IDs en vez de crear un duplicado. Si la búsqueda no está permitida (403), avisar y seguir.
 - **Ordenar los pasos para no dejar huérfanos.** Entre dos pasos con efectos, va primero el que más probablemente falla, si el otro, quedando solo, sería un huérfano. Ejemplo: crear el recurso secundario antes del registro principal, así un fallo no deja el principal a medias.
@@ -230,6 +232,8 @@ PROPAGATION_DELAYS_SECONDS = (3, 5, 10, 15, 20, 30)
 La espera muestra intento y máximo como cualquier reintento (`SKILL.md`, «Lo que se ve mientras espera»), con el tope que sale de `sum(PROPAGATION_DELAYS_SECONDS)`.
 
 ## Errores sin datos sensibles
+
+En todo error HTTP, incluido 403 o cuerpo vacío, mostrar método, ruta, estado y Request ID disponibles. Filtrar secretos y datos privados antes de mostrar el diagnóstico, conservar el exit code y evitar guardar detalles privados. No repetir escrituras de resultado incierto. Mantener lecturas y documentos extraídos en la salida estructurada y fuera del registro de altas.
 
 El secreto que **entra** (token por flag, variable o prompt) nunca se muestra ([SKILL.md](../SKILL.md#paridad)). Lo mismo vale para lo sensible que **genera** la API, como la contraseña de un usuario de prueba, y para lo que se filtra por una excepción de la librería HTTP.
 

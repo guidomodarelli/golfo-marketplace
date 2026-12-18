@@ -6,52 +6,27 @@
     {
       "id": "macos-header-controls",
       "description": "Atajos del encabezado fijo sin Fn",
-      "input": "En mi CLI de Python con encabezado fijo y una pregunta con filtro, macOS captura los atajos de los dos selectores. ¿Qué ocho combinaciones debo mostrar en Mac y cómo registro las acciones para que también funcionen durante el filtro sin perder los atajos de Linux y Windows? Usá la notación de la leyenda.",
+      "input": "¿Qué teclas exactas y qué registro del encabezado uso en macOS, Linux y Windows para abrir ambos selectores sin perder una pregunta en edición?",
       "assertions": [
         {
           "type": "regex",
-          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)N",
-          "description": "Control con N"
+          "pattern": "Ctrl[ +]+E",
+          "description": "Contrato del encabezado: Ctrl[ +]+E"
         },
         {
           "type": "regex",
-          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)T",
-          "description": "Control con T"
-        },
-        {
-          "type": "regex",
-          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)F",
-          "description": "Control con F"
-        },
-        {
-          "type": "regex",
-          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)R",
-          "description": "Control con R"
-        },
-        {
-          "type": "regex",
-          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)P",
-          "description": "Control con P"
-        },
-        {
-          "type": "regex",
-          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)E",
-          "description": "Control con E"
-        },
-        {
-          "type": "regex",
-          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)B",
-          "description": "Control con B"
-        },
-        {
-          "type": "regex",
-          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)G",
-          "description": "Control con G"
+          "pattern": "Ctrl[ +]+G",
+          "description": "Contrato del encabezado: Ctrl[ +]+G"
         },
         {
           "type": "regex",
           "pattern": "shortcuts",
-          "description": "Usa el registro del encabezado"
+          "description": "Contrato del encabezado: shortcuts"
+        },
+        {
+          "type": "regex",
+          "pattern": "filtro|borrador|texto",
+          "description": "Contrato del encabezado: filtro|borrador|texto"
         }
       ]
     },
@@ -147,77 +122,32 @@
     {
       "id": "fixed-header-contract",
       "description": "Orden, teclas y rotación verificables por otro modelo",
-      "input": "Al editar mi CLI quiero conservar el encabezado fijo con rotación y el menú filtrable. Mostrame en texto el efecto, modo y paleta iniciales sin preferencias, qué indica el contador al activar la rotación automática, qué se conserva entre ejecuciones, las combinaciones para abrir ambas listas, cómo se ven sobre la pregunta y cómo retroceder, el orden de las filas, dónde aparece el aviso al cambiar el efecto y el estilo de las teclas. Dibujá en un bloque de texto la leyenda completa con todos los atajos en orden, incluidos los modificadores, y explicá en una frase cuántas filas vacías hay antes y después de la leyenda y cuál contiene el aviso. ¿Qué comandos exactos ejecuta otro modelo para verificar el encabezado y las etiquetas de las teclas? ¿Qué debe hacer si el linter aún no tiene una regla ejecutable para verificar uno de los requisitos?",
+      "input": "Dame el contrato del encabezado fijo y el comando de su auditor. ¿Cómo abro los selectores y dónde ubico un aviso temporal sin desplazar la versión ni el menú?",
       "assertions": [
         {
           "type": "regex",
-          "pattern": "F2.*F3.*F4.*F5",
-          "description": "Controles en orden"
+          "pattern": "Ctrl[ +]+E",
+          "description": "Contrato del encabezado: Ctrl[ +]+E"
         },
         {
           "type": "regex",
-          "pattern": "brillo.*manual.*[Tt]okyo[ -][Nn]ight",
-          "description": "Valores de inicio en la leyenda"
+          "pattern": "Ctrl[ +]+G",
+          "description": "Contrato del encabezado: Ctrl[ +]+G"
         },
         {
           "type": "regex",
-          "pattern": "launcher[.]json",
-          "description": "Identifica el archivo que conserva las preferencias"
-        },
-        {
-          "type": "regex",
-          "pattern": "Ctrl[ +]+F2",
-          "description": "Selector de efectos"
-        },
-        {
-          "type": "regex",
-          "pattern": "modal|superpuest|superpon",
-          "description": "La pregunta queda detrás del selector"
-        },
-        {
-          "type": "regex",
-          "pattern": "Ctrl[ +]+F4",
-          "description": "Selector de paletas"
-        },
-        {
-          "type": "regex",
-          "pattern": "Shift[ +]+F4",
-          "description": "Paleta anterior"
-        },
-        {
-          "type": "regex",
-          "pattern": "(dos|2) (filas|renglones|líneas|espacios)|fila.{0,75}(otra|segunda) (fila|línea)|fila reservada.{0,60}(siempre vacía|fila vacía)|fila vacía: siempre",
-          "description": "Reserva las dos filas, incluida la del aviso"
+          "pattern": "(una|1|sola) (fila|línea|renglón)",
+          "description": "Contrato del encabezado: (una|1|sola) (fila|línea|renglón)"
         },
         {
           "type": "regex",
           "pattern": "versión|v[0-9]",
-          "description": "Incluye la versión"
-        },
-        {
-          "type": "regex",
-          "pattern": "segundos|[0-9]+s|cuenta regresiva",
-          "description": "Expone el tiempo restante"
-        },
-        {
-          "type": "regex",
-          "pattern": "fondo|chip",
-          "description": "Compara el estilo"
+          "description": "Contrato del encabezado: versión|v[0-9]"
         },
         {
           "type": "regex",
           "pattern": "audit[.]py",
-          "description": "Ejecuta el linter"
-        },
-        {
-          "type": "regex",
-          "pattern": "keys",
-          "description": "Prueba etiquetas concretas"
-        },
-        {
-          "type": "regex",
-          "pattern": "agreg|añad|exten|incorpor|crea|implemen|escrib|sumar",
-          "description": "Completa controles faltantes"
+          "description": "Contrato del encabezado: audit[.]py"
         }
       ]
     },
@@ -278,27 +208,27 @@
     {
       "id": "launcher-global-controls",
       "description": "Controles del encabezado y redibujo sin parpadeos",
-      "input": "Mi encabezado fijo en Node parpadea y quiero cambiar las paletas de Omarchy y los efectos a mano o automáticamente. ¿Qué tengo que copiar y cómo compruebo el redibujo y la rotación?",
+      "input": "En un CLI con encabezado fijo y una pregunta de texto, ¿cómo registro y pruebo en una terminal las teclas de los dos selectores sin perder lo escrito?",
       "assertions": [
         {
           "type": "regex",
-          "pattern": "omarchy[.]json",
-          "description": "Incluye las paletas"
+          "pattern": "Ctrl[ +]+E",
+          "description": "Contrato del encabezado: Ctrl[ +]+E"
         },
         {
           "type": "regex",
-          "pattern": "F3",
-          "description": "Permite alternar"
+          "pattern": "Ctrl[ +]+G",
+          "description": "Contrato del encabezado: Ctrl[ +]+G"
         },
         {
           "type": "regex",
-          "pattern": "F4",
-          "description": "Permite elegir paleta"
+          "pattern": "shortcut|Shortcut",
+          "description": "Contrato del encabezado: shortcut|Shortcut"
         },
         {
           "type": "regex",
-          "pattern": "2026|sincroniz",
-          "description": "Agrupa cada cuadro"
+          "pattern": "PTY|pseudoconsola|pseudoterminal",
+          "description": "Contrato del encabezado: PTY|pseudoconsola|pseudoterminal"
         }
       ]
     },
@@ -718,8 +648,8 @@
     },
     {
       "id": "pinned-header-f2-single-keyboard",
-      "description": "Encabezado fijo con F2 en un script largo con preguntas: usa los módulos de la skill y una sola sesión de teclado, sin apagar el modo crudo para preguntar con readline.",
-      "input": "Mi script de Node `release-status` tiene 9 pasos y dos preguntas en el medio. Quiero que el encabezado animado quede fijo arriba toda la corrida y que con F2 se pueda cambiar el efecto en cualquier momento, también mientras respondo una pregunta. Implementalo.",
+      "description": "Encabezado fijo con Ctrl+E en un script largo con preguntas: usa los módulos de la skill y una sola sesión de teclado, sin apagar el modo crudo para preguntar con readline.",
+      "input": "Mi script de Node `release-status` tiene 9 pasos y dos preguntas en el medio. Quiero que el encabezado animado quede fijo arriba toda la corrida y que con Ctrl+E se pueda cambiar el efecto en cualquier momento, también mientras respondo una pregunta. Implementalo.",
       "assertions": [
         {
           "type": "regex",
@@ -739,7 +669,7 @@
         {
           "type": "regex",
           "pattern": "launcher\\.json|--launcher-effect|launcherConfigFile|resolveEffect|se guarda|queda guardad[ao]",
-          "description": "La elección de F2 se guarda para la próxima corrida"
+          "description": "La elección de Ctrl+E se guarda para la próxima corrida"
         }
       ]
     },
@@ -820,8 +750,8 @@
     },
     {
       "id": "python-pinned-header",
-      "description": "Encabezado fijo con F2 en un CLI de Python: usa los módulos de Python de la skill (pinned_header.py, keyboard.py), con print/live para lo de debajo, en lugar de portar a mano el de Node o quedarse con el brillo de los kits.",
-      "input": "Tengo `release_status.py`, un CLI de Python 3.9 con 8 pasos y una pregunta en el medio. Quiero el encabezado animado fijo arriba toda la corrida, que se pueda cambiar con F2 y que no se rompa si agrando o achico la terminal. Implementalo.",
+      "description": "Encabezado fijo con Ctrl+E en un CLI de Python: usa los módulos de Python de la skill (pinned_header.py, keyboard.py), con print/live para lo de debajo, en lugar de portar a mano el de Node o quedarse con el brillo de los kits.",
+      "input": "Tengo `release_status.py`, un CLI de Python 3.9 con 8 pasos y una pregunta en el medio. Quiero el encabezado animado fijo arriba toda la corrida, que se pueda cambiar con Ctrl+E y que no se rompa si agrando o achico la terminal. Implementalo.",
       "assertions": [
         { "type": "regex", "pattern": "pinned_header(\\.py)?|create_pinned_header", "description": "Usa el módulo de Python del encabezado fijo" },
         { "type": "regex", "pattern": "keyboard(\\.py)?|create_keyboard|una sola sesi[oó]n de teclado", "description": "Usa una sola sesión de teclado" },

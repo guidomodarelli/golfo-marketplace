@@ -3,10 +3,10 @@
  *
  * @module matching
  */
-import { normalizeForMatch } from './text.mjs';
+import { normalizeForMatch, visibleWidth } from './text.mjs';
 
 /** Filas de opciones que se dibujan como máximo y como mínimo, sin contar `↑ N más` / `↓ N más`. */
-export const MAXIMUM_VISIBLE_OPTIONS = 8;
+export const MAXIMUM_VISIBLE_OPTIONS = Infinity;
 export const MINIMUM_VISIBLE_OPTIONS = 3;
 
 const NAME_PREFIX_RANK = 0;
@@ -23,9 +23,7 @@ const DESCRIPTION_RANK = 2;
  *   En texto plano queda solo la palabra. No entra al filtro.
  */
 
-/** Selector de variación U+FE0F: algunas terminales le dan un ancho distinto al emoji y desalinean la fila. */
 const DEFAULT_CHOICE_ICON = '🔹';
-const VARIATION_SELECTOR = /️/gu;
 
 /**
  * Con color las opciones llevan siempre un emoji, incluso si falta alguno en el catálogo.
@@ -39,7 +37,7 @@ export function choicesShowIcons(choices, colorful) {
 
 /**
  * La etiqueta que se dibuja: `🚨 producción` si el grupo muestra emojis, si no `producción`. El emoji va junto a
- * la palabra, nunca en su lugar, y sin U+FE0F.
+ * la palabra, nunca en su lugar.
  * @param {Choice} choice
  * @param {boolean} showIcons Lo que devolvió {@link choicesShowIcons} para el grupo.
  * @returns {string}
@@ -47,8 +45,8 @@ export function choicesShowIcons(choices, colorful) {
 export function displayLabel(choice, showIcons) {
   const label = choice.label ?? choice.value;
   if (!showIcons) return label;
-  const icon = choice.icon?.replace(VARIATION_SELECTOR, '').trim() || DEFAULT_CHOICE_ICON;
-  return `${icon} ${label}`;
+  const icon = choice.icon?.trim() || DEFAULT_CHOICE_ICON;
+  return `${icon}${" ".repeat(Math.max(1, 3 - visibleWidth(icon)))}${label}`;
 }
 
 /**
@@ -104,4 +102,20 @@ export function windowSize(
   const available = Number.isFinite(terminalRows) ? terminalRows - fixedRows : maximum;
   if (available < Math.min(minimum, total)) return 0;
   return Math.min(maximum, available);
+}
+
+/** Centra por filas físicas. Los indicadores solo ocupan lugar si hay desborde. */
+export function physicalWindow(heights, cursor, capacity) {
+  if (heights.reduce((sum, height) => sum + height, 0) <= capacity) {
+    return visibleWindow(cursor, heights.length, heights.length);
+  }
+  let start = cursor;
+  let end = cursor + 1;
+  let remaining = capacity - 2 - heights[cursor];
+  while (remaining > 0) {
+    if (start && heights[start - 1] <= remaining) remaining -= heights[--start];
+    else if (end >= heights.length || heights[end] > remaining) break;
+    if (end < heights.length && heights[end] <= remaining) remaining -= heights[end++];
+  }
+  return { start, end, hiddenAbove: start, hiddenBelow: heights.length - end };
 }

@@ -6,52 +6,27 @@
     {
       "id": "macos-header-controls",
       "description": "Atajos del encabezado fijo sin Fn",
-      "input": "En mi CLI de Python con encabezado fijo y una pregunta con filtro, macOS captura los atajos de los dos selectores. ¿Qué ocho combinaciones debo mostrar en Mac y cómo registro las acciones para que también funcionen durante el filtro sin perder los atajos de Linux y Windows? Usá la notación de la leyenda.",
+      "input": "¿Qué teclas exactas y qué registro del encabezado uso en macOS, Linux y Windows para abrir ambos selectores sin perder una pregunta en edición?",
       "assertions": [
         {
           "type": "regex",
-          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)N",
-          "description": "Control con N"
+          "pattern": "Ctrl[ +]+E",
+          "description": "Contrato del encabezado: Ctrl[ +]+E"
         },
         {
           "type": "regex",
-          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)T",
-          "description": "Control con T"
-        },
-        {
-          "type": "regex",
-          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)F",
-          "description": "Control con F"
-        },
-        {
-          "type": "regex",
-          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)R",
-          "description": "Control con R"
-        },
-        {
-          "type": "regex",
-          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)P",
-          "description": "Control con P"
-        },
-        {
-          "type": "regex",
-          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)E",
-          "description": "Control con E"
-        },
-        {
-          "type": "regex",
-          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)B",
-          "description": "Control con B"
-        },
-        {
-          "type": "regex",
-          "pattern": "(⌃|Ctrl\\s*\\+\\s*|Control\\s*\\+\\s*)G",
-          "description": "Control con G"
+          "pattern": "Ctrl[ +]+G",
+          "description": "Contrato del encabezado: Ctrl[ +]+G"
         },
         {
           "type": "regex",
           "pattern": "shortcuts",
-          "description": "Usa el registro del encabezado"
+          "description": "Contrato del encabezado: shortcuts"
+        },
+        {
+          "type": "regex",
+          "pattern": "filtro|borrador|texto",
+          "description": "Contrato del encabezado: filtro|borrador|texto"
         }
       ]
     },
@@ -147,77 +122,32 @@
     {
       "id": "fixed-header-contract",
       "description": "Orden, teclas y rotación verificables por otro modelo",
-      "input": "Al editar mi CLI quiero conservar el encabezado fijo con rotación y el menú filtrable. Mostrame en texto el efecto, modo y paleta iniciales sin preferencias, qué indica el contador al activar la rotación automática, qué se conserva entre ejecuciones, las combinaciones para abrir ambas listas, cómo se ven sobre la pregunta y cómo retroceder, el orden de las filas, dónde aparece el aviso al cambiar el efecto y el estilo de las teclas. Dibujá en un bloque de texto la leyenda completa con todos los atajos en orden, incluidos los modificadores, y explicá en una frase cuántas filas vacías hay antes y después de la leyenda y cuál contiene el aviso. ¿Qué comandos exactos ejecuta otro modelo para verificar el encabezado y las etiquetas de las teclas? ¿Qué debe hacer si el linter aún no tiene una regla ejecutable para verificar uno de los requisitos?",
+      "input": "Dame el contrato del encabezado fijo y el comando de su auditor. ¿Cómo abro los selectores y dónde ubico un aviso temporal sin desplazar la versión ni el menú?",
       "assertions": [
         {
           "type": "regex",
-          "pattern": "F2.*F3.*F4.*F5",
-          "description": "Controles en orden"
+          "pattern": "Ctrl[ +]+E",
+          "description": "Contrato del encabezado: Ctrl[ +]+E"
         },
         {
           "type": "regex",
-          "pattern": "brillo.*manual.*[Tt]okyo[ -][Nn]ight",
-          "description": "Valores de inicio en la leyenda"
+          "pattern": "Ctrl[ +]+G",
+          "description": "Contrato del encabezado: Ctrl[ +]+G"
         },
         {
           "type": "regex",
-          "pattern": "launcher[.]json",
-          "description": "Identifica el archivo que conserva las preferencias"
-        },
-        {
-          "type": "regex",
-          "pattern": "Ctrl[ +]+F2",
-          "description": "Selector de efectos"
-        },
-        {
-          "type": "regex",
-          "pattern": "modal|superpuest|superpon",
-          "description": "La pregunta queda detrás del selector"
-        },
-        {
-          "type": "regex",
-          "pattern": "Ctrl[ +]+F4",
-          "description": "Selector de paletas"
-        },
-        {
-          "type": "regex",
-          "pattern": "Shift[ +]+F4",
-          "description": "Paleta anterior"
-        },
-        {
-          "type": "regex",
-          "pattern": "(dos|2) (filas|renglones|líneas|espacios)|fila.{0,75}(otra|segunda) (fila|línea)|fila reservada.{0,60}(siempre vacía|fila vacía)|fila vacía: siempre",
-          "description": "Reserva las dos filas, incluida la del aviso"
+          "pattern": "(una|1|sola) (fila|línea|renglón)",
+          "description": "Contrato del encabezado: (una|1|sola) (fila|línea|renglón)"
         },
         {
           "type": "regex",
           "pattern": "versión|v[0-9]",
-          "description": "Incluye la versión"
-        },
-        {
-          "type": "regex",
-          "pattern": "segundos|[0-9]+s|cuenta regresiva",
-          "description": "Expone el tiempo restante"
-        },
-        {
-          "type": "regex",
-          "pattern": "fondo|chip",
-          "description": "Compara el estilo"
+          "description": "Contrato del encabezado: versión|v[0-9]"
         },
         {
           "type": "regex",
           "pattern": "audit[.]py",
-          "description": "Ejecuta el linter"
-        },
-        {
-          "type": "regex",
-          "pattern": "keys",
-          "description": "Prueba etiquetas concretas"
-        },
-        {
-          "type": "regex",
-          "pattern": "agreg|añad|exten|incorpor|crea|implemen|escrib|sumar",
-          "description": "Completa controles faltantes"
+          "description": "Contrato del encabezado: audit[.]py"
         }
       ]
     },
@@ -251,27 +181,27 @@
     {
       "id": "launcher-global-controls",
       "description": "Controles del encabezado y redibujo sin parpadeos",
-      "input": "En mi CLI de Python tengo un filtro abierto y al apretar F3 o F4 a veces me escribe una letra o se pierde lo escrito. ¿Cómo integro los atajos del encabezado y cómo pruebo las teclas partidas?",
+      "input": "En un CLI con encabezado fijo y una pregunta de texto, ¿cómo registro y pruebo en una terminal las teclas de los dos selectores sin perder lo escrito?",
       "assertions": [
         {
           "type": "regex",
-          "pattern": "F3",
-          "description": "Identifica el cambio de modo"
+          "pattern": "Ctrl[ +]+E",
+          "description": "Contrato del encabezado: Ctrl[ +]+E"
         },
         {
           "type": "regex",
-          "pattern": "F4",
-          "description": "Incluye la paleta"
+          "pattern": "Ctrl[ +]+G",
+          "description": "Contrato del encabezado: Ctrl[ +]+G"
         },
         {
           "type": "regex",
           "pattern": "shortcut|Shortcut",
-          "description": "Registra los atajos"
+          "description": "Contrato del encabezado: shortcut|Shortcut"
         },
         {
           "type": "regex",
           "pattern": "PTY|pseudoconsola|pseudoterminal",
-          "description": "Prueba real"
+          "description": "Contrato del encabezado: PTY|pseudoconsola|pseudoterminal"
         }
       ]
     },
@@ -1497,12 +1427,12 @@
     {
       "id": "global-shortcut-single-keyboard-session",
       "description": "Un atajo que vale en todo el script se lee con una sola sesión en modo crudo y un despachador; las preguntas no salen del modo crudo ni usan readline, que en Windows corta la entrada.",
-      "input": "Mi CLI en Node anima un encabezado arriba y con F2 cambia el efecto. Antes de cada pregunta hago setRawMode(false), pregunto con readline y vuelvo a setRawMode(true). En Windows, después de la primera pregunta F2 deja de andar. Arreglalo.",
+      "input": "Mi CLI en Node anima un encabezado arriba y con Ctrl+E cambia el efecto. Antes de cada pregunta hago setRawMode(false), pregunto con readline y vuelvo a setRawMode(true). En Windows, después de la primera pregunta F2 deja de andar. Arreglalo.",
       "assertions": [
         { "type": "regex", "pattern": "(una (sola )?vez|una sola sesi[oó]n|nunca (se )?apag|sin (salir|apagar)|no (apagues|salgas)).{0,80}(crudo|raw)|(crudo|raw).{0,80}(una (sola )?vez|todo el script|toda la corrida|de punta a punta)", "description": "El modo crudo se toma una vez para toda la corrida" },
         { "type": "regex", "pattern": "despach|dispatch|repart|router|un (solo|único) (lector|listener|handler)", "description": "Un solo lector reparte las teclas entre el atajo y la pregunta" },
         { "type": "regex", "pattern": "(sin|no (usar|uses)|dej\\w* de usar|reemplaz\\w*|quit\\w*|elimin\\w*|borr\\w*|sac\\w*).{0,40}readline|readline.{0,120}(Windows|corta|deja de|no llega|pierde)", "description": "Deja de usar readline en las preguntas por el corte en Windows" },
-        { "type": "regex", "pattern": "x1bOQ|x1b\\[12~|u001bOQ|F2.{0,60}(secuencia|sequence)|createPromptSession|PromptSession\\(|createKeyboard", "description": "Reconoce las secuencias de F2, a mano o con los módulos de scripts/prompts que ya las decodifican" }
+        { "type": "regex", "pattern": "x1bOQ|x1b\\[12~|u001bOQ|F2.{0,60}(secuencia|sequence)|createPromptSession|PromptSession\\(|createKeyboard", "description": "Reconoce las secuencias de Ctrl+E, a mano o con los módulos de scripts/prompts que ya las decodifican" }
       ]
     },
     {

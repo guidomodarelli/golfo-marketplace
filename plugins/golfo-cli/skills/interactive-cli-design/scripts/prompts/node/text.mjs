@@ -92,3 +92,34 @@ export function truncateToWidth(text, width) {
   }
   return result;
 }
+
+/** Ajusta por grafemas sin perder datos ni saltos explícitos. */
+export function physicalLines(text, width) {
+  const lines = [''];
+  let used = 0;
+  for (const { segment } of graphemeSegmenter.segment(stripAnsi(text))) {
+    const cells = graphemeWidth(segment);
+    if (segment === '\n' || (used && used + cells > width)) {
+      lines.push('');
+      used = 0;
+    }
+    if (segment !== '\n') {
+      lines[lines.length - 1] += segment;
+      used += cells;
+    }
+  }
+  return lines;
+}
+
+/** Recorta el fondo del panel sin partir glifos que cruzan sus bordes. */
+export function cellSlice(text, start, end) {
+  let result = '';
+  let column = 0;
+  for (const { segment } of graphemeSegmenter.segment(stripAnsi(text))) {
+    const following = column + graphemeWidth(segment);
+    const overlap = Math.min(end, following) - Math.max(start, column);
+    if (overlap > 0) result += start <= column && following <= end ? segment : ' '.repeat(overlap);
+    column = following;
+  }
+  return result;
+}

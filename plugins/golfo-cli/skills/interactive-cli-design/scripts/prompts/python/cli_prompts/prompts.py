@@ -22,11 +22,13 @@ import sys
 import threading
 from typing import Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
+from .flow import COMMANDS, NAVIGATION, Navigate, capture, page_size, panel
+from .text import physical_lines
 from .keyboard import Keyboard
 from .keys import Key
 from .legend import layout_legend, legend_pairs
 from .matching import (MINIMUM_VISIBLE_OPTIONS, Choice, choices_show_icons, display_label, rank_choices,
-                       visible_window, window_size)
+                       physical_window, window_size)
 from .style import DEFAULT_THEME, Painter, detect_color_depth, enable_windows_virtual_terminal, prompt_availability
 from .text import truncate_to_width, visible_width
 
@@ -140,6 +142,9 @@ class PromptSession:
         self._depth = detect_color_depth(self.output, tool_name, environment)
         self.painter = Painter(self._depth, theme or DEFAULT_THEME)
         self.mode = "none" if not self.can_prompt else ("plain" if self.painter.plain else "rich")
+        self.navigable = False
+        self.history = None
+        self.pending_summary = ""
         self.shortcuts = list(shortcuts)
         self.intercept_key = intercept_key
         self._surface = surface
@@ -305,10 +310,22 @@ class PromptSession:
     def _error(self, problem: str) -> str:
         return "  " + self.painter.paint("error", f"{self.painter.glyphs['error']} {problem}")
 
+    def capture(self, next_step):
+        return capture(self, next_step)
+
+    def _available(self):
+        reserved = self._surface.rows if self._surface and self._surface.pinned else self.reserved_rows
+        return max(1, (24 if math.isinf(self.rows) else self.rows) - reserved - 1)
+
     def _legend(self, kind: str, **state) -> List[str]:
         shortcuts = [shortcut.legend for shortcut in self.shortcuts if shortcut.legend]
         pairs = legend_pairs(kind, shortcuts=shortcuts, **state)
-        return layout_legend(pairs, self.columns, self.painter.key, self.painter.muted)
+        def layout(entries):
+            return layout_legend(entries, self.columns, self.painter.key, self.painter.muted)
+        lines = layout(pairs)
+        if self.navigable:
+            lines.extend(["", *layout([("Ctrl+" + key[-1].upper(), entry[1]) for key, entry in NAVIGATION.items()])])
+        return lines
 
     def _field(self, value: str, masked: bool, placeholder: str) -> str:
         glyphs = self.painter.glyphs
@@ -353,6 +370,21 @@ class PromptSession:
 
     def _run_rich(self, prompt) -> object:
         """`prompt.render()` da las líneas y `prompt.handle_key(key)` devuelve un `Outcome` al terminar."""
+        # El historial editable pertenece a la misma región que la pregunta, incluso al redimensionar.
+        render = prompt.render
+
+        def frame():
+            lines = render()
+            history = []
+            for answer in self.history or []:
+                if answer:
+                    wrapped = physical_lines(answer, self.columns - 1)
+                    history.extend([answer] if len(wrapped) == 1 else wrapped)
+            room = max(0, self._available() - len(lines))
+            background = history[max(0, len(history) - room):] + lines
+            return prompt.overlay(background) if getattr(prompt, "detail", None) is not None else background
+
+        prompt.render = frame
         with self._lock:
             self._clear_pending_keys()
             self._active = prompt
@@ -360,17 +392,25 @@ class PromptSession:
         while True:
             key = self._next_key()
             with self._lock:
+                if self.navigable and key.name in NAVIGATION and getattr(prompt, "detail", None) is None:
+                    self._active = None
+                    self._erase()
+                    raise Navigate(NAVIGATION[key.name][0])
                 outcome = prompt.handle_key(key)
                 if outcome is None:
                     self._draw(prompt.render())
                     continue
                 self._active = None
-                if self._surface is not None:
+                if self.history is not None:
+                    self.pending_summary = outcome.summary
+                    self._erase()
+                elif not outcome.summary:
+                    self._erase()
+                elif self._surface is not None:
                     self._surface.live([])
-                    self._surface.print(truncate_to_width(outcome.summary, max(1, self.columns - 1)) + "\n")
+                    self._surface.print(outcome.summary + "\n")
                 else:
-                    self._draw([outcome.summary])
-                    self._write("\n")
+                    self._write(self._back_to_start() + CLEAR_TO_END + outcome.summary + "\n")
                 self._drawn_lines = 0
                 return outcome.value
 
@@ -383,7 +423,7 @@ class PromptSession:
         with self._lock:
             self._clear_pending_keys()
             self._active = prompt  # cualquier valor no nulo: las teclas van a la cola
-            self._write(prompt)
+            self._write((":atras · :menu · " if self.navigable else "") + prompt)
         value = ""
         try:
             while True:
@@ -391,6 +431,8 @@ class PromptSession:
                 with self._lock:
                     if key.name == "enter":
                         self._write("\n")
+                        if self.navigable and value in (":atras", ":menu"):
+                            raise Navigate(value)
                         return value
                     if key.name == "backspace" and value:
                         value = value[:-1]
@@ -418,9 +460,10 @@ class PromptSession:
             self.write(self._error(problem).lstrip() + "\n")
 
     # ── Confirm ───────────────────────────────────────────────────────────────────────────────────────────────
-    def confirm(self, message: str, default: bool = False, flag: Optional[str] = None) -> bool:
+    def confirm(self, message: str, default: Optional[bool] = None, flag: Optional[str] = None, *, destructive=False, transient=False) -> bool:
         """Sí o no. El default va en mayúscula (`[s/N]`); otra respuesta repite la pregunta."""
         self._ensure_can_prompt(message, flag)
+        default = not destructive if default is None else default
         marks = "[S/n]" if default else "[s/N]"
         answer_text = lambda value: self.messages["yes"] if value else self.messages["no"]  # noqa: E731
 
@@ -443,27 +486,34 @@ class PromptSession:
         session = self
 
         class ConfirmPrompt:
+            focused = default
             error = ""
 
             def render(self):
-                return [session._question(message, " " + session.painter.muted(marks)),
+                return [session._question(message),
+                        "   ".join(session.painter.accent("❯ " + label, bold=True) if self.focused == value else "  " + label
+                                   for value, label in [(True, "✅ " + answer_text(True)), (False, "❌ " + answer_text(False))]),
                         *([session._error(self.error)] if self.error else []), "",
-                        *session._legend("confirm", default_yes=default)]
+                        *session._legend("confirm", default_yes=self.focused)]
 
             def handle_key(self, key):
-                value = default if key.name == "enter" else parse(key.text.casefold())
+                if key.name in ("left", "right"):
+                    self.focused = key.name == "left"
+                    self.error = ""
+                    return None
+                value = self.focused if key.name == "enter" else parse(key.text.casefold())
                 if value is None:
                     self.error = session.messages["answer_yes_or_no"] if key.text else self.error
                     return None
-                return Outcome(value, session._answered(message, answer_text(value)))
+                return Outcome(value, "" if transient else session._answered(message, answer_text(value)))
 
         return self._run_rich(ConfirmPrompt())
 
     # ── Texto, secreto y confirmación escribiendo ─────────────────────────────────────────────────────────────
     def text(self, message: str, placeholder: str = "", default: Optional[str] = None,
-             validate: Validator = lambda value: None, flag: Optional[str] = None) -> str:
+             validate: Validator = lambda value: None, flag: Optional[str] = None, *, local=False) -> str:
         """Texto libre con validación; el error va junto al campo y no lo cierra."""
-        return self._ask_text(message, placeholder, default, validate, flag, masked=False)
+        return self._ask_text(message, placeholder, default, validate, flag, masked=False, local=local)
 
     def secret(self, message: str, validate: Validator = lambda value: None, flag: Optional[str] = None) -> str:
         """Texto enmascarado: nunca se muestra, ni en la línea resumida."""
@@ -475,7 +525,7 @@ class PromptSession:
         self._ask_text(message, "", None, lambda value: None if value == expected else mismatch, flag, masked=False)
         return True
 
-    def _ask_text(self, message, placeholder, default, validate, flag, masked) -> str:
+    def _ask_text(self, message, placeholder, default, validate, flag, masked, local=False) -> str:
         self._ensure_can_prompt(message, flag)
         summary_of = lambda value: SECRET_SUMMARY if masked else value  # noqa: E731
         if self.mode == "plain":
@@ -495,6 +545,7 @@ class PromptSession:
                 shown_placeholder = placeholder or ("" if masked or default is None else default)
                 return [session._question(message), session._field(self.value, masked, shown_placeholder),
                         *([session._error(self.error)] if self.error else []), "",
+                        *([session.painter.muted(placeholder)] if local and placeholder and self.value else []),
                         *session._legend("text", value=self.value)]
 
             def handle_key(self, key):
@@ -509,37 +560,52 @@ class PromptSession:
                         return None
                     return Outcome(candidate, session._answered(message, summary_of(candidate)))
                 self.value = "" if key.name == "escape" else _edit(self.value, key)
+                if local and self.value:
+                    self.error = validate(self.value) or ""
                 return None
 
         return self._run_rich(TextPrompt())
 
     # ── Select y multiselect ──────────────────────────────────────────────────────────────────────────────────
     def select(self, message: str, choices: Sequence[Choice], default: Optional[str] = None,
-               other: Optional[Other] = None, flag: Optional[str] = None) -> str:
+               other: Optional[Other] = None, flag: Optional[str] = None, *, details=None, transient=False) -> str:
         """Una opción, con filtro y ventana. Con `other`, la última opción «✎ Otro…» abre texto libre."""
         self._ensure_can_prompt(message, flag)
         self._validate_choices(message, choices)
-        if not self._arrow_menu_fits(len(choices) + (1 if other else 0), multiple=False):
-            return self._plain_list(message, list(choices), default, other, multiple=False, minimum=0)
-        return self._rich_list(message, list(choices), default, other, multiple=False, minimum=0)
+        listed = list(choices) + (COMMANDS if self.navigable else [])
+        if not self._arrow_menu_fits(len(listed) + int(bool(other)), False, message):
+            while True:
+                value = self._plain_list(message, listed, default, other, multiple=False, minimum=0)
+                if self.navigable and value in (":atras", ":menu"):
+                    raise Navigate(value)
+                if not details or value not in details:
+                    return value
+                self.write(details[value] + "\n")
+        value = self._rich_list(message, listed, default, other, False, 0, details, transient)
+        if self.navigable and value in (":atras", ":menu"):
+            raise Navigate(value)
+        return value
 
     def multiselect(self, message: str, choices: Sequence[Choice], minimum: int = 0,
                     flag: Optional[str] = None) -> List[str]:
         """Varias opciones, con filtro: Espacio marca (no entra al filtro) y las marcas sobreviven al filtro."""
         self._ensure_can_prompt(message, flag)
         self._validate_choices(message, choices)
-        if not self._arrow_menu_fits(len(choices), multiple=True):
+        if not self._arrow_menu_fits(len(choices), True, message):
             return self._plain_list(message, list(choices), None, None, multiple=True, minimum=minimum)
         return self._rich_list(message, list(choices), None, None, multiple=True, minimum=minimum)
 
-    def _arrow_menu_fits(self, total: int, multiple: bool) -> bool:
+    def _arrow_menu_fits(self, total: int, multiple: bool, message) -> bool:
         """Si el menú con flechas entra en el alto de la terminal (al menos 3 opciones o la lista entera, con la
         pregunta, las flechas y la leyenda). Si no, va el menú numerado: se imprime una vez y el scroll no lo rompe."""
         if self.mode != "rich":
             return False
         legend = self._legend("multiselect" if multiple else "select", query="")
-        fixed_rows = 1 + 2 + 1 + len(legend) + self.reserved_rows + 1
-        return window_size(self.rows, fixed_rows, total=total) > 0
+        fixed_rows = len(physical_lines("? " + message, self.columns - 1)) + 3 + len(legend)
+        if self.navigable and not multiple:
+            fixed_rows += 1 + sum(len(physical_lines("    " + command.shown_label, self.columns - 1)) for command in COMMANDS)
+            total -= len(COMMANDS)
+        return window_size(self._available(), fixed_rows, total=total) > 0
 
     @staticmethod
     def _validate_choices(message: str, choices: Sequence[Choice]) -> None:
@@ -568,6 +634,8 @@ class PromptSession:
             label = label_of(choice)
             gap = " " * (label_width - visible_width(label) + 2)
             description = gap + choice.description if choice.description else ""
+            if self.navigable and choice == COMMANDS[0]:
+                lines.append("")
             lines.append(f"  {index + 1:>{len(str(len(listed)))}}) {label}{description}{mark}")
         self.write("\n".join(lines) + "\n")
         in_range = lambda part: part.isascii() and part.isdigit() and 1 <= int(part) <= len(listed)  # noqa: E731
@@ -602,16 +670,20 @@ class PromptSession:
             self.write(self._answered(message, label_of(listed[index])) + "\n")
             return listed[index].value
 
-    def _rich_list(self, message, choices, default, other, multiple, minimum):
+    def _rich_list(self, message, choices, default, other, multiple, minimum, details=None, transient=False):
         session = self
         other_choice = self._other_choice() if other else None
-        listed = choices + ([other_choice] if other_choice else [])
+        actions = [choice for choice in choices if choice not in COMMANDS] if self.navigable and not multiple else choices
+        navigation = COMMANDS if self.navigable and not multiple else []
+        listed = actions + ([other_choice] if other_choice else []) + navigation
         label_of = self._labeler(choices)
         # La columna es estable incluso al filtrar o cambiar de página.
         label_width = max(visible_width(label_of(choice)) for choice in listed)
         messages = self.messages
 
         class ListPrompt:
+            detail = None
+            offset = 0
             query = ""
             cursor = max(0, next((index for index, choice in enumerate(listed) if choice.value == default), 0))
             page_size = MINIMUM_VISIBLE_OPTIONS
@@ -621,7 +693,16 @@ class PromptSession:
             other_text = None  # texto de «Otro…» mientras se escribe
 
             def shown(self) -> List[int]:
-                return rank_choices(listed, self.query)
+                if not navigation:
+                    return rank_choices(listed, self.query)
+                boundary = len(listed) - len(navigation)
+                matches = rank_choices(listed[:boundary], self.query)
+                return matches + list(range(boundary, len(listed))) if matches else []
+
+            def overlay(self, background):
+                lines, self.offset = panel(background, self.detail.shown_label, details[self.detail.value], self.offset,
+                                           session.columns, session._available(), session.painter)
+                return lines
 
             def render(self):
                 painter = session.painter
@@ -635,17 +716,18 @@ class PromptSession:
                 self.page_size = MINIMUM_VISIBLE_OPTIONS
                 legend = session._legend("multiselect" if multiple else "select", query=self.query)
                 errors = [session._error(self.error)] if self.error else []
-                fixed_rows = 1 + 2 + len(errors) + 1 + len(legend) + session.reserved_rows + 1
+                width = session.columns - 1
+                heading = session._question(message, counter + typed)
+                capacity = session._available() - len(physical_lines(heading, width)) - len(errors) - len(legend) - 1
                 rows = []
                 if not shown:
                     hint = messages["no_matches_with_other"](self.query) if other_choice else messages["no_matches"]
                     rows.append("  " + painter.muted(hint))
+                    if navigation:
+                        rows.extend(["", *["  " + label_of(command) for command in navigation]])
                 else:
-                    self.page_size = window_size(session.rows, fixed_rows) or MINIMUM_VISIBLE_OPTIONS
-                    visible = visible_window(self.cursor, len(shown), self.page_size)
-                    if visible.hidden_above:
-                        rows.append("  " + painter.muted(f"↑ {visible.hidden_above} más"))
-                    for position in range(visible.start, visible.end):
+                    blocks = []
+                    for position in range(len(shown)):
                         choice = listed[shown[position]]
                         focused = position == self.cursor
                         pointer = painter.accent(painter.glyphs["pointer"], bold=True) if focused else " "
@@ -656,11 +738,31 @@ class PromptSession:
                         label = painter.accent(label_of(choice), bold=True) if focused else label_of(choice)
                         gap = " " * (label_width - visible_width(label) + 2)
                         description = gap + painter.muted(choice.description) if choice.description else ""
-                        rows.append(f"{pointer} {box}{label}{description}")
+                        line = f"{pointer} {box}{label}{description}"
+                        wrapped = physical_lines(line, width)
+                        block = [line] if len(wrapped) == 1 else [painter.accent(part, bold=True) if focused else part for part in wrapped]
+                        blocks.append(([""] if choice == COMMANDS[0] else []) + block)
+                    footer = blocks[-len(navigation):] if navigation else []
+                    if footer:
+                        blocks = blocks[:-len(footer)]
+                        capacity -= sum(map(len, footer))
+                    focus = max(0, min(self.cursor, len(blocks) - 1))
+                    visible = physical_window([len(block) for block in blocks], focus, max(1, capacity))
+                    self.page_size = max(1, visible.end - visible.start)
+                    if visible.hidden_above:
+                        rows.append("  " + painter.muted(f"↑ {visible.hidden_above} más"))
+                    for block in blocks[visible.start:visible.end]:
+                        rows.extend(block)
                     if visible.hidden_below:
                         rows.append("  " + painter.muted(f"↓ {visible.hidden_below} más"))
-                position = painter.muted(f" · {self.cursor + 1}/{len(shown)} · PgUp/PgDn") if len(shown) > self.page_size else ""
-                return [session._question(message, counter + typed + position), *rows, *errors, "", *legend]
+                    for block in footer:
+                        rows.extend(block)
+                paged = len(shown) - len(navigation) > self.page_size
+                position = painter.muted(f" · {self.cursor + 1}/{len(shown)} · PgUp/PgDn") if paged else ""
+                question = physical_lines(heading, width)
+                if len(question) == 1:
+                    question = [heading + position]
+                return [*question, *rows, *errors, "", *legend]
 
             def handle_other_key(self, key):
                 self.error = ""
@@ -677,6 +779,12 @@ class PromptSession:
                 return None
 
             def handle_key(self, key):
+                if self.detail is not None:
+                    if key.name in ("enter", "escape"):
+                        self.detail = None
+                    size = page_size(session._available())
+                    self.offset += {"up": -1, "down": 1, "pageUp": -size, "pageDown": size}.get(key.name, 0)
+                    return None
                 if self.other_text is not None:
                     return self.handle_other_key(key)
                 shown = self.shown()
@@ -712,7 +820,11 @@ class PromptSession:
                     if choice is other_choice:
                         self.other_text = ""
                         return None
-                    return Outcome(choice.value, session._answered(message, label_of(choice)))
+                    if details and choice.value in details:
+                        self.detail = choice
+                        self.offset = 0
+                        return None
+                    return Outcome(choice.value, "" if transient or choice in COMMANDS else session._answered(message, label_of(choice)))
                 elif key.name in ("backspace", "escape", "clearLine") or key.text:
                     if not self.query:
                         self.before_search = self.cursor

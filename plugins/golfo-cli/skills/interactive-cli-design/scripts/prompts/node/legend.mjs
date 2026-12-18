@@ -12,7 +12,6 @@ export const LEGEND_PAIRS = Object.freeze({
   mark: ['Espacio', 'marcar'],
   choose: ['Enter', 'elegir'],
   confirm: ['Enter', 'confirmar'],
-  type: ['escribí', 'filtrar'],
   erase: ['Backspace', 'borrar'],
   clear: ['Esc', 'limpiar'],
   empty: ['Esc', 'vaciar'],
@@ -49,7 +48,7 @@ export function legendPairs({ kind, filterable = true, query = '', value = '', d
     pairs.push(LEGEND_PAIRS.move);
     if (kind === 'multiselect') pairs.push(LEGEND_PAIRS.mark);
     pairs.push(kind === 'multiselect' ? LEGEND_PAIRS.confirm : LEGEND_PAIRS.choose);
-    if (filterable) pairs.push(...(query ? [LEGEND_PAIRS.erase, LEGEND_PAIRS.clear] : [LEGEND_PAIRS.type]));
+    if (filterable) pairs.push(...(query ? [LEGEND_PAIRS.erase, LEGEND_PAIRS.clear] : []));
   }
   return [...pairs, ...shortcuts];
 }
@@ -63,29 +62,7 @@ export function legendPairs({ kind, filterable = true, query = '', value = '', d
  * @returns {string[]}
  */
 export function layoutLegend(pairs, columns, { paintKey = (key) => `[${key}]`, paintMuted = (text) => text } = {}) {
-  if (pairs.length >= 6) return shortcutColumns(pairs, columns, paintKey, paintMuted);
-  const maximumWidth = Math.max(1, columns - 1);
-  const separatorWidth = visibleWidth(LEGEND_SEPARATOR);
-  const lines = [];
-  let current = '';
-  let currentWidth = 0;
-  for (const [key, action] of pairs) {
-    const piece = `${paintKey(key)} ${paintMuted(action)}`;
-    const pieceWidth = visibleWidth(piece);
-    if (current && currentWidth + separatorWidth + pieceWidth > maximumWidth) {
-      lines.push(current);
-      current = '';
-      currentWidth = 0;
-    }
-    if (current) {
-      current += paintMuted(LEGEND_SEPARATOR);
-      currentWidth += separatorWidth;
-    }
-    current += piece;
-    currentWidth += pieceWidth;
-  }
-  if (current) lines.push(current);
-  return lines;
+  return pairs.length ? shortcutColumns(pairs, columns, paintKey, paintMuted) : [];
 }
 
 const SHORTCUT_GAP = 3;

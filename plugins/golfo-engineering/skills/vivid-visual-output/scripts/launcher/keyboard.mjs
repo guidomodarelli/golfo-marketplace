@@ -1,6 +1,6 @@
 /**
  * Una sola sesión de teclado para toda la corrida: modo crudo una vez, un solo lector que arma teclas completas
- * aunque lleguen partidas entre lecturas, y un despachador que manda Ctrl+C al corte, los atajos globales (F2) a su
+ * aunque lleguen partidas entre lecturas, y un despachador que manda Ctrl+C al corte, los atajos globales (Ctrl+E y Ctrl+G) a su
  * acción y el resto a la pregunta abierta. Es el patrón de interactive-cli-design (plugin golfo-cli),
  * `references/native-prompts.md` → «Teclas globales: una sola sesión de teclado»; acá ya resuelto.
  *
@@ -8,32 +8,6 @@
  * volver a prenderlo deja a stdin sin entregar teclas. Las preguntas se dibujan con este mismo lector.
  */
 
-// El mismo mapa determina el chip y el byte de Control en modo crudo.
-const MAC_CONTROLS = Object.freeze({
-  F2: 'N', F3: 'T', F4: 'F', F5: 'R',
-  'Shift+F2': 'P', 'Ctrl+F2': 'E', 'Shift+F4': 'B', 'Ctrl+F4': 'G',
-});
-
-/** Etiqueta visible del atajo del encabezado en la plataforma actual. */
-export function headerLabel(key) {
-  return process.platform === 'darwin' ? '⌃' + MAC_CONTROLS[key] : key;
-}
-
-function headerKeys(key, sequences) {
-  if (process.platform === 'darwin') sequences.push(String.fromCharCode(MAC_CONTROLS[key].charCodeAt(0) & 31));
-  return Object.freeze(sequences);
-}
-
-/** F2 según la terminal: xterm y Windows Terminal, VT220, consola de Linux. */
-export const F2_KEYS = headerKeys('F2', ['\x1bOQ', '\x1b[12~', '\x1b[[B']);
-export const F3_KEYS = headerKeys('F3', ['\x1bOR', '\x1b[13~', '\x1b[[C']);
-export const F5_KEYS = headerKeys('F5', ['\x1b[15~', '\x1b[[E']);
-export const F4_KEYS = headerKeys('F4', ['\x1bOS', '\x1b[14~', '\x1b[[D']);
-/** Shift+F2 según la terminal. */
-export const SHIFT_F2_KEYS = headerKeys('Shift+F2', ['\x1b[1;2Q', '\x1b[12;2~', '\x1bO2Q']);
-export const SHIFT_F4_KEYS = headerKeys('Shift+F4', ['\x1b[1;2S', '\x1b[14;2~', '\x1bO2S']);
-export const CTRL_F2_KEYS = headerKeys('Ctrl+F2', ['\x1b[1;5Q', '\x1b[12;5~', '\x1bO5Q']);
-export const CTRL_F4_KEYS = headerKeys('Ctrl+F4', ['\x1b[1;5S', '\x1b[14;5~', '\x1bO5S']);
 export const INTERRUPT_KEY = '\x03';
 export const ENTER_KEYS = Object.freeze(['\r', '\n']);
 /** Cuánto se espera el resto de una secuencia antes de tomarla como un Esc solo. */

@@ -21,7 +21,7 @@ const KEYBOARD_DRIVER = join(TESTS_DIRECTORY, 'ports', 'keyboard-driver.py');
 
 // Entradas crudas como llegan de la terminal: teclas sueltas, pegadas, partidas a mitad de secuencia, emojis y controles.
 const KEYBOARD_INPUTS = [
-  'a', 'hola', '\x1bOQ', '\x1b[12~', '\x1b[[B', '\x1b[1;2Q', '\x1b[12;2~', '\x1bO2Q', '\x1bO', '\x1b[12', '\x1b',
+  '\x05\x07\x0b\x0c', 'a', 'hola', '\x1bOQ', '\x1b[12~', '\x1b[[B', '\x1b[1;2Q', '\x1b[12;2~', '\x1bO2Q', '\x1bO', '\x1b[12', '\x1b',
   '\x1b[A\x1b[Bx', '\r', '\n', '\x03', '\x7f', '\x1bx', 'ñandú', '🧪✔', 'a\x1bOQb\x1b[1', '',
 ];
 const PYTHON = process.env.LAUNCHER_PYTHON ?? process.env.EMOJI_PYTHON ?? 'python3';
@@ -77,24 +77,23 @@ const SCENARIOS = [
     steps: [['pin'], ['advance', 80], ['resize', 96, 32], ['advance', 80], ['resize', 180, 40], ['unpin']] },
   { title: 'Modales con mosaico, filtro, cancelación y confirmación sin contestar la pregunta',
     name: 'ME MANAGER', columns: 100, rows: 40,
-    steps: [['pin'], ['live', ['¿Qué hago? › st', '❯ start']], ['key', '\x1b[1;5Q'], ['key', 'o'], ['key', 'l'],
-      ['key', 'a'], ['key', '\x1b'], ['key', '\x1b[1;5S'], ['key', '\x1b[B'], ['key', '\r'], ['key', '\x1b[1;2S'], ['unpin']] },
+    steps: [['pin'], ['live', ['¿Qué hago? › st', '❯ start']], ['key', '\x05'], ['key', 'o'], ['key', 'l'],
+      ['key', 'a'], ['key', '\x1b'], ['key', '\x07'], ['key', '\x1b[B'], ['key', '\r'], ['unpin']] },
   { title: 'Nombre completo, alias y vuelta al nombre con los controles activos', name: 'ME MANAGER', shortName: 'me',
     columns: 140, rows: 36, steps: [['pin'], ['live', ['¿Qué hago?']], ['advance', 80], ['resize', 30, 24],
-      ['key', '\x1b[15~'], ['advance', 80], ['resize', 140, 36], ['key', '\x1b[15~'], ['unpin']] },
-  { title: 'Descripción completa y cuenta regresiva al cambiar el ancho', name: 'me', columns: 40, rows: 40,
+      ['advance', 80], ['resize', 140, 36], ['unpin']] },
+  { title: 'Descripción completa al cambiar el ancho', name: 'me', columns: 40, rows: 40,
     description: 'Prepara los servicios y publica la versión seleccionada.',
-    steps: [['pin'], ['key', '\x1bOR'], ['advance', 3100], ['tick'], ['resize', 80, 40], ['unpin']] },
+    steps: [['pin'], ['advance', 3100], ['tick'], ['resize', 80, 40], ['unpin']] },
   { title: 'con 256 colores se ve la pregunta aunque no se fije el encabezado', name: 'me', columns: 100, rows: 40, depth: 8, steps: [['pin'], ['live', ['¿Continuar?']], ['unpin']] },
-  { title: 'F5 detiene movimiento y rotación incluso al redimensionar', name: 'me', columns: 100, rows: 40,
-    steps: [['pin'], ['key', '\x1bOR'], ['key', '\x1b[15~'], ['advance', 15000], ['tick'], ['resize', 50, 40], ['key', '\x1b[15~'], ['unpin']] },
+  { title: 'Redimensiona el encabezado sin teclas de función', name: 'me', columns: 100, rows: 40,
+    steps: [['pin'], ['advance', 15000], ['tick'], ['resize', 50, 40], ['unpin']] },
   { title: "sin ancho informado", name: "me", columns: null, rows: 40, steps: [["pin"], ["tick"], ["unpin"]] },
   {
-    title: 'F3 rota todas las paletas con una pregunta abierta, F4 vuelve a manual',
+    title: 'Cuadros con pregunta abierta durante varios ciclos',
     name: 'deploy', columns: 100, rows: 40,
-    steps: [['pin'], ['live', ['¿Publicar?']], ['key', '\x1bOR'],
-      ...Array.from({ length: 25 }, () => [['advance', 12000], ['tick']]).flat(),
-      ['key', '\x1bOS'], ['advance', 12000], ['tick'], ['unpin']],
+    steps: [['pin'], ['live', ['¿Publicar?']], ...Array.from({ length: 25 }, () => [['advance', 12000], ['tick']]).flat(),
+      ['advance', 12000], ['tick'], ['unpin']],
   },
   {
     title: 'fija, escribe, pregunta y suelta',
@@ -121,7 +120,7 @@ const SCENARIOS = [
     steps: [['pin'], ['print', 'línea\n'], ['advance', 60], ['resize', 90, 10], ['advance', 60], ['resize', 80, 9], ['unpin']],
   },
   {
-    title: 'F2 y Shift+F2 cambian el efecto y lo avisan en la meta',
+    title: 'Cambios de efecto programáticos y aviso temporal',
     name: 'release-status', columns: 110, rows: 40,
     steps: [['pin'], ['switch', 1], ['advance', 500], ['switch', -1], ['advance', 4000], ['print', 'ok\n'], ['unpin']],
   },
@@ -186,40 +185,11 @@ test('el catálogo completo de ttfx anima el mismo nombre en los dos lenguajes',
     const output = runNode(scenario);
     // Solo cuentan escrituras sobre el nombre. El contador de F3 puede cambiar en el mismo cuadro.
     const updates = output.split('\x1b[?2026h').slice(2);
-    const drawingRows = [...output.slice(0, output.indexOf(process.platform === 'darwin' ? ' ⌃N ' : ' F2 ')).matchAll(/\x1b\[(\d+);1H/g)];
+    const drawingRows = [...output.slice(0, output.indexOf(' Ctrl+E ')).matchAll(/\x1b\[(\d+);1H/g)];
     const legend = Number(drawingRows.at(-1)[1]);
     assert.ok(updates.some((frame) => [...frame.matchAll(/\x1b\[(\d+);1H/g)].some((match) =>
       Number(match[1]) > 1 && Number(match[1]) < legend - 1)), `${effect} no generó movimiento`);
     const python = runPython(scenario);
     if (output !== python) assert.fail(`${effect}: ${firstDifference(output, python)}`);
-  }
-});
-
-test('macOS comparte etiquetas y bytes de Control sin capturar las letras', () => {
-  const launcher = join(TESTS_DIRECTORY, '../scripts/launcher');
-  const actions = ['F2', 'F3', 'F4', 'F5', 'Shift+F2', 'Ctrl+F2', 'Shift+F4', 'Ctrl+F4'];
-  const node = spawnSync(process.execPath, ['--input-type=module', '-e', `
-    Object.defineProperty(process, 'platform', { value: 'darwin' });
-    const keyboard = await import('./keyboard.mjs');
-    const result = JSON.parse(process.argv[1]).map(key => [
-      keyboard.headerLabel(key), keyboard[key.toUpperCase().replace('+', '_') + '_KEYS'],
-    ]);
-    console.log(JSON.stringify(result));
-  `, JSON.stringify(actions)], { cwd: launcher, encoding: 'utf8' });
-  const python = spawnSync(PYTHON, ['-c', `
-import json, sys
-sys.platform = "darwin"
-import keyboard
-print(json.dumps([[keyboard.header_label(key), getattr(keyboard, key.upper().replace("+", "_") + "_KEYS")]
-                  for key in json.loads(sys.argv[1])], ensure_ascii=False, separators=(",", ":")))
-  `, JSON.stringify(actions)], { cwd: launcher, encoding: 'utf8' });
-  assert.equal(node.status, 0, node.stderr);
-  assert.equal(python.status, 0, python.stderr);
-  assert.equal(node.stdout.trim(), python.stdout.trim());
-  const result = JSON.parse(node.stdout);
-  assert.deepEqual(result.map(([label]) => label), [...'NTFRPEBG'].map(letter => '⌃' + letter));
-  for (const [label, sequences] of result) {
-    assert.deepEqual(sequences.filter(sequence => !sequence.startsWith('\x1b')),
-      [String.fromCharCode(label.charCodeAt(1) & 31)]);
   }
 });

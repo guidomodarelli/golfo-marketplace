@@ -110,3 +110,11 @@ Un nombre largo que se escribe muchas veces por día (`keepwarm`) gana un atajo 
 
   Un alias de shell solo existe en el shell donde se definió, y no llega a scripts, a cron ni al otro sistema operativo. El programa no cambia de comportamiento según el nombre con que lo llamaron.
 - **Dónde se nombra.** En la ayuda principal, como una fila «Atajo» pintada como comando, y en el README. Los comandos que el CLI imprime (el equivalente, el «para seguir», los «Corré `…`» de los errores) usan el nombre completo, que funciona con cualquier forma de instalarlo.
+
+## Predeterminados por operación
+
+Resolver valores fijos del contrato en ruta, consulta, encabezados y cuerpo. Usar selección simple o múltiple para enumeraciones y recursos recuperables. Reservar texto libre para lo desconocido y distinguir omitido de vacío. Respetar valores explícitos en modo agente.
+
+Si hay predeterminados, guardar la primera captura válida por operación y destino cuando corresponda. Pedir permiso antes de sobrescribir. Persistir solo campos permitidos, sin secretos ni entradas efímeras. Revalidar contra el contrato actual, releer credenciales del llavero o su fuente local y guardar de adjuntos solo la referencia que se vuelve a validar. Ante fallo de almacenamiento avisar y seguir con el borrador válido.
+
+Antes de reutilizar, mostrar nombres y valores reales, con detalle paginado para listas largas. Permitir editar, agregar y quitar campos en una copia, actualizar el plan y conservar el original al cancelar.

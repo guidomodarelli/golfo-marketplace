@@ -54,7 +54,7 @@ class PtyScenarios:
         time.sleep(0.25)
         process.send("f2")  # durante el primer paso, antes de toda pregunta
         process.expect("¿A qué entorno publico?")
-        process.expect("escribí  filtrar")
+        process.expect("Enter  elegir")
         process.send("f2")  # dentro del select
         process.type_text("prod")
         process.expect("Esc  limpiar")
@@ -66,7 +66,8 @@ class PtyScenarios:
         process.expect("¿Qué servicios publico?")
         self.assertNotIn("prod!", process.raw)
         self.assertNotIn("PROD!", process.raw)
-        process.expect("↓ 4 más")  # 12 opciones en una ventana de 8
+        process.expect("analytics")
+        self.assertNotIn("↓ 4 más", process.screen())
         process.send("enter")
         process.expect("Marcá al menos 1.")
         process.type_text("bil")
@@ -120,7 +121,7 @@ class PtyScenarios:
         self.assertIn(ORANGE, process.raw)
 
     def test_paging_uses_visible_rows_and_keeps_focus_when_clearing_filter(self):
-        process = self.start()
+        process = self.start(rows=14)
         process.expect("¿A qué entorno publico?")
         process.send("enter")
         process.expect("1/12 · PgUp/PgDn")
@@ -163,7 +164,7 @@ class PtyScenarios:
 
     def test_disabled_ci_preserves_arrow_navigation(self):
         process = self.start(CI="false")
-        process.expect("escribí  filtrar")
+        process.expect("Enter  elegir")
         process.send("down", "enter")
         process.expect("🧪 staging")
         process.expect("¿Qué servicios publico?")

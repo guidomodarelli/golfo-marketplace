@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * Ejemplo completo para copiar: encabezado fijo animado, F2 / Shift+F2 para cambiar el efecto en cualquier
+ * Ejemplo completo para copiar: encabezado fijo animado, Ctrl+E para cambiar el efecto en cualquier
  * momento (también mientras se responde una pregunta) y pasos con spinner que hacen scroll debajo. Las preguntas
  * se dibujan con la misma sesión de teclado, sin `readline`.
  *
  * Uso: node demo.mjs [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]
  *   --fast   pasos de 150 ms (para probarlo en una pseudoconsola)
- * Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.
+ * Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con Ctrl+E.
  */
 
 import { parseArgs } from 'node:util';
@@ -42,11 +42,11 @@ const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, mil
 const USAGE = `Uso: node demo.mjs [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]
   --name <nombre>             nombre del wordmark (default: ${TOOL_NAME})
   --launcher-effect <efecto>  efecto del encabezado: ${LAUNCHER_EFFECTS.join(', ')}
-  --auto                      rota efectos y paletas (F3 modo, F2 efecto, F4 paleta, F5 pausa)
+  --auto                      rota efectos y paletas
   --manual                    arranca sin rotación (predeterminado)
   --fast                      pasos de 150 ms (para probarlo en una pseudoconsola)
   -h, --help                  muestra esta ayuda
-Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.
+Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con Ctrl+E.
 `;
 
 function parseOptions() {
@@ -90,7 +90,7 @@ function interrupt() {
 }
 
 // ── Preguntas con la misma sesión de teclado ────────────────────────────────────────────────────────────────
-// F2 se anuncia en la leyenda superior, debajo de la animación.
+// Ctrl+E se anuncia en la leyenda superior, debajo de la animación.
 const legend = (pairs) => pairs.map(([key, label]) => `${chip(key)} ${muted(label)}`).join('   ');
 const answered = (question, answer) => `${paint(COLORS.success, '✓')} ${question} ${muted('›')} ${accent(answer)}`;
 
@@ -194,7 +194,7 @@ async function runStep(index, total, title, durationMs) {
 async function main() {
   if (!stream.isTTY || !process.stdin.isTTY || process.env.NO_COLOR || process.env.TERM === 'dumb') {
     process.stderr.write(`${options.name} v${TOOL_VERSION}\n${TOOL_DESCRIPTION}\n`);
-    process.stderr.write('Sin terminal interactiva con color: el encabezado no se fija, no se anima ni escucha F2.\n');
+    process.stderr.write('Sin terminal interactiva con color: el encabezado no se fija, no se anima ni escucha Ctrl+E.\n');
     return 0;
   }
   if (!header.pin()) header.print(`\n${muted(`(ventana de ${stream.rows} filas: el encabezado no se fija)`)}\n\n`);

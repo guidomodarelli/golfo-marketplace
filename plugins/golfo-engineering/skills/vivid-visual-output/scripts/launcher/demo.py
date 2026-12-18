@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Ejemplo completo para copiar: encabezado fijo animado, F2 / Shift+F2 para cambiar el efecto en cualquier momento
+"""Ejemplo completo para copiar: encabezado fijo animado, Ctrl+E para cambiar el efecto en cualquier momento
 (también mientras se responde una pregunta) y pasos con spinner que hacen scroll debajo. Las preguntas se dibujan con
 la misma sesión de teclado, sin `input()`. Versión de Python de `demo.mjs`, con el mismo recorrido y la misma salida.
 
 Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]
   --fast   pasos de 150 ms (para probarlo en una pseudoconsola)
-Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.
+Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con Ctrl+E.
 """
 
 import os
@@ -45,11 +45,11 @@ USAGE = (
     "Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]\n"
     f"  --name <nombre>             nombre del wordmark (default: {TOOL_NAME})\n"
     f"  --launcher-effect <efecto>  efecto del encabezado: {', '.join(LAUNCHER_EFFECTS)}\n"
-    "  --auto                      rota efectos y paletas (F3 modo, F2 efecto, F4 paleta, F5 pausa)\n"
+    "  --auto                      rota efectos y paletas\n"
     "  --manual                    arranca sin rotación (predeterminado)\n"
     "  --fast                      pasos de 150 ms (para probarlo en una pseudoconsola)\n"
     "  -h, --help                  muestra esta ayuda\n"
-    "Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con F2.\n"
+    "Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con Ctrl+E.\n"
 )
 CONFIG_DIRECTORY_VARIABLE = "VIVID_LAUNCHER_CONFIG_DIR"
 STEP_MS = 2000
@@ -148,7 +148,7 @@ class Demo:
 
     # ── Preguntas con la misma sesión de teclado ────────────────────────────────────────────────────────────
     def legend(self, pairs):
-        # F2 se anuncia en la leyenda superior, debajo de la animación.
+        # Ctrl+E se anuncia en la leyenda superior, debajo de la animación.
         return "   ".join(f"{chip(key)} {muted(label)}" for key, label in pairs)
 
     def answered(self, question, answer):
@@ -269,7 +269,7 @@ class Demo:
     def main(self):
         if not is_terminal(stream) or not is_terminal(sys.stdin) or os.environ.get("NO_COLOR") or os.environ.get("TERM") == "dumb":
             sys.stderr.write(f"{self.options['name']} v{TOOL_VERSION}\n{TOOL_DESCRIPTION}\n")
-            sys.stderr.write("Sin terminal interactiva con color: el encabezado no se fija, no se anima ni escucha F2.\n")
+            sys.stderr.write("Sin terminal interactiva con color: el encabezado no se fija, no se anima ni escucha Ctrl+E.\n")
             return EXIT_SUCCESS
         if not self.header.pin():
             self.header.print(f"\n{muted(f'(ventana de {terminal_rows()} filas: el encabezado no se fija)')}\n\n")
