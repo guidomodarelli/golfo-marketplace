@@ -36,6 +36,10 @@ function size(value) {
   return value;
 }
 
+function margins({ margin }) {
+  return ['top', 'right', 'bottom', 'left'].map(side => size(margin?.[side] ?? 0));
+}
+
 /**
  * El tema se comparte. Los márgenes de una instancia se consumen antes de renderizar los hijos.
  * @param {{measure?: Function, key?: Function, muted?: Function, accent?: Function}} [theme]
@@ -43,8 +47,7 @@ function size(value) {
  */
 export function createTerminalUI({ measure = visibleWidth, key = label => '[' + label + ']', muted = String, accent = String } = {}) {
   function render(component, columns) {
-    const margin = component.props.margin ?? {};
-    const [top, right, bottom, left] = ['top', 'right', 'bottom', 'left'].map(side => size(margin[side] ?? 0));
+    const [top, right, bottom, left] = margins(component.props);
     const available = size(columns) - left - right;
     if (available < 1) throw new RangeError('El margen no deja columnas disponibles');
     const lines = draw(component, available);
@@ -78,8 +81,9 @@ export function createTerminalUI({ measure = visibleWidth, key = label => '[' + 
     if (kind === 'shortcut') return [shortcut(content, columns).join(' ')];
     if (kind === 'legend') {
       if (content.some(child => child.kind !== 'shortcut')) throw new TypeError('Legend requiere atajos');
-      if (props.layout === 'row') return render(Row(content, { gap }), columns);
-      if (content.some(child => child.props.margin)) return render(Stack(content), columns);
+      if (props.layout === 'row' || content.some(child => margins(child.props).some(Boolean))) {
+        return render(Row(content, { gap }), columns);
+      }
       const entries = content.map(child => shortcut(child.content, columns));
       return legend(entries, columns, gap, measure);
     }
@@ -87,9 +91,12 @@ export function createTerminalUI({ measure = visibleWidth, key = label => '[' + 
     if (kind === 'row') {
       let inline = false;
       for (const child of content) {
-        const margin = child.props.margin ?? {};
-        const minimum = 1 + size(margin.left ?? 0) + size(margin.right ?? 0);
-        const block = render(child, props.wrap === false ? Math.max(columns, minimum) : columns);
+        let available = columns;
+        if (props.wrap === false && child.props.margin) {
+          const [, right, , left] = margins(child.props);
+          available = Math.max(columns, 1 + left + right);
+        }
+        const block = render(child, available);
         if (!block.length) continue;
         if (inline && block.length === 1 && (props.wrap === false || measure(lines.at(-1)) + gap + measure(block[0]) <= columns)) {
           lines[lines.length - 1] += ' '.repeat(gap) + block[0];

@@ -31,7 +31,7 @@ const restored = Overlay(null, viewport).compose(ui, help);
 
 ## Composición
 
-- `margin` reserva filas arriba y abajo y celdas a izquierda y derecha (`top`, `bottom`, `left`, `right`). Vale cero por defecto. Se aplica en la instancia que lo recibe y no se hereda. En el ejemplo solo hay una fila extra dentro del panel.
+- `margin` reserva filas arriba y abajo y celdas a izquierda y derecha (`top`, `bottom`, `left`, `right`). Vale cero por defecto. Se aplica en la instancia que lo recibe y no se hereda. En una leyenda, un margen vacío o de cero en un atajo conserva la alineación por columnas. Si un atajo requiere espacio adicional, la leyenda usa filas y mantiene la separación entre los atajos que caben juntos. En el ejemplo solo hay una fila extra dentro del panel.
 - `Stack` apila bloques, `Row` salta entre hijos completos e `Inline` produce una línea lógica para que el consumidor la ajuste. `gap` separa hijos. Python recibe hijos posicionales y propiedades nombradas. Node recibe un arreglo y un objeto de propiedades.
 - `Button` representa una acción con foco. `Option` añade una descripción y, si se pasa un estado de marcado, un `Checkbox`. `Question`, `Answer`, `Field` y `Feedback` usan el pintor del prompt. Pasá `masked` para secretos y guardá solo un resumen oculto.
 - `Panel` agrega el borde. El contenido extenso se pagina antes de componerlo con el ancho interior del panel (ancho de la capa menos cuatro celdas). El borde recorta cualquier desborde residual. En resúmenes estáticos, usá `title` para rotular el borde y `overflow="unframed"` para mostrar rutas completas fuera del marco.

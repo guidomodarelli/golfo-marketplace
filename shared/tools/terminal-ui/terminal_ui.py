@@ -63,6 +63,13 @@ def _size(value):
     return value
 
 
+def _margins(props):
+    margin = props.get("margin")
+    if not margin:
+        return (0, 0, 0, 0)
+    return tuple(_size(margin.get(side, 0)) for side in ("top", "right", "bottom", "left"))
+
+
 @dataclass(frozen=True)
 class TerminalUI:
     """El tema se comparte. Los márgenes de cada instancia se consumen antes de renderizar sus hijos."""
@@ -72,8 +79,7 @@ class TerminalUI:
     accent: Callable = str
 
     def render(self, component, columns):
-        margin = component.props.get("margin", {})
-        top, right, bottom, left = (_size(margin.get(side, 0)) for side in ("top", "right", "bottom", "left"))
+        top, right, bottom, left = _margins(component.props)
         available = _size(columns) - left - right
         if available < 1:
             raise ValueError("El margen no deja columnas disponibles")
@@ -114,10 +120,8 @@ class TerminalUI:
         if kind == "legend":
             if any(child.kind != "shortcut" for child in content):
                 raise TypeError("Legend requiere atajos")
-            if props.get("layout") == "row":
+            if props.get("layout") == "row" or any(space for child in content for space in _margins(child.props)):
                 return self.render(Row(*content, gap=gap), columns)
-            if any(child.props.get("margin") for child in content):
-                return self.render(Stack(*content), columns)
             entries = [self._shortcut(child, columns) for child in content]
             return _legend(entries, columns, gap, self.measure) if entries else []
         if kind == "row":
@@ -125,9 +129,11 @@ class TerminalUI:
             inline = False
             wrap = props.get("wrap", True)
             for child in content:
-                margin = child.props.get("margin", {})
-                minimum = 1 + _size(margin.get("left", 0)) + _size(margin.get("right", 0))
-                block = self.render(child, columns if wrap else max(columns, minimum))
+                available = columns
+                if not wrap and child.props.get("margin"):
+                    _, right, _, left = _margins(child.props)
+                    available = max(columns, 1 + left + right)
+                block = self.render(child, available)
                 if not block:
                     continue
                 if inline and len(block) == 1 and (not wrap or

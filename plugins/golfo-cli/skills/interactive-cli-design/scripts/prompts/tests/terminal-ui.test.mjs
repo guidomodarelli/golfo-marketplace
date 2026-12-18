@@ -19,6 +19,31 @@ test('cada instancia conserva su espacio y el ancho disponible determina el salt
   assert.throws(() => ui.render(Key('a', { margin: { left: -1 } }), 40), RangeError);
 });
 
+test('los márgenes de un atajo solo ocupan el espacio pedido, igual en Python y Node', () => {
+  const cases = [[{}, 50], [{ left: 0 }, 50], [{ top: 0, bottom: 0, left: 0, right: 0 }, 22], [{ left: 2 }, 50], [{ top: 1 }, 50]];
+  const lines = cases.map(([spacing, width]) => ui.render(Legend([
+    Shortcut('A', 'abrir'), Shortcut('B', 'volver', { margin: spacing }), Shortcut('C', 'cerrar'),
+  ], { gap: 2 }), width));
+  const normal = ['[A] abrir  [B] volver  [C] cerrar'];
+  assert.deepEqual(lines, [
+    normal, normal,
+    ['[A] abrir   [C] cerrar', '[B] volver'],
+    ['[A] abrir    [B] volver  [C] cerrar'],
+    ['[A] abrir', '', '[B] volver', '[C] cerrar'],
+  ]);
+  const result = spawnSync(process.env.PYTHON || 'python3', ['-c', [
+    'import json',
+    'from cli_prompts.terminal_ui import Legend, Shortcut, TerminalUI',
+    'cases = ' + JSON.stringify(cases),
+    'def draw(spacing, width):',
+    '    actions = [Shortcut("A", "abrir"), Shortcut("B", "volver", margin=spacing), Shortcut("C", "cerrar")]',
+    '    return TerminalUI().render(Legend(actions, gap=2), width)',
+    'print(json.dumps([draw(spacing, width) for spacing, width in cases]))',
+  ].join('\n')], { cwd: new URL('../python/', import.meta.url), encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(lines, JSON.parse(result.stdout));
+});
+
 test('solo las teclas alternativas comparten una barra y cada chip mantiene su estilo', () => {
   assert.deepEqual(ui.render(Shortcut('Ctrl+K', 'volver'), 40), ['[Ctrl+K] volver']);
   assert.deepEqual(ui.render(Shortcut(['A', 'B', 'C'], 'elegir'), 40), ['[A] / [B] / [C] elegir']);
