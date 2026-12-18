@@ -44,7 +44,7 @@
     }
   ],
   "summary": {
-    "total_skills": 63,
+    "total_skills": 65,
     "agents": [
       "claude_code",
       "codex",
@@ -56,21 +56,21 @@
         "adapted": 0,
         "partial": 0,
         "incompatible": 0,
-        "unverified": 59
+        "unverified": 61
       },
       "codex": {
         "compatible": 0,
         "adapted": 1,
         "partial": 0,
         "incompatible": 0,
-        "unverified": 62
+        "unverified": 64
       },
       "hermes": {
         "compatible": 0,
         "adapted": 1,
         "partial": 0,
         "incompatible": 0,
-        "unverified": 62
+        "unverified": 64
       }
     },
     "disabled_features": 0,
@@ -11384,6 +11384,276 @@
           "command": "grep -rE \"AskUserQuestion|request_user_input|Monitor|Cron(Create|List|Delete)|PushNotification|TaskStop|Agent|subagent|mcp__|claude -p|codex exec|~/.claude|~/.codex|apply_patch|update_plan\" plugins/golfo-kit/skills/windows-git-bash-agent-gotchas",
           "result": "passed",
           "evidence": "Inspección de SKILL.md y references al migrar la skill desde system-config (2026-11-19). Las menciones a herramientas de Hermes, Claude Code o Codex son alternativas por agente documentadas en la propia skill."
+        }
+      ],
+      "pending_verification": [
+        "Ejecutar la skill en Claude Code con un caso real.",
+        "Ejecutar la skill en Codex CLI con un caso real.",
+        "Ejecutar la skill en Hermes Agent con un caso real."
+      ]
+    },
+    {
+      "id": "demo-tech-deck",
+      "name": "Demo técnica",
+      "version": "1.1.0",
+      "path": "plugins/golfo-demo/skills/demo-tech-deck/SKILL.md",
+      "purpose": "Genera presentaciones técnicas autocontenidas en HTML.",
+      "main_features": [
+        "importación de capturas",
+        "verificación del deck"
+      ],
+      "declared_agents": null,
+      "dependencies": [
+        {
+          "name": "Python 3.9+",
+          "kind": "command",
+          "required": true,
+          "agents": [
+            "claude_code",
+            "codex",
+            "hermes"
+          ]
+        }
+      ],
+      "agents": {
+        "claude_code": {
+          "status": "unverified",
+          "summary": "Sin dependencias específicas de agente detectadas por inspección. No se ejecutó en Claude Code durante esta auditoría, así que su funcionamiento no está verificado.",
+          "missing_capabilities": [],
+          "alternatives_investigated": [],
+          "features": [
+            {
+              "id": "core-workflow",
+              "status": "unverified",
+              "resolution": "native",
+              "required": true,
+              "adaptation": false,
+              "required_capabilities": [
+                "lectura y edición de archivos",
+                "shell"
+              ],
+              "implementation": "Instrucciones de la skill; no usa herramientas específicas de agente.",
+              "fallback": "Sin Python, entregar el guion sin renderizar.",
+              "reason": "Sin dependencias específicas detectadas por inspección; no ejecutada en Claude Code en esta auditoría.",
+              "alternatives_investigated": [],
+              "evidence": [
+                "Inspección estática (prueba static-inspection)."
+              ],
+              "tests": [
+                "static-inspection"
+              ]
+            }
+          ]
+        },
+        "codex": {
+          "status": "unverified",
+          "summary": "Sin dependencias específicas de agente detectadas por inspección. No se ejecutó en Codex CLI durante esta auditoría, así que su funcionamiento no está verificado.",
+          "missing_capabilities": [],
+          "alternatives_investigated": [],
+          "features": [
+            {
+              "id": "core-workflow",
+              "status": "unverified",
+              "resolution": "native",
+              "required": true,
+              "adaptation": false,
+              "required_capabilities": [
+                "lectura y edición de archivos",
+                "shell"
+              ],
+              "implementation": "Instrucciones de la skill; no usa herramientas específicas de agente.",
+              "fallback": "Sin Python, entregar el guion sin renderizar.",
+              "reason": "Sin dependencias específicas detectadas por inspección; no ejecutada en Codex CLI en esta auditoría.",
+              "alternatives_investigated": [],
+              "evidence": [
+                "Inspección estática (prueba static-inspection)."
+              ],
+              "tests": [
+                "static-inspection"
+              ]
+            }
+          ]
+        },
+        "hermes": {
+          "status": "unverified",
+          "summary": "Sin dependencias específicas de agente detectadas por inspección. No se ejecutó en Hermes Agent durante esta auditoría, así que su funcionamiento no está verificado.",
+          "missing_capabilities": [],
+          "alternatives_investigated": [],
+          "features": [
+            {
+              "id": "core-workflow",
+              "status": "unverified",
+              "resolution": "native",
+              "required": true,
+              "adaptation": false,
+              "required_capabilities": [
+                "lectura y edición de archivos",
+                "shell"
+              ],
+              "implementation": "Instrucciones de la skill; no usa herramientas específicas de agente.",
+              "fallback": "Sin Python, entregar el guion sin renderizar.",
+              "reason": "Sin dependencias específicas detectadas por inspección; no ejecutada en Hermes Agent en esta auditoría.",
+              "alternatives_investigated": [],
+              "evidence": [
+                "Inspección estática (prueba static-inspection)."
+              ],
+              "tests": [
+                "static-inspection"
+              ]
+            }
+          ]
+        }
+      },
+      "implementation": {
+        "adaptations": [],
+        "files_modified": [],
+        "fallback": "",
+        "behavior_changes": ""
+      },
+      "issues": [],
+      "tests": [
+        {
+          "id": "static-inspection",
+          "agent": "any",
+          "kind": "static",
+          "command": "grep -rE \"AskUserQuestion|request_user_input|Monitor|Cron(Create|List|Delete)|PushNotification|TaskStop|Agent|subagent|mcp__|claude -p|codex exec|~/.claude|~/.codex|apply_patch|update_plan\" plugins/golfo-demo/skills/demo-tech-deck",
+          "result": "passed",
+          "evidence": "Inspección del 2026-12-18 sin invocaciones específicas de agente."
+        }
+      ],
+      "pending_verification": [
+        "Ejecutar la skill en Claude Code con un caso real.",
+        "Ejecutar la skill en Codex CLI con un caso real.",
+        "Ejecutar la skill en Hermes Agent con un caso real."
+      ]
+    },
+    {
+      "id": "demo-ux-product",
+      "name": "Demo de UX y producto",
+      "version": "2.0.0",
+      "path": "plugins/golfo-demo/skills/demo-ux-product/SKILL.md",
+      "purpose": "Prepara y ensaya demos de producto en vivo.",
+      "main_features": [
+        "plan verificable",
+        "ensayo y contingencias"
+      ],
+      "declared_agents": null,
+      "dependencies": [
+        {
+          "name": "Python 3.9+",
+          "kind": "command",
+          "required": true,
+          "agents": [
+            "claude_code",
+            "codex",
+            "hermes"
+          ]
+        }
+      ],
+      "agents": {
+        "claude_code": {
+          "status": "unverified",
+          "summary": "Sin dependencias específicas de agente detectadas por inspección. No se ejecutó en Claude Code durante esta auditoría, así que su funcionamiento no está verificado.",
+          "missing_capabilities": [],
+          "alternatives_investigated": [],
+          "features": [
+            {
+              "id": "core-workflow",
+              "status": "unverified",
+              "resolution": "native",
+              "required": true,
+              "adaptation": false,
+              "required_capabilities": [
+                "lectura y edición de archivos",
+                "shell"
+              ],
+              "implementation": "Instrucciones de la skill; no usa herramientas específicas de agente.",
+              "fallback": "Sin Python, revisar el plan a mano y marcar la verificación pendiente.",
+              "reason": "Sin dependencias específicas detectadas por inspección; no ejecutada en Claude Code en esta auditoría.",
+              "alternatives_investigated": [],
+              "evidence": [
+                "Inspección estática (prueba static-inspection)."
+              ],
+              "tests": [
+                "static-inspection"
+              ]
+            }
+          ]
+        },
+        "codex": {
+          "status": "unverified",
+          "summary": "Sin dependencias específicas de agente detectadas por inspección. No se ejecutó en Codex CLI durante esta auditoría, así que su funcionamiento no está verificado.",
+          "missing_capabilities": [],
+          "alternatives_investigated": [],
+          "features": [
+            {
+              "id": "core-workflow",
+              "status": "unverified",
+              "resolution": "native",
+              "required": true,
+              "adaptation": false,
+              "required_capabilities": [
+                "lectura y edición de archivos",
+                "shell"
+              ],
+              "implementation": "Instrucciones de la skill; no usa herramientas específicas de agente.",
+              "fallback": "Sin Python, revisar el plan a mano y marcar la verificación pendiente.",
+              "reason": "Sin dependencias específicas detectadas por inspección; no ejecutada en Codex CLI en esta auditoría.",
+              "alternatives_investigated": [],
+              "evidence": [
+                "Inspección estática (prueba static-inspection)."
+              ],
+              "tests": [
+                "static-inspection"
+              ]
+            }
+          ]
+        },
+        "hermes": {
+          "status": "unverified",
+          "summary": "Sin dependencias específicas de agente detectadas por inspección. No se ejecutó en Hermes Agent durante esta auditoría, así que su funcionamiento no está verificado.",
+          "missing_capabilities": [],
+          "alternatives_investigated": [],
+          "features": [
+            {
+              "id": "core-workflow",
+              "status": "unverified",
+              "resolution": "native",
+              "required": true,
+              "adaptation": false,
+              "required_capabilities": [
+                "lectura y edición de archivos",
+                "shell"
+              ],
+              "implementation": "Instrucciones de la skill; no usa herramientas específicas de agente.",
+              "fallback": "Sin Python, revisar el plan a mano y marcar la verificación pendiente.",
+              "reason": "Sin dependencias específicas detectadas por inspección; no ejecutada en Hermes Agent en esta auditoría.",
+              "alternatives_investigated": [],
+              "evidence": [
+                "Inspección estática (prueba static-inspection)."
+              ],
+              "tests": [
+                "static-inspection"
+              ]
+            }
+          ]
+        }
+      },
+      "implementation": {
+        "adaptations": [],
+        "files_modified": [],
+        "fallback": "",
+        "behavior_changes": ""
+      },
+      "issues": [],
+      "tests": [
+        {
+          "id": "static-inspection",
+          "agent": "any",
+          "kind": "static",
+          "command": "grep -rE \"AskUserQuestion|request_user_input|Monitor|Cron(Create|List|Delete)|PushNotification|TaskStop|Agent|subagent|mcp__|claude -p|codex exec|~/.claude|~/.codex|apply_patch|update_plan\" plugins/golfo-demo/skills/demo-ux-product",
+          "result": "passed",
+          "evidence": "Inspección del 2026-12-18 sin invocaciones específicas de agente."
         }
       ],
       "pending_verification": [

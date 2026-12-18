@@ -264,6 +264,24 @@
       ]
     },
     {
+      "name": "golfo-demo",
+      "source": "./plugins/golfo-demo",
+      "description": "Prepara y ensaya demos de UX y producto en vivo y genera presentaciones técnicas en HTML para PRs, APIs e integraciones.",
+      "author": {
+        "name": "Guido Modarelli"
+      },
+      "repository": "https://github.com/guidomodarelli/golfo-marketplace",
+      "category": "productivity",
+      "keywords": [
+        "golfo",
+        "demo",
+        "ux",
+        "product",
+        "slides",
+        "api"
+      ]
+    },
+    {
       "name": "golfo-jira",
       "source": "./plugins/golfo-jira",
       "description": "Skills exclusivas de Jira: stories con subtareas, sprint, fechas y enlace con pull requests. No aplican a otros trackers.",

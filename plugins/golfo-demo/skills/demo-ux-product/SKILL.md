@@ -3,6 +3,7 @@ name: demo-ux-product
 description: "Prepara, ensaya y conduce demos en vivo de UX y producto con resultados observables: plan verificable con build y ambiente comprobados, cuenta de prueba sintética, estado de cada recorrido (verificado, fixture aislado, evidencia previa o pendiente), contingencias y guion breve. Usá esta skill cuando pidan preparar, ensayar o mostrar a UX, Producto o stakeholders un recorrido, una pantalla o un cambio de producto, o pregunten si una demo ya está lista, aunque no digan «demo». No para diapositivas técnicas de un PR o una API (demo-tech-deck) ni para grabar o editar el video de una demo Android (edit-android-demo-recording, plugin golfo-android)."
 license: MIT
 metadata:
+  plugin-dependencies: "golfo-android"
   version: "2.0.0"
   author: "Guido Modarelli"
   category: "product"
