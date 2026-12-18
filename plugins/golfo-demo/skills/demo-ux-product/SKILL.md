@@ -12,6 +12,8 @@ metadata:
 
 # Demo de UX y producto
 
+Al crear o modificar componentes de las diapositivas HTML, aplicá la [regla de composición de la biblioteca](../../AGENTS.md).
+
 ## Preparar y ensayar
 
 1. Confirmá audiencia, objetivo, quién maneja la demo y desde dónde empieza. Elegí los recorridos mínimos que expliquen el cambio. Usá la [ficha y el guion](references/demo-guide.md) para decidir qué registrar.

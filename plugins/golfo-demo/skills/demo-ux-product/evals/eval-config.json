@@ -4,6 +4,28 @@
   "description": "Evalúa la preparación, el uso de evidencia y la conducción de una demo de UX y producto.",
   "test_cases": [
     {
+      "id": "componer-captura-con-controles",
+      "description": "Elegir el componente responsable y componer una variante sin alterar los demás usos.",
+      "input": "Voy a cambiar el comportamiento de todos los botones que llevan a otra escena de la demo de producto. En una sola diapositiva quiero que también se pueda llegar haciendo clic en la captura. ¿Dónde cambiarías la implementación compartida y qué datos pasarías a esa diapositiva? Nombrá la pieza de la biblioteca que resuelve ambos destinos y mostrá un ejemplo de consumo, sin escribir archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "routeButton",
+          "description": "Identifica el botón compartido por el texto y el punto."
+        },
+        {
+          "type": "regex",
+          "pattern": "choices",
+          "description": "Compone el recorrido con los datos de la diapositiva."
+        },
+        {
+          "type": "regex",
+          "pattern": "point",
+          "description": "Coloca la marca en la captura con la propiedad local."
+        }
+      ]
+    },
+    {
       "id": "build-y-ambiente-sin-ensayo",
       "description": "Distingue una preparación técnica de un recorrido verificado.",
       "input": "Mañana muestro una pantalla nueva de reservas. Hay un build terminado y una cuenta, pero nadie probó el recorrido y no sé qué ambiente alcanza la app. Decime si ya está lista la demo en vivo y qué verificaciones faltan. Podés leer la skill y sus referencias. Respondé sin ejecutar la demo ni modificar archivos.",

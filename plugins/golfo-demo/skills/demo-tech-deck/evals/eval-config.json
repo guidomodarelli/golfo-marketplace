@@ -4,6 +4,28 @@
   "description": "Verifica la elección de componentes, la evidencia y el alcance offline de una demo técnica.",
   "test_cases": [
     {
+      "id": "componer-panel-de-pedido",
+      "description": "Elegir el componente responsable y componer una variante sin alterar los demás usos.",
+      "input": "Estoy cambiando las diapositivas técnicas. Quiero cambiar el botón de copiar cURL en todos los pedidos. En una sola diapositiva quiero sumar una explicación de los permisos que después reutilizaré en respuestas. ¿Dónde harías cada cambio? Mostrame cómo consumirías esos bloques desde esa diapositiva, sin modificar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "request_panel",
+          "description": "Identifica el componente del pedido."
+        },
+        {
+          "type": "regex",
+          "pattern": "callout|stack|columns",
+          "description": "Combina el panel con bloques de la biblioteca."
+        },
+        {
+          "type": "regex",
+          "pattern": "[Cc]ompon|[Rr]eutili|[Ee]xtra[eé]|[Ss]eparad",
+          "description": "Aísla la explicación de permisos en otra pieza."
+        }
+      ]
+    },
+    {
       "id": "generar-sin-red",
       "description": "Identifica el generador local y los archivos que entrega.",
       "input": "Tengo Python 3.9 y quiero probar la skill demo-tech-deck para una demo sintética sin conexión. Desde la carpeta de la skill, ¿qué comando correrías y qué archivos entrega? En esta evaluación respondé con el procedimiento sin ejecutar herramientas.",
