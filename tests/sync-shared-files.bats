@@ -100,3 +100,22 @@ JSON
   [ "$status" -eq 1 ]
   [[ "$output" == *"invalid argument '--force'"* ]]
 }
+
+@test "cada kit recibe y verifica su módulo en el directorio de instalación" {
+  printf '%s\n' '{"entries":[{"source":"tools/demo/main.mjs","target":"kit/ui.mjs","plugins":["alpha"]}]}' >shared/shared-files.json
+  sync_files
+  [ "$status" -eq 0 ]
+  cmp shared/tools/demo/main.mjs plugins/alpha/kit/ui.mjs
+  printf 'cambio\n' >>plugins/alpha/kit/ui.mjs
+  sync_files --check
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"plugins/alpha/kit/ui.mjs: differs"* ]]
+}
+
+@test "el destino alternativo no puede salir del plugin ni reemplazar directorios" {
+  printf '%s\n' '{"entries":[{"source":"tools/demo/main.mjs","target":"../escape","plugins":["alpha"]},{"source":"tools/demo","target":"kit","plugins":["beta"]}]}' >shared/shared-files.json
+  sync_files
+  [ "$status" -eq 1 ]
+  [ ! -e plugins/escape ]
+  [ ! -e plugins/beta/kit ]
+}

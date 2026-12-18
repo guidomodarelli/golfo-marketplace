@@ -4,6 +4,7 @@
  *
  * @module legend
  */
+import { createTerminalUI, Legend } from './terminal-ui.mjs';
 import { visibleWidth } from './text.mjs';
 
 /** Pares [tecla, acción] de la leyenda. */
@@ -65,31 +66,8 @@ export function layoutLegend(pairs, columns, { paintKey = (key) => `[${key}]`, p
   return pairs.length ? shortcutColumns(pairs, columns, paintKey, paintMuted) : [];
 }
 
-const SHORTCUT_GAP = 3;
-const MAX_SHORTCUT_COLUMNS = 4;
-
-/** Leyendas extensas en columnas verticales. Alinea el final de cada tecla y el comienzo de la acción. */
+/** Conserva la API de los kits anteriores. */
 export function shortcutColumns(pairs, columns, paintKey, paintMuted) {
-  const entries = pairs.map(([key, label]) => [paintKey(key), paintMuted(label)]);
-  for (let count = Math.min(MAX_SHORTCUT_COLUMNS, entries.length); count > 0; count--) {
-    const height = Math.floor(entries.length / count);
-    const extra = entries.length % count;
-    let start = 0;
-    const blocks = Array.from({ length: count }, (_, index) => {
-      const end = start + height + Number(index < extra);
-      const group = entries.slice(start, end);
-      start = end;
-      const keyWidth = Math.max(...group.map(([key]) => visibleWidth(key)));
-      const lines = group.map(([key, label]) => ' '.repeat(keyWidth - visibleWidth(key)) + key + ' ' + label);
-      return { lines, width: Math.max(...lines.map(visibleWidth)) };
-    });
-    const used = blocks.reduce((sum, block) => sum + block.width, 0) + SHORTCUT_GAP * (count - 1);
-    if (used < columns || count === 1) {
-      return Array.from({ length: height + Number(extra > 0) }, (_, row) => blocks
-        .filter(({ lines }) => row < lines.length)
-        .map(({ lines, width }) => lines[row] + ' '.repeat(width - visibleWidth(lines[row])))
-        .join(' '.repeat(SHORTCUT_GAP)).trimEnd());
-    }
-  }
-  return [];
+  return createTerminalUI({ measure: visibleWidth, key: paintKey, muted: paintMuted })
+    .render(Legend(pairs, { gap: 3 }), Math.max(1, columns - 1));
 }

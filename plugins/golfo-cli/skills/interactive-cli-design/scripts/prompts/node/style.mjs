@@ -1,3 +1,4 @@
+import { keycap } from './terminal-ui.mjs';
 /**
  * Capacidades y pintura del stream donde se dibujan los prompts (stderr). Sigue el contrato de
  * `vivid-visual-output` (`references/terminal.md`, «Capacidades», «Modo agente» y «Kit de Node»): mismo orden de
@@ -8,7 +9,6 @@
 
 const ESCAPE = '\x1b[';
 export const RESET = `${ESCAPE}0m`;
-const KEY_STYLE = `${ESCAPE}48;2;44;62;70m${ESCAPE}1m${ESCAPE}38;2;236;246;255m`;
 const BOLD = `${ESCAPE}1m`;
 
 /**
@@ -162,7 +162,7 @@ export function createPainter(depth, theme = DEFAULT_THEME) {
     bold: (text) => (plain ? String(text) : `${BOLD}${text}${RESET}`),
     key: (key) => {
       if (plain) return `[${key}]`;
-      return depth === 24 ? `${KEY_STYLE} ${key} ${RESET}` : paint('accent', ` ${key} `, { bold: true });
+      return depth === 24 ? keycap(key) : paint('accent', ` ${key} `, { bold: true });
     },
   };
 }

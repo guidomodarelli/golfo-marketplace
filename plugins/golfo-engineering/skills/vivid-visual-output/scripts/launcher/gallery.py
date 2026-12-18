@@ -24,6 +24,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from console import ArgumentError, is_terminal, node_error_message, option_value, parse_arguments, prepare_output  # noqa: E402
+from terminal_ui import Legend, TerminalUI, keycap
 from effects import EFFECTS, ESCAPE, FRAME_MS, LARGEST_SIZE, LAUNCHER_EFFECTS, RESET, can_draw_wordmark, create_animation, create_theme, fitting_canvas, foreground  # noqa: E402
 from effects import header_width as clamp_header_width  # noqa: E402
 from keyboard import create_keyboard  # noqa: E402
@@ -60,7 +61,6 @@ KEYS = {"enter": "\r", "escape": "\x1b", "up": "\x1b[A", "down": "\x1b[B", "righ
 SYMBOLS = {"favorite": "★", "not_favorite": "☆", "pointer": "❯"}
 FAVORITE_COLOR = (255, 205, 90)
 SUCCESS_COLOR = (120, 210, 140)
-CHIP_BACKGROUND = (44, 62, 70)
 FALLBACK_COLUMNS = 80
 EFFECT_NAMES = LAUNCHER_EFFECTS
 EXIT_CHOSEN = 0
@@ -160,14 +160,6 @@ class Gallery:
     def favorite_mark(self, is_favorite):
         return self.paint(FAVORITE_COLOR, SYMBOLS["favorite"]) if is_favorite else self.muted(SYMBOLS["not_favorite"])
 
-    def key_hint(self, key, label):
-        """Una tecla de la leyenda como «chip»: la tecla en negrita sobre un fondo tenue y la acción atenuada al lado."""
-        background = ";".join(str(channel) for channel in CHIP_BACKGROUND)
-        return {
-            "text": f"{ESCAPE}48;2;{background}m{ESCAPE}1m{foreground(self.theme['highlight'])} {key} {RESET} {self.muted(label)}",
-            "width": len(key) + 3 + len(label),
-        }
-
     def columns(self):
         try:
             columns = os.get_terminal_size(self.stream.fileno()).columns
@@ -178,18 +170,8 @@ class Gallery:
     def legend_lines(self, hints):
         """Arma la leyenda en renglones del ancho de la terminal, partiendo entre pares tecla+acción, nunca en medio."""
         maximum_width = max(20, (self.columns() or FALLBACK_COLUMNS) - 2)
-        separator = "   "
-        lines, line, line_width = [], [], 0
-        for hint in hints:
-            added_width = (len(separator) if line else 0) + hint["width"]
-            if line and line_width + added_width > maximum_width:
-                lines.append(separator.join(item["text"] for item in line))
-                line, line_width = [], 0
-            line_width += (len(separator) if line else 0) + hint["width"]
-            line.append(hint)
-        if line:
-            lines.append(separator.join(item["text"] for item in line))
-        return lines
+        ui = TerminalUI(key=lambda label: keycap(label, foreground(self.theme["highlight"])), muted=self.muted)
+        return ui.render(Legend(hints, layout="row", gap=3), maximum_width)
 
     def header_width(self):
         return clamp_header_width(self.columns())
@@ -244,7 +226,7 @@ class Gallery:
 
     def player_footer_lines(self):
         hints = [("Enter", "siguiente"), ("←", "anterior"), ("e", "elegir"), ("f", "favorito"), ("m", "menú"), ("+/-", "tamaño"), ("q", "salir")]
-        return ["", *self.legend_lines([self.key_hint(key, label) for key, label in hints])]
+        return ["", *self.legend_lines(hints)]
 
     def draw_player(self):
         version = self.options["version"]
@@ -280,7 +262,7 @@ class Gallery:
         hints = [("/", "buscar"), ("↑/↓", "mover"), ("Enter", "reproducir"), ("e", "elegir"), ("f", "favorito"), ("v", "ver todos" if self.only_favorites else "solo favoritos"), ("Esc", "volver"), ("q", "salir")]
         if self.search is not None:
             hints = [("↑/↓", "mover"), ("Enter", "reproducir"), ("Esc", "limpiar")]
-        lines.extend(["", *self.legend_lines([self.key_hint(key, label) for key, label in hints])])
+        lines.extend(["", *self.legend_lines(hints)])
         self.write(f"{HOME}{chr(10).join(f'{line}{ESCAPE}K' for line in lines)}{CLEAR_TO_END}")
 
     def render(self):

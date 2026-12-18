@@ -18,6 +18,7 @@ import traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from console import ArgumentError, is_terminal, option_value, parse_arguments, prepare_output  # noqa: E402
+from terminal_ui import Legend, TerminalUI, keycap
 from effects import ESCAPE, LAUNCHER_EFFECTS, RESET, can_draw_wordmark, create_theme, foreground  # noqa: E402
 from keyboard import ENTER_KEYS, create_keyboard  # noqa: E402
 from pinned_header import create_launcher, launcher_config_file  # noqa: E402
@@ -38,7 +39,7 @@ ARROW_UP = "\x1b[A"
 ARROW_DOWN = "\x1b[B"
 SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 SPINNER_INTERVAL_MS = 80
-COLORS = {"success": (120, 210, 140), "chip": (44, 62, 70)}
+COLORS = {"success": (120, 210, 140)}
 OPTIONS = {"name": {"type": "string", "default": TOOL_NAME}, "launcher-effect": {"type": "string"}, "auto": {"type": "boolean"}, "manual": {"type": "boolean"}, "fast": {"type": "boolean"},
            "help": {"type": "boolean", "short": "h"}}
 USAGE = (
@@ -74,11 +75,6 @@ def muted(text):
 
 def accent(text):
     return paint(THEME["accent"], text, bold=True)
-
-
-def chip(key):
-    background = ";".join(str(channel) for channel in COLORS["chip"])
-    return f"{ESCAPE}48;2;{background}m{ESCAPE}1m{foreground(THEME['highlight'])} {key} {RESET}"
 
 
 def terminal_columns():
@@ -149,7 +145,8 @@ class Demo:
     # ── Preguntas con la misma sesión de teclado ────────────────────────────────────────────────────────────
     def legend(self, pairs):
         # Ctrl+E se anuncia en la leyenda superior, debajo de la animación.
-        return "   ".join(f"{chip(key)} {muted(label)}" for key, label in pairs)
+        ui = TerminalUI(key=lambda label: keycap(label, foreground(THEME["highlight"])), muted=muted)
+        return ui.render(Legend(pairs, layout="row", gap=3), terminal_columns() or 80)
 
     def answered(self, question, answer):
         return f"{paint(COLORS['success'], '✓')} {question} {muted('›')} {accent(answer)}"
@@ -200,7 +197,7 @@ class Demo:
                     lines.append(f"{accent('❯')} {accent(choice['label'].ljust(width))}  {muted(choice['detail'])}")
                 else:
                     lines.append(f"  {choice['label'].ljust(width)}  {muted(choice['detail'])}")
-            return [*lines, "", self.legend([("↑/↓", "mover"), ("Enter", "elegir")])]
+            return [*lines, "", *self.legend([("↑/↓", "mover"), ("Enter", "elegir")])]
 
         def on_key(key, finish):
             if key == ARROW_UP:
@@ -219,7 +216,7 @@ class Demo:
 
         def render():
             return [accent(question), "  " + "•" * len(value), muted(error),
-                    self.legend([("Enter", "confirmar"), ("Esc", "vaciar")])]
+                    *self.legend([("Enter", "confirmar"), ("Esc", "vaciar")])]
 
         def on_key(key, finish):
             nonlocal value, error
@@ -240,7 +237,7 @@ class Demo:
 
     def confirm(self, question):
         def render():
-            return [f"{accent('?')} {question} {muted('[S/n]')}", "", self.legend([("s", "sí"), ("n", "no")])]
+            return [f"{accent('?')} {question} {muted('[S/n]')}", "", *self.legend([("s", "sí"), ("n", "no")])]
 
         def on_key(key, finish):
             if key.lower() == "s" or key in ENTER_KEYS:

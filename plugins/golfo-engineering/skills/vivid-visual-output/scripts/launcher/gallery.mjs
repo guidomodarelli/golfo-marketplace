@@ -10,6 +10,7 @@
 // Exit codes: 0 eligió (o salió sin --output), 1 salió sin elegir con --output, 2 uso o terminal inválidos,
 // 130 cortada con Ctrl+C.
 
+import { createTerminalUI, keycap, Legend, Shortcut } from './terminal-ui.mjs';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -97,32 +98,10 @@ const paint = (rgb, text, { bold = false } = {}) => `${bold ? `${ESCAPE}1m` : ''
 const muted = (text) => paint(THEME.muted, text);
 const accent = (text, options) => paint(THEME.accent, text, options);
 const favoriteMark = (isFavorite) => (isFavorite ? paint([255, 205, 90], SYMBOLS.favorite) : muted(SYMBOLS.notFavorite));
-const CHIP_BACKGROUND = [44, 62, 70];
-/** Una tecla de la leyenda como «chip»: la tecla en negrita sobre un fondo tenue y la acción atenuada al lado. */
-const keyHint = (key, label) => ({
-  text: `${ESCAPE}48;2;${CHIP_BACKGROUND.join(';')}m${ESCAPE}1m${foreground(THEME.highlight)} ${key} ${RESET} ${muted(label)}`,
-  width: key.length + 3 + label.length,
-});
 
-/** Arma la leyenda en renglones del ancho de la terminal, partiendo entre pares tecla+acción, nunca en medio. */
 function legendLines(hints) {
-  const maximumWidth = Math.max(20, (stream.columns ?? 80) - 2);
-  const separator = '   ';
-  const lines = [];
-  let line = [];
-  let lineWidth = 0;
-  for (const hint of hints) {
-    const addedWidth = (line.length ? separator.length : 0) + hint.width;
-    if (line.length && lineWidth + addedWidth > maximumWidth) {
-      lines.push(line.map((item) => item.text).join(separator));
-      line = [];
-      lineWidth = 0;
-    }
-    lineWidth += (line.length ? separator.length : 0) + hint.width;
-    line.push(hint);
-  }
-  if (line.length) lines.push(line.map((item) => item.text).join(separator));
-  return lines;
+  const ui = createTerminalUI({ key: label => keycap(label, foreground(THEME.highlight)), muted });
+  return ui.render(Legend(hints, { layout: 'row', gap: 3 }), Math.max(20, (stream.columns ?? 80) - 2));
 }
 
 /** Ancho del encabezado: el de la terminal, con tope en 120 columnas. */
@@ -191,7 +170,7 @@ function playerHeaderLines() {
 function playerFooterLines() {
   return [
     '',
-    ...legendLines([keyHint('Enter', 'siguiente'), keyHint('←', 'anterior'), keyHint('e', 'elegir'), keyHint('f', 'favorito'), keyHint('m', 'menú'), keyHint('+/-', 'tamaño'), keyHint('q', 'salir')]),
+    ...legendLines([Shortcut('Enter', 'siguiente'), Shortcut('←', 'anterior'), Shortcut('e', 'elegir'), Shortcut('f', 'favorito'), Shortcut('m', 'menú'), Shortcut('+/-', 'tamaño'), Shortcut('q', 'salir')]),
   ];
 }
 
@@ -218,8 +197,8 @@ function drawMenu() {
     const label = selected ? accent(effectName.padEnd(10), { bold: true }) : effectName.padEnd(10);
     lines.push(`${pointer} ${favoriteMark(state.favorites.has(effectName))} ${label} ${muted(EFFECTS[effectName].description)}`);
   });
-  if (state.search !== null) lines.push('', ...legendLines([keyHint('↑/↓', 'mover'), keyHint('Enter', 'reproducir'), keyHint('Esc', 'limpiar')]));
-  else lines.push('', ...legendLines([keyHint('/', 'buscar'), keyHint('↑/↓', 'mover'), keyHint('Enter', 'reproducir'), keyHint('e', 'elegir'), keyHint('f', 'favorito'), keyHint('v', state.onlyFavorites ? 'ver todos' : 'solo favoritos'), keyHint('Esc', 'volver'), keyHint('q', 'salir')]));
+  if (state.search !== null) lines.push('', ...legendLines([Shortcut('↑/↓', 'mover'), Shortcut('Enter', 'reproducir'), Shortcut('Esc', 'limpiar')]));
+  else lines.push('', ...legendLines([Shortcut('/', 'buscar'), Shortcut('↑/↓', 'mover'), Shortcut('Enter', 'reproducir'), Shortcut('e', 'elegir'), Shortcut('f', 'favorito'), Shortcut('v', state.onlyFavorites ? 'ver todos' : 'solo favoritos'), Shortcut('Esc', 'volver'), Shortcut('q', 'salir')]));
   stream.write(`${HOME}${lines.map((line) => `${line}${ESCAPE}K`).join('\n')}${CLEAR_TO_END}`);
 }
 

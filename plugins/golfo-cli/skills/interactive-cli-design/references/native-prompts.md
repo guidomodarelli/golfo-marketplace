@@ -16,7 +16,7 @@ Para cuando el proyecto no tiene librería de prompts y no conviene sumar una, o
 
 | Carpeta | Qué hay |
 |---|---|
-| `scripts/prompts/node/` | `index.mjs` (lo que se importa), `prompts.mjs` (la sesión y los prompts), `keyboard.mjs` (modo crudo único), `keys.mjs` (teclas), `matching.mjs` (filtro y ventana), `legend.mjs`, `style.mjs` (capacidades y tema), `text.mjs` (ancho visible) y `example.mjs` |
+| `scripts/prompts/node/` | `index.mjs` (lo que se importa), `prompts.mjs` (la sesión y los prompts), `keyboard.mjs` (modo crudo único), `keys.mjs` (teclas), `matching.mjs` (filtro y ventana), `legend.mjs`, `terminal-ui.mjs` y `terminal-text.mjs` ([componentes](../../../tools/terminal-ui/README.md)), `style.mjs` (capacidades y tema), `text.mjs` (ancho visible) y `example.mjs` |
 | `scripts/prompts/python/` | El paquete `cli_prompts/` con los mismos módulos y `example.py` |
 | `scripts/prompts/tests/` | Lógica pura (`logic.test.mjs`, `test_logic.py`) y escenarios en PTY real contra los dos ejemplos (`test_pty.py`, con `tools/cli-audit/pty_harness.py` del plugin) |
 
@@ -73,7 +73,7 @@ Mismos prompts y nombres en `snake_case` (`typed_confirmation`, `set_theme`, `bl
 
 ### Un componente por vez
 
-Cada fila se copia tal cual dentro del `try`/`finally` (Node) o el `with session:` (Python) de arriba. TTY, `NO_COLOR`, agente, CI, Windows y Ctrl+C ya los resuelve la sesión: no hay que pasar flags ni chequearlos en cada pregunta. Si falta un componente, no se dibuja uno propio: se usa el más cercano o se agrega al módulo cumpliendo el contrato de abajo.
+Cada fila se copia tal cual dentro del `try`/`finally` (Node) o el `with session:` (Python) de arriba. TTY, `NO_COLOR`, agente, CI, Windows y Ctrl+C ya los resuelve la sesión: no hay que pasar flags ni chequearlos en cada pregunta. Para elegir entre extender un control o componer uno nuevo, aplicá la [regla de la biblioteca](../scripts/prompts/AGENTS.md).
 
 | Componente | Node | Python |
 |---|---|---|

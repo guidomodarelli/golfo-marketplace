@@ -23,6 +23,8 @@ Primer paso, antes de leer cualquier referencia: aplicar el gate de [`references
 
 ## Flujo
 
+Para crear o modificar controles de terminal, seguí la [regla de composición](scripts/launcher/AGENTS.md) y usá la [API declarativa de la biblioteca](../../tools/terminal-ui/README.md).
+
 1. **Clasificar la superficie.** Terminal, UI o las dos. Si el cambio no tiene salida visible, terminar acá sin agregar nada. Si solo toca una salida para máquinas (`--json`), el único trabajo es que no le llegue decoración.
 2. **Leer lo que ya existe.** Design system, `DESIGN.md`, tokens, helpers de consola, carpetas de constantes y las reglas de `AGENTS.md` o `CLAUDE.md`. Lo que exista se usa, no se reinventa. Una regla más restrictiva del proyecto (solo ASCII, sin color, sin animación) prevalece sobre esta skill.
 3. **Fijar el carácter.** Si el proyecto todavía no tiene uno, elegir paleta, glifos y ritmo de animación, y dejarlos como constantes reutilizables en un solo lugar. Elegirlos desde el proyecto (su dominio, su nombre, su público) y no desde un default: dos proyectos distintos no deberían verse iguales, y todo lo de un mismo proyecto sí debería. Los temas de los kits y de los ejemplos solo muestran la forma: copiar sus valores no cumple este paso, así que siempre se reemplazan. En terminal, usá una paleta chica y coherente desde el lanzador hasta el resumen: un acento para título, foco y contador (`[1/42]`), primer plano para texto común y colores semánticos para éxito, aviso y error. Distinguí papeles similares con peso o intensidad, no con más matices: [references/terminal.md](references/terminal.md#papeles-con-una-paleta-chica).

@@ -340,6 +340,34 @@ finally:
                 self.assertIn("VIS025", report["passed"])
                 self.assertEqual("VIS024" in report["passed"], not status)
 
+    def test_menu_accepts_stars_hourglasses_and_back_icons(self):
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "menu"
+            for icon, status in (("⭐", 0), ("⏳", 0), ("↩️", 0), ("A", 1)):
+                capture.write_text(f"Acción\r\n❯ {icon} Elegir", encoding="utf-8")
+                report = self.run_audit("--profile", "choices", "--capture", capture, status=status)
+                self.assertEqual("VIS024" in report["passed"], status == 0, icon)
+
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_confirmation_matches_enter_to_both_button_defaults(self):
+        python = """import sys
+sys.path.insert(0, sys.argv[1])
+from cli_prompts import PromptSession
+with PromptSession('prompts-demo') as session:
+    session.confirm('¿Continuar?', destructive=True)
+"""
+        node = """import {pathToFileURL} from 'node:url';
+const {createPromptSession} = await import(pathToFileURL(process.argv[1]));
+const session = createPromptSession({toolName: 'prompts-demo'});
+await session.confirm({message:'¿Continuar?'});
+session.close();"""
+        programs = [[sys.executable, "-c", python, PROMPTS / "python"],
+                    ["node", "--input-type=module", "-e", node, PROMPTS / "node/index.mjs"]]
+        for program in programs:
+            with self.subTest(program=program[0]):
+                report = self.run_audit("--profile", "confirm", "--at", "¿Continuar?", "--", *program)
+                self.assertTrue({"CLI029", "VIS030"}.issubset(report["passed"]))
+
     def test_static_table_validates_alignment_without_driving_a_menu(self):
         with tempfile.TemporaryDirectory() as directory:
             capture = Path(directory) / "tabla"

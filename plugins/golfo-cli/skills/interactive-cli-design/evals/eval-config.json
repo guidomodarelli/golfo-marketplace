@@ -4,6 +4,60 @@
   "description": "Evalúa el contrato de un CLI con flags y modo interactivo: decisión de modo según TTY y CI, flags mínimas sin agregar de más, paridad flag-pregunta, widget según el dato, stdout/stderr, exit codes, cancelación, secretos, verificación en pseudoconsola y frontera con vivid-visual-output.",
   "test_cases": [
     {
+      "id": "extender-atajo",
+      "description": "Elegir el componente responsable y componer una variante sin alterar los demás usos.",
+      "input": "Voy a cambiar el separador de todas las teclas alternativas de la biblioteca de terminal. Además, solo el panel de revisión debe separar el cierre del contenido por una línea. ¿Dónde implementarías cada cambio? Mostrá el uso con la API de Python, sin editar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "KeyGroup",
+          "description": "Localiza el tratamiento de alternativas."
+        },
+        {
+          "type": "regex",
+          "pattern": "Shortcut",
+          "description": "Conserva el atajo como unidad."
+        },
+        {
+          "type": "regex",
+          "pattern": "margin.*top",
+          "description": "Reserva la fila en la instancia."
+        }
+      ]
+    },
+    {
+      "id": "terminal-components",
+      "description": "Reutilizar atajos sin propagar el margen del panel.",
+      "input": "Con los módulos de terminal del kit en Python, mostrame cómo reutilizar Enter y Esc para cerrar, en el encabezado y dentro de un panel flotante. Solo dentro del panel quiero una fila de separación arriba. ¿Cómo restauro el fondo?",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "terminal_ui",
+          "description": "Importa la biblioteca del kit"
+        },
+        {
+          "type": "regex",
+          "pattern": "Shortcut",
+          "description": "Comparte el atajo"
+        },
+        {
+          "type": "regex",
+          "pattern": "Legend",
+          "description": "Compone la leyenda"
+        },
+        {
+          "type": "regex",
+          "pattern": "Overlay",
+          "description": "Usa la capa flotante"
+        },
+        {
+          "type": "regex",
+          "pattern": "margin.*top",
+          "description": "Configura el margen en el uso"
+        }
+      ]
+    },
+    {
       "id": "macos-header-controls",
       "description": "Atajos del encabezado fijo sin Fn",
       "input": "¿Qué teclas exactas y qué registro del encabezado uso en macOS, Linux y Windows para abrir ambos selectores sin perder una pregunta en edición?",

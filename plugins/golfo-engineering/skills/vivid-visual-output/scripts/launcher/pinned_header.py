@@ -23,6 +23,7 @@ from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from effects import Canvas, DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LAUNCHER_EFFECTS, create_canvas, RESET, create_animation, fitting_canvas, foreground, physical_rows, visible_width
 from console import is_terminal
+from terminal_ui import Row, Shortcut, Stack, TerminalUI, Text, keycap
 from picker import HEADER_KEYS, Picker, modal
 
 # Filas que tienen que quedar libres para los pasos; si no, no se fija el encabezado.
@@ -41,7 +42,6 @@ DISPLAY_MARGIN = 2
 PALETTES = json.loads(Path(__file__).with_name("omarchy.json").read_text(encoding="utf-8"))
 PALETTE_NAMES = ("proyecto", *PALETTES)
 INITIAL_PALETTE = PALETTE_NAMES.index("tokyo-night")
-CHIP_BACKGROUND = (44, 62, 70)
 NOTICE_MARK = "✦"
 # Ancho de la línea de meta cuando el stream no informa columnas.
 MAXIMUM_META_COLUMNS = 120
@@ -428,8 +428,7 @@ class PinnedHeader:
         return self._paint(self.theme["accent"], text, bold=True)  # type: ignore[arg-type]
 
     def _chip(self, key: str) -> str:
-        background = ";".join(str(channel) for channel in CHIP_BACKGROUND)
-        return f"{ESCAPE}48;2;{background}m{ESCAPE}1m{foreground(self.theme['highlight'])} {key} {RESET}"  # type: ignore[arg-type]
+        return keycap(key, foreground(self.theme["highlight"]))
 
     @property
     def pinned(self) -> bool:
@@ -446,12 +445,12 @@ class PinnedHeader:
     def _controls(self, columns: int) -> List[str]:
         detailed = FOUR_COLUMNS <= columns < SIDE_THRESHOLD
         values = (self._effect_name, PALETTE_NAMES[self._palette])
-        cells = [self._chip(key) + " " + self._muted(label + (" · " + value if detailed else ""))
+        cells = [Shortcut(key, label + (" · " + value if detailed else ""))
                  for (key, label), value in zip(HEADER_KEYS, values)]
-        if columns < TWO_COLUMNS:
-            return cells
-        mode = "auto" if self._automatic else "manual"
-        return ["   ".join(cells) + ("   " + self._accent(mode) if detailed else "")]
+        if detailed:
+            cells.append(Text("auto" if self._automatic else "manual", tone="accent"))
+        ui = TerminalUI(visible_width, self._chip, self._muted, self._accent)
+        return ui.render(Stack(*cells) if columns < TWO_COLUMNS else Row(*cells, gap=3), columns)
 
     def _metadata_lines(self, columns: int) -> List[str]:
         """Reserva filas para toda la descripción, incluso si contiene una palabra larga."""

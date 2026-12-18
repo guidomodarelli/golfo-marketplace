@@ -139,6 +139,22 @@ describe('paridad del teclado Node ↔ Python', () => {
 });
 
 describe('paridad del encabezado fijo Node ↔ Python', () => {
+  for (const [title, key] of [['Efectos', '\x05'], ['Paletas', '\x07']]) {
+    test(title + ' separa el contenido de la leyenda al repartirla en varias filas', () => {
+      const scenario = { name: 'emu', columns: 44, rows: 30,
+        steps: [['pin'], ['live', ['¿Qué hago?']], ['key', key], ['key', '\x1b'], ['unpin']] };
+      const output = runNode(scenario);
+      const python = runPython(scenario);
+      if (output !== python) assert.fail(firstDifference(output, python));
+      const plain = output.replace(/\x1b\[[0-9;]*m/g, '');
+      const dialog = plain.slice(plain.indexOf('╭'), plain.indexOf('╯') + 1);
+      assert.ok(dialog.includes(title), dialog);
+      assert.match(dialog, /│ +│\x1b\[\d+;\d+H│ +↑\/↓ +mover/);
+      assert.match(dialog, /Enter +elegir/);
+      assert.match(dialog, /Esc +volver/);
+    });
+  }
+
   for (const scenario of SCENARIOS) {
     test(scenario.title, () => {
       const nodeOutput = runNode(scenario);
