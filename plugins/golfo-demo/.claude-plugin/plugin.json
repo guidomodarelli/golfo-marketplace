@@ -1,7 +1,7 @@
 {
   "name": "golfo-demo",
   "description": "Prepara y ensaya demos de UX y producto en vivo y genera presentaciones técnicas en HTML para PRs, APIs e integraciones.",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": {
     "name": "Guido Modarelli"
   },

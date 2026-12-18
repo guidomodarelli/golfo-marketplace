@@ -6,22 +6,22 @@
     {
       "id": "componer-captura-con-controles",
       "description": "Elegir el componente responsable y componer una variante sin alterar los demás usos.",
-      "input": "Voy a modificar los componentes HTML de una demo de producto. Quiero cambiar el marco de todas las capturas y en una sola sumar explicaciones numeradas al lado. Puedo pegar HTML en esa diapositiva. ¿Dónde implementarías cada parte según las reglas de la biblioteca? Nombrá las piezas del catálogo que ilustran la decisión, sin generar archivos.",
+      "input": "Voy a cambiar el comportamiento de todos los botones que llevan a otra escena de la demo de producto. En una sola diapositiva quiero que también se pueda llegar haciendo clic en la captura. ¿Dónde cambiarías la implementación compartida y qué datos pasarías a esa diapositiva? Nombrá la pieza de la biblioteca que resuelve ambos destinos y mostrá un ejemplo de consumo, sin escribir archivos.",
       "assertions": [
         {
           "type": "regex",
-          "pattern": "device_screenshot",
-          "description": "Localiza el componente responsable del marco."
+          "pattern": "routeButton",
+          "description": "Identifica el botón compartido por el texto y el punto."
         },
         {
           "type": "regex",
-          "pattern": "annotated_screen",
-          "description": "Usa la composición existente para las explicaciones."
+          "pattern": "choices",
+          "description": "Compone el recorrido con los datos de la diapositiva."
         },
         {
           "type": "regex",
-          "pattern": "[Dd]eclarativ|[Cc]omposici[oó]n|[Cc]ompon",
-          "description": "Utiliza la API de las diapositivas."
+          "pattern": "point",
+          "description": "Coloca la marca en la captura con la propiedad local."
         }
       ]
     },
