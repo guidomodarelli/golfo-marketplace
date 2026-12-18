@@ -1,0 +1,86 @@
+{
+  "baseline": {
+    "analyzer": "babel-tokens/1",
+    "branch": "feature/demo-ux-idiomas",
+    "commit": "740562631789f0b07bc2872ee15c2d2c4f4424dd",
+    "fingerprint": "sha256:7e8d796c843384844bb3e1bf5e8205a3a227050286273486c841474132d7a9ff",
+    "uncommittedFiles": [
+      "plugins/golfo-demo/assets/deck.css",
+      "plugins/golfo-demo/skills/demo-ux-product/scripts/product_slides.py"
+    ],
+    "fileCount": 3,
+    "inputCount": 3
+  },
+  "evidence": [
+    {
+      "kind": "review",
+      "outcome": "pass",
+      "recordedAt": "2026-12-18T22:22:11.231Z",
+      "source": "attested",
+      "summary": "Estilos compartidos en el HTML autónomo, casos con y sin evidencia, selección inmediata por idioma."
+    },
+    {
+      "kind": "browser",
+      "outcome": "pass",
+      "recordedAt": "2026-12-18T22:22:11.305Z",
+      "source": "attested",
+      "summary": "Comparación de estilos calculados de las dos demos y navegación ES/PT con teclado y ratón.",
+      "tool": "Chromium"
+    },
+    {
+      "command": "pnpm test:demo-ux-slides",
+      "durationMs": 1000,
+      "exitCode": 0,
+      "kind": "test",
+      "outcome": "pass",
+      "outputSha256": "4fd5b88bd5197b99b84e4bb3ae242ac9b48cd3767464d614f313f679dbf39909",
+      "recordedAt": "2026-12-18T22:22:12.386Z",
+      "source": "witnessed",
+      "summary": "exit code 0"
+    }
+  ],
+  "limitations": [],
+  "mode": "full",
+  "pendingChecks": [],
+  "recordedAt": "2026-12-18T22:22:12.503Z",
+  "result": "verified",
+  "runId": "20261218T222211Z-52074d",
+  "scope": {
+    "decision": "full",
+    "reasons": [
+      "2 of 3 parts changed: the unit is reviewed as a whole"
+    ],
+    "relevantChangesAtBegin": [
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/assets/deck.css#*",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "modified",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/scripts/product_slides.py#*",
+        "reason": "visible or interactive code changed"
+      }
+    ],
+    "suggestedScope": [
+      "whole unit demo-ux-slides: state matrix of every region (loading, empty, data, error, partial, no permission), feedback channel per event, copy and browser walk-through"
+    ]
+  },
+  "skill": {
+    "definitionFiles": {
+      "SKILL.md": "3293ab8cea9b9bd3",
+      "references/feedback-channels.md": "aa0394882f505308",
+      "references/flow-catalog.md": "404b43c7dafd5dbf",
+      "references/sources.md": "1508d07e1a7625da",
+      "references/state-matrix.md": "6fc7a7e6c359c710",
+      "references/system-status.md": "00e82fb3ffea38c2",
+      "references/validation-feedback.md": "3e4fb5d227cacfbd"
+    },
+    "definitionHash": "sha256:6fe49b85f7111c1a6023a66d306bb94bdbb83b963e87b3f43ae4d53353517443",
+    "name": "ui-ux-flow-patterns",
+    "version": "1.7.0"
+  },
+  "schemaVersion": 1,
+  "startedAt": "2026-12-18T22:22:11.151Z",
+  "unitId": "demo-ux-slides"
+}

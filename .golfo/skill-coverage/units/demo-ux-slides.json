@@ -10,6 +10,10 @@
   },
   "entries": [
     {
+      "path": "plugins/golfo-demo/assets/deck.css",
+      "symbol": "*"
+    },
+    {
       "path": "plugins/golfo-demo/skills/demo-ux-product/assets/product-slides.html",
       "symbol": "*"
     },

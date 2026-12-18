@@ -7,18 +7,20 @@
     "baseline": {
       "analyzer": "babel-tokens/1",
       "branch": "feature/demo-ux-idiomas",
-      "commit": "255cab94ab7c69ee89e02d580c1ccdf436da678f",
+      "commit": "740562631789f0b07bc2872ee15c2d2c4f4424dd",
       "files": {
+        "plugins/golfo-demo/assets/deck.css": "15c155bb3f39649a",
         "plugins/golfo-demo/skills/demo-ux-product/assets/product-slides.html": "e57911bd3a0a91cf",
-        "plugins/golfo-demo/skills/demo-ux-product/scripts/product_slides.py": "7ef60299f2a25523"
+        "plugins/golfo-demo/skills/demo-ux-product/scripts/product_slides.py": "e911d7092a27d5ac"
       },
-      "fingerprint": "sha256:92895206b369c6f41d92b5068ebac55ad933d3a8dedfe0938c324c7da25405fc",
+      "fingerprint": "sha256:7e8d796c843384844bb3e1bf5e8205a3a227050286273486c841474132d7a9ff",
       "inputs": {
+        "plugins/golfo-demo/assets/deck.css#*": "15c155bb3f39649a",
         "plugins/golfo-demo/skills/demo-ux-product/assets/product-slides.html#*": "e57911bd3a0a91cf",
-        "plugins/golfo-demo/skills/demo-ux-product/scripts/product_slides.py#*": "7ef60299f2a25523"
+        "plugins/golfo-demo/skills/demo-ux-product/scripts/product_slides.py#*": "e911d7092a27d5ac"
       },
       "uncommittedFiles": [
-        "plugins/golfo-demo/skills/demo-ux-product/assets/product-slides.html",
+        "plugins/golfo-demo/assets/deck.css",
         "plugins/golfo-demo/skills/demo-ux-product/scripts/product_slides.py"
       ]
     },
@@ -26,26 +28,26 @@
       {
         "kind": "review",
         "outcome": "pass",
-        "recordedAt": "2026-12-18T22:20:54.989Z",
+        "recordedAt": "2026-12-18T22:22:11.231Z",
         "source": "attested",
-        "summary": "Composición de la demo técnica, elección local de idioma y paso opcional bilingüe, sin esperas de red."
+        "summary": "Estilos compartidos en el HTML autónomo, casos con y sin evidencia, selección inmediata por idioma."
       },
       {
         "kind": "browser",
         "outcome": "pass",
-        "recordedAt": "2026-12-18T22:20:55.063Z",
+        "recordedAt": "2026-12-18T22:22:11.305Z",
         "source": "attested",
-        "summary": "Verifiqué apertura, éxito, error y cierre en ambos idiomas a 1280 × 720 y navegación móvil.",
+        "summary": "Comparación de estilos calculados de las dos demos y navegación ES/PT con teclado y ratón.",
         "tool": "Chromium"
       },
       {
         "command": "pnpm test:demo-ux-slides",
-        "durationMs": 913,
+        "durationMs": 1000,
         "exitCode": 0,
         "kind": "test",
         "outcome": "pass",
-        "outputSha256": "b151658e9412d95cb7b280c4c7c8d4d81fb2093066ad5a5cbb84209e395d9638",
-        "recordedAt": "2026-12-18T22:20:56.053Z",
+        "outputSha256": "4fd5b88bd5197b99b84e4bb3ae242ac9b48cd3767464d614f313f679dbf39909",
+        "recordedAt": "2026-12-18T22:22:12.386Z",
         "source": "witnessed",
         "summary": "exit code 0"
       }
@@ -53,19 +55,19 @@
     "limitations": [],
     "mode": "full",
     "pendingChecks": [],
-    "recordedAt": "2026-12-18T22:20:56.174Z",
+    "recordedAt": "2026-12-18T22:22:12.503Z",
     "result": "verified",
-    "runId": "20261218T222054Z-7673ba",
+    "runId": "20261218T222211Z-52074d",
     "scope": {
       "decision": "full",
       "reasons": [
-        "2 of 2 parts changed: the unit is reviewed as a whole"
+        "2 of 3 parts changed: the unit is reviewed as a whole"
       ],
       "relevantChangesAtBegin": [
         {
-          "change": "modified",
-          "key": "plugins/golfo-demo/skills/demo-ux-product/assets/product-slides.html#*",
-          "reason": "visible or interactive code changed"
+          "change": "added",
+          "key": "plugins/golfo-demo/assets/deck.css#*",
+          "reason": "new visible or interactive code"
         },
         {
           "change": "modified",
@@ -91,6 +93,6 @@
       "name": "ui-ux-flow-patterns",
       "version": "1.7.0"
     },
-    "report": "runs/20261218T222054Z-7673ba.json"
+    "report": "runs/20261218T222211Z-52074d.json"
   }
 }

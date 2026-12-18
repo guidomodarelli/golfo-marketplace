@@ -7,6 +7,19 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 
+async function visualStyle(page) {
+  return page.evaluate(() => {
+    const style = (selector, pseudo) => getComputedStyle(document.querySelector(selector), pseudo);
+    return {
+      accent: style('.slide', '::before').backgroundImage,
+      heading: style('h1').font,
+      badge: style('.brand b').backgroundColor,
+      frame: style('.shot .frame').border,
+      marker: style('.exit .n').backgroundColor,
+    };
+  });
+}
+
 test('ES y PT conservan el caso, el idioma y la evidencia local al navegar', async context => {
   const directory = await mkdtemp(join(tmpdir(), 'demo-ux-'));
   context.after(() => rm(directory, { recursive: true, force: true }));
@@ -15,6 +28,12 @@ test('ES y PT conservan el caso, el idioma y la evidencia local al navegar', asy
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
+  execFileSync('python3', ['-B', 'offline_deck.py', directory], {
+    cwd: new URL('../../demo-tech-deck/examples/', import.meta.url),
+  });
+  await page.goto(pathToFileURL(join(directory, 'slides', 'slide-02.html')).href);
+  const reference = await visualStyle(page);
+  assert.notEqual(reference.accent, 'none');
   const slides = [{
     kind: 'intro',
     es: { title: 'Elegí un turno', body: 'Reservá en un paso' },
@@ -57,7 +76,7 @@ test('ES y PT conservan el caso, el idioma y la evidencia local al navegar', asy
     await image.evaluate(element => element.decode());
     assert.equal(await heading.innerText(), slide['pt-BR'].title);
     assert.equal(await page.locator('#action p').innerText(), 'Consultar horários');
-    assert.equal(await page.locator('h1').evaluate(element => getComputedStyle(element).fontSize), '34px');
+    assert.deepEqual(await visualStyle(page), reference);
     assert.equal(await image.evaluate(element => element.getBoundingClientRect().right <
       document.querySelector('.exits').getBoundingClientRect().left), true);
     assert.equal(await page.locator('figcaption').innerText(), 'Ensaio 1.2');
