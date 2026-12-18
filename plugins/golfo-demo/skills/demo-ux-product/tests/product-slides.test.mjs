@@ -29,8 +29,8 @@ test('ES y PT conservan el caso, el idioma y la evidencia local al navegar', asy
     await page.locator('h1').screenshot({ path: image });
     slides.push({
       kind, image,
-      es: { title, body: 'Ver agenda', alt: title, source: 'Ensayo 1.2' },
-      'pt-BR': { title: translation, body: 'Ver horários', alt: translation, source: 'Ensaio 1.2' },
+      es: { title, body: 'Ver agenda', action: 'Consultar', alt: title, source: 'Ensayo 1.2' },
+      'pt-BR': { title: translation, body: 'Ver horários', action: 'Consultar horários', alt: translation, source: 'Ensaio 1.2' },
     });
   }
   slides.push({
@@ -46,7 +46,7 @@ test('ES y PT conservan el caso, el idioma y la evidencia local al navegar', asy
   await rm(slides[1].image);
   await rm(slides[2].image);
   await page.goto(pathToFileURL(file).href);
-  const heading = page.getByRole('heading');
+  const heading = page.getByRole('heading', { level: 1 });
   assert.equal(await heading.innerText(), 'Elegí un turno');
   await page.getByRole('radio', { name: 'Português' }).click();
   assert.equal(await heading.innerText(), 'Escolha um horário');
@@ -56,8 +56,12 @@ test('ES y PT conservan el caso, el idioma y la evidencia local al navegar', asy
     const image = page.getByRole('img', { name: slide['pt-BR'].alt });
     await image.evaluate(element => element.decode());
     assert.equal(await heading.innerText(), slide['pt-BR'].title);
+    assert.equal(await page.locator('#action p').innerText(), 'Consultar horários');
+    assert.equal(await page.locator('h1').evaluate(element => getComputedStyle(element).fontSize), '34px');
+    assert.equal(await image.evaluate(element => element.getBoundingClientRect().right <
+      document.querySelector('.exits').getBoundingClientRect().left), true);
     assert.equal(await page.locator('figcaption').innerText(), 'Ensaio 1.2');
-    assert.equal(await page.locator('p').innerText(), 'Ver horários');
+    assert.equal(await page.locator('.exit.main p').innerText(), 'Ver horários');
     assert.equal(await page.evaluate(() => document.body.scrollHeight <= innerHeight), true);
   }
   await page.getByRole('radio', { name: 'Português' }).press('ArrowLeft');
@@ -68,10 +72,13 @@ test('ES y PT conservan el caso, el idioma y la evidencia local al navegar', asy
   await page.getByRole('button', { name: 'Siguiente' }).click();
   assert.equal(await page.getByRole('img').count(), 0);
   assert.match(await page.locator('aside').innerText(), /Sin permiso/);
-  assert.equal(await page.locator('p').innerText(), slides[3].es.body);
+  assert.equal(await page.locator('.exit.main p').innerText(), slides[3].es.body);
   await page.getByRole('radio', { name: 'Português' }).click();
   assert.match(await page.locator('aside').innerText(), /Sem permissão/);
   await page.getByRole('button', { name: 'Anterior' }).click();
   assert.equal(await heading.innerText(), 'Horário indisponível');
+  await page.goto(pathToFileURL(file).href + '#2');
+  await page.reload();
+  assert.equal(await heading.innerText(), 'Turno confirmado');
   assert.deepEqual(errors, []);
 });

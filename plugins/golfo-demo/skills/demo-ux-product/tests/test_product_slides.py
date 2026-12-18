@@ -29,6 +29,11 @@ class ProductSlidesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "PNG o JPEG"):
             render([dict(self.slide, image=__file__)])
 
+    def test_action_requires_both_languages(self):
+        self.slide["es"]["action"] = "Ver agenda"
+        with self.assertRaisesRegex(ValueError, "pt-BR.action"):
+            render([self.slide])
+
     def test_empty_deck(self):
         with self.assertRaisesRegex(ValueError, "diapositiva"):
             render([])

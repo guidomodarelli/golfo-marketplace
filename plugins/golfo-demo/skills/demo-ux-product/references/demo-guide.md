@@ -22,7 +22,7 @@ Antes de ensayar, listá los casos que va a ver la audiencia, los de éxito y lo
 
 En un documento separado del deck técnico, mostrá qué cambia para la persona, el recorrido con capturas reales del build ensayado (con su origen), los casos de éxito y de error, y las decisiones que se piden. Si anotás las capturas, seguí la guía para [numerar los controles](../../demo-tech-deck/references/components.md#numerar-los-controles). La audiencia no es técnica: nunca muestres código, pruebas automáticas, endpoints, nombres de clases ni códigos de error. Los endpoints, los pedidos y las respuestas HTTP pertenecen al deck técnico de `demo-tech-deck`, que es otro documento con otra audiencia.
 
-Generá un único HTML sin conexión con [product_slides.py](../scripts/product_slides.py) y su [plantilla](../assets/product-slides.html). Todas las diapositivas, incluida la apertura y el cierre, comparten un selector segmentado ES/PT. Arranca en español y conserva la elección al navegar. Redactá en español y portugués de Brasil cada título, explicación, origen y texto alternativo. Conservá nombres propios, fechas y versiones. Las capturas originales conservan su idioma.
+Generá un único HTML sin conexión con [product_slides.py](../scripts/product_slides.py) y su [plantilla](../assets/product-slides.html). Reutilizá la hoja de estilos de la demo técnica que incorpora el generador. Conservá su franja, tipografía, encabezado, marco de captura y pasos numerados. Todas las diapositivas, incluida la apertura y el cierre, comparten un selector segmentado ES/PT. Arranca en español y conserva la elección al navegar. Redactá en español y portugués de Brasil cada título, explicación, origen y texto alternativo. Conservá nombres propios, fechas y versiones. Las capturas originales conservan su idioma.
 
 Dedicá una diapositiva a cada caso del plan, tanto de **éxito** como de **error**. Buscá primero una captura autorizada y sin datos privados del resultado exacto. Si falta, tomala en el ensayo autorizado o extraé un fotograma de una grabación válida del mismo caso cuando sea posible. Mostrá la confirmación en el éxito y el aviso y la recuperación en el error. Identificá el origen con fecha o versión y distinguí prueba, simulación y evidencia previa. Si no hay imagen segura y representativa, explicá el motivo en ambos idiomas y mantené el estado del plan. No inventes una captura ni reutilices la de otro resultado.
 
@@ -35,9 +35,9 @@ from scripts.product_slides import render
 slides = [
     {
         "kind": "success", "image": "confirmacion.png",
-        "es": {"title": "Turno reservado", "body": "Podés verlo en tu agenda.",
+        "es": {"title": "Turno reservado", "body": "El jueves a las 10:30 figura reservado.", "action": "Podés verlo en tu agenda.",
                "alt": "Confirmación del jueves a las 10:30", "source": "Ensayo · 1.4.2"},
-        "pt-BR": {"title": "Horário reservado", "body": "Confira na sua agenda.",
+        "pt-BR": {"title": "Horário reservado", "body": "Quinta às 10h30 aparece como reservado.", "action": "Confira na sua agenda.",
                   "alt": "Confirmação de quinta às 10h30", "source": "Ensaio · 1.4.2"},
     },
     {
@@ -51,7 +51,7 @@ slides = [
 Path("demo.html").write_text(render(slides), encoding="utf-8")
 ```
 
-Para apertura, pasos y cierre usá `intro`, `step` y `closing` con `title` y `body` en ambos idiomas. Para cualquier slide con imagen agregá `image`, `alt` y `source` como en el éxito. Solo si falta la imagen de un caso, usá `reason` como en el error. Abrí el HTML sin red, alterná los idiomas en cada slide y comprobá legibilidad, correspondencia de las capturas y navegación. Si falta Python, entregá el guion bilingüe con las imágenes disponibles e indicá que el HTML queda pendiente.
+Para apertura, pasos y cierre usá `intro`, `step` y `closing` con `title` y `body` en ambos idiomas. En los casos, separá qué ve la persona (`body`) de lo que puede hacer (`action`, si corresponde, en ambos idiomas). Para cualquier slide con imagen agregá `image`, `alt` y `source` como en el éxito. Solo si falta la imagen de un caso, usá `reason` como en el error. Abrí el HTML sin red, alterná los idiomas en cada slide y comprobá legibilidad, correspondencia de las capturas y navegación. Si falta Python, entregá el guion bilingüe con las imágenes disponibles e indicá que el HTML queda pendiente.
 
 ## Guion breve
 

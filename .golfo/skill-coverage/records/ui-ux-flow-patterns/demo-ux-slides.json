@@ -7,15 +7,15 @@
     "baseline": {
       "analyzer": "babel-tokens/1",
       "branch": "feature/demo-ux-idiomas",
-      "commit": "87004292047aba877bb9c346312f89e9af5654a0",
+      "commit": "255cab94ab7c69ee89e02d580c1ccdf436da678f",
       "files": {
-        "plugins/golfo-demo/skills/demo-ux-product/assets/product-slides.html": "dcbf90a2488bd88b",
-        "plugins/golfo-demo/skills/demo-ux-product/scripts/product_slides.py": "6da674a2ac4cfe45"
+        "plugins/golfo-demo/skills/demo-ux-product/assets/product-slides.html": "e57911bd3a0a91cf",
+        "plugins/golfo-demo/skills/demo-ux-product/scripts/product_slides.py": "7ef60299f2a25523"
       },
-      "fingerprint": "sha256:ba6704908379e031c96287236d081e2fb4513a37732022528ae55d24f9fdcbdd",
+      "fingerprint": "sha256:92895206b369c6f41d92b5068ebac55ad933d3a8dedfe0938c324c7da25405fc",
       "inputs": {
-        "plugins/golfo-demo/skills/demo-ux-product/assets/product-slides.html#*": "dcbf90a2488bd88b",
-        "plugins/golfo-demo/skills/demo-ux-product/scripts/product_slides.py#*": "6da674a2ac4cfe45"
+        "plugins/golfo-demo/skills/demo-ux-product/assets/product-slides.html#*": "e57911bd3a0a91cf",
+        "plugins/golfo-demo/skills/demo-ux-product/scripts/product_slides.py#*": "7ef60299f2a25523"
       },
       "uncommittedFiles": [
         "plugins/golfo-demo/skills/demo-ux-product/assets/product-slides.html",
@@ -26,26 +26,26 @@
       {
         "kind": "review",
         "outcome": "pass",
-        "recordedAt": "2026-12-18T22:15:41.429Z",
+        "recordedAt": "2026-12-18T22:20:54.989Z",
         "source": "attested",
-        "summary": "Selección local inmediata sin red, navegación acotada, idioma compartido, estados con y sin imagen."
+        "summary": "Composición de la demo técnica, elección local de idioma y paso opcional bilingüe, sin esperas de red."
       },
       {
         "kind": "browser",
         "outcome": "pass",
-        "recordedAt": "2026-12-18T22:15:41.504Z",
+        "recordedAt": "2026-12-18T22:20:55.063Z",
         "source": "attested",
-        "summary": "Ratón y teclado en ES/PT, avanzar y retroceder, capturas embebidas y ausencia de imagen a 360 px.",
+        "summary": "Verifiqué apertura, éxito, error y cierre en ambos idiomas a 1280 × 720 y navegación móvil.",
         "tool": "Chromium"
       },
       {
         "command": "pnpm test:demo-ux-slides",
-        "durationMs": 910,
+        "durationMs": 913,
         "exitCode": 0,
         "kind": "test",
         "outcome": "pass",
-        "outputSha256": "05047462b6a52319d26aba5b0c39138cbabeb065f7b0366797c43e968bd764f6",
-        "recordedAt": "2026-12-18T22:15:42.490Z",
+        "outputSha256": "b151658e9412d95cb7b280c4c7c8d4d81fb2093066ad5a5cbb84209e395d9638",
+        "recordedAt": "2026-12-18T22:20:56.053Z",
         "source": "witnessed",
         "summary": "exit code 0"
       }
@@ -53,15 +53,26 @@
     "limitations": [],
     "mode": "full",
     "pendingChecks": [],
-    "recordedAt": "2026-12-18T22:15:42.603Z",
+    "recordedAt": "2026-12-18T22:20:56.174Z",
     "result": "verified",
-    "runId": "20261218T221532Z-197246",
+    "runId": "20261218T222054Z-7673ba",
     "scope": {
       "decision": "full",
       "reasons": [
-        "no previous coverage: the whole unit is analyzed"
+        "2 of 2 parts changed: the unit is reviewed as a whole"
       ],
-      "relevantChangesAtBegin": [],
+      "relevantChangesAtBegin": [
+        {
+          "change": "modified",
+          "key": "plugins/golfo-demo/skills/demo-ux-product/assets/product-slides.html#*",
+          "reason": "visible or interactive code changed"
+        },
+        {
+          "change": "modified",
+          "key": "plugins/golfo-demo/skills/demo-ux-product/scripts/product_slides.py#*",
+          "reason": "visible or interactive code changed"
+        }
+      ],
       "suggestedScope": [
         "whole unit demo-ux-slides: state matrix of every region (loading, empty, data, error, partial, no permission), feedback channel per event, copy and browser walk-through"
       ]
@@ -80,6 +91,6 @@
       "name": "ui-ux-flow-patterns",
       "version": "1.7.0"
     },
-    "report": "runs/20261218T221532Z-197246.json"
+    "report": "runs/20261218T222054Z-7673ba.json"
   }
 }

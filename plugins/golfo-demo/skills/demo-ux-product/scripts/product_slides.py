@@ -2,9 +2,11 @@
 
 import base64
 import json
+import runpy
 from pathlib import Path
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "assets" / "product-slides.html"
+DECK_COMPONENTS = TEMPLATE.parents[2] / "demo-tech-deck" / "scripts" / "deck_components.py"
 LANGUAGES = ("es", "pt-BR")
 OUTCOMES = ("success", "error")
 
@@ -27,6 +29,8 @@ def _prepare(slide, number):
         raise ValueError(f"Slide {number}: tipo desconocido {kind!r}")
     result = {"kind": kind}
     fields = ["title", "body"]
+    if any("action" in slide.get(language, {}) for language in LANGUAGES if isinstance(slide.get(language), dict)):
+        fields.append("action")
     if slide.get("image"):
         result["image"] = _image_uri(slide["image"])
         fields.extend(("alt", "source"))
@@ -50,4 +54,7 @@ def render(slides):
         raise ValueError("Agregá al menos una diapositiva a la presentación.")
     # Evita que el texto de una captura o título pueda cerrar el bloque de datos.
     payload = json.dumps(prepared, ensure_ascii=False).replace("<", "\\u003c")
-    return TEMPLATE.read_text(encoding="utf-8").replace("<!--slides-->", payload)
+    # Las dos skills viajan juntas. Solo se incorpora el CSS, sin el JS ni los paneles técnicos.
+    styles = runpy.run_path(str(DECK_COMPONENTS))["CSS"]
+    template = TEMPLATE.read_text(encoding="utf-8").replace("/*deck-css*/", styles)
+    return template.replace("<!--slides-->", payload)
