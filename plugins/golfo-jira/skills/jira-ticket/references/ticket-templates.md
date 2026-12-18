@@ -2,7 +2,7 @@
 
 Leer antes de redactar o editar la descripción de una épica, una Story o una subtarea, y antes de agregar o actualizar los pasos de una subtarea. Este archivo define qué secciones lleva cada nivel. Cómo se escribe cada elemento (paneles, lozenges, expand, fechas), en qué formato se envía a Jira y cómo se edita una sección sin tocar el resto vive en [`rich-format.md`](rich-format.md); campos, labels y tipos, en [`jira-fields.md`](jira-fields.md); la sección `## Pull requests` y la concurrencia de escritura, en [`pr-traceability.md`](pr-traceability.md).
 
-Los templates están en el Markdown enriquecido de `rich-format.md`: se compilan con `adf` (modo enriquecido) o `plain` (modo Markdown), nunca se envían tal cual.
+Los templates se compilan según [Modo de escritura](rich-format.md#modo-de-escritura). Nunca enviar el Markdown enriquecido tal cual.
 
 ## Reglas comunes
 
@@ -12,8 +12,8 @@ Los templates están en el Markdown enriquecido de `rich-format.md`: se compilan
 - **Un paso no es un hito pedido.** Los hitos que el pedido nombra (`PR creado`, `PR testeado`…) siguen siendo subtareas reales de la Story. `## Pasos` desglosa el trabajo de una sola subtarea en tareas más chicas, y solo cuando el pedido, el diff o la subtarea las respaldan; no se inventan pasos.
 - **Marcadores.** Los headings de este template (`## Objetivo`, `## Problema`, `## Qué hacer`, `## Pasos`…) delimitan secciones: la skill reescribe una sección desde su heading hasta el siguiente `##` y no toca nada más. Por eso todo elemento, también un panel, vive dentro de una sección con heading.
 - **Dos niveles.** Cada sección abre con un resumen visible de 1–2 líneas; el detalle de cada punto va en su propio expand, según `Resumen y detalle` en [`rich-format.md`](rich-format.md).
-- **Secciones opcionales solo con evidencia.** `## Bloqueo`, `## Decisiones` y `## Pasos` se agregan cuando el pedido, el diff o Jira las respaldan, y `## Bloqueo` se quita cuando deja de aplicar (`section` con `markdown` vacío).
-- **Seguimiento heredado.** Una épica o Story creada con una versión anterior de la skill puede tener una tabla `## Stories` o `## Tareas`. No se actualiza ni se borra sola: se deja como está y se quita solo si el usuario lo pide (`section` con `markdown` vacío).
+- **Secciones opcionales solo con evidencia.** `## Bloqueo`, `## Decisiones` y `## Pasos` se agregan cuando el pedido, el diff o Jira las respaldan, y `## Bloqueo` se quita cuando deja de aplicar (`section` según `rich-format.md` con `markdown` vacío).
+- **Seguimiento heredado.** Una épica o Story creada con una versión anterior de la skill puede tener una tabla `## Stories` o `## Tareas`. No se actualiza ni se borra sola: se deja como está y se quita solo si el usuario lo pide (`section` según `rich-format.md` con `markdown` vacío).
 
 ## Épica
 
@@ -146,9 +146,11 @@ Cambiar un estado es tocar el emoji de la línea del paso y su sub-item `Estado`
 
 ## Operaciones
 
+En HTML usar `tracking --html` según [Editar una descripción existente](rich-format.md#editar-una-descripción-existente).
+
 La sección `## Pasos` no se redacta a mano: se calcula con `scripts/jira-ticket.py tracking`, pasando por stdin `{"description": <descripción releída de la subtarea>, "steps": [...]}` con cada paso (`title`, `state` = `done|in_progress|todo|blocked` y, opcional, `note`). `description` es el documento ADF en modo enriquecido o el texto en modo Markdown, y el helper devuelve el mismo tipo. Cambia solo las celdas `Estado` y `Nota` de los pasos que cambiaron, agrega al final los que faltan, recalcula `Progreso` y deja idéntico todo lo demás. Sin `note`, la nota actual se conserva, salvo al salir de 🚫, que vuelve a `—`. Devuelve `description`, `changed`, `added`, `updated`, `progress` y `rows_without_step` (filas cuyo paso no vino en la entrada: se conservan y se informan). Con `changed: false` no se escribe. Sin sección devuelve `section: missing` y no la crea salvo `--create`, que la agrega al final (en ADF, después de un divisor).
 
-Si el helper no puede ejecutarse, aplicar estas mismas reglas a mano en modo Markdown e informarlo.
+En modo Markdown, si el helper no puede ejecutarse, aplicar estas mismas reglas a mano en modo Markdown e informarlo.
 
 ### Crear
 
