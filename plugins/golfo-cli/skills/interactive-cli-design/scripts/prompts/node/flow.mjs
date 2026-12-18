@@ -1,4 +1,4 @@
-import { createTerminalUI, Key, Overlay, overlayWidth, Panel, Row, Shortcut, Text } from './terminal-ui.mjs';
+import { createTerminalUI, Key, KeyGroup, Overlay, overlayWidth, Panel, Row, Shortcut, Stack, Text } from './terminal-ui.mjs';
 import { cellSlice, physicalLines, visibleWidth } from './text.mjs';
 
 export const navigation = new Map([
@@ -19,7 +19,8 @@ export async function capture(state, nextStep, print) {
       try {
         const answer = await nextStep([...answers]);
         if (answer === undefined) {
-          for (const summary of state.history) if (summary) print(summary + '\n');
+          const summaries = state.history.filter(Boolean).join('\n');
+          if (summaries) print(summaries + '\n');
           return answers;
         }
         answers.push(answer);
@@ -38,7 +39,8 @@ export async function capture(state, nextStep, print) {
 }
 
 
-export const pageSize = rows => Math.max(1, Math.floor(rows * 3 / 4) - 4);
+/** Reserva dos bordes, título, separación y leyenda. */
+export const pageSize = rows => Math.max(1, Math.floor(rows * 3 / 4) - 5);
 
 /** Superpone el detalle centrado y conserva el menú visible en los cuatro márgenes. */
 export function panel(background, title, body, offset, columns, rows, painter) {
@@ -50,10 +52,12 @@ export function panel(background, title, body, offset, columns, rows, painter) {
   const counter = lines.length > size ? ' ' + (start + 1) + '/' + lines.length : '';
   const heading = cellSlice(title, 0, Math.max(0, inner - counter.length)) + counter;
   const ui = createTerminalUI({ measure: visibleWidth, ...painter });
-  let close = Shortcut(['Enter', 'Esc'], 'cerrar');
-  if (visibleWidth(ui.render(close, inner)[0]) > inner) close = Row([Key('Enter'), Key('Esc')], { gap: 1 });
+  const keys = ['Enter', 'Esc'];
+  let close = Shortcut(keys, 'cerrar');
+  if (visibleWidth(ui.render(close, inner)[0]) > inner) close = KeyGroup(keys, { wrap: true });
   if (counter && inner >= visibleWidth(ui.render(close, inner)[0]) + 8) close = Row([Key('↑/↓'), close], { gap: 3 });
-  const dialog = Panel([Text(painter.accent(heading, { bold: true })), ...lines.slice(start, start + size).map(line => Text(line)), close]);
+  const footer = Stack([close], { margin: { top: 1 } });
+  const dialog = Panel([Text(painter.accent(heading, { bold: true })), ...lines.slice(start, start + size).map(line => Text(line)), footer]);
   const height = width >= 5 ? Math.min(rows, Math.max(background.length, ui.render(dialog, width).length + 2)) : rows;
   return { lines: Overlay(dialog, { columns, rows: height }).compose(ui, background, cellSlice), start };
 }

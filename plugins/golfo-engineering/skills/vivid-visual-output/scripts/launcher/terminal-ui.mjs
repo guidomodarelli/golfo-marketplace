@@ -3,10 +3,20 @@ import { cellSlice, truncateToWidth, visibleWidth } from './terminal-text.mjs';
 /** Vistas declarativas sin estado de terminal. El tema y la medición se inyectan en createTerminalUI. */
 export const Text = (content, props = {}) => ({ kind: 'text', content, props });
 export const Key = (content, props = {}) => ({ kind: 'key', content, props });
+/**
+ * Teclas alternativas de una acción. Un acorde como Ctrl+K es una sola etiqueta.
+ * @param {string|string[]} keys
+ * @param {object} [props]
+ * @returns {object} Grupo que conserva el estilo de cada tecla.
+ */
+export function KeyGroup(keys, props = {}) {
+  const labels = Array.isArray(keys) ? keys : [keys];
+  return { kind: 'keys', content: labels.map(label => Key(label)), props };
+}
+
 /** Una o varias teclas alternativas y su acción. */
 export function Shortcut(keys, action, props = {}) {
-  const labels = Array.isArray(keys) ? keys : [keys];
-  return { kind: 'shortcut', content: [Row(labels.map(label => Key(label)), { gap: 1 }), Text(action, { tone: 'muted' })], props };
+  return { kind: 'shortcut', content: [KeyGroup(keys), Text(action, { tone: 'muted' })], props };
 }
 /** Admite atajos ya construidos o pares [teclas, descripción]. */
 export const Legend = (actions, props = {}) => ({
@@ -42,12 +52,25 @@ export function createTerminalUI({ measure = visibleWidth, key = label => '[' + 
   }
 
   function shortcut([keys, action], columns) {
-    return [render(keys, columns).join(' '), render(action, columns)[0]];
+    const label = render(action, columns)[0];
+    const available = Math.max(1, columns - measure(label) - 1);
+    return [render(keys, available)[0], label];
   }
 
   function draw({ kind, content, props }, columns) {
     const gap = size(props.gap ?? 0);
     if (kind === 'key') return [key(content)];
+    if (kind === 'keys') {
+      const keys = content.map(child => render(child, columns)[0]);
+      if (keys.length < 2) return [keys[0] ?? ''];
+      const slash = muted('/');
+      const spaced = keys.join(' ' + slash + ' ');
+      if (measure(spaced) <= columns) return [spaced];
+      const compact = keys.join(slash);
+      if (!props.wrap || measure(compact) <= columns) return [compact];
+      const parts = keys.flatMap((label, index) => index ? [Text(slash), Text(label)] : [Text(label)]);
+      return render(Row(parts), columns);
+    }
     if (kind === 'text') {
       const paint = { muted, accent, plain: String }[props.tone ?? 'plain'];
       return content.split('\n').map(line => paint(line));

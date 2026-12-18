@@ -313,7 +313,7 @@ class PromptSession:
         return self._line(Feedback(problem, self.painter, margin={"left": 2}))
 
     def capture(self, next_step):
-        return capture(self, next_step)
+        return capture(self, next_step, write=self._surface.print if self._surface is not None else self.write)
 
     def _available(self):
         reserved = self._surface.rows if self._surface and self._surface.pinned else self.reserved_rows

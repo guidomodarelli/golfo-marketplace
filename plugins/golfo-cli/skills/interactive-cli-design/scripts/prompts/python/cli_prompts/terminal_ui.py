@@ -25,9 +25,14 @@ def Key(label, **props):
     return Component("key", label, props)
 
 
-def Shortcut(keys, action, **props):
+def KeyGroup(keys, **props):
+    """Teclas alternativas de una misma acción. Un acorde como Ctrl+K es una sola etiqueta."""
     labels = [keys] if isinstance(keys, str) else keys
-    return Component("shortcut", (Row(*(Key(label) for label in labels), gap=1), Text(action, tone="muted")), props)
+    return Component("keys", tuple(Key(label) for label in labels), props)
+
+
+def Shortcut(keys, action, **props):
+    return Component("shortcut", (KeyGroup(keys), Text(action, tone="muted")), props)
 
 
 def Legend(actions, **props):
@@ -77,13 +82,30 @@ class TerminalUI:
 
     def _shortcut(self, component, columns):
         keys, action = component.content
-        return " ".join(self.render(keys, columns)), self.render(action, columns)[0]
+        label = self.render(action, columns)[0]
+        available = max(1, columns - self.measure(label) - 1)
+        return self.render(keys, available)[0], label
 
     def _content(self, component, columns):
         kind, content, props = component.kind, component.content, component.props
         gap = _size(props.get("gap", 0))
         if kind == "key":
             return [self.key(content)]
+        if kind == "keys":
+            keys = [self.render(child, columns)[0] for child in content]
+            if len(keys) < 2:
+                return keys or [""]
+            slash = self.muted("/")
+            spaced = f" {slash} ".join(keys)
+            if self.measure(spaced) <= columns:
+                return [spaced]
+            compact = slash.join(keys)
+            if not props.get("wrap") or self.measure(compact) <= columns:
+                return [compact]
+            parts = [Text(keys[0])]
+            for label in keys[1:]:
+                parts.extend((Text(slash), Text(label)))
+            return self.render(Row(*parts), columns)
         if kind == "text":
             paint = {"muted": self.muted, "accent": self.accent, "plain": str}[props.get("tone", "plain")]
             return [paint(line) for line in content.split("\n")]

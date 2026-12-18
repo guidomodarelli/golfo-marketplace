@@ -4,6 +4,7 @@ import math
 import os
 import sys
 import unittest
+from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "python"))
 
@@ -30,6 +31,28 @@ from cli_prompts import (  # noqa: E402
     window_size,
     windows_key,
 )
+
+from cli_prompts.flow import Navigate, capture  # noqa: E402
+
+
+class CaptureTest(unittest.TestCase):
+    def test_final_answers_are_written_once_to_the_supplied_stream(self):
+        state = SimpleNamespace()
+        output = []
+        steps = iter(["AVD", "Borrar", Navigate(":atras"), "Arrancar", "revisión"])
+
+        def next_step(answers):
+            answer = next(steps, None)
+            if isinstance(answer, Navigate):
+                raise answer
+            if answer and answer != "revisión":
+                state.pending_summary = answer
+            return answer
+
+        self.assertEqual(capture(state, next_step, write=output.append), ["AVD", "Arrancar", "revisión"])
+        self.assertEqual(output, ["AVD\nArrancar\n"])
+        self.assertIsNone(state.history)
+        self.assertFalse(state.navigable)
 
 
 class FakeStream:

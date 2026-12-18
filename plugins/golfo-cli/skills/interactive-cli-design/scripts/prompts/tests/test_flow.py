@@ -64,6 +64,10 @@ class FlowTest(unittest.TestCase):
             snapshot = ScreenEmulator(17, 46).feed(process.raw)
             row, legend = next((index, line) for index, line in enumerate(snapshot.viewport().splitlines())
                                if "cerrar" in line and "│" in line)
+            self.assertRegex(legend, r"Enter +/ +Esc +cerrar")
+            self.assertRegex(snapshot.viewport().splitlines()[row - 1], r"│ +│")
+            slash = legend.index("/", legend.index("Enter"))
+            self.assertNotEqual(snapshot.screen[row][slash].style, snapshot.screen[row][legend.index("Enter")].style)
             for key in ("Enter", "Esc"):
                 column = legend.index(key)
                 style = snapshot.screen[row][column].style

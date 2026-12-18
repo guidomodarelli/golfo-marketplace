@@ -1,7 +1,7 @@
 """Selector temporal del encabezado. Usa el mismo lector que la pregunta abierta."""
 
 from effects import visible_width
-from terminal_ui import Button, Overlay, Panel, Row, Shortcut, TerminalUI, Text, overlay_width
+from terminal_ui import Button, Legend, Overlay, Panel, TerminalUI, Text, overlay_width
 
 NAVIGATION = {
     "\x1b[A": "up", "\x1bOA": "up", "\x1b[B": "down", "\x1bOB": "down",
@@ -12,10 +12,10 @@ HEADER_KEYS = [['Ctrl+E', 'efectos'], ['Ctrl+G', 'paletas']]
 PICKER_KEYS = (("↑/↓", "mover"), ("Enter", "elegir"), ("Esc", "volver"))
 
 
-def key_rows(pairs, columns, chip, muted):
+def key_rows(pairs, columns, chip, muted, *, margin=None):
     """Reparte los pares completos sin cortar una tecla de su acción."""
     ui = TerminalUI(visible_width, chip, muted)
-    return ui.render(Row(*(Shortcut(*pair) for pair in pairs), gap=1), max(1, columns))
+    return ui.render(Legend(pairs, layout="row", gap=1, margin=margin or {}), max(1, columns))
 
 
 class Picker:
@@ -58,8 +58,8 @@ class Picker:
         return "preview"
 
     def lines(self, columns, available, chip, muted, accent):
-        legend = key_rows(PICKER_KEYS, columns - 1, chip, muted)
-        self.page = max(1, min(len(self.options), available - len(legend) - 3))
+        legend = key_rows(PICKER_KEYS, columns - 1, chip, muted, margin={"top": 1})
+        self.page = max(1, min(len(self.options), available - len(legend) - 2))
         first = max(0, min(self.index - self.page // 2, len(self.matches) - self.page))
         label = f"{self.title} {self.index + 1 if self.matches else 0}/{len(self.matches)}"
         if self.query:
@@ -70,7 +70,7 @@ class Picker:
         if not items:
             items.append("Sin resultados")
         items.extend([""] * (self.page - len(items)))
-        return [accent(label[:columns - 1]), *items, "", *legend]
+        return [accent(label[:columns - 1]), *items, *legend]
 
 
 def modal(menu, columns, rows, header_rows, chip, muted, accent, visible_width, move_to):

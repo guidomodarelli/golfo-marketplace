@@ -4,7 +4,7 @@ Los prompts y el lanzador usan los mismos componentes en Python y Node. Conserv�
 
 ## Una tecla, un atajo y una leyenda
 
-`Key` dibuja una tecla. `Shortcut` agrupa una o varias teclas alternativas con un `Text`. `Legend` acepta esos atajos o pares y los alinea por ancho visible. El modo `layout="row"` conserva el orden horizontal. El tema se inyecta en el renderizador. Por defecto las teclas aparecen entre corchetes. Usá `keycap` solo en RGB, o el pintor del kit según las capacidades de la terminal.
+`Key` dibuja una tecla. `KeyGroup` separa las alternativas con una barra atenuada. `Shortcut` combina el grupo con su descripción. Por ejemplo, `[Enter] / [Esc] cerrar` se compacta a `[Enter]/[Esc] cerrar` si falta espacio. Si las teclas juntas tampoco entran, `KeyGroup(("Enter", "Esc"), wrap=True)` en Python y `KeyGroup(["Enter", "Esc"], { wrap: true })` en Node las reparten en dos filas sin cortarlas. Un acorde como `Ctrl+K` se pasa como una sola cadena. `Legend` acepta esos atajos o pares y los alinea por ancho visible. El modo `layout="row"` conserva el orden horizontal. El tema se inyecta en el renderizador. Por defecto las teclas aparecen entre corchetes. Usá `keycap` solo en RGB, o el pintor del kit según las capacidades de la terminal.
 
 ```python
 from terminal_ui import Legend, Overlay, Panel, Shortcut, TerminalUI, Text

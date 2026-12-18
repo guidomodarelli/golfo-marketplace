@@ -1,6 +1,6 @@
 /** Selector temporal del encabezado. El único lector le presta las teclas hasta Enter o Esc. */
 import { visibleWidth } from './effects.mjs';
-import { Button, createTerminalUI, Overlay, overlayWidth, Panel, Row, Shortcut, Text } from './terminal-ui.mjs';
+import { Button, createTerminalUI, Legend, Overlay, overlayWidth, Panel, Text } from './terminal-ui.mjs';
 
 /** Dibuja sobre la pregunta con coordenadas absolutas sin alterar el cursor del lector. */
 export function modal(menu, columns, rows, headerRows, { chip, muted, accent, visibleWidth, moveTo }) {
@@ -19,9 +19,9 @@ const NAVIGATION = new Map([
 ]);
 
 /** Mantiene cada tecla junto a su acción al repartir la leyenda entre filas. */
-export function keyRows(pairs, columns, chip, muted) {
+export function keyRows(pairs, columns, chip, muted, { margin } = {}) {
   const ui = createTerminalUI({ measure: visibleWidth, key: chip, muted });
-  return ui.render(Row(pairs.map(pair => Shortcut(...pair)), { gap: 1 }), Math.max(1, columns));
+  return ui.render(Legend(pairs, { layout: 'row', gap: 1, margin }), Math.max(1, columns));
 }
 
 export const HEADER_KEYS = [['Ctrl+E', 'efectos'], ['Ctrl+G', 'paletas']];
@@ -54,8 +54,8 @@ export function createPicker(title, options, selected) {
       return 'preview';
     },
     lines(columns, available, chip, muted, accent) {
-      const legend = keyRows(PICKER_KEYS, columns - 1, chip, muted);
-      page = Math.max(1, Math.min(options.length, available - legend.length - 3));
+      const legend = keyRows(PICKER_KEYS, columns - 1, chip, muted, { margin: { top: 1 } });
+      page = Math.max(1, Math.min(options.length, available - legend.length - 2));
       const first = Math.max(0, Math.min(index - Math.floor(page / 2), matches.length - page));
       const label = `${title} ${matches.length ? index + 1 : 0}/${matches.length}${query ? ' · ' + query : ''}`;
       const ui = createTerminalUI({ measure: visibleWidth, key: chip, muted, accent });
@@ -63,7 +63,7 @@ export function createPicker(title, options, selected) {
         ui.render(Button(name, { selected: first + offset === index, highlight: accent }), columns)[0]);
       if (!items.length) items.push('Sin resultados');
       while (items.length < page) items.push('');
-      return [accent(label.slice(0, columns - 1)), ...items, '', ...legend];
+      return [accent(label.slice(0, columns - 1)), ...items, ...legend];
     },
   };
 }
