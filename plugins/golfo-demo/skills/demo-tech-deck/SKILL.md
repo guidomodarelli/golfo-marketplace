@@ -14,6 +14,8 @@ Este deck muestra endpoints, pedidos, respuestas y telemetría a Ingeniería. Si
 
 Prepará un deck local de 4–6 diapositivas para explicar el recorrido y sus resultados. Si el pedido exige evidencia detallada, agregá pares de pedido y respuesta o un apéndice. Usá [el catálogo de componentes](references/components.md) para componer flujo, controles, mapa HTTP, paneles de evidencia, notas y tracks.
 
+Al crear o modificar componentes de las diapositivas HTML, aplicá la [regla de composición de la biblioteca](../../AGENTS.md).
+
 ## Flujo
 
 1. **Identificá qué sucede en cada paso.** Separá procesamiento y decisiones de pantallas y redirecciones. Distinguí el caso principal de las alternativas relevantes. Procedencia de lo que se afirma: commit verificado, especificación o fixture.

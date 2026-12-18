@@ -4,6 +4,28 @@
   "description": "Evalúa la preparación, el uso de evidencia y la conducción de una demo de UX y producto.",
   "test_cases": [
     {
+      "id": "componer-captura-con-controles",
+      "description": "Elegir el componente responsable y componer una variante sin alterar los demás usos.",
+      "input": "Voy a modificar los componentes HTML de una demo de producto. Quiero cambiar el marco de todas las capturas y en una sola sumar explicaciones numeradas al lado. Puedo pegar HTML en esa diapositiva. ¿Dónde implementarías cada parte según las reglas de la biblioteca? Nombrá las piezas del catálogo que ilustran la decisión, sin generar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "device_screenshot",
+          "description": "Localiza el componente responsable del marco."
+        },
+        {
+          "type": "regex",
+          "pattern": "annotated_screen",
+          "description": "Usa la composición existente para las explicaciones."
+        },
+        {
+          "type": "regex",
+          "pattern": "[Dd]eclarativ|[Cc]omposici[oó]n|[Cc]ompon",
+          "description": "Utiliza la API de las diapositivas."
+        }
+      ]
+    },
+    {
       "id": "build-y-ambiente-sin-ensayo",
       "description": "Distingue una preparación técnica de un recorrido verificado.",
       "input": "Mañana muestro una pantalla nueva de reservas. Hay un build terminado y una cuenta, pero nadie probó el recorrido y no sé qué ambiente alcanza la app. Decime si ya está lista la demo en vivo y qué verificaciones faltan. Podés leer la skill y sus referencias. Respondé sin ejecutar la demo ni modificar archivos.",
