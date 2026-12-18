@@ -7,7 +7,7 @@ const session = createPromptSession({ toolName: 'demo' });
 
 function step(answers) {
   if (!answers.length) return session.select({ message: 'Sección', choices: [
-    { value: 'alta', label: 'Crear', icon: '🛡️' }, { value: 'baja', label: 'Borrar', icon: '🗑️' },
+    { value: 'alta', label: 'Crear', icon: '🛡️', description: process.env.LONG_OPTION ? 'dato '.repeat(200) : '' }, { value: 'baja', label: 'Borrar', icon: '🗑️' },
   ], defaultValue: 'alta' });
   if (answers.length === 1) return session.text({ message: 'Código', placeholder: '000', validate, local: true });
   if (answers.length === 2) return session.select({ message: 'Revisar', choices: [

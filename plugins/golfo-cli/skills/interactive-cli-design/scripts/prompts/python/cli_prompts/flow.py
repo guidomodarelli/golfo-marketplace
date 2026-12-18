@@ -22,6 +22,9 @@ def capture(session, next_step):
             try:
                 answer = next_step(tuple(answers))
                 if answer is None:
+                    for summary in session.history:
+                        if summary:
+                            (session._surface.print if session._surface else session.write)(summary + "\n")
                     return answers
                 answers.append(answer)
                 session.history.append(session.pending_summary)

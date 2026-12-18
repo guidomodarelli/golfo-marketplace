@@ -36,6 +36,14 @@ class FlowTest(unittest.TestCase):
         url = f"http://127.0.0.1:{server.server_port}/demo"
         self.commands = [["node", "tests/flow.mjs", url], [sys.executable, "tests/flow.py", url]]
 
+    def test_oversized(self):
+        for command in self.commands:
+            env = environment(DEMO_AGENT="0", PYTHONPATH=str(Path(PROMPTS_DIRECTORY) / "python"), LONG_OPTION="1")
+            process = PtyProcess(command, env=env, cwd=PROMPTS_DIRECTORY, rows=15, columns=40)
+            self.addCleanup(process.close)
+            process.expect("Borrar")
+            self.assertIn("2)", process.screen())
+
     def test_review(self):
         for command in self.commands:
             self.requests.clear()
@@ -66,7 +74,9 @@ class FlowTest(unittest.TestCase):
             self.assertIn("Último dato", process.screen())
             process.send("escape")
             self.assertNotIn("╭─", process.screen())
-            process.send("\x0b")
+            process.send("zzz", "down", "enter")
+            self.assertNotIn("Código", process.screen())
+            process.send("enter", "123", "enter", "\x0b")
             self.assertEqual(process.screen().count("Código"), 1)
             self.assertNotIn("123", process.screen())
             self.assertEqual(process.screen().count("Sección"), 1)
@@ -83,6 +93,8 @@ class FlowTest(unittest.TestCase):
             process.send("enter")
             self.assertEqual(process.wait(), 0)
             self.assertFalse(self.requests)
+            self.assertIn("789", process.screen())
+            self.assertNotIn("Revisar", process.screen())
             plain = PtyProcess(command, env=dict(env, NO_COLOR="1"), cwd=PROMPTS_DIRECTORY)
             self.addCleanup(plain.close)
             plain.expect("Sección")

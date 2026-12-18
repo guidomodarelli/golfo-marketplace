@@ -1,4 +1,5 @@
 """Cliente de prueba. Solo la confirmación final habilita la API de loopback."""
+import os
 import json
 import sys
 from urllib.request import Request, urlopen
@@ -16,7 +17,7 @@ def validate(value):
 
 def step(answers):
     if not answers:
-        return session.select("Sección", [Choice("alta", "Crear", icon="🛡️"), Choice("baja", "Borrar", icon="🗑️")], default="alta")
+        return session.select("Sección", [Choice("alta", "Crear", icon="🛡️", description="dato " * 200 if os.getenv("LONG_OPTION") else ""), Choice("baja", "Borrar", icon="🗑️")], default="alta")
     if len(answers) == 1:
         return session.text("Código", placeholder="000", validate=validate, local=True)
     if len(answers) == 2:

@@ -8,7 +8,7 @@ export const navigation = new Map([
 export class Navigate extends Error {}
 
 /** El llamador ejecuta después de capturar. undefined termina la captura. */
-export async function capture(state, nextStep) {
+export async function capture(state, nextStep, print) {
   const answers = [];
   state.history = [];
   try {
@@ -17,7 +17,10 @@ export async function capture(state, nextStep) {
       state.pendingSummary = '';
       try {
         const answer = await nextStep([...answers]);
-        if (answer === undefined) return answers;
+        if (answer === undefined) {
+          for (const summary of state.history) if (summary) print(summary + '\n');
+          return answers;
+        }
         answers.push(answer);
         state.history.push(state.pendingSummary);
       } catch (error) {

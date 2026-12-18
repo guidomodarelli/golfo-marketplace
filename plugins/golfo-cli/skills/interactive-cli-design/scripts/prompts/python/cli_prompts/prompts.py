@@ -573,7 +573,7 @@ class PromptSession:
         self._ensure_can_prompt(message, flag)
         self._validate_choices(message, choices)
         listed = list(choices) + (COMMANDS if self.navigable else [])
-        if not self._arrow_menu_fits(len(listed) + int(bool(other)), False, message):
+        if not self._arrow_menu_fits(listed + ([self._other_choice()] if other else []), False, message):
             while True:
                 value = self._plain_list(message, listed, default, other, multiple=False, minimum=0)
                 if self.navigable and value in (":atras", ":menu"):
@@ -591,20 +591,29 @@ class PromptSession:
         """Varias opciones, con filtro: Espacio marca (no entra al filtro) y las marcas sobreviven al filtro."""
         self._ensure_can_prompt(message, flag)
         self._validate_choices(message, choices)
-        if not self._arrow_menu_fits(len(choices), True, message):
+        if not self._arrow_menu_fits(choices, True, message):
             return self._plain_list(message, list(choices), None, None, multiple=True, minimum=minimum)
         return self._rich_list(message, list(choices), None, None, multiple=True, minimum=minimum)
 
-    def _arrow_menu_fits(self, total: int, multiple: bool, message) -> bool:
+    def _arrow_menu_fits(self, choices, multiple: bool, message) -> bool:
         """Si el menú con flechas entra en el alto de la terminal (al menos 3 opciones o la lista entera, con la
         pregunta, las flechas y la leyenda). Si no, va el menú numerado: se imprime una vez y el scroll no lo rompe."""
         if self.mode != "rich":
             return False
         legend = self._legend("multiselect" if multiple else "select", query="")
+        total = len(choices)
         fixed_rows = len(physical_lines("? " + message, self.columns - 1)) + 3 + len(legend)
         if self.navigable and not multiple:
             fixed_rows += 1 + sum(len(physical_lines("    " + command.shown_label, self.columns - 1)) for command in COMMANDS)
             total -= len(COMMANDS)
+        label = self._labeler(choices)
+        width = max(visible_width(label(choice)) for choice in choices)
+        for choice in choices[:total]:
+            line = " " * (4 if multiple else 2) + label(choice)
+            if choice.description:
+                line += " " * (width - visible_width(label(choice)) + 2) + choice.description
+            if len(physical_lines(line, self.columns - 1)) > self._available() - fixed_rows:
+                return False
         return window_size(self._available(), fixed_rows, total=total) > 0
 
     @staticmethod
@@ -697,7 +706,7 @@ class PromptSession:
                     return rank_choices(listed, self.query)
                 boundary = len(listed) - len(navigation)
                 matches = rank_choices(listed[:boundary], self.query)
-                return matches + list(range(boundary, len(listed))) if matches else []
+                return matches + list(range(boundary, len(listed)))
 
             def overlay(self, background):
                 lines, self.offset = panel(background, self.detail.shown_label, details[self.detail.value], self.offset,
@@ -720,12 +729,10 @@ class PromptSession:
                 heading = session._question(message, counter + typed)
                 capacity = session._available() - len(physical_lines(heading, width)) - len(errors) - len(legend) - 1
                 rows = []
-                if not shown:
+                if len(shown) == len(navigation):
                     hint = messages["no_matches_with_other"](self.query) if other_choice else messages["no_matches"]
                     rows.append("  " + painter.muted(hint))
-                    if navigation:
-                        rows.extend(["", *["  " + label_of(command) for command in navigation]])
-                else:
+                if shown:
                     blocks = []
                     for position in range(len(shown)):
                         choice = listed[shown[position]]
@@ -812,7 +819,7 @@ class PromptSession:
                             return None
                         values = [choice.value for choice in choices if choice.value in self.marked]
                         return Outcome(values, session._answered(message, ", ".join(values) if values else messages["none"]))
-                    if not shown:
+                    if not shown or self.cursor < 0:
                         if other_choice:
                             self.other_text = self.query
                         return None
@@ -829,7 +836,9 @@ class PromptSession:
                     if not self.query:
                         self.before_search = self.cursor
                     self.query = "" if key.name == "escape" else _edit(self.query, key)
-                    self.cursor = 0 if self.query else (shown[self.cursor] if shown else self.before_search)
+                    self.cursor = 0 if self.query else (shown[self.cursor] if shown and self.cursor >= 0 else self.before_search)
+                    if other_choice and self.query and len(self.shown()) == len(navigation):
+                        self.cursor = -1
                 return None
 
         prompt = ListPrompt()

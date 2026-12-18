@@ -529,7 +529,7 @@ export function createPromptSession({
     const boundary = listed.length - footerCount;
     const shownIndexes = () => {
       const matches = rankChoices(searchable.slice(0, boundary), view.query);
-      return matches.length ? matches.concat(Array.from({ length: footerCount }, (_, index) => boundary + index)) : [];
+      return matches.concat(Array.from({ length: footerCount }, (_, index) => boundary + index));
     };
 
     function renderOther() {
@@ -561,10 +561,10 @@ export function createPromptSession({
       const question = physicalLines(heading, width);
       const capacity = available() - question.length - errors.length - legend.length - 1;
       const rows = [];
-      if (shown.length === 0) {
+      if (shown.length === footerCount) {
         rows.push(`  ${painter.muted(otherChoice ? messages.noMatchesWithOther(view.query) : messages.noMatches)}`);
-        if (footerCount) rows.push("", ...commands.map(command => "  " + labelOf(command)));
-      } else {
+      }
+      if (shown.length) {
         const blocks = shown.map((index, position) => {
           const choice = listed[index];
           const focused = position === view.cursor;
@@ -639,7 +639,7 @@ export function createPromptSession({
           const values = choices.filter((choice) => view.marked.has(choice.value)).map((choice) => choice.value);
           return { value: values, summary: answeredLine(message, values.length ? values.join(', ') : messages.none) };
         }
-        if (!shown.length) {
+        if (!shown.length || view.cursor < 0) {
           if (otherChoice) view.otherText = view.query;
           return undefined;
         }
@@ -659,6 +659,7 @@ export function createPromptSession({
         view.query = key.name === 'escape' ? '' : editText(view.query, key);
         // Al salir de la búsqueda, conservar el elemento enfocado en su posición original.
         view.cursor = view.query ? 0 : (shown[view.cursor] ?? view.beforeSearch);
+        if (otherChoice && view.query && shownIndexes().length === footerCount) view.cursor = -1;
       }
       return undefined;
     }
@@ -682,6 +683,13 @@ export function createPromptSession({
     if (state.navigable && !multiple) {
       fixedRows += 1 + commands.reduce((sum, command) => sum + physicalLines('    ' + command.label, columns() - 1).length, 0);
       total -= commands.length;
+    }
+    const label = labelerFor(choices);
+    const width = Math.max(...choices.map(choice => visibleWidth(label(choice))));
+    for (const choice of choices.slice(0, total - Number(Boolean(other)))) {
+      let line = ' '.repeat(multiple ? 4 : 2) + label(choice);
+      if (choice.description) line += ' '.repeat(width - visibleWidth(label(choice)) + 2) + choice.description;
+      if (physicalLines(line, columns() - 1).length > available() - fixedRows) return false;
     }
     return windowSize(available(), fixedRows, { total }) > 0;
   }
@@ -718,7 +726,7 @@ export function createPromptSession({
     get columns() {
       return columns();
     },
-    capture: nextStep => capture(state, nextStep),
+    capture: nextStep => capture(state, nextStep, text => surface ? surface.print(text) : write(text)),
     confirm,
     select,
     multiselect,
