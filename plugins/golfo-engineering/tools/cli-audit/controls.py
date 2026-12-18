@@ -38,6 +38,22 @@ def read_value(profile, lines):
     return None
 
 
+def confirmation_choice(prompt):
+    """Solo el foco de la pregunta activa o su marca de texto define qué hará Enter."""
+    heading, _, controls = prompt.partition("\n")
+    if "❯" in controls:
+        buttons = re.findall(r"(❯ +)?(✅ +sí|❌ +no)\b", controls)
+        focused = [label.split()[-1] for pointer, label in buttons if pointer]
+        if len(focused) == 1 and {label.split()[-1] for _, label in buttons} == {"sí", "no"}:
+            return focused[0]
+        return None
+    if "[S/n]" in heading:
+        return "sí"
+    if "[s/N]" in heading:
+        return "no"
+    return None
+
+
 def inspect_control(report, process, options, settle):
     """Las rutas que confirman se ejecutan solo contra simulaciones elegidas por el llamador."""
     profile = options.profile
@@ -133,11 +149,14 @@ def inspect_control(report, process, options, settle):
         report.check("CLI028", len(before) > 1 and changed == [before[1], before[0], *before[2:]]
                      and items() == before, profile)
     elif profile == "confirm":
-        answer = snapshot(process).viewport()
-        report.check("VIS030", re.search(r"\bs +sí\b", text) and re.search(r"\bn +no\b", text)
-                     and re.search(r"Enter +" + ("sí" if "[S/n]" in answer else "no"), text), profile)
+        def selected():
+            return confirmation_choice(snapshot(process).viewport().rpartition(options.at)[2])
+
+        answer = selected()
+        report.check("VIS030", answer and re.search(r"\bs +sí\b", text) and re.search(r"\bn +no\b", text)
+                     and re.search(r"\bEnter +" + answer + r"\b", text), profile)
         error = send("x")
-        report.check("CLI029", ("[s/N]" in answer or "[S/n]" in answer) and "Respondé s o n" in error, profile)
+        report.check("CLI029", answer and selected() == answer and "Respondé s o n" in error, profile)
     elif profile in ("phrase", "production"):
         send("incorrecta")
         error = send("enter")

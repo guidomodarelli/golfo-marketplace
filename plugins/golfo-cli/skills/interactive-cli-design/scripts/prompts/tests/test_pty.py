@@ -239,6 +239,38 @@ class NodePtyScenarios(PtyScenarios, unittest.TestCase):
 class PythonPtyScenarios(PtyScenarios, unittest.TestCase):
     command = IMPLEMENTATIONS["python"]
 
+    def test_custom_prompt_can_show_its_own_detail_without_a_panel(self):
+        program = """
+from cli_prompts import PromptSession
+from cli_prompts.prompts import Outcome
+from cli_prompts.terminal_ui import TerminalUI, Text
+
+class Help:
+    detail = None
+
+    def render(self):
+        return TerminalUI().render(Text(self.detail or "Buscar ayuda"), 60)
+
+    def handle_key(self, key):
+        if key.name == "enter":
+            self.detail = "Ejemplo de uso"
+        elif key.name == "escape":
+            return Outcome(None, "Ayuda cerrada")
+
+with PromptSession("demo") as session:
+    session._run_rich(Help())
+"""
+        process = PtyProcess([sys.executable, "-c", program],
+                             env=environment(DEMO_AGENT="0"), cwd=os.path.join(PROMPTS_DIRECTORY, "python"))
+        self.addCleanup(process.close)
+        process.expect("Buscar ayuda")
+        process.send("enter")
+        self.assertIn("Ejemplo de uso", process.screen())
+        process.send("escape")
+        self.assertEqual(process.wait(), 0)
+        self.assertIn("Ayuda cerrada", process.screen())
+
+
 
 if __name__ == "__main__":
     unittest.main()

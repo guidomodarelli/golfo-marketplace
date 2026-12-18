@@ -106,6 +106,12 @@ class Outcome(NamedTuple):
     summary: str
 
 
+class _LiveFrame(NamedTuple):
+    """La sesión recompone la pantalla sin modificar el control que recibe."""
+
+    render: Callable[[], List[str]]
+
+
 class Other(NamedTuple):
     """Opción «✎ Otro…» de un select: `validate` es la misma función que valida el flag."""
 
@@ -367,13 +373,10 @@ class PromptSession:
             raise RuntimeError(f"PromptSession: ya hay una pregunta abierta; no puedo abrir «{message}» a la vez")
         self.start()
 
-    def _run_rich(self, prompt) -> object:
-        """`prompt.render()` da las líneas y `prompt.handle_key(key)` devuelve un `Outcome` al terminar."""
-        # El historial editable pertenece a la misma región que la pregunta, incluso al redimensionar.
-        render = prompt.render
-
+    def _run_rich(self, prompt, *, active_overlay=lambda: None) -> object:
+        """Solo un control que declara una capa activa bloquea la navegación de la captura."""
         def frame():
-            lines = render()
+            lines = prompt.render()
             history = []
             for answer in self.history or []:
                 if answer:
@@ -381,23 +384,23 @@ class PromptSession:
                     history.extend([answer] if len(wrapped) == 1 else wrapped)
             room = max(0, self._available() - len(lines))
             background = history[max(0, len(history) - room):] + lines
-            return prompt.overlay(background) if getattr(prompt, "detail", None) is not None else background
+            overlay = active_overlay()
+            return overlay(background) if overlay is not None else background
 
-        prompt.render = frame
         with self._lock:
             self._clear_pending_keys()
-            self._active = prompt
-            self._draw(prompt.render())
+            self._active = _LiveFrame(frame)
+            self._draw(frame())
         while True:
             key = self._next_key()
             with self._lock:
-                if self.navigable and key.name in NAVIGATION and getattr(prompt, "detail", None) is None:
+                if self.navigable and key.name in NAVIGATION and active_overlay() is None:
                     self._active = None
                     self._erase()
                     raise Navigate(NAVIGATION[key.name][0])
                 outcome = prompt.handle_key(key)
                 if outcome is None:
-                    self._draw(prompt.render())
+                    self._draw(frame())
                     continue
                 self._active = None
                 if self.history is not None:
@@ -837,4 +840,4 @@ class PromptSession:
 
         prompt = ListPrompt()
         prompt.marked = set()
-        return self._run_rich(prompt)
+        return self._run_rich(prompt, active_overlay=lambda: prompt.overlay if prompt.detail is not None else None)

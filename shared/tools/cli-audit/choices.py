@@ -4,7 +4,9 @@ import unicodedata
 
 POINTER = "❯"
 ROW = re.compile(r"^(?:❯ |  )(?:[◯◉] )?(\S.*)$")
-EMOJI = re.compile(r"^[\U0001f000-\U0001faff\u2600-\u27bf][^ ]* +\S")
+EMOJI = re.compile(
+    r"^(?:[\U0001f000-\U0001faff\u2600-\u27bf⌚⌛⏩-⏳⏸-⏺⬛⬜⭐⭕]|[↔-↙↩↪⬅-⬇]\ufe0f)[^ ]* +\S"
+)
 SCROLL = re.compile(r"^\s*([↑↓]) (\d+) más\s*$")
 COUNTER = re.compile(r"\b(\d+)(?:/| de )(\d+)\b")
 DETAIL = re.compile(r" {2,}(?=\S)")

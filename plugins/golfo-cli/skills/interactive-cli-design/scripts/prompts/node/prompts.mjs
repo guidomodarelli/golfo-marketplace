@@ -275,7 +275,7 @@ export function createPromptSession({
   }
 
   /** Pregunta con redibujo: `render()` da las líneas y `handleKey` devuelve `{ value, summary }` al terminar. */
-  function runRich({ render: renderPrompt, handleKey, inPanel = () => false, overlay }) {
+  function runRich({ render: renderPrompt, handleKey, activeOverlay = () => null }) {
     // La misma región contiene las respuestas vigentes y la pregunta, incluso tras un resize.
     function render() {
       const lines = renderPrompt();
@@ -285,13 +285,14 @@ export function createPromptSession({
       });
       const room = Math.max(0, available() - lines.length);
       const background = history.slice(Math.max(0, history.length - room)).concat(lines);
-      return inPanel() ? overlay(background) : background;
+      const overlay = activeOverlay();
+      return overlay ? overlay(background) : background;
     }
     return new Promise((resolve, reject) => {
       state.activePrompt = {
         render,
         handleKey(key) {
-          if (state.navigable && navigation.has(key.name) && !inPanel()) {
+          if (state.navigable && navigation.has(key.name) && !activeOverlay()) {
             state.activePrompt = null;
             erasePrompt();
             return reject(new Navigate(navigation.get(key.name).value));
@@ -657,7 +658,7 @@ export function createPromptSession({
       return undefined;
     }
 
-    return runRich({ render, handleKey, overlay, inPanel: () => Boolean(view.detail) });
+    return runRich({ render, handleKey, activeOverlay: () => view.detail ? overlay : null });
   }
 
   function validateChoices(message, choices) {
