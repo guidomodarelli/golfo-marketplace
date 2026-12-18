@@ -101,3 +101,67 @@ test('ES y PT conservan el caso, el idioma y la evidencia local al navegar', asy
   assert.equal(await heading.innerText(), 'Turno confirmado');
   assert.deepEqual(errors, []);
 });
+
+test('iframe sin red ni almacenamiento compartido permite explorar, recuperar y reiniciar', async context => {
+  const browser = await chromium.launch();
+  context.after(() => browser.close());
+  const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1024, height: 768 } });
+  const requests = [];
+  const errors = [];
+  page.setDefaultTimeout(5000);
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', route => {
+    requests.push(route.request().url());
+    return route.abort();
+  });
+  const directory = await mkdtemp(join(tmpdir(), 'ux-iframe-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const image = join(directory, 'captura.png');
+  await page.setContent('<h1>Horarios</h1>');
+  await page.screenshot({ path: image });
+  const scenes = ['intro', 'success', 'error', 'closing'].map((kind, index) => ({
+    kind, image,
+    es: { title: ['Inicio', 'Listo', 'Ocupado', 'Cierre'][index], body: 'Turnos', alt: 'Agenda', source: 'Ejemplo' },
+    'pt-BR': { title: ['Início', 'Pronto', 'Indisponível', 'Fim'][index], body: 'Horários', alt: 'Agenda', source: 'Exemplo' },
+  }));
+  scenes[0].choices = [
+    { target: 2, es: 'Elegir 10', 'pt-BR': 'Escolher 10', point: [0.25, 0.4] },
+    { target: 3, es: 'Elegir 11', 'pt-BR': 'Escolher 11', point: [0.75, 0.4] },
+  ];
+  scenes[2].choices = [{ target: 2, es: 'Otro horario', 'pt-BR': 'Outro horário' }];
+  scenes[1].choices = [{ target: 4, es: 'Terminar', 'pt-BR': 'Terminar' }];
+  const html = execFileSync('python3', ['-B', '-c',
+    'import json, sys, product_slides; print(product_slides.render(json.load(sys.stdin)))'],
+    { cwd: new URL('../scripts/', import.meta.url), input: JSON.stringify(scenes), encoding: 'utf8' });
+  await rm(image);
+  await page.setContent('<iframe sandbox="allow-scripts" width="980" height="720"></iframe>');
+  await page.locator('iframe').evaluate((frame, content) => { frame.srcdoc = content; }, html);
+  const demo = page.frameLocator('iframe');
+  const title = demo.locator('h1');
+  await demo.locator('#points').getByRole('button', { name: 'Elegir 11' }).click();
+  assert.equal(await title.innerText(), 'Ocupado');
+  await demo.getByRole('radio', { name: 'Português' }).click();
+  await demo.getByRole('button', { name: 'Outro horário' }).press('Enter');
+  assert.equal(await title.innerText(), 'Pronto');
+  assert.equal(await title.evaluate(element => element.ownerDocument.getAnimations().length), 0);
+  await demo.getByRole('button', { name: 'Anterior' }).click();
+  assert.equal(await title.innerText(), 'Indisponível');
+  await demo.getByRole('button', { name: 'Ampliar captura' }).click();
+  const dialog = demo.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Tamanho original' }).click();
+  await dialog.getByRole('button', { name: 'Ajustar' }).press('Escape');
+  await demo.getByRole('button', { name: 'Explorar' }).click();
+  await dialog.getByRole('button', { name: /Pronto.*Visitado/ }).click();
+  await demo.getByRole('button', { name: 'Terminar' }).click();
+  assert.equal(await title.innerText(), 'Fim');
+  assert.equal(await demo.locator('#summary button').count(), 3);
+  await demo.getByRole('button', { name: 'Reiniciar' }).click();
+  assert.equal(await title.innerText(), 'Início');
+  await demo.getByRole('button', { name: 'Explorar' }).click();
+  assert.equal(await dialog.getByText(/Visitado/).count(), 1);
+  await dialog.getByRole('button', { name: 'Fechar' }).click();
+  await demo.locator('#choices').getByRole('button', { name: 'Escolher 10' }).click();
+  assert.equal(await title.innerText(), 'Pronto');
+  assert.deepEqual(requests, []);
+  assert.deepEqual(errors, []);
+});

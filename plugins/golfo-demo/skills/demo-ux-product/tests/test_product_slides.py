@@ -34,6 +34,21 @@ class ProductSlidesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "pt-BR.action"):
             render([self.slide])
 
+    def test_choices_require_distinct_existing_destinations(self):
+        for target in (0, 1, 3, True, "2"):
+            choice = {"target": target, "es": "Seguir", "pt-BR": "Continuar"}
+            with self.subTest(target=target), self.assertRaisesRegex(ValueError, "destino"):
+                render([dict(self.slide, choices=[choice]), self.slide])
+
+    def test_choices_require_both_languages(self):
+        with self.assertRaisesRegex(ValueError, "pt-BR"):
+            render([dict(self.slide, choices=[{"target": 2, "es": "Seguir"}]), self.slide])
+
+    def test_points_require_an_image(self):
+        choice = {"target": 2, "es": "Seguir", "pt-BR": "Continuar", "point": [0.5, 0.3]}
+        with self.assertRaisesRegex(ValueError, "point"):
+            render([dict(self.slide, choices=[choice]), self.slide])
+
     def test_empty_deck(self):
         with self.assertRaisesRegex(ValueError, "diapositiva"):
             render([])

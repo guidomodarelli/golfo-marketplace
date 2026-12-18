@@ -26,6 +26,16 @@ Generá un único HTML sin conexión con [product_slides.py](../scripts/product_
 
 Dedicá una diapositiva a cada caso del plan, tanto de **éxito** como de **error**. Buscá primero una captura autorizada y sin datos privados del resultado exacto. Si falta, tomala en el ensayo autorizado o extraé un fotograma de una grabación válida del mismo caso cuando sea posible. Mostrá la confirmación en el éxito y el aviso y la recuperación en el error. Identificá el origen con fecha o versión y distinguí prueba, simulación y evidencia previa. Si no hay imagen segura y representativa, explicá el motivo en ambos idiomas y mantené el estado del plan. No inventes una captura ni reutilices la de otro resultado.
 
+### Recorrido interactivo sin red
+
+Arrancá con una decisión de la persona que revele qué cambia. Modelá los caminos de éxito y de error con `choices`. Cuando exista una recuperación, dejá que se pruebe desde el error. Cerrá con la decisión de producto que se quiere discutir. La vista de cierre permite volver a los casos visitados. Conservá las flechas como alternativa para exponer en orden y «Explorar» para saltar de caso.
+
+Cada opción lleva un destino `target` (posición desde 1 en la lista final) y etiquetas de acción en ambos idiomas. Si el control aparece en la captura, agregá `point` con su centro horizontal y vertical como fracción del ancho y alto desde la esquina superior izquierda. Ubicalo sin tapar texto. El punto y el botón de texto hacen lo mismo. Si no hay control visible, usá solo el botón. No inventes acciones de la app. Diferenciá las opciones para explorar la demo, las simulaciones y los resultados observados. Los clics cambian de escena localmente, nunca operan sobre la cuenta.
+
+El HTML incluye CSS, JavaScript, capturas y navegación. Entregá un archivo `.html` que pueda abrirse solo en Grid. Sin CDN, fuentes remotas, imports de red, analítica ni API. Si en otra presentación hace falta una librería, empaquetala dentro del HTML o de la carpeta completa que entregues. En la versión de archivo único, incrustala. Grid debe permitir JavaScript local. No dependas de almacenamiento, permisos del marco padre ni pantalla completa.
+
+Probá el recorrido con la red bloqueada en un iframe con `sandbox="allow-scripts"`. Verificá cero pedidos externos, éxito, error y recuperación, mapa, ampliación, vuelta por el historial real y reinicio. Usá también teclado y movimiento reducido. Las transiciones deben orientar sin demorar la interacción. Si una prueba no se pudo hacer, dejala identificada en la entrega.
+
 Desde el directorio de la skill, prepará los datos con este patrón de Python 3.9+. Usá rutas locales a PNG o JPEG saneados, sin metadatos privados. El HTML incorpora el archivo completo. Reemplazá el ejemplo por el contenido de la demo.
 
 ```python
@@ -33,6 +43,17 @@ from pathlib import Path
 from scripts.product_slides import render
 
 slides = [
+    {
+        "kind": "intro", "image": "horarios.png",
+        "es": {"title": "Elegí un horario", "body": "Probá ambos caminos.",
+               "alt": "Horarios de las 10:30 y las 11:00", "source": "Ensayo · 1.4.2"},
+        "pt-BR": {"title": "Escolha um horário", "body": "Teste os dois caminhos.",
+                  "alt": "Horários das 10h30 e das 11h", "source": "Ensaio · 1.4.2"},
+        "choices": [
+            {"target": 2, "es": "Reservar 10:30", "pt-BR": "Reservar 10h30", "point": [0.8, 0.5]},
+            {"target": 3, "es": "Reservar 11:00", "pt-BR": "Reservar 11h", "point": [0.8, 0.7]},
+        ],
+    },
     {
         "kind": "success", "image": "confirmacion.png",
         "es": {"title": "Turno reservado", "body": "El jueves a las 10:30 figura reservado.", "action": "Podés verlo en tu agenda.",
@@ -42,6 +63,7 @@ slides = [
     },
     {
         "kind": "error",
+        "choices": [{"target": 1, "es": "Volver a horarios", "pt-BR": "Voltar aos horários"}],
         "es": {"title": "Horario ocupado", "body": "Pendiente de ensayo. Se espera poder elegir otro.",
                "reason": "La única grabación contiene datos personales."},
         "pt-BR": {"title": "Horário indisponível", "body": "Ensaio pendente. Esperamos poder escolher outro.",

@@ -20,6 +20,14 @@
     {
       "path": "plugins/golfo-demo/skills/demo-ux-product/scripts/product_slides.py",
       "symbol": "*"
+    },
+    {
+      "path": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.css",
+      "symbol": "*"
+    },
+    {
+      "path": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js",
+      "symbol": "*"
     }
   ],
   "origin": "manual"

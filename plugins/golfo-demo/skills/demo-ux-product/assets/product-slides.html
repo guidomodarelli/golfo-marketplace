@@ -23,98 +23,53 @@ button:disabled {opacity:.4; cursor:default}
 h1 {text-wrap:balance}
 .stage.no-thumbnails {grid-template-columns:minmax(0,1fr); align-items:start}
 .shot .frame {width:fit-content; max-width:100%}
-.shot img {width:auto; max-width:100%; max-height:clamp(12rem,calc(100svh - 21rem),64vh)}
+.shot img {width:auto; max-width:100%; max-height:clamp(12rem,calc(100svh - 24rem),64vh)}
 .shot {gap:1rem; min-width:0}
 .shot figcaption {max-width:40ch}
 footer {justify-content:space-between}
 @media(min-width:48rem) {
   .illustrated .stage.no-thumbnails {grid-template-columns:fit-content(50%) minmax(0,1fr)}
 }
+/*interaction.css*/
 </style>
 <body>
 <div class="slide">
 <div class="top">
   <div class="brand"><b>DEMO</b><span id="kind"></span></div>
+  <button id="map" aria-haspopup="dialog"></button>
   <fieldset aria-label="Idioma">
     <label><input type="radio" name="language" value="es" checked aria-label="Español" lang="es"><span>ES</span></label>
     <label><input type="radio" name="language" value="pt-BR" aria-label="Português" lang="pt-BR"><span>PT</span></label>
   </fieldset>
 </div>
 <main class="body" aria-live="polite" aria-atomic="true">
-  <h1></h1>
+  <h1 tabindex="-1"></h1>
   <div class="stage no-thumbnails">
-    <figure class="shot" hidden><div class="frame"><img alt=""></div><figcaption></figcaption></figure>
+    <figure class="shot" hidden><div class="frame"><img alt=""><div id="points"></div></div><figcaption></figcaption><button id="zoom" aria-haspopup="dialog"></button></figure>
     <div class="exits">
-      <div class="exit main"><span class="n">1</span><div><h2 id="result"></h2><p></p></div></div>
-      <div class="exit" id="action" hidden><span class="n">2</span><div><h2></h2><p></p></div></div>
+      <div class="exit main"><span class="n" aria-hidden="true">1</span><div><h2 id="result"></h2><p></p></div></div>
+      <div class="exit" id="action" hidden><span class="n" aria-hidden="true">2</span><div><h2></h2><p></p></div></div>
       <aside class="note warn" hidden></aside>
+      <div id="decisions" hidden><h2></h2><div id="choices"></div></div>
+      <div id="summary" hidden></div>
     </div>
   </div>
 </main>
 <footer>
   <output class="count"></output>
+  <div id="progress" aria-hidden="true"></div>
+  <button id="reset"></button>
   <nav><button id="previous">←</button><button id="next">→</button></nav>
 </footer>
 </div>
+<dialog aria-labelledby="dialog-title">
+  <div class="dialog-top"><h2 id="dialog-title"></h2><button id="close">×</button></div>
+  <div id="details"></div>
+</dialog>
+<noscript>Activá JavaScript para explorar la demo. Ative o JavaScript para explorar a demo.</noscript>
 <script type="application/json" id="slides"><!--slides--></script>
 <script>
-const slides = JSON.parse(document.querySelector('#slides').textContent);
-const labels = {
-  es: {intro:'Apertura', step:'Recorrido', success:'Éxito', error:'Error', closing:'Cierre',
-       result:'Qué ve la persona', action:'Qué puede hacer', previous:'Anterior', next:'Siguiente', missing:'Sin captura', failed:'No se pudo abrir la captura'},
-  'pt-BR': {intro:'Abertura', step:'Percurso', success:'Sucesso', error:'Erro', closing:'Encerramento',
-       result:'O que a pessoa vê', action:'O que pode fazer', previous:'Anterior', next:'Próximo', missing:'Sem captura', failed:'Não foi possível abrir a captura'}
-};
-const initial = Number(location.hash.slice(1));
-let index = Number.isInteger(initial) && initial > 0 && initial <= slides.length ? initial - 1 : 0;
-const previous = document.querySelector('#previous');
-const next = document.querySelector('#next');
-const image = document.querySelector('img');
-const note = document.querySelector('aside');
-const kind = document.querySelector('#kind');
-function render() {
-  const language = document.querySelector('input:checked').value;
-  const slide = slides[index];
-  const copy = slide[language];
-  const strings = labels[language];
-  document.documentElement.lang = language;
-  document.title = document.querySelector('h1').textContent = copy.title;
-  document.querySelector('p').textContent = copy.body;
-  const outcome = ['success', 'error', 'step'].includes(slide.kind);
-  document.querySelector('#result').textContent = outcome ? strings.result : strings[slide.kind];
-  document.querySelector('#action').hidden = !copy.action;
-  document.querySelector('#action h2').textContent = strings.action;
-  document.querySelector('#action p').textContent = copy.action || '';
-  kind.textContent = strings[slide.kind];
-  const hasImage = Boolean(slide.image && !slide.failed);
-  document.querySelector('main').classList.toggle('illustrated', hasImage);
-  document.querySelector('figure').hidden = !hasImage;
-  image.alt = copy.alt || '';
-  if (hasImage) image.src = slide.image;
-  else image.removeAttribute('src');
-  document.querySelector('figcaption').textContent = copy.source || '';
-  note.textContent = slide.failed ? strings.failed : copy.reason ? strings.missing + ' · ' + copy.reason : '';
-  note.hidden = !note.textContent;
-  document.querySelector('output').textContent = (index + 1) + ' / ' + slides.length;
-  previous.disabled = index === 0;
-  next.disabled = index === slides.length - 1;
-  previous.setAttribute('aria-label', strings.previous);
-  next.setAttribute('aria-label', strings.next);
-}
-image.onerror = () => {
-  if (!image.hasAttribute('src')) return;
-  slides[index].failed = true;
-  render();
-};
-document.querySelector('fieldset').onchange = render;
-previous.onclick = () => { index--; render(); };
-next.onclick = () => { index++; render(); };
-document.addEventListener('keydown', event => {
-  if (event.target.closest('fieldset') || event.altKey || event.metaKey || event.ctrlKey) return;
-  if (event.key === 'ArrowRight') next.click();
-  if (event.key === 'ArrowLeft') previous.click();
-});
-render();
+/*interaction.js*/
 </script>
 </body>
 </html>
