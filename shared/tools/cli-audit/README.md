@@ -11,33 +11,21 @@ Se ejecuta desde la raíz del plugin con Python 3.9 o superior. En Windows, la p
 
 ## Contrato del encabezado fijo
 
-En macOS, mostrar ⌃ (Control) y una letra en los ocho lugares de la leyenda. Así se evita Fn y los [atajos de foco de macOS](https://support.apple.com/es-lamr/102650). Las teclas F siguen funcionando si la terminal las entrega. En Windows y Linux conservar la leyenda habitual. En lo que sigue, cada tecla F representa la misma acción en ambas distribuciones.
-
-| Acción | macOS | Windows y Linux |
-|---|---|---|
-| Efecto siguiente / anterior / lista | ⌃N / ⌃P / ⌃E | F2 / Shift+F2 / Ctrl+F2 |
-| Paleta siguiente / anterior / lista | ⌃F / ⌃B / ⌃G | F4 / Shift+F4 / Ctrl+F4 |
-| Modo manual o automático | ⌃T | F3 |
-| Pausar o reanudar | ⌃R | F5 |
+En las tres plataformas registrar únicamente **Ctrl+E** (efectos, byte 05) y **Ctrl+G** (paletas, byte 07). Registrar las dos secuencias de `header.shortcuts` en el lector existente. Las letras sin Control siguen editando la entrada. Antes de ofrecer Command u Option documentar los bytes observados por terminal.
 
 Fuera del encabezado, en macOS mostrar ⌃X en lugar de F1 para salir del índice de ayuda o volver al menú. El lector de prompts reconoce ambas como `f1`. Registrar esa acción solo donde corresponda. Para desplazarse sin Inicio, Fin, PgUp o PgDn, mantener disponibles ↑/↓ y el filtro cuando lo haya.
 
-Al crear o editar un CLI, conservar siempre la versión y la descripción en el lanzador humano. El encabezado fijo se ve así, con dos filas reservadas entre la leyenda y los datos.
+`VIS007` y `VIS019` verifican las dos teclas, en ese orden. `VIS014` y `VIS035` comprueban dos filas por debajo de 44 columnas, una desde 44 y posición junto al nombre desde 132. Dejar una sola fila libre entre el bloque y la versión. Un aviso breve puede ocuparla sin desplazar el menú.
 
 ```text
-<animación del nombre>
-
- F2  brillo  F3  manual  F4  tokyo-night  F5  pausar
- Shift+F2  anterior  Ctrl+F2  efectos  Shift+F4  anterior  Ctrl+F4  paletas
-
+ Ctrl+E  efectos · brillo    Ctrl+G  paletas · tokyo-night   manual
 
 v2.3.0 · Publica los servicios del monorepo.
 ```
 
-- `VIS019` comprueba que los ocho atajos estén en la leyenda. F2 y F4 avanzan un efecto y una paleta respectivamente. Shift invierte el recorrido (`VIS020` para Shift+F4). Ctrl+F2 abre el modal de Efectos y Ctrl+F4 el de Paletas. Se superponen a la pregunta, centrados debajo del encabezado, sin reemplazar la lista original. Las flechas previsualizan, escribir filtra, Enter confirma y Esc restaura el estado previo sin perder el foco ni el filtro de la pregunta. Cada cambio explícito guarda efecto, modo y paleta en `launcher.json`. Esc, la vista previa, la pausa y las rotaciones automáticas no escriben. `VIS021` recorre ambos modales sin confirmar y `VIS022` comprueba el marco superpuesto.
-- `VIS014` y `VIS035` verifican la adaptación al ancho al abrir y redimensionar. Desde 132 columnas, dos columnas de atajos arriba a la derecha, pegadas al borde del nombre aunque se agrande la terminal. Una columna agrupa efecto, anterior, lista y modo. La otra agrupa paleta, anterior, lista y pausa. Debajo de 132, una fila libre tras el nombre y cuatro columnas de atajos como en el ejemplo (dos si hay menos de 80 y una si hay menos de 44). Tras el bloque completo, dos filas libres. La descripción continúa alineada si hace falta. La segunda de esas dos filas siempre queda vacía. La primera debajo del bloque queda vacía salvo al cambiar el efecto con F2 o Shift+F2. Ahí aparece temporalmente `✦ nombre del efecto` con el detalle si entra. La versión nunca se desplaza. En ventanas angostas se abrevian las acciones antes de quitar datos.
-- `VIS015` compara las teclas por celdas visibles, con el mismo texto claro, fondo, negrita y un espacio interior a cada lado. Aplicar el estilo de F2–F5 a todas las teclas de las preguntas, incluidas ↑/↓, Enter, Espacio y escribí. El perfil reconoce las acciones habituales en español. Para otras etiquetas, usar `keys` con los nombres exactos, incluyendo una tecla de referencia.
-- `VIS018` y `VIS023` comprueban los valores iniciales del encabezado fijo. Por defecto son brillo, modo manual y paleta Tokyo Night (`tokyo-night`). Para verificar elecciones explícitas, usar `--initial-mode auto`, `--initial-effect nombre` o `--initial-palette nombre` en el linter. `VIS016` prueba en vivo que los segundos restantes junto a F3 bajen en automático y desaparezcan en manual. F5 congela el contador y lo reanuda desde el valor pendiente.
+- `VIS015` compara el color, el fondo, la negrita y el espacio interior a cada lado de las teclas de ambas leyendas.
+- `VIS018` y `VIS023` comprueban los valores iniciales cuando se ven (80 a 131 columnas). Usar `--initial-mode auto`, `--initial-effect nombre` o `--initial-palette nombre` para elecciones explícitas.
+- `VIS021` y `VIS022` ejercitan cada selector y exigen márgenes laterales visibles. ↑/↓ previsualizan, Esc vuelve sin guardar, Enter aplica. Conservar pregunta, foco, filtro y borrador. Probar también un campo en edición y el regreso después de redimensionar.
 - Aplicar solo perfiles compatibles. Una CLI con otras convenciones puede usar `keys`, `pipe` o `json` sin adoptar los atajos del lanzador. Con `keys`, cada etiqueta solicitada debe aparecer (`VIS017`). Usar una captura si Ctrl+C o las teclas de navegación tienen efectos. Para contratos distintos, agregar un perfil o una prueba local reproducible con un caso válido y uno inválido. Documentar comando, entradas, códigos de salida y corrección en términos que otro modelo pueda usar sin esta conversación.
 
 El linter activa `GOLFO_LAUNCHER_READ_ONLY=1` en el proceso hijo para conservar las preferencias de los lanzadores compatibles. En otras implementaciones, usar una configuración temporal.
@@ -98,7 +86,7 @@ Sustituir la orden después de `--` por el punto de entrada real. El texto de ej
 ```bash
 PROMPTS_DEMO_AGENT=0 python3 tools/cli-audit/audit.py --json --profile checklist --step '¿A qué entorno' enter --at '¿Qué servicios' -- node skills/interactive-cli-design/scripts/prompts/node/example.mjs
 python3 tools/cli-audit/audit.py --json --profile launcher --at '¿En qué entorno' -- python3 skills/vivid-visual-output/scripts/launcher/demo.py --fast
-python3 tools/cli-audit/audit.py --json --profile keys --key F2 --key Ctrl+F2 --key Shift+F4 --key '↑/↓' --key Enter --key escribí --capture menu.ansi
+python3 tools/cli-audit/audit.py --json --profile keys --key Ctrl+E --key Ctrl+G --key '↑/↓' --key Enter --capture menu.ansi
 python3 tools/cli-audit/audit.py --json --profile checklist --capture lista.ansi
 python3 tools/cli-audit/audit.py --json --profile table --capture tabla.txt
 python3 tools/cli-audit/audit.py --json --profile pipe --columns 40 -- mi-cli --help
@@ -109,8 +97,8 @@ python3 tools/cli-audit/audit.py --json --profile agent --exit 2 -- mi-cli
 | Perfil | Qué verifica |
 |---|---|
 | `checklist` | Indicadores ◯ y ◉, puntero, guía, color, contador y alternancia real con Espacio, restauración y movimiento. Probar también una lista con filtro. |
-| `launcher` | Contrato del encabezado fijo, cambio de modo con F3, cambio de paleta con F4, cuadros sincronizados, parpadeo por borrado, pausa con F5 y conservación de la pregunta. Usar al menos 80 columnas. |
-| `keys` | Compara todas las apariciones de las etiquetas dadas con `--key` sin enviar F2–F5. |
+| `launcher` | Controles, selectores, separación y redibujo del encabezado. |
+| `keys` | Compara todas las apariciones de las etiquetas dadas con `--key` sin enviar teclas. |
 | `prompt256` | La pregunta sigue visible en terminal de 256 colores. |
 | `no-color` | Pregunta visible y sin ANSI con NO_COLOR. |
 | `agent`, `ci`, `dumb` | Ejecución con PTY, salida plana, plazo y código de salida esperado. |

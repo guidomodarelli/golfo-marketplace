@@ -1,6 +1,6 @@
 /**
  * Encabezado fijo: el lanzador queda arriba, animado durante toda la corrida, y el resto de la salida hace scroll
- * debajo (región de scroll `ESC [ top ; bottom r`). F2 pasa al efecto siguiente y Shift+F2 al anterior; la elección
+ * debajo (región de scroll `ESC [ top ; bottom r`). Ctrl+E abre efectos y Ctrl+G paletas; la elección
  * queda en la configuración del usuario y la próxima corrida arranca con ella.
  *
  * El encabezado también es dueño de lo que se ve debajo: `print(text)` deja líneas fijas y `live(lines)` el bloque
@@ -8,7 +8,7 @@
  * limpia la pantalla, se vuelve a medir (también más grande) y reescribe las últimas líneas y el bloque vivo, en vez
  * de dejar los restos que la terminal reacomoda al partir o unir filas.
  *
- * Cuándo usarlo y qué no hacer: references/launcher.md («Encabezado fijo y F2»).
+ * Cuándo usarlo y qué no hacer: references/launcher.md («Encabezado fijo y Ctrl+E»).
  */
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -16,7 +16,6 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LAUNCHER_EFFECTS, createCanvas, RESET, createAnimation, fittingCanvas, foreground, physicalRows, visibleWidth } from './effects.mjs';
 import { createPicker, HEADER_KEYS, modal } from './picker.mjs';
-import { headerLabel, CTRL_F2_KEYS, CTRL_F4_KEYS, SHIFT_F4_KEYS, F2_KEYS, F3_KEYS, F4_KEYS, F5_KEYS, SHIFT_F2_KEYS } from './keyboard.mjs';
 
 /** Filas que tienen que quedar libres para los pasos; si no, no se fija el encabezado. */
 export const MINIMUM_SCROLL_ROWS = 8;
@@ -157,7 +156,7 @@ const SEQUENCES = {
 };
 
 /**
- * Archivo de configuración del usuario para el efecto elegido con F2: `%APPDATA%` en Windows,
+ * Archivo de configuración del usuario para el efecto elegido con Ctrl+E: `%APPDATA%` en Windows,
  * `~/Library/Application Support` en macOS y `$XDG_CONFIG_HOME` (o `~/.config`) en Linux. `overrideDirectory`
  * (por ejemplo, de una variable de entorno del CLI) la reemplaza, y la usan los tests.
  */
@@ -201,7 +200,7 @@ export function saveEffect(configFile, effectName, settings = {}) {
 }
 
 /**
- * Elige el efecto de la corrida: el del flag (`--launcher-effect`), si no el que guardó el usuario con F2, y si no
+ * Elige el efecto de la corrida: el del flag (`--launcher-effect`), si no el que guardó el usuario con Ctrl+E, y si no
  * el del proyecto (el que se eligió en la galería).
  */
 export function resolveEffect({ requested, configFile, projectEffect, effects = LAUNCHER_EFFECTS, onWarning }) {
@@ -266,28 +265,14 @@ export function createPinnedHeader({
 
   /** La leyenda cambia sin mover las filas reservadas al texto ni a la pregunta. */
   function controls(columns) {
-    const remaining = state.paused ? state.remaining : state.nextRotation - now();
-    const seconds = Math.max(1, Math.ceil(remaining / 1000));
-    const mode = state.automatic ? `auto ${seconds}s` : 'manual';
-    const motion = state.paused ? 'reanudar' : 'pausar';
-    const primary = [['F2', state.effectName], ['F3', mode], ['F4', PALETTE_NAMES[state.palette]], ['F5', motion]];
-    const pairs = [...primary, ...HEADER_KEYS];
-    const side = columns >= SIDE_THRESHOLD;
-    const groups = side ? [[0, 2], [4, 6], [5, 7], [1, 3]]
-      : columns >= FOUR_COLUMNS ? [[0, 1, 2, 3], [4, 5, 6, 7]]
-      : columns >= TWO_COLUMNS ? [[0, 1], [2, 3], [4, 5], [6, 7]] : pairs.map((_, index) => [index]);
-    const available = side ? SIDE_WIDTH - 2 : columns;
-    const widths = groups[0].length === 4 ? [20, 18, 21, 18] : groups[0].map(() => 21);
-    const gap = Math.max(1, Math.floor((available - widths.reduce((sum, width) => sum + width, 0)) / Math.max(1, widths.length - 1)));
-    return groups.map((group) => group.map((index, position) => {
-      const [key, action] = pairs[index];
-      const label = index === 1 ? accent(action) : muted(action);
-      const cell = chip(headerLabel(key)) + ' ' + label;
-      return cell + ' '.repeat(Math.max(0, widths[position] - visibleWidth(cell)));
-    }).join(' '.repeat(gap)).trimEnd());
+    const values = [state.effectName, PALETTE_NAMES[state.palette]];
+    const cells = HEADER_KEYS.map(([key, label], index) =>
+      chip(key) + ' ' + muted(label + (columns >= FOUR_COLUMNS && columns < SIDE_THRESHOLD ? ' · ' + values[index] : '')));
+    if (columns < TWO_COLUMNS) return cells;
+    const mode = state.automatic ? 'auto' : 'manual';
+    return [cells.join('   ') + (columns >= FOUR_COLUMNS && columns < SIDE_THRESHOLD ? '   ' + accent(mode) : '')];
   }
 
-  /** Partir por palabras y, para tokens largos, por puntos de código antes del borde. */
   function metadata(columns) {
     const prefix = `v${version} · `;
     const width = columns - visibleWidth(prefix);
@@ -316,7 +301,7 @@ export function createPinnedHeader({
         lines[row] = left + ' '.repeat(Math.max(0, state.legendColumn - visibleWidth(left))) + text;
       }
     } else lines.push('', ...legend);
-    return ['', ...lines, notice, '', ...state.metadata, ''].map((line) => line.replace(/ +$/, ''));
+    return ['', ...lines, notice, ...state.metadata, ''].map((line) => line.replace(/ +$/, ''));
   }
 
   // Sobrescribir primero evita un destello incluso si la terminal ignora DEC 2026.
@@ -703,7 +688,7 @@ export function createPinnedHeader({
   }
 
   // El lector de prompts puede compartir la superficie sin importar este módulo.
-  handlePickerKey.surface = { live, print };
+  handlePickerKey.surface = { live, print, get rows() { return state.pinned ? state.rows : 0; } };
   return {
     pin,
     unpin,
@@ -725,14 +710,8 @@ export function createPinnedHeader({
     },
     /** Para registrar en la sesión de teclado: `keyboard.addShortcuts(keys, action)` por cada par. */
     shortcuts: [
-      { keys: F5_KEYS, action: togglePause },
-      { keys: F3_KEYS, action: toggleMode },
-      { keys: CTRL_F2_KEYS, action: () => openPicker(false) },
-      { keys: CTRL_F4_KEYS, action: () => openPicker(true) },
-      { keys: SHIFT_F4_KEYS, action: () => changeVariant(0, true, false, -1) },
-      { keys: F4_KEYS, action: () => changeVariant(0, true, false) },
-      { keys: F2_KEYS, action: () => switchEffect(1) },
-      { keys: SHIFT_F2_KEYS, action: () => switchEffect(-1) },
+      { keys: ['\x05'], action: () => openPicker(false) },
+      { keys: ['\x07'], action: () => openPicker(true) },
     ],
   };
 }

@@ -1,14 +1,13 @@
 """Selector temporal del encabezado. Usa el mismo lector que la pregunta abierta."""
 
-PAGE_SIZE = 8
 MODAL_WIDTH = 56
 NAVIGATION = {
     "\x1b[A": "up", "\x1bOA": "up", "\x1b[B": "down", "\x1bOB": "down",
     "\x1b[5~": "pageUp", "\x1b[6~": "pageDown", "\x1b[H": "home", "\x1b[F": "end",
     "\x1b": "escape", "\r": "enter", "\n": "enter", "\x7f": "backspace", "\b": "backspace",
 }
-HEADER_KEYS = (("Shift+F2", "anterior"), ("Ctrl+F2", "efectos"), ("Shift+F4", "anterior"), ("Ctrl+F4", "paletas"))
-PICKER_KEYS = (("↑/↓", "mover"), ("escribí", "filtrar"), ("Enter", "elegir"), ("Esc", "volver"))
+HEADER_KEYS = [['Ctrl+E', 'efectos'], ['Ctrl+G', 'paletas']]
+PICKER_KEYS = (("↑/↓", "mover"), ("Enter", "elegir"), ("Esc", "volver"))
 
 
 def key_rows(pairs, columns, chip, muted):
@@ -32,7 +31,7 @@ class Picker:
         self.title = title
         self.options = self.matches = options
         self.index = options.index(selected)
-        self.page = PAGE_SIZE
+        self.page = 1
         self.query = ""
 
     @property
@@ -66,7 +65,7 @@ class Picker:
 
     def lines(self, columns, available, chip, muted, accent):
         legend = key_rows(PICKER_KEYS, columns - 1, chip, muted)
-        self.page = max(1, min(PAGE_SIZE, available - len(legend) - 3))
+        self.page = max(1, min(len(self.options), available - len(legend) - 3))
         first = max(0, min(self.index - self.page // 2, len(self.matches) - self.page))
         label = f"{self.title} {self.index + 1 if self.matches else 0}/{len(self.matches)}"
         if self.query:
@@ -81,12 +80,12 @@ class Picker:
 
 def modal(menu, columns, rows, header_rows, chip, muted, accent, visible_width, move_to):
     """Superpone la caja centrada en la zona de scroll sin desplazar la pregunta."""
-    width = min(MODAL_WIDTH, columns - 2)
+    width = min(MODAL_WIDTH, columns - 4, max(24, columns * 2 // 3))
     available = rows - header_rows
     if not menu or width < 24 or available < 8:
         return ""
     inner = width - 4
-    lines = menu.lines(inner, available - 2, chip, muted, accent)
+    lines = menu.lines(inner, max(6, available * 3 // 4 - 2), chip, muted, accent)
     border = "─" * (width - 2)
     side = accent("│")
     body = [f"{side} {line}{' ' * max(0, inner - visible_width(line))} {side}" for line in lines]

@@ -1,5 +1,5 @@
 """Encabezado fijo: el lanzador queda arriba, animado durante toda la corrida, y el resto de la salida hace scroll
-debajo (región de scroll `ESC [ top ; bottom r`). F2 pasa al efecto siguiente y Shift+F2 al anterior; la elección
+debajo (región de scroll `ESC [ top ; bottom r`). Ctrl+E abre efectos y Ctrl+G paletas; la elección
 queda en la configuración del usuario y la próxima corrida arranca con ella.
 
 Versión de Python de `pinned-header.mjs`, con el mismo contrato, las mismas secuencias y el mismo archivo de
@@ -8,7 +8,7 @@ de plataforma, sin efecto visible: Python no tiene evento `resize`, así que el 
 en cada cuadro y llama a `on_resize` si cambió; y como la animación corre en un hilo, toda la salida del script pasa
 por `header.write` mientras el encabezado está fijo, para que dos escrituras no se mezclen.
 
-Cuándo usarlo y qué no hacer: references/launcher.md («Encabezado fijo y F2»).
+Cuándo usarlo y qué no hacer: references/launcher.md («Encabezado fijo y Ctrl+E»).
 """
 
 import json
@@ -24,7 +24,6 @@ from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 from effects import Canvas, DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LAUNCHER_EFFECTS, create_canvas, RESET, create_animation, fitting_canvas, foreground, physical_rows, visible_width
 from console import is_terminal
 from picker import HEADER_KEYS, Picker, modal
-from keyboard import header_label, CTRL_F2_KEYS, CTRL_F4_KEYS, SHIFT_F4_KEYS, F2_KEYS, F3_KEYS, F4_KEYS, F5_KEYS, SHIFT_F2_KEYS
 
 # Filas que tienen que quedar libres para los pasos; si no, no se fija el encabezado.
 MINIMUM_SCROLL_ROWS = 8
@@ -225,7 +224,7 @@ def can_pin_header(stream=None, env: Mapping[str, str] = os.environ) -> bool:
 
 def launcher_config_file(tool_name: str, override_directory: Optional[str] = None, platform: str = sys.platform,
                          env: Mapping[str, str] = os.environ) -> str:
-    """Archivo de configuración del usuario para el efecto elegido con F2: `%APPDATA%` en Windows,
+    """Archivo de configuración del usuario para el efecto elegido con Ctrl+E: `%APPDATA%` en Windows,
     `~/Library/Application Support` en macOS y `$XDG_CONFIG_HOME` (o `~/.config`) en Linux. `override_directory`
     (por ejemplo, de una variable de entorno del CLI) la reemplaza, y la usan los tests."""
     if override_directory:
@@ -287,7 +286,7 @@ def save_effect(config_file: str, effect_name: str, **settings) -> None:
 
 def resolve_effect(config_file: str, project_effect: str, requested: Optional[str] = None,
                    effects: Sequence[str] = LAUNCHER_EFFECTS, on_warning: Callable[[str], None] = lambda message: None) -> str:
-    """Elige el efecto de la corrida: el del flag (`--launcher-effect`), si no el que guardó el usuario con F2, y si
+    """Elige el efecto de la corrida: el del flag (`--launcher-effect`), si no el que guardó el usuario con Ctrl+E, y si
     no el del proyecto (el que se eligió en la galería)."""
     if requested:
         if requested not in effects:
@@ -414,14 +413,8 @@ class PinnedHeader:
         self._thread: Optional[threading.Thread] = None
         self._picker = None
         self.shortcuts = [
-            {"keys": CTRL_F2_KEYS, "action": lambda key=None: self._open_picker(False)},
-            {"keys": CTRL_F4_KEYS, "action": lambda key=None: self._open_picker(True)},
-            {"keys": SHIFT_F4_KEYS, "action": lambda key=None: self._change_variant(0, True, False, -1)},
-            {"keys": F5_KEYS, "action": lambda key=None: self.toggle_pause()},
-            {"keys": F3_KEYS, "action": lambda key=None: self.toggle_mode()},
-            {"keys": F4_KEYS, "action": lambda key=None: self._change_variant(0, True, False)},
-            {"keys": F2_KEYS, "action": lambda key=None: self.switch_effect(1)},
-            {"keys": SHIFT_F2_KEYS, "action": lambda key=None: self.switch_effect(-1)},
+            {"keys": ("\x05",), "action": lambda key=None: self._open_picker(False)},
+            {"keys": ("\x07",), "action": lambda key=None: self._open_picker(True)},
         ]
 
     # ── Pintura ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -451,35 +444,14 @@ class PinnedHeader:
         return self._rows
 
     def _controls(self, columns: int) -> List[str]:
-        """El tiempo restante comparte el reloj de rotación y se congela con F5."""
-        remaining = self._remaining if self._paused else self._next_rotation - self.now()
-        seconds = max(1, math.ceil(remaining / 1000))
-        mode = f"auto {seconds}s" if self._automatic else "manual"
-        motion = "reanudar" if self._paused else "pausar"
-        palette = PALETTE_NAMES[self._palette]
-        pairs = (("F2", self._effect_name), ("F3", mode), ("F4", palette), ("F5", motion), *HEADER_KEYS)
-        if columns >= SIDE_THRESHOLD:
-            groups = ((0, 2), (4, 6), (5, 7), (1, 3))
-        elif columns >= FOUR_COLUMNS:
-            groups = ((0, 1, 2, 3), (4, 5, 6, 7))
-        elif columns >= TWO_COLUMNS:
-            groups = ((0, 1), (2, 3), (4, 5), (6, 7))
-        else:
-            groups = tuple((index,) for index in range(len(pairs)))
-        available = SIDE_WIDTH - 2 if columns >= SIDE_THRESHOLD else columns
-        widths = (20, 18, 21, 18) if len(groups[0]) == 4 else (21,) * len(groups[0])
-        gap = max(1, (available - sum(widths)) // max(1, len(widths) - 1))
-        output = []
-        for group in groups:
-            cells = []
-            for index, width in zip(group, widths):
-                key, action = pairs[index]
-                key = header_label(key)
-                label = self._accent(action) if index == 1 else self._muted(action)
-                cell = self._chip(key) + " " + label
-                cells.append(cell + " " * max(0, width - visible_width(cell)))
-            output.append((" " * gap).join(cells).rstrip())
-        return output
+        detailed = FOUR_COLUMNS <= columns < SIDE_THRESHOLD
+        values = (self._effect_name, PALETTE_NAMES[self._palette])
+        cells = [self._chip(key) + " " + self._muted(label + (" · " + value if detailed else ""))
+                 for (key, label), value in zip(HEADER_KEYS, values)]
+        if columns < TWO_COLUMNS:
+            return cells
+        mode = "auto" if self._automatic else "manual"
+        return ["   ".join(cells) + ("   " + self._accent(mode) if detailed else "")]
 
     def _metadata_lines(self, columns: int) -> List[str]:
         """Reserva filas para toda la descripción, incluso si contiene una palabra larga."""
@@ -513,7 +485,7 @@ class PinnedHeader:
                 lines[row] += " " * max(0, self._legend_column - visible_width(lines[row])) + text
         else:
             lines.extend(["", *legend])
-        return [line.rstrip(" ") for line in ["", *lines, message, "", *self._metadata, ""]]
+        return [line.rstrip(" ") for line in ["", *lines, message, *self._metadata, ""]]
 
     def _paint_row(self, index: int, line: str) -> str:
         tail = f"{ESCAPE}K" if visible_width(line) < (self.stream.columns or MAXIMUM_META_COLUMNS) else ""

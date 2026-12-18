@@ -1,14 +1,13 @@
 /** Selector temporal del encabezado. El único lector le presta las teclas hasta Enter o Esc. */
-const PAGE_SIZE = 8;
 const MODAL_WIDTH = 56;
 
 /** Dibuja sobre la pregunta con coordenadas absolutas sin alterar el cursor del lector. */
 export function modal(menu, columns, rows, headerRows, { chip, muted, accent, visibleWidth, moveTo }) {
-  const width = Math.min(MODAL_WIDTH, columns - 2);
+  const width = Math.min(MODAL_WIDTH, columns - 4, Math.max(24, Math.floor(columns * 2 / 3)));
   const available = rows - headerRows;
   if (!menu || width < 24 || available < 8) return '';
   const inner = width - 4;
-  const lines = menu.lines(inner, available - 2, chip, muted, accent);
+  const lines = menu.lines(inner, Math.max(6, Math.floor(available * 3 / 4) - 2), chip, muted, accent);
   const border = '─'.repeat(width - 2);
   const side = accent('│');
   const box = [accent(`╭${border}╮`), ...lines.map((line) =>
@@ -39,15 +38,15 @@ export function keyRows(pairs, columns, chip, muted) {
   return rows;
 }
 
-export const HEADER_KEYS = [['Shift+F2', 'anterior'], ['Ctrl+F2', 'efectos'], ['Shift+F4', 'anterior'], ['Ctrl+F4', 'paletas']];
-const PICKER_KEYS = [['↑/↓', 'mover'], ['escribí', 'filtrar'], ['Enter', 'elegir'], ['Esc', 'volver']];
+export const HEADER_KEYS = [['Ctrl+E', 'efectos'], ['Ctrl+G', 'paletas']];
+const PICKER_KEYS = [['↑/↓', 'mover'], ['Enter', 'elegir'], ['Esc', 'volver']];
 
 /** El filtro y el foco pertenecen al selector, nunca a la pregunta que quedó detrás. */
 export function createPicker(title, options, selected) {
   let query = '';
   let matches = options;
   let index = options.indexOf(selected);
-  let page = PAGE_SIZE;
+  let page = 1;
   return {
     get selected() { return matches[index]; },
     input(sequence) {
@@ -70,7 +69,7 @@ export function createPicker(title, options, selected) {
     },
     lines(columns, available, chip, muted, accent) {
       const legend = keyRows(PICKER_KEYS, columns - 1, chip, muted);
-      page = Math.max(1, Math.min(PAGE_SIZE, available - legend.length - 3));
+      page = Math.max(1, Math.min(options.length, available - legend.length - 3));
       const first = Math.max(0, Math.min(index - Math.floor(page / 2), matches.length - page));
       const label = `${title} ${matches.length ? index + 1 : 0}/${matches.length}${query ? ' · ' + query : ''}`;
       const items = matches.slice(first, first + page).map((name, offset) => first + offset === index ? accent(`❯ ${name}`) : `  ${name}`);

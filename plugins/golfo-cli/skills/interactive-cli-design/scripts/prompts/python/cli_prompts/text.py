@@ -74,3 +74,31 @@ def truncate_to_width(text: str, width: int) -> str:
             painted = True
         position = match.end()
     return result
+
+
+def physical_lines(text, width):
+    """Ajusta por grafemas y conserva todos los datos y los saltos explícitos."""
+    lines = [""]
+    used = 0
+    for glyph in _graphemes(strip_ansi(text)):
+        cells = grapheme_width(glyph)
+        if glyph == "\n" or (used and used + cells > width):
+            lines.append("")
+            used = 0
+        if glyph != "\n":
+            lines[-1] += glyph
+            used += cells
+    return lines
+
+
+def cell_slice(text, start, end):
+    """Recorta el fondo del panel sin partir glifos que cruzan sus bordes."""
+    result = ""
+    column = 0
+    for glyph in _graphemes(strip_ansi(text)):
+        following = column + grapheme_width(glyph)
+        overlap = min(end, following) - max(start, column)
+        if overlap > 0:
+            result += glyph if start <= column and following <= end else " " * overlap
+        column = following
+    return result

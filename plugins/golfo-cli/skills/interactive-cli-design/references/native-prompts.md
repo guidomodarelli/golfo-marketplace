@@ -30,7 +30,7 @@ import { createPromptSession, PromptUnavailableError } from './prompts/index.mjs
 const session = createPromptSession({
   toolName: 'release',                 // decide RELEASE_AGENT
   noInput: values['no-input'],
-  shortcuts: [{ keys: ['f2'], legend: ['F2', 'encabezado'], action: (current) => switchHeader(current) }],
+  shortcuts: [{ keys: ['ctrl+e'], action: (current) => openEffects(current) }],
   onInterrupt: () => (createdIds.length ? `Cancelado. Quedó creado: ${createdIds.join(', ')}` : undefined),
 });
 if (!session.canPrompt && missingFlags.length) {
@@ -58,7 +58,7 @@ try {
 from cli_prompts import Choice, Other, PromptSession, PromptUnavailableError, Shortcut
 
 session = PromptSession(tool_name="release", no_input=args.no_input,
-                        shortcuts=[Shortcut(("f2",), switch_header, ("F2", "encabezado"))])
+                        shortcuts=[Shortcut(("ctrl+e",), open_effects)])
 if not session.can_prompt and missing_flags:
     fail(f"faltan {', '.join(missing_flags)} y no puedo preguntar ({session.blocker_description}).")  # exit 2
 with session:  # Ctrl+C → 130, SIGTERM → 143, y la terminal restaurada en toda salida
@@ -87,6 +87,15 @@ Cada fila se copia tal cual dentro del `try`/`finally` (Node) o el `with session
 | Atajo global | `createPromptSession({ toolName, shortcuts: [{ keys: ['f2'], legend: ['F2', 'tema'], action: nextTheme }] })` | `PromptSession(tool_name, shortcuts=[Shortcut(("f2",), next_theme, ("F2", "tema"))])` |
 
 `validate` devuelve el error o nada y comparte la validación del flag. `flag` identifica el dato faltante. Usá `icon` para el emoji de cada opción.
+
+## Captura y revisión
+
+- Agrupar el menú principal largo por recurso («¿Qué sección querés abrir?»). Enfocar la primera acción al entrar. Usar nombres de acciones legibles. En el catálogo técnico ordenar GET, PATCH, POST, PUT y DELETE, anteponiendo el método si identifica la operación.
+- `session.capture(step)` llama a `step(respuestas)` por cada pregunta. En Node esperar la promesa. Elegir la siguiente pregunta según las respuestas vigentes, incluso en ramas anidadas. Terminar devolviendo `None` o `undefined`. Ejecutar fuera de la captura. Ver los ejemplos ejecutables en `scripts/prompts/tests/flow.py` y `flow.mjs`.
+- Ctrl+K reabre el paso anterior y descarta desde esa respuesta. Ctrl+L vuelve al inicio sin borrar preferencias. Ofrecer Volver atrás y Volver al menú principal en ese orden, sin destinos duplicados. En plano aceptar `:atras` y `:menu` y conservar lo impreso. Al iniciar una escritura retirar comandos y atajos.
+- En `text` usar `local=True` o `local: true` con `validate` solo para validación pura. Mostrar el formato en `placeholder` y el error junto al campo mientras escribe. Conservar cursor, texto y respuestas previas. Validar rutas, archivos o red al aceptar. Mostrar el valor aceptado (ID, correo, fecha o código). Usar `secret` para credenciales y ocultarlas también en los errores.
+- En `select` pasar `details` como mapa de valor a texto para plan, contrato, requisitos, ayuda, historial o predeterminados. Enter abre una consulta, ↑/↓ y PgUp/PgDn recorren todas las filas. Enter o Esc vuelven al mismo filtro y foco. En plano imprimir todo. `transient` evita fijar una decisión auxiliar. Una consulta nunca ejecuta ni confirma.
+- Para datos persistentes seguir [Predeterminados por operación](flags-and-config.md#predeterminados-por-operación). Para peticiones seguir [Antes del primer efecto](remote-actions.md#antes-del-primer-efecto).
 
 ### Qué garantizan
 
@@ -131,7 +140,7 @@ Flechas solo si se puede preguntar y hay color (sin `NO_COLOR`, `TERM` distinto 
 
 ### Ventana de opciones
 
-Una lista más alta que la terminal rompe el redibujo: las filas de arriba salen de la pantalla y el menú queda repetido. Por eso se muestra una ventana de a lo sumo 8 opciones que sigue al resaltado:
+Mostrar toda la lista cuando cabe. Si desborda, desplazar la ventana con el foco.
 
 ```text
 ? ¿Qué servicios publico? · 1 marcada
@@ -141,20 +150,20 @@ Una lista más alta que la terminal rompe el redibujo: las filas de arriba salen
   ◯ search         índices de búsqueda
   ↓ 5 más
 
- ↑/↓  mover ·  Espacio  marcar ·  Enter  confirmar ·  escribí  filtrar
+ ↑/↓  mover    Espacio  marcar    Enter  confirmar
 ```
 
 - **Selección múltiple** con ◯ libre y ◉ marcada, y un puntero independiente para el foco. Al recorrer la lista con Inicio, Fin, PgUp o PgDn se conservan las marcas. En listas largas, mostrar posición y total. Al limpiar el filtro conservar el resultado enfocado o, sin resultados, la posición previa.
 - **El resaltado queda en el medio** mientras se puede, y la ventana se pega al principio o al final en los bordes.
 - **`↑ N más` y `↓ N más` van en su propia fila**, atenuados, solo si hay opciones de ese lado, y cuentan en las filas que el redibujo sube.
-- **El tope sale del alto de la terminal:** `min(8, filas - filas fijas)`, con las filas de la pregunta, las flechas, la leyenda y lo reservado arriba. Si no entran ni 3 opciones (o la lista entera, si es más corta), `windowSize` da `0` y la pregunta va como menú numerado, que se imprime una vez y no se redibuja: así el scroll de la terminal no lo rompe. Con 15 opciones y ventana de 8: en 0 se dibujan 0 a 7, en 6 se dibujan 2 a 9 y en 14 se dibujan 7 a 14.
+- Restar del alto físico el encabezado fijo actual, la pregunta, los errores, la leyenda y los separadores. Medir cada opción envuelta por celdas. Reservar indicadores solo al paginar. Recalcular al cambiar tamaño o filtro. Si no entran tres opciones o la lista corta completa, imprimir el menú numerado.
 - **En el menú numerado no hay ventana:** se listan todas.
 
 ### Leyenda de teclas
 
-- **Cómo se ve** (chip de la tecla, acción atenuada, `·` entre pares, forma sin color `[Espacio] marcar`) lo define `vivid-visual-output` (`references/terminal.md`, «Bloques que se reutilizan», fila «Leyenda de teclas»).
+- **Cómo se ve** (chip de la tecla, acción atenuada, columnas alineadas, forma sin color `[Espacio] marcar`) lo define `vivid-visual-output` (`references/terminal.md`, «Bloques que se reutilizan», fila «Leyenda de teclas»).
 - **Va debajo de la lista**, en su renglón y con uno en blanco antes, y cuenta en las filas que el redibujo sube.
-- **Solo lo que vale ahora:** `Espacio marcar` solo en un multiselect; `escribí filtrar` sin filtro y `Backspace borrar · Esc limpiar` con filtro; en un input, `Backspace borrar · Esc vaciar` solo con algo escrito; en «Otro…» vacío, `Esc volver a la lista`. Los atajos globales van al final (`F2 acento`), salvo el que cambia el encabezado: ese se anuncia debajo del encabezado, nunca en la leyenda de abajo.
+- Mostrar Espacio solo para marcar y Backspace y Esc cuando haya algo que borrar o limpiar. Conservar la búsqueda por escritura sin anunciar «Filtrar».
 - **El contador va en el encabezado** (`· 2 marcadas`), no en la leyenda.
 - **En una terminal angosta se parte por pares**, nunca dentro de uno, y un renglón nuevo no empieza con el separador.
 - **Se borra al responder.** Bajo un agente no hay leyenda, porque no hay prompt.
@@ -178,7 +187,7 @@ Cuando la lista sugiere valores pero cualquier otro también vale (una etiqueta,
 
 ### Confirm, input y secreto
 
-- **Confirm:** acepta `s`, `si`, `sí`, `y`, `yes` / `n`, `no`; el default va en mayúscula (`[S/n]` o `[s/N]`) y Enter lo elige. Otra respuesta dice «Respondé s o n.» y repite: tomarla como «no» confunde a quien tipeó mal.
+- **Confirmación.** Mostrar el efecto antes de preguntar. Sí y No con iconos en una fila, ←/→ mueven el foco, Enter lo acepta y S/N contestan directamente. En plano indicar el valor inicial en mayúscula. Usar `destructive` para borrados, revocaciones y reemplazos que quitan datos (No), Sí para el resto. `transient` retira ambos resultados de decisiones auxiliares.
 - **Input:** la validación es la misma función que la del flag; el error va debajo del campo sin cerrarlo.
 - **Secreto:** se lee con el mismo lector, sin eco, y se resume como `••••••`, sin mostrar su largo en la línea final ni en el comando equivalente.
 - **Confirmación escribiendo el nombre:** para una acción grave; el error dice qué escribir (`No coincide: escribí «billing».`).
@@ -189,15 +198,15 @@ Sin color (o donde no se puede redibujar) no se borran líneas: las opciones van
 
 ## Teclas globales: una sola sesión de teclado
 
-En macOS usar los equivalentes con Control del [contrato del encabezado fijo](../../../tools/cli-audit/README.md#contrato-del-encabezado-fijo), sin capturar letras sueltas. En el índice de ayuda y sus subpantallas, registrar `f1` y mostrar ⌃X en macOS. Con encabezado fijo, registrar todos los pares de `header.shortcuts` en el único lector. En Node, pasar sus secuencias a `shortcuts` de la sesión y `interceptKey: header.handlePickerKey` junto con `surface: header`. En Python, pasar `intercept_key=header.handle_picker_key, surface=header` para que los selectores de Ctrl+F2 y Ctrl+F4 conserven el filtro y el foco de la pregunta. En Python, adaptar cada diccionario con `Shortcut((*item["keys"], describe_key(item["keys"][0]).name), item["action"])`. El nombre normalizado también funciona con los códigos de `msvcrt` en Windows. Si ya se usa el lector del lanzador, seguir la demo de `vivid-visual-output` (plugin `golfo-engineering`, `references/launcher.md`), sin abrir otra sesión. F2, F3, F4 y F5 actúan arriba incluso dentro de un filtro. Verificar que una tecla partida entre lecturas conserve texto, selección y foco. Los prompts sobrescriben cada fila antes de borrar el sobrante para evitar parpadeos.
+Usar los dos selectores del [contrato del encabezado fijo](../../../tools/cli-audit/README.md#contrato-del-encabezado-fijo), sin capturar letras sueltas. En el índice de ayuda y sus subpantallas, registrar `f1` y mostrar ⌃X en macOS. Con encabezado fijo, registrar todos los pares de `header.shortcuts` en el único lector. En Node, pasar sus secuencias a `shortcuts` de la sesión y `interceptKey: header.handlePickerKey` junto con `surface: header`. En Python, pasar `intercept_key=header.handle_picker_key, surface=header` para que los selectores de Ctrl+E y Ctrl+G conserven el filtro y el foco de la pregunta. En Python, adaptar cada diccionario con `Shortcut((*item["keys"], describe_key(item["keys"][0]).name), item["action"])`. El nombre normalizado también funciona con los códigos de `msvcrt` en Windows. Si ya se usa el lector del lanzador, seguir la demo de `vivid-visual-output` (plugin `golfo-engineering`, `references/launcher.md`), sin abrir otra sesión. Ctrl+E y Ctrl+G actúan arriba incluso dentro de un filtro. Verificar que una tecla partida entre lecturas conserve texto, selección y foco. Los prompts sobrescriben cada fila antes de borrar el sobrante para evitar parpadeos.
 
-Un atajo que vale en todo el script (F2 para cambiar el encabezado, `?` para la ayuda) necesita que el teclado se lea siempre, también mientras corre un paso o se responde una pregunta:
+Un atajo que vale en todo el script (Ctrl+E para abrir efectos, `?` para la ayuda) necesita que el teclado se lea siempre, también mientras corre un paso o se responde una pregunta:
 
 - **Se entra en modo crudo una vez**, al arrancar, y se sale una vez, al terminar o en la limpieza del corte. Ninguna pregunta lo apaga y vuelve a prender.
 - **Un solo lector reparte las teclas:** Ctrl+C corta, los atajos van a su acción y el resto a la pregunta abierta; sin pregunta abierta se descartan.
 - **Las preguntas son estados que reciben teclas**, no llamadas a `input()` o a `readline`. Así el atajo anda en medio de una pregunta y la pregunta se redibuja después.
 - **El atajo no ensucia la pregunta:** si dibuja en otra zona, guarda y restaura el cursor (`ESC 7` / `ESC 8`).
-- **Se anuncia en la zona sobre la que actúa:** los atajos del encabezado (F2–F5), en su propia fila según el [contrato del encabezado fijo](../../../tools/cli-audit/README.md#contrato-del-encabezado-fijo) y nunca en la leyenda de las preguntas; otro atajo global (`?` ayuda, F2 acento sin encabezado), al final de la leyenda de cada pregunta.
+- **Se anuncia en la zona sobre la que actúa:** los atajos del encabezado (Ctrl+E y Ctrl+G), en su propia fila según el [contrato del encabezado fijo](../../../tools/cli-audit/README.md#contrato-del-encabezado-fijo) y nunca en la leyenda de las preguntas; otro atajo global (`?` ayuda, F2 acento sin encabezado), al final de la leyenda de cada pregunta.
 
 **Por qué no alternar modos (Node en Windows).** Apagar el modo crudo, preguntar con `readline` y volver a prenderlo deja a stdin sin entregar teclas después de la pregunta: `isRaw` y `readableFlowing` dicen que todo está bien, pero no llega ningún `data`. Reproducido en una ConPTY con Node 24 y un script mínimo: la tecla llega si el script nunca apagó el modo crudo, o si lo apagó pero leyó sin `readline`; con el ciclo completo no llega. Los módulos de Node siguen esta regla (`keyboard.mjs`) y juntan una secuencia partida entre dos lecturas (F2 llega como `O` + `Q`) antes de despacharla, con una espera corta para el Esc solo (`createKeyDecoder`); en Python, `keyboard.py` usa un solo hilo lector para toda la corrida.
 
@@ -205,7 +214,7 @@ Un atajo que vale en todo el script (F2 para cambiar el encabezado, `?` para la 
 
 Los módulos ya las resuelven; quedan como contrato para revisar un cambio o escribir el equivalente en otro lenguaje.
 
-- **Una opción más ancha que la terminal rompe el redibujo:** cortar cada fila a `columnas - 1`, midiendo sin escapes y con el ancho de cada grapheme (un emoji ocupa 2). Evitar el selector U+FE0F, que algunas terminales dibujan con otro ancho.
+- Envolver por grafemas dentro de `columnas - 1`. Contar también los saltos explícitos y limpiar las filas sobrantes antes de restaurar el contenido.
 - **Esc solo:** sin un timeout corto, el lector espera para siempre el resto de una secuencia que nunca llega.
 - **Varias teclas en una lectura:** Abajo y Enter llegan como `"\x1b[B\r"`; un texto pegado con Enter trae el salto. Separar una tecla por vez, y guardar lo que quedó cortado para la lectura siguiente.
 - **Teclas perdidas o con eco (POSIX):** `tty.setcbreak` usa `TCSAFLUSH` por default y tira lo ya tecleado: pasarle `termios.TCSANOW` y entrar una sola vez.

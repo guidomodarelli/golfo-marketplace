@@ -13,7 +13,7 @@ from tables import fixed_table
 from choices import choices
 from controls import CONTROL_PROFILES, inspect_control
 from pty_harness import KEYS, PTY_UNAVAILABLE_REASON, PtyProcess, ScreenEmulator, strip_ansi
-from rules import MAC_LABELS, BEGIN, BOX, RULES, Report, checklist, custom_keys, focused, launcher, machine, plain, preserved_marks, terminal, toggled
+from rules import BEGIN, BOX, RULES, Report, checklist, custom_keys, focused, launcher, machine, plain, preserved_marks, terminal, toggled
 
 INTERACTIVE_PROFILES = ("checklist", "launcher", "prompt256", "no-color", "keys", "choices", "menu", "rating", *CONTROL_PROFILES)
 PROFILES = (*INTERACTIVE_PROFILES, "table", "pipe", "json", "ci", "dumb", "agent")
@@ -116,63 +116,25 @@ def inspect_header(report, process, prompt, initial_mode, expected_effect, expec
     raw = process.raw
     current = ScreenEmulator(process.rows, process.columns).feed(raw)
 
-    labels = MAC_LABELS if MAC_LABELS["F3"] in current.viewport() else {}
-
-    def send_control(key):
-        label = labels.get(key)
-        sequence = chr(ord(label[-1]) & 31) if label else key.lower().replace("+", "_")
-        process.send(sequence, pause=SETTLE)
-
-    def choice(snapshot, key):
-        match = re.search(r"(?<!\+)" + labels.get(key, r"\b" + key) + r" +(\S+)", snapshot)
-        return match[1] if match else ""
-
     before = current.viewport()
-    mode_label = labels.get("F3", "F3")
-    initial, manual_seconds = mode_state(before, mode_label)
-    if process.columns >= 80:
-        defaults = choice(before, "F2"), choice(before, "F4")
-        report.check("VIS023", defaults == (expected_effect, expected_palette), "inicio")
-    report.check("VIS018", initial == initial_mode, "inicio")
-    send_control("F3")
-    mode, following, remaining = wait_for_mode(process, mode_label, "manual" if initial == "auto" else "auto")
-    report.check("VIS012", {initial, following} == {"manual", "auto"}, "modo")
-    if initial == "auto":
-        send_control("F3")
-        manual_seconds = remaining
-        mode, _, remaining = wait_for_mode(process, mode_label, "auto")
-    time.sleep(COUNTDOWN_SAMPLE)
-    _, after = mode_state(screen(process), mode_label)
-    report.check("VIS016", manual_seconds is None and remaining and after and 0 < after < remaining, "rotación")
-    if process.columns >= 80:
-        def palette(text):
-            return choice(text, "F4")
-        send_control("F4")
-        changed = palette(screen(process))
-        report.check("VIS013", changed and changed != palette(mode), "paleta")
-        send_control("Shift+F4")
-        report.check("VIS020", palette(screen(process)) == palette(mode), "paleta anterior")
-        for key, title, control in (("ctrl_f2", "Efectos", "F2"), ("ctrl_f4", "Paletas", "F4")):
-            original = choice(screen(process), control)
-            send_control("Ctrl+" + control)
-            opened = screen(process)
-            title_row = next((line for line in opened.splitlines() if title in line and "│" in line), "")
-            report.check("VIS022", all(corner in opened for corner in "╭╮╰╯") and title_row.count("│") >= 2, key)
-            if title not in opened:
-                report.check("VIS021", False, key)
-                break
-            process.send("down", pause=SETTLE)
-            preview = choice(screen(process), control)
-            process.send("escape", pause=SETTLE)
-            restored = screen(process)
-            report.check("VIS021", preview != original and choice(restored, control) == original and prompt in restored, key)
-    send_control("F5")
-    settled = ScreenEmulator(process.rows, process.columns).feed(process.raw)
-    launcher(report, raw, current, settled)
-    offset = len(process.raw)
-    time.sleep(ANIMATION_SAMPLE)
-    report.check("VIS009", "reanudar" in screen(process) and BEGIN + "\x1b7" not in process.raw[offset:], "pausa")
-    report.check("VIS011", prompt in screen(process), "pausa")
+    launcher(report, raw, current, current)
+    if 80 <= process.columns < 132:
+        line = next((line for line in before.splitlines() if "Ctrl+E" in line), "")
+        report.check("VIS023", f"· {expected_effect} " in line and f"· {expected_palette} " in line, "inicio")
+        report.check("VIS018", line.endswith(initial_mode), "inicio")
+    for sequence, title in (("\x05", "Efectos"), ("\x07", "Paletas")):
+        process.send(sequence, pause=SETTLE)
+        opened = screen(process)
+        title_row = next((line for line in opened.splitlines() if title in line and "│" in line), "")
+        border = next((line for line in opened.splitlines() if "╭─" in line and "╮" in line), "")
+        inset = border and border.index("╭") >= 2 and border.index("╮") < process.columns - 2
+        report.check("VIS022", inset and "╰" in opened and "╯" in opened and title_row.count("│") >= 2, title)
+        process.send("down", pause=SETTLE)
+        preview = screen(process)
+        process.send("escape", pause=SETTLE)
+        restored = screen(process)
+        report.check("VIS021", title_row and preview != opened and "╭─" not in restored and prompt in restored, title)
+        report.check("VIS011", prompt in restored, title)
 
 
 def interactive(report, options, env):

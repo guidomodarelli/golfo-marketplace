@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { EFFECTS, LAUNCHER_EFFECTS, MAXIMUM_HEADER_COLUMNS, canDrawWordmark, createAnimation, fittingCanvas, physicalRows } from '../scripts/launcher/effects.mjs';
-import { F2_KEYS, SHIFT_F2_KEYS, createKeyboard, splitKeys } from '../scripts/launcher/keyboard.mjs';
+import { createKeyboard, splitKeys } from '../scripts/launcher/keyboard.mjs';
 import { ROTATION_MS, MINIMUM_SCROLL_ROWS, RESIZE_REDRAW_MS, RESIZE_SETTLE_MS, canPinHeader, createPinnedHeader, launcherConfigFile, readSavedEffect, resolveEffect, saveEffect } from '../scripts/launcher/pinned-header.mjs';
 
 const ESC = String.fromCharCode(27);
@@ -111,6 +111,7 @@ describe('sesión de teclado', () => {
   test('guarda el principio de una secuencia partida y la completa con la lectura siguiente', () => {
     const received = [];
     const keyboard = createKeyboard({ input: { isTTY: false } });
+    const F2_KEYS = ['\x1bOQ', '\x1b[12~', '\x1b[[B'];
     keyboard.addShortcuts(F2_KEYS, (key) => received.push(['F2', key]));
     keyboard.setActivePrompt({ onKey: (key) => received.push(['prompt', key]) });
     for (const variant of F2_KEYS) {
@@ -193,37 +194,30 @@ describe('encabezado fijo', () => {
     const configFile = join(temporaryDirectory(), 'launcher.json');
     saveEffect(configFile, 'brillo');
     let time = 0;
-    const header = makeHeader(stream, { configFile, now: () => time, effects: LAUNCHER_EFFECTS.slice(0, 7) });
-    const press = (key) => header.shortcuts.find(({ keys }) => keys.includes(key)).action();
+    const header = makeHeader(stream, { configFile, automatic: true, now: () => time, effects: LAUNCHER_EFFECTS.slice(0, 7) });
     try {
       header.pin();
-      assert.match(stream.output, /manual/);
+      assert.match(stream.output, /auto/);
       assert.match(stream.output, /tokyo-night/);
       header.live(['¿Confirmás?']);
       stream.output = '';
       header.tick();
       assert.equal(stream.output, '');
-      press('\x1bOR');
-      assert.match(stream.output, /auto 12s/);
-      stream.output = '';
       time = ROTATION_MS - 1;
       header.tick();
       assert.equal(header.effectName, 'brillo');
-      assert.match(stream.output, /auto 1s/);
       time++;
       header.tick();
       assert.equal(header.effectName, 'chispas');
       assert.match(stream.output, /vantablack/);
-      assert.deepEqual(JSON.parse(readFileSync(configFile, 'utf8')), { effect: 'brillo', mode: 'auto', palette: 'tokyo-night' });
+      assert.equal(JSON.parse(readFileSync(configFile, 'utf8')).effect, 'brillo');
       assert.ok(stream.output.startsWith(`${ESC}[?2026h`) && stream.output.endsWith(`${ESC}[?2026l`));
       assert.doesNotMatch(stream.output, /\x1b\[2[JK]|Confirmás/);
-      press('\x1bOS');
+      header.shortcuts[1].action();
+      header.handlePickerKey('\x1b[B');
+      header.handlePickerKey('\r');
       assert.match(stream.output, /manual/);
-      assert.match(stream.output, /white/);
-      time += ROTATION_MS;
-      header.tick();
-      assert.equal(header.effectName, 'chispas');
-      assert.deepEqual(JSON.parse(readFileSync(configFile, 'utf8')), { effect: 'chispas', mode: 'manual', palette: 'white' });
+      assert.equal(JSON.parse(readFileSync(configFile, 'utf8')).mode, 'manual');
     } finally {
       header.unpin();
     }
@@ -261,14 +255,15 @@ describe('encabezado fijo', () => {
     assert.ok(MINIMUM_SCROLL_ROWS > 0);
   });
 
-  test('F2 y Shift+F2 recorren los efectos en círculo, guardan y no cambian el alto', () => {
+  test('Los cambios programáticos recorren los efectos en círculo, guardan y no cambian el alto', () => {
     const stream = fakeTerminal(110, 40);
     const configFile = join(temporaryDirectory(), 'launcher.json');
     const header = makeHeader(stream, { configFile, effects: LAUNCHER_EFFECTS.slice(0, 7) });
     header.pin();
     const rows = header.rows;
-    const nextAction = header.shortcuts.find((shortcut) => shortcut.keys === F2_KEYS).action;
-    const previousAction = header.shortcuts.find((shortcut) => shortcut.keys === SHIFT_F2_KEYS).action;
+    assert.deepEqual(header.shortcuts.map(({ keys }) => keys), [['\x05'], ['\x07']]);
+    const nextAction = () => header.switchEffect(1);
+    const previousAction = () => header.switchEffect(-1);
     nextAction();
     assert.equal(header.effectName, 'chispas'); // brillo es el último: vuelve al primero
     previousAction();
@@ -296,19 +291,19 @@ describe('encabezado fijo', () => {
     const header = makeHeader(stream, { effects: ['brillo', 'chispas'], description: 'Publica los servicios del monorepo en el entorno elegido.' });
     try {
       assert.equal(header.pin(), true);
-      header.shortcuts.find((shortcut) => shortcut.keys === F2_KEYS).action();
+      header.switchEffect(1);
       // Cada fila del encabezado empieza con un salto de cursor; sin los escapes, ninguna puede pasar de 60.
       const rowJump = new RegExp(`${ESC}\\[\\d+;1H`, 'g');
       const anyEscape = new RegExp(`${ESC}(\\[[0-9;?]*[A-Za-z]|[78])`, 'g');
       const rows = stream.output.replace(rowJump, '\n').replace(anyEscape, '').split('\n');
-      const legend = rows.findIndex((row) => /(F2.*F3|⌃N.*⌃T)/.test(row));
+      const legend = rows.findIndex((row) => /Ctrl\+E/.test(row));
       assert.ok(legend > 0);
       assert.equal(rows[legend - 1], '');
-      const lastKeyRow = rows.findIndex((row) => row.includes(process.platform === 'darwin' ? '⌃G' : 'Ctrl+F4'));
-      assert.ok(lastKeyRow > legend);
-      assert.deepEqual(rows.slice(lastKeyRow + 1, lastKeyRow + 3), ['', '']);
+      const lastKeyRow = rows.findIndex((row) => row.includes('Ctrl+G'));
+      assert.ok(lastKeyRow === legend);
+      assert.deepEqual(rows.slice(lastKeyRow + 1, lastKeyRow + 2), ['']);
       assert.ok(rows.includes('✦ chispas'));
-      assert.equal(rows.slice(lastKeyRow + 3, lastKeyRow + 5).map((row) => row.trim()).join(' '),
+      assert.equal(rows.slice(lastKeyRow + 2, lastKeyRow + 4).map((row) => row.trim()).join(' '),
         'v1.0.0 · Publica los servicios del monorepo en el entorno elegido.');
       for (const row of rows) assert.ok([...row].length <= 60, `mide ${[...row].length}: ${JSON.stringify(row)}`);
     } finally {

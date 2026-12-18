@@ -61,11 +61,11 @@ class AuditTest(unittest.TestCase):
                 snapshot.write_text(f"DEMO\r\n{content}\r\nEnter elegir", encoding="utf-8")
                 report = self.run_audit("--profile", "launcher", "--capture", snapshot, status=1)
                 self.assertIn("VIS014", [item["rule"] for item in report["findings"]])
-                self.assertIn("VIS016", report["unchecked"])
+                self.assertIn("VIS021", report["unchecked"])
             self.assertIn("VIS015", [item["rule"] for item in report["findings"]])
 
     @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
-    def test_f2_notice_preserves_the_second_blank_row_and_metadata(self):
+    def test_picker_notice_preserves_height_and_metadata(self):
         sys.path.insert(0, str(ENGINEERING / AUDIT.parent))
         from pty_harness import PtyProcess, ScreenEmulator
         for program, script in [("node", "demo.mjs"), (sys.executable, "demo.py")]:
@@ -77,36 +77,31 @@ class AuditTest(unittest.TestCase):
                 try:
                     process.expect("¿En qué entorno")
                     before = ScreenEmulator(40, 100).feed(process.raw).viewport().splitlines()
-                    if sys.platform == "darwin":
-                        self.assertTrue(any("⌃N" in line and "⌃F" in line for line in before))
-                    effect_key = "⌃N" if sys.platform == "darwin" else "F2"
-                    row = next(index for index, line in enumerate(before) if effect_key in line)
-                    self.assertRegex(before[row], r"(F2|⌃N) +brillo +(F3|⌃T) +manual +(F4|⌃F) +tokyo-night")
+                    row = next(index for index, line in enumerate(before) if "Ctrl+E" in line)
+                    self.assertIn("Ctrl+G", before[row])
                     self.assertEqual(before[row - 1], "")
-                    self.assertIn("⌃G" if sys.platform == "darwin" else "Ctrl+F4", before[row + 1])
-                    row += 1
-                    self.assertEqual(before[row + 1:row + 3], ["", ""])
-                    self.assertIn("v2.3.0 · Publica", before[row + 3])
-                    process.send("ctrl_f2")
+                    self.assertEqual(before[row + 1], "")
+                    self.assertIn("v2.3.0 · Publica", before[row + 2])
+                    process.send("\x05")
                     process.expect("Efectos")
                     process.send("ola")
                     view = ScreenEmulator(40, 100).feed(process.raw).viewport()
                     self.assertIn("╭─", view)
                     self.assertIn("❯ ola", view)
-                    self.assertIn(f" {effect_key}  ola", view)
+                    self.assertIn("· ola", view)
                     self.assertIn("¿En qué entorno", view)
                     self.assertFalse((Path(directory) / "launcher.json").exists())
                     process.send("escape", pause=0.25)
                     restored = ScreenEmulator(40, 100).feed(process.raw).viewport()
                     self.assertNotIn("╭─", restored)
-                    self.assertIn(f" {effect_key}  brillo", restored)
+                    self.assertIn("· brillo", restored)
                     self.assertIn("¿En qué entorno", restored)
-                    process.send("f2")
+                    process.send("\x05", "ola", "enter")
                     process.expect("guardado")
                     after = ScreenEmulator(40, 100).feed(process.raw).viewport().splitlines()
-                    self.assertIn("manual", after[row - 1])
-                    self.assertTrue(after[row + 1].startswith("✦ " + after[row - 1].split()[1]))
-                    self.assertEqual(after[row + 2:row + 4], before[row + 2:row + 4])
+                    self.assertIn("ola", after[row])
+                    self.assertTrue(after[row + 1].startswith("✦ "))
+                    self.assertEqual(after[row + 2], before[row + 2])
                     process.send("ctrl_c")
                     self.assertEqual(process.wait(), 130)
                 finally:
@@ -140,7 +135,7 @@ class AuditTest(unittest.TestCase):
         steps = ["--step", "¿A qué entorno", "enter", "--step", "¿Qué servicios", "space"]
         for index in range(1, 5):
             steps.extend(["--step", f"{index}/12", "down"])
-        report = self.run_audit("--profile", "checklist", *steps, "--at", "5/12",
+        report = self.run_audit("--profile", "checklist", "--rows", "12", *steps, "--at", "5/12",
                                 "--", "node", PROMPTS / "node/example.mjs")
         self.assertIn("CLI006", report["passed"])
 
@@ -172,7 +167,14 @@ class AuditTest(unittest.TestCase):
                                     "--fast", plugin="golfo-engineering")
             self.assertIn("CLI008", report["passed"])
             if profile == "launcher":
-                self.assertTrue({"VIS009", "VIS014", "VIS015", "VIS016", "VIS019", "VIS020", "VIS021", "VIS022", "VIS023"}.issubset(report["passed"]))
+                self.assertTrue({"VIS014", "VIS015", "VIS019", "VIS021", "VIS022", "VIS023"}.issubset(report["passed"]))
+
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_split_header_uses_one_separator(self):
+        for program, script in (("node", "demo.mjs"), (sys.executable, "demo.py")):
+            report = self.run_audit("--profile", "launcher", "--columns", "40", "--rows", "44",
+                                    "--at", "¿En qué entorno", "--", program, LAUNCHER / script, "--name", "me", "--fast")
+            self.assertTrue({"VIS014", "VIS019", "VIS021"}.issubset(report["passed"]))
 
     @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
     def test_saved_picker_choices_survive_restart_in_both_runtimes(self):
@@ -184,9 +186,9 @@ class AuditTest(unittest.TestCase):
             env = dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=directory, TERM="xterm-256color", COLORTERM="truecolor")
             for name in ("NO_COLOR", "CI", "FORCE_COLOR", "GOLFO_LAUNCHER_READ_ONLY"):
                 env.pop(name, None)
-            expected = [("ola", "manual", "tokyo-night"), ("brillo", "auto", "nord"), ("ola", "manual", "gruvbox")]
-            changes = [("ctrl_f2", "brillo", "enter", "ctrl_f4", "nord", "enter", "f3"),
-                       ("ctrl_f2", "ola", "enter", "ctrl_f4", "gruvbox", "enter"), ()]
+            expected = [("ola", "manual", "tokyo-night"), ("brillo", "manual", "nord"), ("ola", "manual", "gruvbox")]
+            changes = [("\x05", "brillo", "enter", "\x07", "nord", "enter"),
+                       ("\x05", "ola", "enter", "\x07", "gruvbox", "enter"), ()]
             for index, (program, script) in enumerate([("node", "demo.mjs"), (sys.executable, "demo.py"), ("node", "demo.mjs")]):
                 process = PtyProcess([program, str(LAUNCHER / script), "--fast"], env=env, columns=100, rows=40)
                 try:
@@ -274,16 +276,12 @@ finally:
             try:
                 process.expect("Elegí entorno", 3)
                 process.send("st")
-                if mac:
-                    view = ScreenEmulator(40, 100).feed(process.raw).viewport()
-                    for letter in "NTFRPEBG":
-                        self.assertIn("⌃" + letter, view)
-                    process.send("\x0e", "\x10", "\x06", "\x02", "\x14", "\x12")
-                    view = ScreenEmulator(40, 100).feed(process.raw).viewport()
-                    for state in ("brillo", "tokyo-night", "auto", "reanudar"):
-                        self.assertIn(state, view)
-                for key, title, close in (("\x05" if mac else "ctrl_f2", "Efectos", "escape"),
-                                          ("\x07" if mac else "ctrl_f4", "Paletas", "enter")):
+                process.send("\x0e", "\x10", "\x06", "\x02", "\x14", "\x12")
+                view = ScreenEmulator(40, 100).feed(process.raw).viewport()
+                for state in ("brillo", "tokyo-night", "manual", "Ctrl+E", "Ctrl+G"):
+                    self.assertIn(state, view)
+                for key, title, close in (("\x05", "Efectos", "escape"),
+                                          ("\x07", "Paletas", "enter")):
                     process.send(key, pause=0.2)
                     opened = ScreenEmulator(40, 100).feed(process.raw).viewport()
                     self.assertIn(title, opened)
@@ -329,9 +327,18 @@ finally:
     @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
     def test_long_menus_are_aligned_and_both_page_keys_move_the_focus(self):
         for program, path in (("node", "node/example.mjs"), (sys.executable, "python/example.py")):
-            report = self.run_audit("--profile", "choices", "--step", "¿A qué entorno", "enter",
+            report = self.run_audit("--profile", "choices", "--rows", "12", "--step", "¿A qué entorno", "enter",
                                     "--at", "¿Qué servicios", "--", program, PROMPTS / path)
             self.assertTrue({"CLI019", "VIS024", "VIS025"}.issubset(report["passed"]))
+
+    def test_action_icons_have_equal_visible_width(self):
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "menu"
+            for icon, status in (("🛡️", 0), ("🆕", 1)):
+                capture.write_text(f"Acción\r\n❯ {icon} Crear   alta\r\n  🗑️ Borrar  baja", encoding="utf-8")
+                report = self.run_audit("--profile", "choices", "--capture", capture, status=status)
+                self.assertIn("VIS025", report["passed"])
+                self.assertEqual("VIS024" in report["passed"], not status)
 
     def test_static_table_validates_alignment_without_driving_a_menu(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -378,7 +385,7 @@ finally:
         preload = "data:text/javascript,Object.defineProperty(process,'platform',{value:'darwin'})"
         report = self.run_audit("--profile", "launcher", "--at", "¿En qué entorno", "--",
                                 "node", "--import", preload, LAUNCHER / "demo.mjs", "--fast")
-        self.assertTrue({"VIS007", "VIS019", "VIS020", "VIS021"}.issubset(report["passed"]))
+        self.assertTrue({"VIS007", "VIS019", "VIS021"}.issubset(report["passed"]))
 
     @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
     def test_delayed_mode_redraw(self):

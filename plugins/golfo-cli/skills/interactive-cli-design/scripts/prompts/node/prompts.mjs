@@ -1,3 +1,4 @@
+import { capture, Navigate, navigation, pageSize, panel } from './flow.mjs';
 /**
  * Sesión de prompts para un CLI: confirm, select con filtro y ventana, multiselect con filtro y mínimo, opción
  * «✎ Otro…», input, secreto, confirmación escribiendo el nombre y menú numerado de respaldo.
@@ -14,9 +15,9 @@
  */
 import { createKeyboard } from './keyboard.mjs';
 import { layoutLegend, legendPairs } from './legend.mjs';
-import { choicesShowIcons, displayLabel, MINIMUM_VISIBLE_OPTIONS, rankChoices, visibleWindow, windowSize } from './matching.mjs';
+import { choicesShowIcons, displayLabel, MINIMUM_VISIBLE_OPTIONS, rankChoices, physicalWindow, windowSize } from './matching.mjs';
 import { createPainter, DEFAULT_THEME, detectColorDepth, promptAvailability } from './style.mjs';
-import { truncateToWidth, visibleWidth } from './text.mjs';
+import { physicalLines, truncateToWidth, visibleWidth } from './text.mjs';
 
 export const EXIT_INTERRUPTED = 130;
 export const EXIT_TERMINATED = 143;
@@ -92,7 +93,8 @@ export class PromptUnavailableError extends Error {
  * @property {string | null} blockerDescription Lo mismo en palabras, para el error de exit 2.
  * @property {import('./style.mjs').Painter} painter Pintor del tema actual, para el resto de la salida.
  * @property {number} columns
- * @property {(options: { message: string, defaultValue?: boolean, flag?: string }) => Promise<boolean>} confirm
+ * @property {(step: (answers: unknown[]) => unknown) => Promise<unknown[]>} capture
+ * @property {(options: { message: string, defaultValue?: boolean, flag?: string, transient?: boolean, destructive?: boolean }) => Promise<boolean>} confirm
  * @property {(options: SelectOptions) => Promise<string>} select
  * @property {(options: MultiselectOptions) => Promise<string[]>} multiselect
  * @property {(options: TextOptions) => Promise<string>} text
@@ -105,6 +107,8 @@ export class PromptUnavailableError extends Error {
 
 /**
  * @typedef {object} SelectOptions
+ * @property {Record<string, string>} [details] Valores que abren una consulta sin cerrar el menú.
+ * @property {boolean} [transient] Omitir el resumen de una decisión auxiliar.
  * @property {string} message
  * @property {import('./matching.mjs').Choice[]} choices
  * @property {string} [defaultValue] Resaltado al abrir; en el menú numerado, lo que elige Enter vacío.
@@ -123,6 +127,7 @@ export class PromptUnavailableError extends Error {
 
 /**
  * @typedef {object} TextOptions
+ * @property {boolean} [local] Validar texto al editar solo si validate es una función pura.
  * @property {string} message
  * @property {string} [placeholder]
  * @property {string} [defaultValue] Lo que vale Enter con el campo vacío.
@@ -202,8 +207,15 @@ export function createPromptSession({
       ? `${painter.glyphs.answered} ${message}: ${answer}`
       : `${painter.paint('done', painter.glyphs.answered)} ${message} ${painter.muted('›')} ${painter.accent(answer)}`;
   const errorLine = (problem) => `  ${painter.paint('error', `${painter.glyphs.error} ${problem}`)}`;
-  const legendLines = (legendState) =>
-    layoutLegend(legendPairs({ ...legendState, shortcuts: legendShortcuts }), columns(), { paintKey: painter.key, paintMuted: painter.muted });
+  const available = () => Math.max(1, (output.rows || 24) - (surface?.rows ?? reservedRows) - 1);
+  const commands = [...navigation.values()];
+  const isCommand = value => state.navigable && commands.some(command => command.value === value);
+  function legendLines(legendState) {
+    const layout = pairs => layoutLegend(pairs, columns(), { paintKey: painter.key, paintMuted: painter.muted });
+    const lines = layout(legendPairs({ ...legendState, shortcuts: legendShortcuts }));
+    if (state.navigable) lines.push('', ...layout([...navigation].map(([key, entry]) => ['Ctrl+' + key.slice(-1).toUpperCase(), entry.label])));
+    return lines;
+  }
 
   // ── Teclado ─────────────────────────────────────────────────────────────────────────────────────────────────
   function dispatchKey(key) {
@@ -262,21 +274,38 @@ export function createPromptSession({
   }
 
   /** Pregunta con redibujo: `render()` da las líneas y `handleKey` devuelve `{ value, summary }` al terminar. */
-  function runRich({ render, handleKey }) {
-    return new Promise((resolve) => {
+  function runRich({ render: renderPrompt, handleKey, inPanel = () => false, overlay }) {
+    // La misma región contiene las respuestas vigentes y la pregunta, incluso tras un resize.
+    function render() {
+      const lines = renderPrompt();
+      const history = (state.history ?? []).filter(Boolean).flatMap(answer => {
+        const wrapped = physicalLines(answer, columns() - 1);
+        return wrapped.length === 1 ? [answer] : wrapped;
+      });
+      const room = Math.max(0, available() - lines.length);
+      const background = history.slice(Math.max(0, history.length - room)).concat(lines);
+      return inPanel() ? overlay(background) : background;
+    }
+    return new Promise((resolve, reject) => {
       state.activePrompt = {
         render,
         handleKey(key) {
+          if (state.navigable && navigation.has(key.name) && !inPanel()) {
+            state.activePrompt = null;
+            erasePrompt();
+            return reject(new Navigate(navigation.get(key.name).value));
+          }
           const outcome = handleKey(key);
           if (!outcome) return draw(render());
           state.activePrompt = null;
-          if (surface) {
+          if (state.history) {
+            state.pendingSummary = outcome.summary;
+            erasePrompt();
+          } else if (!outcome.summary) erasePrompt();
+          else if (surface) {
             surface.live([]);
-            surface.print(truncateToWidth(outcome.summary, Math.max(1, columns() - 1)) + '\n');
-          } else {
-            draw([outcome.summary]);
-            write('\n');
-          }
+            surface.print(outcome.summary + '\n');
+          } else write(backToPromptStart() + CLEAR_TO_END + outcome.summary + '\n');
           state.drawnLines = 0;
           return resolve(outcome.value);
         },
@@ -287,15 +316,16 @@ export function createPromptSession({
 
   /** Renglón editable sin redibujo (modo plano): eco de lo tipeado, salvo en un secreto. */
   function readLine(prompt, { masked = false } = {}) {
-    write(prompt);
-    return new Promise((resolve) => {
+    write((state.navigable ? ':atras · :menu · ' : '') + prompt);
+    return new Promise((resolve, reject) => {
       let value = '';
       state.activePrompt = {
         handleKey(key) {
           if (key.name === 'enter') {
             write('\n');
             state.activePrompt = null;
-            resolve(value);
+            if (isCommand(value)) reject(new Navigate(value));
+            else resolve(value);
           } else if (key.name === 'backspace' && value) {
             value = Array.from(value).slice(0, -1).join('');
             if (!masked) write('\b \b');
@@ -322,7 +352,7 @@ export function createPromptSession({
   }
 
   // ── Confirm ─────────────────────────────────────────────────────────────────────────────────────────────────
-  async function confirm({ message, defaultValue = false, flag }) {
+  async function confirm({ message, destructive = false, defaultValue = !destructive, flag, transient = false }) {
     ensureCanPrompt(message, flag);
     const marks = defaultValue ? '[S/n]' : '[s/N]';
     const answerText = (value) => (value ? messages.yes : messages.no);
@@ -340,19 +370,28 @@ export function createPromptSession({
     let error = '';
     return runRich({
       render: () => [
-        questionLine(message, ` ${painter.muted(marks)}`),
+        questionLine(message),
+        [true, false].map(value => {
+          const label = (value ? '✅ ' : '❌ ') + answerText(value);
+          return value === defaultValue ? painter.accent('❯ ' + label, { bold: true }) : '  ' + label;
+        }).join('   '),
         ...(error ? [errorLine(error)] : []),
         '',
         ...legendLines({ kind: 'confirm', defaultYes: defaultValue }),
       ],
       handleKey: (key) => {
+        if (key.name === 'left' || key.name === 'right') {
+          defaultValue = key.name === 'left';
+          error = '';
+          return;
+        }
         const typed = key.text.toLowerCase();
         const value = key.name === 'enter' ? defaultValue : YES_ANSWERS.has(typed) ? true : NO_ANSWERS.has(typed) ? false : null;
         if (value === null) {
           error = key.text ? messages.answerYesOrNo : error;
           return undefined;
         }
-        return { value, summary: answeredLine(message, answerText(value)) };
+        return { value, summary: transient ? '' : answeredLine(message, answerText(value)) };
       },
     });
   }
@@ -370,7 +409,7 @@ export function createPromptSession({
     return `  ${painter.accent(painter.glyphs.pointer)} ${field}${painter.accent(painter.glyphs.caret)}`;
   }
 
-  async function askText({ message, placeholder, defaultValue, validate = () => undefined, flag }, { masked = false } = {}) {
+  async function askText({ message, placeholder, defaultValue, validate = () => undefined, flag, local = false }, { masked = false } = {}) {
     ensureCanPrompt(message, flag);
     const summaryOf = (value) => (masked ? SECRET_SUMMARY : value);
     if (mode === 'plain') {
@@ -387,6 +426,7 @@ export function createPromptSession({
         fieldLine(value, { masked, placeholder: placeholder ?? (masked ? '' : defaultValue) }),
         ...(error ? [errorLine(error)] : []),
         '',
+        ...(local && value && placeholder ? [painter.muted(placeholder)] : []),
         ...legendLines({ kind: 'text', value }),
       ],
       handleKey: (key) => {
@@ -402,6 +442,7 @@ export function createPromptSession({
           return { value: candidate, summary: answeredLine(message, summaryOf(candidate)) };
         }
         value = key.name === 'escape' ? '' : editText(value, key);
+        if (local && !masked && value) error = validate(value) || '';
         return undefined;
       },
     });
@@ -428,6 +469,7 @@ export function createPromptSession({
     const labelWidth = listed.reduce((width, choice) => Math.max(width, visibleWidth(labelOf(choice))), 0);
     write(`${message}\n`);
     listed.forEach((choice, index) => {
+      if (choice === commands[0]) write('\n');
       const isDefault = !multiple && defaultValue !== undefined && choice.value === defaultValue;
       const label = labelOf(choice);
       const gap = ' '.repeat(labelWidth - visibleWidth(label) + 2);
@@ -466,13 +508,16 @@ export function createPromptSession({
     }
   }
 
-  function richList({ message, choices, defaultValue, other, multiple, minimum }) {
+  function richList({ message, choices, defaultValue, other, multiple, minimum, details, transient }) {
     const otherChoice = other ? { value: OTHER_VALUE, label: messages.otherLabel, icon: '📝', description: messages.otherDescription } : null;
-    const listed = otherChoice ? [...choices, otherChoice] : choices;
+    const footerCount = state.navigable && !multiple ? commands.length : 0;
+    const listed = [...choices];
+    if (otherChoice) listed.splice(listed.length - footerCount, 0, otherChoice);
     const labelOf = labelerFor(choices);
     const labelWidth = listed.reduce((width, choice) => Math.max(width, visibleWidth(labelOf(choice))), 0);
     const searchable = listed.map((choice) => (choice === otherChoice ? { ...choice, value: messages.otherLabel } : choice));
     const view = {
+      detail: null, offset: 0,
       query: '',
       cursor: Math.max(0, listed.findIndex((choice) => choice.value === defaultValue)),
       marked: new Set(),
@@ -481,7 +526,11 @@ export function createPromptSession({
       error: '',
       otherText: null, // texto de «Otro…» mientras se escribe
     };
-    const shownIndexes = () => rankChoices(searchable, view.query);
+    const boundary = listed.length - footerCount;
+    const shownIndexes = () => {
+      const matches = rankChoices(searchable.slice(0, boundary), view.query);
+      return matches.concat(Array.from({ length: footerCount }, (_, index) => boundary + index));
+    };
 
     function renderOther() {
       return [
@@ -493,6 +542,13 @@ export function createPromptSession({
       ];
     }
 
+    function overlay(background) {
+      const page = panel(background, view.detail.label ?? view.detail.value, details[view.detail.value],
+        view.offset, columns(), available(), painter);
+      view.offset = page.start;
+      return page.lines;
+    }
+
     function render() {
       if (view.otherText !== null) return renderOther();
       const shown = shownIndexes();
@@ -500,16 +556,17 @@ export function createPromptSession({
       const typed = view.query ? ` ${painter.muted('›')} ${painter.accent(view.query, { bold: true })}` : '';
       const legend = legendLines({ kind: multiple ? 'multiselect' : 'select', query: view.query });
       const errors = view.error ? [errorLine(view.error)] : [];
-      const fixedRows = 1 + 2 + errors.length + 1 + legend.length + reservedRows + 1;
+      const width = columns() - 1;
+      const heading = questionLine(message, counter + typed);
+      const question = physicalLines(heading, width);
+      const capacity = available() - question.length - errors.length - legend.length - 1;
       const rows = [];
-      if (shown.length === 0) {
+      if (shown.length === footerCount) {
         rows.push(`  ${painter.muted(otherChoice ? messages.noMatchesWithOther(view.query) : messages.noMatches)}`);
-      } else {
-        view.pageSize = windowSize(output.isTTY ? output.rows : Infinity, fixedRows) || MINIMUM_VISIBLE_OPTIONS;
-        const visible = visibleWindow(view.cursor, shown.length, view.pageSize);
-        if (visible.hiddenAbove) rows.push(`  ${painter.muted(`↑ ${visible.hiddenAbove} más`)}`);
-        for (let position = visible.start; position < visible.end; position += 1) {
-          const choice = listed[shown[position]];
+      }
+      if (shown.length) {
+        const blocks = shown.map((index, position) => {
+          const choice = listed[index];
           const focused = position === view.cursor;
           const pointer = focused ? painter.accent(painter.glyphs.pointer, { bold: true }) : ' ';
           const box = multiple
@@ -518,12 +575,24 @@ export function createPromptSession({
           const label = focused ? painter.accent(labelOf(choice), { bold: true }) : labelOf(choice);
           const gap = ' '.repeat(labelWidth - visibleWidth(label) + 2);
           const description = choice.description ? gap + painter.muted(choice.description) : '';
-          rows.push(`${pointer} ${box}${label}${description}`);
-        }
+          const line = pointer + ' ' + box + label + description;
+          const wrapped = physicalLines(line, width);
+          const block = wrapped.length === 1 ? [line] : wrapped.map(part => focused ? painter.accent(part, { bold: true }) : part);
+          return choice === commands[0] ? ['', ...block] : block;
+        });
+        const footer = blocks.splice(blocks.length - footerCount);
+        const room = capacity - footer.reduce((sum, block) => sum + block.length, 0);
+        const focus = Math.max(0, Math.min(view.cursor, blocks.length - 1));
+        const visible = physicalWindow(blocks.map(block => block.length), focus, Math.max(1, room));
+        view.pageSize = Math.max(1, visible.end - visible.start);
+        if (visible.hiddenAbove) rows.push('  ' + painter.muted('↑ ' + visible.hiddenAbove + ' más'));
+        rows.push(...blocks.slice(visible.start, visible.end).flat());
         if (visible.hiddenBelow) rows.push(`  ${painter.muted(`↓ ${visible.hiddenBelow} más`)}`);
+        rows.push(...footer.flat());
       }
-      const position = shown.length > view.pageSize ? painter.muted(` · ${view.cursor + 1}/${shown.length} · PgUp/PgDn`) : '';
-      return [questionLine(message, `${counter}${typed}${position}`), ...rows, ...errors, '', ...legend];
+      const position = shown.length - footerCount > view.pageSize ? painter.muted(` · ${view.cursor + 1}/${shown.length} · PgUp/PgDn`) : '';
+      if (question.length === 1) question[0] = heading + position;
+      return [...question, ...rows, ...errors, '', ...legend];
     }
 
     function handleOtherKey(key) {
@@ -542,6 +611,12 @@ export function createPromptSession({
     }
 
     function handleKey(key) {
+      if (view.detail) {
+        if (key.name === 'enter' || key.name === 'escape') view.detail = null;
+        const size = pageSize(available());
+        view.offset += ({ up: -1, down: 1, pageUp: -size, pageDown: size })[key.name] ?? 0;
+        return;
+      }
       if (view.otherText !== null) return handleOtherKey(key);
       const shown = shownIndexes();
       view.error = '';
@@ -564,7 +639,7 @@ export function createPromptSession({
           const values = choices.filter((choice) => view.marked.has(choice.value)).map((choice) => choice.value);
           return { value: values, summary: answeredLine(message, values.length ? values.join(', ') : messages.none) };
         }
-        if (!shown.length) {
+        if (!shown.length || view.cursor < 0) {
           if (otherChoice) view.otherText = view.query;
           return undefined;
         }
@@ -573,17 +648,23 @@ export function createPromptSession({
           view.otherText = '';
           return undefined;
         }
-        return { value: choice.value, summary: answeredLine(message, labelOf(choice)) };
+        if (details && Object.hasOwn(details, choice.value)) {
+          view.detail = choice;
+          view.offset = 0;
+          return;
+        }
+        return { value: choice.value, summary: transient || isCommand(choice.value) ? '' : answeredLine(message, labelOf(choice)) };
       } else if (key.name === 'backspace' || key.name === 'escape' || key.name === 'clearLine' || key.text) {
         if (!view.query) view.beforeSearch = view.cursor;
         view.query = key.name === 'escape' ? '' : editText(view.query, key);
         // Al salir de la búsqueda, conservar el elemento enfocado en su posición original.
         view.cursor = view.query ? 0 : (shown[view.cursor] ?? view.beforeSearch);
+        if (otherChoice && view.query && shownIndexes().length === footerCount) view.cursor = -1;
       }
       return undefined;
     }
 
-    return runRich({ render, handleKey });
+    return runRich({ render, handleKey, overlay, inPanel: () => Boolean(view.detail) });
   }
 
   function validateChoices(message, choices) {
@@ -594,19 +675,36 @@ export function createPromptSession({
    * Si el menú con flechas entra en el alto de la terminal (al menos 3 opciones o la lista entera, con la pregunta,
    * las flechas y la leyenda). Si no entra, va el menú numerado: se imprime una vez y el scroll no lo rompe.
    */
-  function arrowMenuFits({ choices, other, multiple }) {
+  function arrowMenuFits({ choices, other, multiple, message }) {
     if (mode !== 'rich') return false;
     const legend = legendLines({ kind: multiple ? 'multiselect' : 'select', query: '' });
-    const fixedRows = 1 + 2 + 1 + legend.length + reservedRows + 1;
-    const total = choices.length + (other ? 1 : 0);
-    return windowSize(output.isTTY ? output.rows : Infinity, fixedRows, { total }) > 0;
+    let fixedRows = physicalLines('? ' + message, columns() - 1).length + 3 + legend.length;
+    let total = choices.length + (other ? 1 : 0);
+    if (state.navigable && !multiple) {
+      fixedRows += 1 + commands.reduce((sum, command) => sum + physicalLines('    ' + command.label, columns() - 1).length, 0);
+      total -= commands.length;
+    }
+    const label = labelerFor(choices);
+    const width = Math.max(...choices.map(choice => visibleWidth(label(choice))));
+    for (const choice of choices.slice(0, total - Number(Boolean(other)))) {
+      let line = ' '.repeat(multiple ? 4 : 2) + label(choice);
+      if (choice.description) line += ' '.repeat(width - visibleWidth(label(choice)) + 2) + choice.description;
+      if (physicalLines(line, columns() - 1).length > available() - fixedRows) return false;
+    }
+    return windowSize(available(), fixedRows, { total }) > 0;
   }
 
-  async function select({ message, choices, defaultValue, other, flag }) {
+  async function select({ message, choices, defaultValue, other, flag, details, transient }) {
     ensureCanPrompt(message, flag);
     validateChoices(message, choices);
-    const options = { message, choices, defaultValue, other, multiple: false, minimum: 0 };
-    return arrowMenuFits(options) ? richList(options) : plainList(options);
+    const options = { message, choices: state.navigable ? [...choices, ...commands] : choices,
+      defaultValue, other, multiple: false, minimum: 0, details, transient };
+    for (;;) {
+      const value = await (arrowMenuFits(options) ? richList(options) : plainList(options));
+      if (isCommand(value)) throw new Navigate(value);
+      if (!details || !Object.hasOwn(details, value)) return value;
+      write(details[value] + '\n');
+    }
   }
 
   async function multiselect({ message, choices, minimum = 0, flag }) {
@@ -628,6 +726,7 @@ export function createPromptSession({
     get columns() {
       return columns();
     },
+    capture: nextStep => capture(state, nextStep, text => surface ? surface.print(text) : write(text)),
     confirm,
     select,
     multiselect,
