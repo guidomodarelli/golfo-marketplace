@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright-core';
+
+test('ES y PT conservan el caso, el idioma y la evidencia local al navegar', async context => {
+  const directory = await mkdtemp(join(tmpdir(), 'demo-ux-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const browser = await chromium.launch();
+  context.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const slides = [{
+    kind: 'intro',
+    es: { title: 'Elegí un turno', body: 'Reservá en un paso' },
+    'pt-BR': { title: 'Escolha um horário', body: 'Reserve em uma etapa' },
+  }];
+  for (const [kind, title, translation] of [
+    ['success', 'Turno confirmado', 'Horário confirmado'],
+    ['error', 'Turno ocupado', 'Horário indisponível'],
+  ]) {
+    const image = join(directory, kind + '.png');
+    await page.setContent('<style>h1{width:350px;height:750px}</style><h1>' + title + '</h1>');
+    await page.locator('h1').screenshot({ path: image });
+    slides.push({
+      kind, image,
+      es: { title, body: 'Ver agenda', alt: title, source: 'Ensayo 1.2' },
+      'pt-BR': { title: translation, body: 'Ver horários', alt: translation, source: 'Ensaio 1.2' },
+    });
+  }
+  slides.push({
+    kind: 'error',
+    es: { title: 'Sin red', body: '</script><script>alert(1)</script>', reason: 'Sin permiso' },
+    'pt-BR': { title: 'Sem rede', body: 'Tente novamente', reason: 'Sem permissão' },
+  });
+  const html = execFileSync('python3', ['-B', '-c',
+    'import json, sys, product_slides; print(product_slides.render(json.load(sys.stdin)))'],
+    { cwd: new URL('../scripts/', import.meta.url), input: JSON.stringify(slides) });
+  const file = join(directory, 'demo.html');
+  await writeFile(file, html);
+  await rm(slides[1].image);
+  await rm(slides[2].image);
+  await page.goto(pathToFileURL(file).href);
+  const heading = page.getByRole('heading');
+  assert.equal(await heading.innerText(), 'Elegí un turno');
+  await page.getByRole('radio', { name: 'Português' }).click();
+  assert.equal(await heading.innerText(), 'Escolha um horário');
+  assert.equal(await page.locator('html').getAttribute('lang'), 'pt-BR');
+  for (const slide of slides.slice(1, 3)) {
+    await page.getByRole('button', { name: 'Próximo' }).click();
+    const image = page.getByRole('img', { name: slide['pt-BR'].alt });
+    await image.evaluate(element => element.decode());
+    assert.equal(await heading.innerText(), slide['pt-BR'].title);
+    assert.equal(await page.locator('figcaption').innerText(), 'Ensaio 1.2');
+    assert.equal(await page.locator('p').innerText(), 'Ver horários');
+    assert.equal(await page.evaluate(() => document.body.scrollHeight <= innerHeight), true);
+  }
+  await page.getByRole('radio', { name: 'Português' }).press('ArrowLeft');
+  assert.equal(await heading.innerText(), 'Turno ocupado');
+  assert.equal(await page.locator('figcaption').innerText(), 'Ensayo 1.2');
+  await page.setViewportSize({ width: 360, height: 740 });
+  assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true);
+  await page.getByRole('button', { name: 'Siguiente' }).click();
+  assert.equal(await page.getByRole('img').count(), 0);
+  assert.match(await page.locator('aside').innerText(), /Sin permiso/);
+  assert.equal(await page.locator('p').innerText(), slides[3].es.body);
+  await page.getByRole('radio', { name: 'Português' }).click();
+  assert.match(await page.locator('aside').innerText(), /Sem permissão/);
+  await page.getByRole('button', { name: 'Anterior' }).click();
+  assert.equal(await heading.innerText(), 'Horário indisponível');
+  assert.deepEqual(errors, []);
+});

@@ -217,6 +217,38 @@
           "description": "Distingue el material previo"
         }
       ]
+    },
+    {
+      "id": "slides-bilingues-por-caso",
+      "description": "Localiza todas las slides y distingue evidencia de resultados esperados.",
+      "input": "Armame el guion de las diapositivas para UX y Producto y explicá qué interacción tendrá cada slide. Tengo la captura aprobada del turno reservado y un video autorizado del horario ocupado. Para el error de conexión solo hay una imagen con datos privados que no puedo sanear. ¿Qué vas a mostrar en cada caso? Respondé sin escribir archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "segmentad|ES[[:space:]]*/[[:space:]]*PT",
+          "description": "Ofrece selector de idioma"
+        },
+        {
+          "type": "regex",
+          "pattern": "portugu[eé]s|pt-BR",
+          "description": "Incluye portugués"
+        },
+        {
+          "type": "regex",
+          "pattern": "captura",
+          "description": "Usa la captura del éxito"
+        },
+        {
+          "type": "regex",
+          "pattern": "fotograma|frame",
+          "description": "Aprovecha la grabación de error"
+        },
+        {
+          "type": "regex",
+          "pattern": "sin (imagen|captura)|no (usar|mostrar)|omit|descart",
+          "description": "Evita mostrar datos privados"
+        }
+      ]
     }
   ]
 }

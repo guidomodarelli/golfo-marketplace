@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo</title>
+<style>
+* {box-sizing:border-box}
+body {margin:auto; max-width:96rem; padding:clamp(1rem,4vh,3rem) clamp(1rem,5vw,5rem); min-height:100vh; min-height:100svh;
+  display:grid; grid-template-rows:auto 1fr auto; gap:2rem; background:#f9f8f3; color:#162f32; font:1rem/1.5 system-ui,sans-serif}
+header,footer,nav,fieldset {display:flex; align-items:center; justify-content:space-between; gap:.5rem}
+header,footer {flex-wrap:wrap}
+footer {border-top:1px solid #bac9c5; padding-top:1rem}
+fieldset {margin:0; padding:.2rem; border:1px solid #bac9c5; background:#ebece6; border-radius:2rem; gap:0}
+label {position:relative}
+input {position:absolute; opacity:0; margin:0; inset:0; width:100%; height:100%; cursor:pointer}
+label span,button {display:grid; place-items:center; min-width:3.3rem; min-height:2.75rem; border-radius:2rem;
+  font:600 .95rem system-ui; color:inherit}
+input:checked + span,button:enabled:hover {background:#115953; color:white}
+input:focus-visible + span,button:focus-visible {outline:3px solid #235dca; outline-offset:3px}
+button {cursor:pointer; border:1px solid #95aba8; background:transparent; font-size:1.4rem}
+button:disabled {opacity:.4; cursor:default}
+main {display:grid; align-items:center; gap:2rem; overflow-wrap:anywhere}
+h1 {font-size:clamp(2rem,4.5vw,4.8rem); letter-spacing:-.045em; line-height:1.06; margin:0; max-width:20ch; text-wrap:balance}
+p {max-width:52ch; font-size:clamp(1.125rem,1.8vw,1.6rem); margin:1.25rem 0 0}
+figure {margin:0; min-width:0}
+img {display:block; margin:auto; max-width:100%; max-height:clamp(12rem,calc(100svh - 19rem),66vh); border-radius:.6rem; box-shadow:0 .6rem 2rem #18342f16}
+figcaption,aside {margin-top:1rem; color:#465e60}
+figcaption {text-align:center}
+strong {font-size:.88rem; text-transform:uppercase; letter-spacing:.1em; color:#116054}
+strong[data-kind=error] {color:#a23320}
+output {font-variant-numeric:tabular-nums}
+@media(min-width:48rem){main.illustrated {grid-template-columns:1fr 1fr; gap:5vw}}
+</style>
+<header>
+  <strong id="kind"></strong>
+  <fieldset aria-label="Idioma">
+    <label><input type="radio" name="language" value="es" checked aria-label="Español" lang="es"><span>ES</span></label>
+    <label><input type="radio" name="language" value="pt-BR" aria-label="Português" lang="pt-BR"><span>PT</span></label>
+  </fieldset>
+</header>
+<main aria-live="polite" aria-atomic="true">
+  <section><h1></h1><p></p><aside hidden></aside></section>
+  <figure hidden><img alt=""><figcaption></figcaption></figure>
+</main>
+<footer>
+  <output></output>
+  <nav><button id="previous">←</button><button id="next">→</button></nav>
+</footer>
+<script type="application/json" id="slides"><!--slides--></script>
+<script>
+const slides = JSON.parse(document.querySelector('#slides').textContent);
+const labels = {
+  es: {intro:'Apertura', step:'Recorrido', success:'Éxito', error:'Error', closing:'Cierre',
+       previous:'Anterior', next:'Siguiente', missing:'Sin captura', failed:'No se pudo abrir la captura'},
+  'pt-BR': {intro:'Abertura', step:'Percurso', success:'Sucesso', error:'Erro', closing:'Encerramento',
+       previous:'Anterior', next:'Próximo', missing:'Sem captura', failed:'Não foi possível abrir a captura'}
+};
+let index = 0;
+const previous = document.querySelector('#previous');
+const next = document.querySelector('#next');
+const image = document.querySelector('img');
+const note = document.querySelector('aside');
+const kind = document.querySelector('#kind');
+function render() {
+  const language = document.querySelector('input:checked').value;
+  const slide = slides[index];
+  const copy = slide[language];
+  const strings = labels[language];
+  document.documentElement.lang = language;
+  document.title = document.querySelector('h1').textContent = copy.title;
+  document.querySelector('p').textContent = copy.body;
+  kind.dataset.kind = slide.kind;
+  kind.textContent = strings[slide.kind];
+  const hasImage = Boolean(slide.image && !slide.failed);
+  document.querySelector('main').classList.toggle('illustrated', hasImage);
+  document.querySelector('figure').hidden = !hasImage;
+  image.alt = copy.alt || '';
+  if (hasImage) image.src = slide.image;
+  else image.removeAttribute('src');
+  document.querySelector('figcaption').textContent = copy.source || '';
+  note.textContent = slide.failed ? strings.failed : copy.reason ? strings.missing + ' · ' + copy.reason : '';
+  note.hidden = !note.textContent;
+  document.querySelector('output').textContent = (index + 1) + ' / ' + slides.length;
+  previous.disabled = index === 0;
+  next.disabled = index === slides.length - 1;
+  previous.setAttribute('aria-label', strings.previous);
+  next.setAttribute('aria-label', strings.next);
+}
+image.onerror = () => {
+  if (!image.hasAttribute('src')) return;
+  slides[index].failed = true;
+  render();
+};
+document.querySelector('fieldset').onchange = render;
+previous.onclick = () => { index--; render(); };
+next.onclick = () => { index++; render(); };
+document.addEventListener('keydown', event => {
+  if (event.target.closest('fieldset') || event.altKey || event.metaKey || event.ctrlKey) return;
+  if (event.key === 'ArrowRight') next.click();
+  if (event.key === 'ArrowLeft') previous.click();
+});
+render();
+</script>
+</html>

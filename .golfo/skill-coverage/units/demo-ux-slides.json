@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "demo-ux-slides",
+  "kind": "ui-flow",
+  "hierarchy": {
+    "module": "golfo-demo",
+    "page": null,
+    "section": null,
+    "subflow": "Mostrar casos y cambiar idioma"
+  },
+  "entries": [
+    {
+      "path": "plugins/golfo-demo/skills/demo-ux-product/assets/product-slides.html",
+      "symbol": "*"
+    },
+    {
+      "path": "plugins/golfo-demo/skills/demo-ux-product/scripts/product_slides.py",
+      "symbol": "*"
+    }
+  ],
+  "origin": "manual"
+}
