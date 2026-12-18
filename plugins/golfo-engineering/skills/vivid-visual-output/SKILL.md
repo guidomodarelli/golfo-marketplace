@@ -23,7 +23,7 @@ Primer paso, antes de leer cualquier referencia: aplicar el gate de [`references
 
 ## Flujo
 
-Para controles de terminal, componer `Key`, `Shortcut`, `Legend` y `Overlay` con la [biblioteca declarativa](../../tools/terminal-ui/README.md). Pasar `margin` en cada uso según el contexto.
+Para crear o modificar controles de terminal, seguí la [regla de composición](scripts/launcher/AGENTS.md) y usá la [API declarativa de la biblioteca](../../tools/terminal-ui/README.md).
 
 1. **Clasificar la superficie.** Terminal, UI o las dos. Si el cambio no tiene salida visible, terminar acá sin agregar nada. Si solo toca una salida para máquinas (`--json`), el único trabajo es que no le llegue decoración.
 2. **Leer lo que ya existe.** Design system, `DESIGN.md`, tokens, helpers de consola, carpetas de constantes y las reglas de `AGENTS.md` o `CLAUDE.md`. Lo que exista se usa, no se reinventa. Una regla más restrictiva del proyecto (solo ASCII, sin color, sin animación) prevalece sobre esta skill.

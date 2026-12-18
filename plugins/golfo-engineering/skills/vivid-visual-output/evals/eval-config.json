@@ -4,6 +4,33 @@
   "description": "Evalúa el contrato de la skill: qué se aplica en cada superficie, cuándo no aplica y el piso de calidad en el código que genera. run-evals fuerza la lectura de SKILL.md y no ejecuta nada, así que la activación real se mide con trigger-evals.json y el comportamiento real corriendo el código de los casos quality-*.",
   "test_cases": [
     {
+      "id": "componer-controles",
+      "description": "Elegir el componente responsable y componer una variante sin alterar los demás usos.",
+      "input": "En el lanzador necesito que todas las teclas usen el mismo nuevo estilo. Solo en una vista quiero sumar un contador de resultados junto a la leyenda. ¿Cómo lo harías en Node con la biblioteca de terminal, sin meter paginación en las teclas? Mostrá cómo inyectás el estilo en el renderizador y cómo componés la vista, sin editar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "[Kk]eycap|createTerminalUI",
+          "description": "Centraliza el estilo de tecla."
+        },
+        {
+          "type": "regex",
+          "pattern": "Legend",
+          "description": "Conserva la leyenda existente."
+        },
+        {
+          "type": "regex",
+          "pattern": "Row|Inline",
+          "description": "Compone el contador al lado."
+        },
+        {
+          "type": "regex",
+          "pattern": "Text",
+          "description": "Deja el contador como texto independiente."
+        }
+      ]
+    },
+    {
       "id": "terminal-components",
       "description": "Reutilizar atajos sin propagar el margen del panel.",
       "input": "Con los módulos de terminal del kit en Python, mostrame cómo reutilizar Enter y Esc para cerrar, en el encabezado y dentro de un panel flotante. Solo dentro del panel quiero una fila de separación arriba. ¿Cómo restauro el fondo?",

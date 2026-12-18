@@ -73,7 +73,7 @@ Mismos prompts y nombres en `snake_case` (`typed_confirmation`, `set_theme`, `bl
 
 ### Un componente por vez
 
-Cada fila se copia tal cual dentro del `try`/`finally` (Node) o el `with session:` (Python) de arriba. TTY, `NO_COLOR`, agente, CI, Windows y Ctrl+C ya los resuelve la sesión: no hay que pasar flags ni chequearlos en cada pregunta. Si falta un componente, no se dibuja uno propio: se usa el más cercano o se agrega al módulo cumpliendo el contrato de abajo.
+Cada fila se copia tal cual dentro del `try`/`finally` (Node) o el `with session:` (Python) de arriba. TTY, `NO_COLOR`, agente, CI, Windows y Ctrl+C ya los resuelve la sesión: no hay que pasar flags ni chequearlos en cada pregunta. Para elegir entre extender un control o componer uno nuevo, aplicá la [regla de la biblioteca](../scripts/prompts/AGENTS.md).
 
 | Componente | Node | Python |
 |---|---|---|
