@@ -1,0 +1,126 @@
+{
+  "latest": null,
+  "schemaVersion": 1,
+  "skill": "measured-performance-optimization",
+  "unitId": "demo-ux-slides",
+  "verified": {
+    "baseline": {
+      "analyzer": "babel-tokens/1",
+      "branch": "feature/demo-ux-idiomas",
+      "commit": "7a5df63b9b14b609f939f217295fd4a0c610885c",
+      "files": {
+        "plugins/golfo-demo/assets/deck.css": "15c155bb3f39649a",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/product-slides.html": "21a6b3d17597512e",
+        "plugins/golfo-demo/skills/demo-ux-product/scripts/product_slides.py": "cf1d85ff57c72d73",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.css": "744daabfccbe3197",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js": "78dd743e70ca06a3"
+      },
+      "fingerprint": "sha256:5bb0e4c375b954063c5d0aafa41231349833bfefb82a9e631157919f74b96876",
+      "inputs": {
+        "plugins/golfo-demo/assets/deck.css#*": "15c155bb3f39649a",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/product-slides.html#*": "21a6b3d17597512e",
+        "plugins/golfo-demo/skills/demo-ux-product/scripts/product_slides.py#*": "cf1d85ff57c72d73",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.css#*": "744daabfccbe3197",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#<module>": "5ceb5478351b8340",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#dialog": "e3a77b55931b00aa",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#image": "1b065a2d1e392d71",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#index": "b41c63750e51b8b6",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#initial": "81ccfa0f4e25340e",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#slides": "89579908e80662a3",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#navigate": "7a5d5df3cfb6f4ad",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#motion": "38259fde76880ff4",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#render": "5343c6bf0b91a70d",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#kind": "5dd4bffd8c7256c6",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#labels.es": "f6fcb1f38044dfa6",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#labels.pt-BR": "7b0cff1d7e679a5e",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#labels~frame": "f468401c2b69e45e",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#next": "f239fd6e7c0845eb",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#note": "bb8d5fa666f0bd9a",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#previous": "495c102a9ede834e",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#renderChoices": "97a67acc06d44df5",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#choices": "aa4aa4980f17cb02",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#points": "da82af2d23319548",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#routeButton": "3f6792b66c453b3c",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#renderProgress": "43848b7a1f560d41",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#trail": "5598810ee82ae18d",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#visited": "ffa50ccb9f99c119",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#selectedLanguage": "6fe64fd0cb99e596",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#openDialog": "06ae4ae4448b42ff",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#details": "4c9aee33a4120223"
+      },
+      "signals": {
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#<module>": {
+          "listeners": 1
+        }
+      },
+      "uncommittedFiles": [
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.css",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js",
+        "plugins/golfo-demo/skills/demo-ux-product/assets/product-slides.html",
+        "plugins/golfo-demo/skills/demo-ux-product/scripts/product_slides.py"
+      ]
+    },
+    "evidence": [
+      {
+        "kind": "measurement",
+        "outcome": "measured",
+        "recordedAt": "2026-12-18T22:28:40.762Z",
+        "source": "attested",
+        "summary": "La demo completa con bifurcaciones y las dos traducciones conserva cero solicitudes de red.",
+        "tool": "Chromium",
+        "metric": "external-requests",
+        "before": "0",
+        "after": "0",
+        "conditions": "Playwright, iframe con sandbox allow-scripts sin red, a 360 y 1280 px"
+      },
+      {
+        "command": "pnpm test:demo-ux-slides",
+        "durationMs": 1767,
+        "exitCode": 0,
+        "kind": "test",
+        "outcome": "pass",
+        "outputSha256": "2ff28a14d65e3b629cfb2744f5b8d45ff3ec714074b09b72446edfdb93acbc18",
+        "recordedAt": "2026-12-18T22:28:42.602Z",
+        "source": "witnessed",
+        "summary": "exit code 0"
+      }
+    ],
+    "limitations": [],
+    "mode": "full",
+    "pendingChecks": [],
+    "recordedAt": "2026-12-18T22:28:42.740Z",
+    "result": "verified",
+    "runId": "20261218T222840Z-f5ccc0",
+    "scope": {
+      "decision": "full",
+      "reasons": [
+        "no previous coverage: the whole unit is analyzed"
+      ],
+      "relevantChangesAtBegin": [],
+      "suggestedScope": [
+        "measure the complete flow demo-ux-slides before and after, same build, data and throttling; median of 3 for noisy metrics"
+      ]
+    },
+    "skill": {
+      "definitionFiles": {
+        "SKILL.md": "8009d7570e41afa2",
+        "references/bundle-lazy-loading.md": "687fd1107d865e9c",
+        "references/database-queries-n-plus-one.md": "ec9d1142b952aad1",
+        "references/images-fonts-scripts.md": "693a7bf147c99358",
+        "references/incremental-sweep-jobs.md": "c5c8e71bdba2e4a9",
+        "references/large-lists-dom.md": "8c39b8868ea4dc47",
+        "references/main-thread-long-tasks.md": "1b4d1e196e177f07",
+        "references/measurement-tools.md": "09a90a3ad362375e",
+        "references/memory-leaks.md": "c4b83fb18b23d59b",
+        "references/react-doctor-react-scan.md": "eac78118d89eb6b3",
+        "references/requests-caching.md": "e633dece788fb495",
+        "references/ssr-ttfb-streaming.md": "4af4c2c9b2ea71ef",
+        "references/unnecessary-renders.md": "286241722e646774"
+      },
+      "definitionHash": "sha256:5b37c6755ff2c070dfbea07faa90510925b8fd17a47da267f3961777c585ca28",
+      "name": "measured-performance-optimization",
+      "version": "1.8.0"
+    },
+    "report": "runs/20261218T222840Z-f5ccc0.json"
+  }
+}

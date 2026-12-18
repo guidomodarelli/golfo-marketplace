@@ -388,6 +388,7 @@ Durante una tarea, corré solo lo que cubre el cambio y dejá la suite completa 
 | `demo-tech-deck` (`plugins/golfo-demo/skills/demo-tech-deck/scripts/`: componentes, verificador `check_deck.py`, importador `import_capture.py` y ejemplo offline) | `pnpm run test:demo-tech-deck` (la CI la repite con Python 3.9, la versión mínima que promete) |
 | Helper de `jira-ticket` (`scripts/jira-ticket.py`) | `pnpm run test:jira-ticket` (necesita `pytest`: `python3 -m pip install pytest`) |
 | Verificador de planes de `demo-ux-product` (`plugins/golfo-demo/skills/demo-ux-product/scripts/check_demo_plan.py` o `assets/demo-plan-template.md`) | `pnpm run test:demo-ux-product` (la CI la repite con Python 3.9) |
+| Diapositivas bilingües de `demo-ux-product` | `pnpm run test:demo-ux-product` y `pnpm run test:demo-ux-slides` (Chromium) |
 | Frontmatter de una skill o `plugin.json` de un plugin | `pnpm validate-portable-plugins` |
 
 Anteponé `LC_ALL=C.UTF-8` a cada `bats` (ver más arriba). En Windows, `bats --jobs` no funciona:

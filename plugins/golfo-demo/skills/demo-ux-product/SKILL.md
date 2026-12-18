@@ -1,6 +1,6 @@
 ---
 name: demo-ux-product
-description: "Prepara, ensaya y conduce demos en vivo de UX y producto con resultados observables: plan verificable con build y ambiente comprobados, cuenta de prueba sintética, estado de cada recorrido (verificado, fixture aislado, evidencia previa o pendiente), contingencias y guion breve. Usá esta skill cuando pidan preparar, ensayar o mostrar a UX, Producto o stakeholders un recorrido, una pantalla o un cambio de producto, o pregunten si una demo ya está lista, aunque no digan «demo». No para diapositivas técnicas de un PR o una API (demo-tech-deck) ni para grabar o editar el video de una demo Android (edit-android-demo-recording, plugin golfo-android)."
+description: "Prepara, ensaya y conduce demos en vivo de UX y producto con resultados observables: plan verificable con build y ambiente comprobados, cuenta de prueba sintética, estado de cada recorrido (verificado, fixture aislado, evidencia previa o pendiente), contingencias y guion breve. Usá esta skill cuando pidan preparar, ensayar o mostrar a UX, Producto o stakeholders un recorrido, una demo interactiva HTML sin conexión, una presentación bilingüe ES/PT con capturas, una pantalla o un cambio de producto, o pregunten si una demo ya está lista, aunque no digan «demo». No para diapositivas técnicas de un PR o una API (demo-tech-deck) ni para grabar o editar el video de una demo Android (edit-android-demo-recording, plugin golfo-android)."
 license: MIT
 metadata:
   plugin-dependencies: "golfo-android"
@@ -24,7 +24,7 @@ metadata:
 
 ## Mostrar y cerrar
 
-Contá cada caso según lo que ve y puede hacer la persona. Si no podés provocar un caso, rotulalo «Lo contamos». Si usás diapositivas, prepará un [deck visual para UX y Producto](references/demo-guide.md#deck-para-ux-y-producto) separado del técnico. Conservá intacto el de `demo-tech-deck`.
+Contá cada caso según lo que ve y puede hacer la persona. Si no podés provocar un caso, rotulalo «Lo contamos». Si preparás una presentación o un artefacto para Grid, generá un [recorrido HTML interactivo de UX y Producto con decisiones, selector ES/PT y evidencia visual por caso](references/demo-guide.md#deck-para-ux-y-producto) separado del técnico. Conservá intacto el de `demo-tech-deck`.
 
 Abrí en 30–60 segundos. En el guion, identificá el problema de la persona bajo «Problema» y mostrá la lista de casos de éxito y de error. Para cada uno, anticipá qué verá la persona, qué podrá hacer y si lo mostrarás en vivo, con una simulación, con evidencia previa o si queda pendiente. Indicá el ambiente y las diferencias con la evidencia previa.
 

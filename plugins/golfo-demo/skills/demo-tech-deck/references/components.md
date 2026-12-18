@@ -1,5 +1,7 @@
 # Componentes de demo-tech-deck
 
+El generador incorpora la [hoja de estilos compartida con la demo de producto](../../../assets/deck.css) en cada HTML. Mantené el plugin completo al generar las slides. Una vez generadas, funcionan sin conexión.
+
 Biblioteca Python estándar en [scripts/deck_components.py](../scripts/deck_components.py). Corre con Python 3.9 o posterior. Usá la misma biblioteca desde cualquier agente con acceso a archivos y terminal. El render escribe HTML autocontenido en un lienzo de 1280×720.
 
 ## Probar sin red

@@ -1,0 +1,64 @@
+:root {--accent:#1d4ed8; --marker:#db2777; --line:#dce3ee}
+#map,#zoom,#reset,#choices button,#summary button,#details button {
+  font-size:.95rem; line-height:1.3; padding:.625rem 1rem; font-weight:650; min-width:0;
+}
+#map {margin-left:auto}
+#zoom,#reset {color:var(--accent); border-color:transparent; background:transparent}
+#zoom:hover,#reset:hover {background:#dbeafe}
+#zoom {margin-top:-.75rem}
+#zoom::before {content:'⤢'; font-size:1.25rem}
+#zoom,#map {display:flex; gap:.5rem; align-items:center}
+#map::before {content:""; width:1rem; height:1rem; background:conic-gradient(currentColor 0 0) 0 0/42% 42% space}
+h1:focus {outline:none}
+#points button {
+  position:absolute; transform:translate(-50%,-50%); border:0; min-width:0; min-height:0; width:2.25rem;
+  height:2.25rem; border-radius:50%; background:var(--marker); color:white; font-size:1rem;
+  border:2px solid white; box-shadow:0 0 0 .32rem #db277744
+}
+#points button.linked,#points button:hover,#points button:focus-visible {background:var(--accent); box-shadow:0 0 0 .4rem #2563eb55}
+#decisions,#summary {margin-top:.4rem}
+#decisions h2,#summary h2 {font-size:1rem; margin:0 0 .65rem}
+#choices,#summary {display:flex; flex-wrap:wrap; gap:.65rem}
+#summary h2 {flex-basis:100%}
+#choices button,#details button {display:flex; align-items:center; gap:.75rem; text-align:left; border-radius:.85rem}
+#choices button::before,#details.map button::before {
+  content:attr(data-order); flex:none; display:grid; place-items:center; width:1.55rem; height:1.55rem; border-radius:50%;
+  color:white; background:var(--marker); font-size:.85rem
+}
+#choices button:first-child,#details button[aria-current],#choices button.linked {
+  background:var(--accent); color:white; border-color:var(--accent)
+}
+#choices button:hover,#choices button.linked {background:#15399e; color:white}
+#progress {display:flex; flex:1; gap:.25rem; min-width:3rem}
+#progress span {height:.35rem; flex:1; border-radius:1rem; background:var(--line)}
+#progress .seen {background:#93b4f5}
+#progress .current {background:linear-gradient(90deg,var(--accent),#6d28d9)}
+dialog {width:min(90vw,44rem); max-height:92vh; border:0; padding:1.5rem; color:inherit; border-radius:1.25rem}
+dialog::backdrop {background:#0b122099; backdrop-filter:blur(6px)}
+.dialog-top {display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:1rem}
+.dialog-top h2 {margin:0; font-size:1.25rem}
+#details {display:grid; gap:.6rem}
+#details small {margin-left:auto; font-weight:500; text-align:right}
+#details.zoom {text-align:center; justify-items:center}
+#details.zoom {min-width:0; grid-template-columns:minmax(0,1fr)}
+.viewport {overflow:auto; max-width:100%; max-height:60vh}
+#details img {display:block; max-width:100%; max-height:60vh; height:auto; cursor:zoom-in}
+#details img.expanded {max-width:none; max-height:none; cursor:zoom-out; justify-self:start}
+dialog:has(.zoom) {width:fit-content; max-width:96vw}
+@media(max-width:47.99rem){
+  .top {gap:.35rem}
+  .brand {flex-basis:100%}
+  #map {margin:0 auto 0 0}
+  .stage.no-thumbnails {gap:1rem}
+  .shot img {max-height:50svh}
+  #choices button {width:100%}
+  #progress {order:-1; flex-basis:100%}
+  #details button {flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:no-preference){
+  button,label span,#progress span {transition:background-color .18s,color .18s,box-shadow .18s}
+  #points button {animation:signal 1.6s ease-out 2}
+  dialog[open] {animation:reveal .22s ease-out}
+  @keyframes signal {from {box-shadow:0 0 0 .1rem #db277799} to {box-shadow:0 0 0 .85rem #db277700}}
+  @keyframes reveal {from {opacity:0; transform:translateY(.8rem)}}
+}

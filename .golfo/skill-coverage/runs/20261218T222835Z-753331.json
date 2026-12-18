@@ -1,0 +1,223 @@
+{
+  "baseline": {
+    "analyzer": "babel-tokens/1",
+    "branch": "feature/demo-ux-idiomas",
+    "commit": "7a5df63b9b14b609f939f217295fd4a0c610885c",
+    "fingerprint": "sha256:5bb0e4c375b954063c5d0aafa41231349833bfefb82a9e631157919f74b96876",
+    "uncommittedFiles": [
+      "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.css",
+      "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js",
+      "plugins/golfo-demo/skills/demo-ux-product/assets/product-slides.html",
+      "plugins/golfo-demo/skills/demo-ux-product/scripts/product_slides.py"
+    ],
+    "fileCount": 5,
+    "inputCount": 30
+  },
+  "evidence": [
+    {
+      "kind": "review",
+      "outcome": "pass",
+      "recordedAt": "2026-12-18T22:28:36.033Z",
+      "source": "attested",
+      "summary": "Decisiones locales con historial, recuperación, navegación alternativa, evidencia opcional, foco y traducciones."
+    },
+    {
+      "kind": "browser",
+      "outcome": "pass",
+      "recordedAt": "2026-12-18T22:28:36.105Z",
+      "source": "attested",
+      "summary": "Iframe aislado, recorrido y vuelta, reinicio y diálogos en ambos idiomas. Movimiento reducido, teclado y ratón.",
+      "tool": "Chromium"
+    },
+    {
+      "command": "pnpm test:demo-ux-slides",
+      "durationMs": 1790,
+      "exitCode": 0,
+      "kind": "test",
+      "outcome": "pass",
+      "outputSha256": "a88a7105af52793500d26e2dc25fba254cf443996d3011787d87fb211ec48e61",
+      "recordedAt": "2026-12-18T22:28:37.968Z",
+      "source": "witnessed",
+      "summary": "exit code 0"
+    }
+  ],
+  "limitations": [],
+  "mode": "full",
+  "pendingChecks": [],
+  "recordedAt": "2026-12-18T22:28:38.106Z",
+  "result": "verified",
+  "runId": "20261218T222835Z-753331",
+  "scope": {
+    "decision": "full",
+    "reasons": [
+      "29 of 30 parts changed: the unit is reviewed as a whole"
+    ],
+    "relevantChangesAtBegin": [
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.css#*",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#<module>",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#choices",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#details",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#dialog",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#image",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#index",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#initial",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#kind",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#labels.es",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#labels.pt-BR",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#labels~frame",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#motion",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#navigate",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#next",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#note",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#openDialog",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#points",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#previous",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#render",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#renderChoices",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#renderProgress",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#routeButton",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#selectedLanguage",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#slides",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#trail",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "added",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/interaction.js#visited",
+        "reason": "new visible or interactive code"
+      },
+      {
+        "change": "modified",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/assets/product-slides.html#*",
+        "reason": "visible or interactive code changed"
+      },
+      {
+        "change": "modified",
+        "key": "plugins/golfo-demo/skills/demo-ux-product/scripts/product_slides.py#*",
+        "reason": "visible or interactive code changed"
+      }
+    ],
+    "suggestedScope": [
+      "whole unit demo-ux-slides: state matrix of every region (loading, empty, data, error, partial, no permission), feedback channel per event, copy and browser walk-through"
+    ]
+  },
+  "skill": {
+    "definitionFiles": {
+      "SKILL.md": "3293ab8cea9b9bd3",
+      "references/feedback-channels.md": "aa0394882f505308",
+      "references/flow-catalog.md": "404b43c7dafd5dbf",
+      "references/sources.md": "1508d07e1a7625da",
+      "references/state-matrix.md": "6fc7a7e6c359c710",
+      "references/system-status.md": "00e82fb3ffea38c2",
+      "references/validation-feedback.md": "3e4fb5d227cacfbd"
+    },
+    "definitionHash": "sha256:6fe49b85f7111c1a6023a66d306bb94bdbb83b963e87b3f43ae4d53353517443",
+    "name": "ui-ux-flow-patterns",
+    "version": "1.7.0"
+  },
+  "schemaVersion": 1,
+  "startedAt": "2026-12-18T22:28:35.956Z",
+  "unitId": "demo-ux-slides"
+}
