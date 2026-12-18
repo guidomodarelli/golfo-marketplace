@@ -64,6 +64,7 @@ Cada plugin tiene un ámbito: una plataforma o una tecnología. Una skill va al 
 | `golfo-nextjs` | Solo Next.js App Router | nextjs-route-ui-boundaries |
 | `golfo-node-backend` | Solo backend en Node.js | node-runtime-debugging |
 | `golfo-cli` | Solo CLIs, cualquier lenguaje | interactive-cli-design |
+| `golfo-demo` | Demos de UX y producto en vivo y presentaciones técnicas en HTML | demo-ux-product, demo-tech-deck |
 | `golfo-android` | Solo apps Android | android-flow-automation, edit-android-demo-recording |
 | `golfo-git` | Git con cualquier host | sibling-worktree, generate-commit-messages, fix-in-ephemeral-clone, review-fix-loop, pr-flow-graph |
 | `golfo-github` | Solo GitHub | feature-branch-pr, pr-description-template, pr-inline-comment-template, stacked-pr, codex-autofix-loop, claude-autofix-loop, codex-comment-closeout, inline-thread-autofix, pr-feedback-sweep, parallel-pr-hygiene |
@@ -384,9 +385,9 @@ Durante una tarea, corré solo lo que cubre el cambio y dejá la suite completa 
 | Verificador de `cross-language-parity` (`scripts/check-parity-diff.mjs`) | `pnpm run test:cross-language-parity` |
 | Módulos de prompts de `interactive-cli-design` (`scripts/prompts/`) | `pnpm run test:cli-prompts` (lógica en Node y Python y escenarios en una pseudoconsola real; en Windows, los de PTY necesitan `pip install pywinpty` y si no se saltean) |
 | Orquestador de `android-flow-automation` y scripts de `edit-android-demo-recording` (`plugins/golfo-android/skills/edit-android-demo-recording/scripts/`: compilador, componente del cursor, proyecto de HyperFrames, placa de título, cinta mock o E2E con el commit de la app, compresión final para GitHub, verificador, procedencia, carpeta de trabajo por etapas e instalador) | `pnpm run test:edit-android-demo-recording` (los casos con fotogramas reales necesitan `ffmpeg` y `ffprobe`, y los del commit, `git`; el render del cursor y el de la placa de título, además, `HYPERFRAMES_TEST_PROJECT` apuntando a una carpeta preparada con `ensure_tools.py --project <carpeta> --install`; sin eso se saltean) |
-| `demo-tech-deck` (`skills/demo-tech-deck/scripts/`: componentes, verificador `check_deck.py`, importador `import_capture.py` y ejemplo offline) | `pnpm run test:demo-tech-deck` (la CI la repite con Python 3.9, la versión mínima que promete) |
+| `demo-tech-deck` (`plugins/golfo-demo/skills/demo-tech-deck/scripts/`: componentes, verificador `check_deck.py`, importador `import_capture.py` y ejemplo offline) | `pnpm run test:demo-tech-deck` (la CI la repite con Python 3.9, la versión mínima que promete) |
 | Helper de `jira-ticket` (`scripts/jira-ticket.py`) | `pnpm run test:jira-ticket` (necesita `pytest`: `python3 -m pip install pytest`) |
-| Verificador de planes de `demo-ux-product` (`skills/demo-ux-product/scripts/check_demo_plan.py` o `assets/demo-plan-template.md`) | `pnpm run test:demo-ux-product` (la CI la repite con Python 3.9) |
+| Verificador de planes de `demo-ux-product` (`plugins/golfo-demo/skills/demo-ux-product/scripts/check_demo_plan.py` o `assets/demo-plan-template.md`) | `pnpm run test:demo-ux-product` (la CI la repite con Python 3.9) |
 | Frontmatter de una skill o `plugin.json` de un plugin | `pnpm validate-portable-plugins` |
 
 Anteponé `LC_ALL=C.UTF-8` a cada `bats` (ver más arriba). En Windows, `bats --jobs` no funciona:

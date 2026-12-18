@@ -140,6 +140,15 @@
       "category": "productivity"
     },
     {
+      "name": "golfo-demo",
+      "source": "./plugins/golfo-demo",
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "productivity"
+    },
+    {
       "name": "golfo-jira",
       "source": "./plugins/golfo-jira",
       "policy": {

@@ -1,0 +1,32 @@
+{
+  "name": "golfo-demo",
+  "version": "1.0.0",
+  "description": "Prepara y ensaya demos de UX y producto en vivo y genera presentaciones técnicas en HTML para PRs, APIs e integraciones.",
+  "author": {
+    "name": "Guido Modarelli",
+    "email": "",
+    "url": ""
+  },
+  "repository": "https://github.com/guidomodarelli/golfo-marketplace",
+  "license": "MIT",
+  "category": "productivity",
+  "keywords": [
+    "golfo",
+    "demo",
+    "ux",
+    "product",
+    "slides",
+    "api"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Golfo Demo",
+    "shortDescription": "Demos de producto en vivo y presentaciones técnicas en HTML.",
+    "category": "Productivity",
+    "capabilities": [
+      "Read",
+      "Write",
+      "Bash"
+    ]
+  }
+}
