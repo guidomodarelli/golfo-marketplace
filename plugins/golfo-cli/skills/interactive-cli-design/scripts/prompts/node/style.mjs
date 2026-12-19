@@ -1,4 +1,4 @@
-import { keycap } from './terminal-ui.mjs';
+import { themedKey } from './terminal-ui.mjs';
 /**
  * Capacidades y pintura del stream donde se dibujan los prompts (stderr). Sigue el contrato de
  * `vivid-visual-output` (`references/terminal.md`, «Capacidades», «Modo agente» y «Kit de Node»): mismo orden de
@@ -160,9 +160,6 @@ export function createPainter(depth, theme = DEFAULT_THEME) {
     accent: (text, options) => paint('accent', text, options),
     muted: (text) => paint('muted', text),
     bold: (text) => (plain ? String(text) : `${BOLD}${text}${RESET}`),
-    key: (key) => {
-      if (plain) return `[${key}]`;
-      return depth === 24 ? keycap(key) : paint('accent', ` ${key} `, { bold: true });
-    },
+    key: key => themedKey(key, depth, text => paint('accent', text, { bold: true })),
   };
 }

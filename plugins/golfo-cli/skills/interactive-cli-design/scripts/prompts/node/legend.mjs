@@ -4,7 +4,7 @@
  *
  * @module legend
  */
-import { createTerminalUI, Legend } from './terminal-ui.mjs';
+import { createTerminalUI, Legend, plainKey } from './terminal-ui.mjs';
 import { visibleWidth } from './text.mjs';
 
 /** Pares [tecla, acción] de la leyenda. */
@@ -62,7 +62,7 @@ export function legendPairs({ kind, filterable = true, query = '', value = '', d
  * @param {{ paintKey?: (key: string) => string, paintMuted?: (text: string) => string }} [painters]
  * @returns {string[]}
  */
-export function layoutLegend(pairs, columns, { paintKey = (key) => `[${key}]`, paintMuted = (text) => text } = {}) {
+export function layoutLegend(pairs, columns, { paintKey = plainKey, paintMuted = (text) => text } = {}) {
   return pairs.length ? shortcutColumns(pairs, columns, paintKey, paintMuted) : [];
 }
 

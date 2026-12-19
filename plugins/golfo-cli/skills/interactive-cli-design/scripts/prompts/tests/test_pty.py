@@ -49,6 +49,23 @@ class PtyScenarios:
         self.addCleanup(process.close)
         return process
 
+    def test_help_stacks_flags_and_preserves_descriptions_in_a_narrow_console(self):
+        for columns, color in [(40, False), (90, True)]:
+            with self.subTest(columns=columns):
+                env = environment(COLUMNS=str(columns), **({} if color else {"NO_COLOR": "1"}))
+                process = PtyProcess([*self.command, "--help"], env=env, cwd=PROMPTS_DIRECTORY, rows=80, columns=columns)
+                self.addCleanup(process.close)
+                self.assertEqual(process.wait(), 0)
+                self.assertIn("--token-file <ruta>", process.visible)
+                self.assertIn("archivo con el token de despliegue", process.visible)
+                self.assertIn("-h, --help", process.visible)
+                if color:
+                    self.assertIn("--tag <etiqueta>         latest, stable, beta u otra", process.visible)
+                else:
+                    self.assertNotIn("\x1b", process.raw)
+                    self.assertIn("--tag <etiqueta>\n  latest, stable, beta u otra", process.visible.replace("\r", ""))
+                    self.assertTrue(all(len(line.rstrip()) <= columns for line in process.visible.splitlines()))
+
     def test_full_flow_with_f2_before_during_and_after_each_question(self):
         process = self.start()
         time.sleep(0.25)

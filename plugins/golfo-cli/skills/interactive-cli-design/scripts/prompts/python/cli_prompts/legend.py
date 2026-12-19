@@ -2,7 +2,7 @@
 
 from typing import Callable, List, Sequence, Tuple
 
-from .terminal_ui import Legend, TerminalUI
+from .terminal_ui import Legend, TerminalUI, plain_key
 from .text import visible_width
 
 Pair = Tuple[str, str]
@@ -44,7 +44,7 @@ def legend_pairs(kind: str, filterable: bool = True, query: str = "", value: str
     return pairs + list(shortcuts)
 
 
-def layout_legend(pairs: Sequence[Pair], columns: int, paint_key: Callable[[str], str] = lambda key: f"[{key}]",
+def layout_legend(pairs: Sequence[Pair], columns: int, paint_key: Callable[[str], str] = plain_key,
                   paint_muted: Callable[[str], str] = lambda text: text) -> List[str]:
     """Renglones de `columns - 1` celdas como máximo; un par nunca se corta ni un renglón empieza con separador."""
     return shortcut_columns(pairs, columns, paint_key, paint_muted)

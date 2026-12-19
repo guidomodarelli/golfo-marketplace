@@ -14,7 +14,7 @@ import os
 import re
 import signal
 import sys
-import threading
+import shutil
 import time
 import traceback
 import unicodedata
@@ -23,11 +23,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "launcher"))
 
-from effects import RESET, create_theme, foreground  # noqa: E402
+from effects import create_theme  # noqa: E402
 from keyboard import ENTER_KEYS, create_keyboard, is_printable_key  # noqa: E402
-from kit import (  # noqa: E402
-    THEME, create_output, graphemes, option_label, pad_visible, visible_width, paint, paint_bold, render_box, render_table, status_label, truncate_visible,
-)
+import kit  # noqa: E402
+from live_session import ARROW_DOWN, ARROW_UP, LiveSession  # noqa: E402
+from terminal_controls import Checklist, FilterSelect, Flag, Help, IconLabel, InlineQuestion, PromptFooter  # noqa: E402
+from terminal_reports import Definitions, LaunchBanner, Status, Summary, Table, report_ui  # noqa: E402
+from terminal_ui import Answer, Detail, EmptyState, Feedback, Notice, ResultTitle, Stack, Step, TerminalUI, Text  # noqa: E402
 from pinned_header import create_pinned_header  # noqa: E402
 
 # ── Constantes del proyecto (las del CLI que lo copia) ──────────────────────────────────────────────────────────
@@ -36,9 +38,7 @@ TOOL_VERSION = "1.0.0"
 TOOL_DESCRIPTION = "Da de alta personas en el equipo y les asigna permisos."
 LAUNCHER_EFFECT = "brillo"
 LAUNCHER_THEME = create_theme()  # reemplazar por los colores del proyecto
-CHIP_BACKGROUND = (44, 62, 70)  # el de la tecla F2 del encabezado
-LEGEND_GAP = "   "
-TRUECOLOR_DEPTH = 24
+PLAIN = TerminalUI()
 ROLES = [
     {"value": "admin", "emoji": "👑", "word": "admin", "detail": "todo, también facturación"},
     {"value": "editor", "emoji": "✏️", "word": "editor", "detail": "crea y edita contenido"},
@@ -68,8 +68,6 @@ EXISTING_MEMBERS = [
 STATUS_WORDS = {"done": "activo", "warning": "inactivo", "skipped": "invitado", "changed": "nuevo", "error": "bloqueado"}
 FILTER_VISIBLE_ROWS = 6
 EMAIL_PATTERN = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
-ARROW_UP = "\x1b[A"
-ARROW_DOWN = "\x1b[B"
 BACKSPACE_KEYS = ("\x7f", "\b")
 SPACE = " "
 SAMPLE_ANSWERS = {
@@ -77,7 +75,9 @@ SAMPLE_ANSWERS = {
 }
 STEP_MS = 900
 FAST_STEP_MS = 150
-USAGE = "Uso: python3 showcase.py [--fast]\n  --fast      pasos de 150 ms\n  -h, --help  muestra esta ayuda\n"
+USAGE = Help("python3 showcase.py [--fast]", [
+    (Flag("fast"), "pasos de 150 ms"), (Flag("help", short="h"), "muestra esta ayuda"),
+], indent=2)
 FNV_OFFSET_BASIS = 0x811C9DC5
 FNV_PRIME = 0x01000193
 BASE36_DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
@@ -115,8 +115,9 @@ class Showcase:
     def __init__(self, fast):
         self.step_ms = FAST_STEP_MS if fast else STEP_MS
         self.stream = sys.stdout
-        self.ui = create_output(self.stream)
-        self.interactive = (self.stream.isatty() and sys.stdin.isatty() and self.ui.depth > 1 and not self.ui.is_agent)
+        self.output = kit.create_output(self.stream)
+        self.ui = report_ui(kit, self.output, key_color=LAUNCHER_THEME["highlight"])
+        self.interactive = (self.stream.isatty() and sys.stdin.isatty() and self.output.depth > 1 and not self.output.is_agent)
         self.header = None
         self.keyboard = None
         self.restored = False
@@ -127,28 +128,18 @@ class Showcase:
             for shortcut in self.header.shortcuts:
                 self.keyboard.add_shortcuts(shortcut["keys"], shortcut["action"])
 
-    # ── Pintura ──────────────────────────────────────────────────────────────────────────────────────────────
-    def muted(self, text):
-        return paint(self.ui, "muted", text)
-
-    def accent(self, text):
-        return paint(self.ui, "accent", text, bold=True)
+            self.session = LiveSession(self.header, self.keyboard, self.ui, lambda: self.output.width)
 
     def label(self, item):
-        return option_label(self.ui, item["emoji"], item["word"])
+        icon = item["emoji"] if self.output.depth > 1 and not self.output.is_agent else None
+        return self.ui.text(IconLabel(icon, item["word"]))
 
     def write(self, text):
         # Con el encabezado fijo, toda la salida pasa por él: el hilo de la animación no se mezcla con la del script.
         if self.header:
             self.header.write(text)
         else:
-            self.ui.write(text)
-
-    def print(self, text):
-        if self.header:
-            self.header.print(text)
-        else:
-            self.ui.write(text)
+            self.output.write(text)
 
     def restore_terminal(self):
         if self.restored:
@@ -164,112 +155,35 @@ class Showcase:
     def interrupt(self):
         """Ctrl+C llega como tecla (modo crudo): deja la terminal como estaba y sale con 130, desde cualquier hilo."""
         self.restore_terminal()
-        self.write(f"\n{self.muted('Interrumpido: no se creó nada.')}\n")
+        self.write(self.ui.text(Notice("Interrumpido: no se creó nada.", margin={"top": 1})) + "\n")
         self.stream.flush()
         os._exit(EXIT_INTERRUPTED)
 
     # ── Preguntas ────────────────────────────────────────────────────────────────────────────────────────────
-    def chip(self, key):
-        """La tecla como el chip de F2 del encabezado; sin color de 24 bits, entre corchetes y en negrita."""
-        if self.ui.depth == TRUECOLOR_DEPTH:
-            background = ";".join(str(channel) for channel in CHIP_BACKGROUND)
-            return f"[48;2;{background}m[1m{foreground(LAUNCHER_THEME['highlight'])} {key} {RESET}"
-        return paint_bold(self.ui, f"[{key}]")
-
-    def legend(self, pairs):
-        """La leyenda de teclas, separada de la pregunta por una línea en blanco."""
-        return ["", LEGEND_GAP.join(f"{self.chip(key)} {self.muted(action)}" for key, action in pairs)]
-
-    def footer(self, error, pairs):
-        return ["", self.error_line(error)] if error else self.legend(pairs)
-
-    def answered(self, question, answer):
-        return f"{paint(self.ui, 'done', '✔')} {question} {self.muted('›')} {self.accent(answer)}"
-
-    def error_line(self, message):
-        return f"{paint(self.ui, 'error', '✖')} {paint(self.ui, 'error', message)}"
-
-    def ask(self, render, on_key):
-        """Una pregunta es el bloque vivo del encabezado: `render()` da sus líneas y `on_key(key, finish)` la
-        actualiza. Bloquea hasta la respuesta: las teclas llegan por el hilo del teclado."""
-        state = {"value": None}
-        done = threading.Event()
-        lock = threading.Lock()
-        header, keyboard = self.header, self.keyboard
-
-        def finish(value, summary):
-            keyboard.set_active_prompt(None)
-            header.live([])
-            header.print(f"{summary}\n")
-            state["value"] = value
-            done.set()
-
-        class Prompt:
-            @staticmethod
-            def on_key(key):
-                with lock:
-                    if done.is_set():
-                        return
-                    on_key(key, finish)
-                    if not done.is_set():
-                        header.live(render())
-
-        with lock:
-            keyboard.set_active_prompt(Prompt)
-            header.live(render())
-        done.wait()
-        return state["value"]
-
-    def select(self, question, choices, initial_value):
-        width = max(visible_width(self.label(choice)) for choice in choices)
-        """Opciones fijas: flechas y Enter."""
-        cursor = [max(next((index for index, choice in enumerate(choices) if choice["value"] == initial_value), 0), 0)]
-
-        def render():
-            rows = [
-                f"{self.accent('❯')} {self.accent(pad_visible(self.label(choice), width))}  {self.muted(choice['detail'])}" if index == cursor[0]
-                else f"  {pad_visible(self.label(choice), width)}  {self.muted(choice['detail'])}"
-                for index, choice in enumerate(choices)
-            ]
-            return [f"{self.accent('?')} {question}", *rows, *self.legend([("↑↓", "mover"), ("Enter", "elegir")])]
-
-        def on_key(key, finish):
-            if key == ARROW_UP:
-                cursor[0] = (cursor[0] - 1 + len(choices)) % len(choices)
-            elif key == ARROW_DOWN:
-                cursor[0] = (cursor[0] + 1) % len(choices)
-            elif key in ENTER_KEYS:
-                finish(choices[cursor[0]]["value"], self.answered(question, self.label(choices[cursor[0]])))
-
-        return self.ask(render, on_key)
-
     def text_input(self, question, placeholder, validate):
         """Texto libre: se escribe en el lugar; el error aparece debajo al confirmar y se va al volver a escribir."""
         state = {"value": "", "error": ""}
 
         def render():
-            shown = state["value"] if state["value"] else self.muted(placeholder)
-            return [
-                f"{self.accent('?')} {question} {shown}{self.accent('▏')}",
-                *self.footer(state["error"], [("Enter", "confirmar")]),
-            ]
+            footer = PromptFooter([("Enter", "confirmar")], problem=state["error"], margin={"top": 1})
+            return InlineQuestion(question, state["value"], footer, placeholder=placeholder)
 
         def on_key(key, finish):
             if key in ENTER_KEYS:
                 trimmed = state["value"].strip()
                 state["error"] = validate(trimmed) or ""
                 if not state["error"]:
-                    finish(trimmed, self.answered(question, trimmed))
+                    finish(trimmed, Answer(question, trimmed))
                 return
             if key in BACKSPACE_KEYS:
-                state["value"] = "".join(graphemes(state["value"])[:-1])
+                state["value"] = "".join(kit.graphemes(state["value"])[:-1])
             elif is_printable_key(key):
                 state["value"] += key
             else:
                 return
             state["error"] = ""
 
-        return self.ask(render, on_key)
+        return self.session.ask(render, on_key)
 
     def filter_select(self, question, choices):
         """Lista larga con filtro: lo que se escribe filtra (sin importar tildes) y las flechas mueven dentro del
@@ -281,22 +195,12 @@ class Showcase:
             return [choice for choice in choices if folded_query in fold_text(choice["word"])]
 
         def render():
-            found = matches()
-            cursor = state["cursor"]
-            first_visible = min(max(cursor - FILTER_VISIBLE_ROWS + 1, 0), max(len(found) - FILTER_VISIBLE_ROWS, 0))
-            visible = found[first_visible:first_visible + FILTER_VISIBLE_ROWS]
-            rows = [
-                f"{self.accent('❯')} {self.accent(self.label(choice))}" if first_visible + offset == cursor else f"  {self.label(choice)}"
-                for offset, choice in enumerate(visible)
-            ]
-            counter = self.muted(f"{len(found)} de {len(choices)}")
-            query = state["query"] or self.muted("escribí para filtrar")
-            no_results = f"  {self.muted('Sin resultados para «' + state['query'] + '»: borrá letras para ver más.')}"
-            return [
-                f"{self.accent('?')} {question} {query}{self.accent('▏')}  {counter}",
-                *(rows if rows else [no_results]),
-                *self.legend([("↑↓", "mover"), ("Enter", "elegir"), ("Retroceso", "borrar")]),
-            ]
+            items = [{"label": self.label(choice)} for choice in matches()]
+            footer = PromptFooter([("↑/↓", "mover"), ("Enter", "elegir"), ("Retroceso", "borrar")],
+                                  gap=3, margin={"top": 1})
+            empty = EmptyState(f"Sin resultados para «{state['query']}»: borrá letras para ver más.", margin={"left": 2})
+            return FilterSelect(question, items, state["cursor"], footer, query=state["query"], total=len(choices),
+                                limit=FILTER_VISIBLE_ROWS, placeholder="escribí para filtrar", empty=empty)
 
         def on_key(key, finish):
             found = matches()
@@ -305,30 +209,27 @@ class Showcase:
             elif key == ARROW_DOWN and found:
                 state["cursor"] = (state["cursor"] + 1) % len(found)
             elif key in ENTER_KEYS and found:
-                finish(found[state["cursor"]]["value"], self.answered(question, self.label(found[state["cursor"]])))
+                finish(found[state["cursor"]]["value"], Answer(question, self.label(found[state["cursor"]])))
             elif key in BACKSPACE_KEYS:
-                state["query"] = "".join(graphemes(state["query"])[:-1])
+                state["query"] = "".join(kit.graphemes(state["query"])[:-1])
                 state["cursor"] = 0
             elif is_printable_key(key):
                 state["query"] += key
                 state["cursor"] = 0
 
-        return self.ask(render, on_key)
+        return self.session.ask(render, on_key)
 
     def checklist(self, question, choices):
-        width = max(visible_width(self.label(choice)) for choice in choices)
         """Checklist: Espacio marca, «a» marca o desmarca todo, Enter confirma con al menos uno."""
         checked = {choice["value"] for choice in choices if choice.get("checked")}
         state = {"cursor": 0, "error": ""}
 
         def render():
-            rows = []
-            for index, choice in enumerate(choices):
-                box = paint(self.ui, "done", "◉") if choice["value"] in checked else self.muted("◯")
-                text = f"{box} {pad_visible(self.label(choice), width)}  {self.muted(choice['detail'])}"
-                rows.append(f"{self.accent('❯')} {text}" if index == state["cursor"] else f"  {text}")
-            footer = self.footer(state["error"], [("↑↓", "mover"), ("Espacio", "marcar"), ("a", "todos"), ("Enter", "confirmar")])
-            return [f"{self.accent('?')} {question} {self.muted(f'{len(checked)} de {len(choices)}')}", *rows, *footer]
+            items = [{"label": self.label(choice), "description": choice["detail"], "checked": choice["value"] in checked}
+                     for choice in choices]
+            hints = [("↑/↓", "mover"), ("Espacio", "marcar"), ("a", "todos"), ("Enter", "confirmar")]
+            footer = PromptFooter(hints, problem=state["error"], gap=3, margin={"top": 1})
+            return Checklist(question, items, state["cursor"], footer)
 
         def on_key(key, finish):
             state["error"] = ""
@@ -352,46 +253,17 @@ class Showcase:
                     state["error"] = "Elegí al menos un canal: sin ninguno no se entera de nada."
                 else:
                     picked = [choice for choice in choices if choice["value"] in checked]
-                    finish([choice["value"] for choice in picked], self.answered(question, ", ".join(self.label(choice) for choice in picked)))
+                    finish([choice["value"] for choice in picked], Answer(question, ", ".join(self.label(choice) for choice in picked)))
 
-        return self.ask(render, on_key)
+        return self.session.ask(render, on_key)
 
-    def confirm(self, question):
-        """Sí o no, con el default en mayúscula."""
-        def render():
-            return [f"{self.accent('?')} {question} {self.muted('[S/n]')}", *self.legend([("s", "sí"), ("n", "no")])]
-
-        def on_key(key, finish):
-            if key.lower() == "s" or key in ENTER_KEYS:
-                finish(True, self.answered(question, "sí"))
-            elif key.lower() == "n":
-                finish(False, self.answered(question, "no"))
-
-        return self.ask(render, on_key)
-
-    # ── Pasos ────────────────────────────────────────────────────────────────────────────────────────────────
     def run_step(self, index, total, title):
-        counter = self.accent(f"[{index}/{total}]")
-        started_at = time.monotonic()
-        duration_seconds = self.step_ms / 1000
-
-        def elapsed():
-            return self.muted(f"{time.monotonic() - started_at:.1f} s")
-
         if not self.header:
-            time.sleep(duration_seconds)
-            self.ui.write(f"[{index}/{total}] {title}… ok\n")
+            time.sleep(self.step_ms / 1000)
+            self.output.write(self.ui.text(Step(index, total, title, plain=True)) + "\n")
             return
-        frames = THEME["spinner_frames"]
-        frame = 0
-        # El spinner es el bloque vivo; al terminar, el paso queda como línea fija.
-        while time.monotonic() - started_at < duration_seconds:
-            self.header.live([f"{self.accent(frames[frame % len(frames)])} {counter} {title} {elapsed()}"])
-            frame += 1
-            remaining = duration_seconds - (time.monotonic() - started_at)
-            time.sleep(max(0, min(THEME["spinner_interval_ms"] / 1000, remaining)))
-        self.header.live([])
-        self.header.print(f"{paint(self.ui, 'done', '✔')} {counter} {title} {elapsed()}\n")
+        self.session.step(index, total, title, self.step_ms, interval_ms=self.output.theme["spinner_interval_ms"],
+                          frames=self.output.theme["spinner_frames"])
 
     # ── Resultado ────────────────────────────────────────────────────────────────────────────────────────────
     def member_row(self, member):
@@ -400,7 +272,7 @@ class Showcase:
             "name": member["name"],
             "role": self.label(find_by(ROLES, member["role"])),
             "country": self.label(find_by(COUNTRIES, member["country"])),
-            "status": f"{status_label(status).split(' ')[0]} {STATUS_WORDS[status]}",
+            "status": Status(status, STATUS_WORDS[status]),
             "status_color": status,
             "last_seen": member["last_seen"],
         }
@@ -408,31 +280,30 @@ class Showcase:
     def render_result(self, user):
         user_id = user_id_for(user["email"])
         notifications = ", ".join(self.label(find_by(NOTIFICATIONS, value)) for value in user["notifications"])
-        box = render_box(self.ui, f"✔ Usuario creado · {user['name']}", [
-            f"ID         {user_id}",
-            f"Mail       {user['email']}",
-            f"Rol        {self.label(find_by(ROLES, user['role']))}",
-            f"País       {self.label(find_by(COUNTRIES, user['country']))}",
-            f"Avisos     {notifications}",
-            f"Invitación https://equipo.ejemplo.com/invitaciones/{user_id}",
+        fields = Definitions([
+            ("ID", user_id), ("Mail", user["email"]), ("Rol", self.label(find_by(ROLES, user["role"]))),
+            ("País", self.label(find_by(COUNTRIES, user["country"]))), ("Avisos", notifications),
+            ("Invitación", f"https://equipo.ejemplo.com/invitaciones/{user_id}"),
         ])
+        title = Detail(ResultTitle("Usuario creado"), Text(user["name"]))
+        box = Summary(title, fields)
         members = [self.member_row(member) for member in [*EXISTING_MEMBERS, {**user, "status": "changed", "last_seen": "recién"}]]
-        table = render_table(self.ui, [
+        table = Table([
             {"title": "Persona", "read": lambda row: row["name"]},
             {"title": "Rol", "read": lambda row: row["role"]},
             {"title": "País", "read": lambda row: row["country"]},
             {"title": "Estado", "read": lambda row: row["status"], "color_of": lambda row: row["status_color"]},
             {"title": "Última vez", "read": lambda row: row["last_seen"], "align_right": True},
         ], members)
-        return f"\n{box}\n\n{paint_bold(self.ui, f'Equipo ({len(members)})')}\n{table}\n"
+        listing = Stack(Text(f"Equipo ({len(members)})", tone="bold"), table)
+        return self.ui.text(Stack(box, listing, gap=1, margin={"top": 1}), self.output.layout_width) + "\n"
 
     def main(self):
         user = SAMPLE_ANSWERS
         if self.interactive:
             if not self.header.pin():
-                self.header.print(f"{self.muted('(ventana baja: el encabezado no se fija)')}\n")
+                self.session.print(Notice("(ventana baja: el encabezado no se fija)"))
             self.keyboard.start()
-            self.header.print("\n")
             name = self.text_input(
                 "¿Cómo se llama?", "nombre y apellido",
                 lambda value: "Poné nombre y apellido, por ejemplo «Lucía Fernández»." if len(re.split(r"\s+", value)) < 2 else None,
@@ -440,20 +311,22 @@ class Showcase:
             email = self.text_input(
                 "¿Su mail?", "nombre@empresa.com",
                 lambda value: None if EMAIL_PATTERN.fullmatch(value)
-                else f"«{truncate_visible(value or ' ', 30)}» no parece un mail: falta la @ o el dominio.",
+                else f"«{kit.truncate_visible(value or ' ', 30)}» no parece un mail: falta la @ o el dominio.",
             )
-            role = self.select("¿Qué rol tiene?", ROLES, "editor")
+            roles = [{"value": item["value"], "label": self.label(item), "description": item["detail"]} for item in ROLES]
+            role = self.session.select("¿Qué rol tiene?", roles, initial="editor")
             country = self.filter_select("¿Desde qué país trabaja?", COUNTRIES)
             notifications = self.checklist("¿Por dónde le avisamos?", NOTIFICATIONS)
             user = {"name": name, "email": email, "role": role, "country": country, "notifications": notifications}
-            self.print("\n")
-            if not self.confirm(f"¿Creo a {name} como {self.label(find_by(ROLES, role))}?"):
+            question = f"¿Creo a {name} como {self.label(find_by(ROLES, role))}?"
+            if not self.session.confirm(question, margin={"top": 1}, answer_props={"margin": {"bottom": 1}}):
                 self.restore_terminal()
-                self.write(f"\n{self.muted('↷ Cancelado: no se creó nada.')}\n")
+                self.write(self.ui.text(Notice("Cancelado: no se creó nada.", mark="↷", margin={"top": 1})) + "\n")
                 return EXIT_CANCELLED
-            self.print("\n")
         else:
-            self.ui.write(f"{TOOL_NAME} v{TOOL_VERSION}\n{TOOL_DESCRIPTION}\nSin terminal interactiva: uso respuestas de ejemplo.\n\n")
+            intro = Stack(LaunchBanner(TOOL_NAME, TOOL_VERSION, TOOL_DESCRIPTION),
+                          Notice("Sin terminal interactiva: uso respuestas de ejemplo."), margin={"bottom": 1})
+            self.output.write(self.ui.text(intro, self.output.layout_width) + "\n")
         self.run_step(1, 3, "Crear la cuenta")
         self.run_step(2, 3, "Asignar permisos")
         self.run_step(3, 3, f"Enviar la invitación a {user['email']}")
@@ -467,11 +340,11 @@ def main(argv):
     for standard_stream in (sys.stdout, sys.stderr):
         standard_stream.reconfigure(encoding="utf-8", newline="\n")
     if "-h" in argv or "--help" in argv:
-        sys.stdout.write(USAGE)
+        sys.stdout.write(PLAIN.text(USAGE, max(3, shutil.get_terminal_size().columns)) + "\n")
         return EXIT_SUCCESS
     unknown = [argument for argument in argv if argument != "--fast"]
     if unknown:
-        sys.stderr.write(f"✖ Opción desconocida: {unknown[0]}\n{USAGE}")
+        sys.stderr.write(PLAIN.text(Stack(Feedback(f"Opción desconocida: {unknown[0]}"), USAGE)) + "\n")
         return EXIT_USAGE
     showcase = Showcase(fast="--fast" in argv)
 
@@ -492,7 +365,7 @@ def main(argv):
         return showcase.main()
     except Exception:  # noqa: BLE001 — cualquier falla deja la terminal como estaba antes de salir
         showcase.restore_terminal()
-        sys.stderr.write(f"✖ showcase.py falló: {traceback.format_exc()}\n")
+        sys.stderr.write(PLAIN.text(Feedback(f"showcase.py falló: {traceback.format_exc()}")) + "\n")
         return EXIT_FAILURE
 
 

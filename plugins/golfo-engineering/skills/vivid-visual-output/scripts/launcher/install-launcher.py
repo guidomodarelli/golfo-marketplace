@@ -7,8 +7,12 @@ from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parent
 MODULES = {
-    "node": ("effects.mjs", "picker.mjs", "terminal-ui.mjs", "terminal-text.mjs", "screensaver.mjs", "keyboard.mjs", "pinned-header.mjs"),
-    "python": ("effects.py", "picker.py", "terminal_ui.py", "terminal_text.py", "screensaver.py", "keyboard.py", "pinned_header.py", "console.py"),
+    "node": ("effects.mjs", "header-canvas.mjs", "picker.mjs", "launcher-ui.mjs", "live-session.mjs",
+             "terminal-ui.mjs", "terminal-controls.mjs", "terminal-reports.mjs", "terminal-text.mjs",
+             "screensaver.mjs", "keyboard.mjs", "pinned-header.mjs"),
+    "python": ("effects.py", "header_canvas.py", "picker.py", "launcher_ui.py", "live_session.py",
+               "terminal_ui.py", "terminal_controls.py", "terminal_reports.py", "terminal_text.py",
+               "screensaver.py", "keyboard.py", "pinned_header.py", "console.py"),
 }
 SHARED = ("omarchy.json", "display-font.json")
 

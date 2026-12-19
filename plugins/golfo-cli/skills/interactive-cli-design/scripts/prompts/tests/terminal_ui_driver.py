@@ -1,0 +1,57 @@
+"""Proyecta la misma matriz de controles que el consumidor de Node y emite sus bytes sin traducir saltos."""
+
+import json
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
+from cli_prompts import Painter
+from cli_prompts.terminal_controls import (Checklist, CloseLegend, ConfirmButtons, ConfirmLegend, FilterSelect, Flag, Help,
+                                         History, IconLabel, InlineQuestion, ListHeading, NumberedList, PromptFooter,
+                                         TextPrompt, detail_panel, menu_page, selection_page)
+from cli_prompts.terminal_ui import (AppTitle, Columns, Command, CountLabel, Counter, EmptyState, Favorite, Key, Layout, Legend, Metadata,
+                                   Notice, Option, Progress, ResultTitle, Search, Shortcut, Spinner, Step, StepDetails, Text,
+                                   Wrap, prompt_ui)
+
+
+def draw(case):
+    width, rows, word, focus = case["width"], case["rows"], case["word"], case["focus"]
+    ui = prompt_ui(Painter(case["depth"]))
+    title = ListHeading("Lugar", marked="1 marcada", query=word)
+    footer = PromptFooter([("↑/↓", "mover"), ("Enter", "elegir")], gap=2, margin={"top": 1})
+    options = [{"label": word + str(index), "checked": index == 1, "description": "dato de prueba",
+                "before": int(index == 2)} for index in range(8)]
+    items = [Option(item["label"], index == focus, leading=Favorite(index == 1),
+                    description=item["description"]) for index, item in enumerate(options)]
+    empty = EmptyState("Sin resultados")
+    page = selection_page(ui, width, rows, heading=title, items=items, cursor=focus, legend=footer, indent=2)
+    menu = menu_page(ui, width, rows, heading=Search(word, label="Buscar", count=Counter(8, 16)),
+                     items=items if focus else [], cursor=focus, legend=footer, empty=empty, reserve=9)
+    dialog, start = detail_panel(ui, ui.render(menu.content, width), title=word, body=("Destino " + word + "\n") * 14,
+                                 offset=focus * 3, columns=width, rows=rows)
+    localized = Shortcut(("Enter", "Esc"), "cerrar", theme={"key": lambda label: "<" + label + ">", "muted": str})
+    return [
+        Help("demo", [(Flag("help", short="h"), "muestra ayuda sin iniciar sesión"),
+                      (Flag("name", argument="nombre"), word)], indent=2),
+        CountLabel(focus, "lugar", "lugares"), AppTitle(word, "1"), ResultTitle("Listo"),
+        Legend([localized, Shortcut("F1", "ayuda")], gap=2), CloseLegend(paged=True), Key("Enter"),
+        Columns(IconLabel(word, "demo"), Counter(1, 8), at=10),
+        Layout(lambda _ui, inner: Text(inner), margin={"top": 1, "left": 2, "right": 1}),
+        Wrap(Text(word * 10)), Text(word * 20, clip=True, margin={"left": 1}),
+        Metadata("1.2", word + " versión de prueba " + word),
+        Metadata("1", "\x1b[1mtexto\x1b[0m  " + word * 15 + "\x1b[0m"), ConfirmButtons(bool(focus)),
+        ConfirmLegend(bool(focus), gap=2), TextPrompt("Clave", "secreto", footer, masked=True, problem="Repetí", indent=2),
+        InlineQuestion("Buscar", "", footer, placeholder=word),
+        FilterSelect("País", options, focus, footer, query=word, total=10, limit=4, placeholder="", empty=empty),
+        Checklist("Elegí", options[:3], 1, footer), NumberedList(options[:3], indent=2), menu.content,
+        History(["Inicio", word, "Destino"], page.content, rows), Text(f"{page.size} {int(page.fits)} {menu.size} {start}"),
+        Text("\n".join(dialog)), Progress(word, counter=Counter(2, 4), indicator=Spinner(focus, frames="🌕🌑"), note="casi"),
+        Step(1, 3, "Compilar", frame=focus, elapsed="2 s"), StepDetails([word, "dos"]),
+        Command(["demo", "--lugar", word, "--sí"]), Notice("Listo", mark="✔", tone="done"),
+    ], ui
+
+
+for request in json.load(sys.stdin):
+    components, renderer = draw(request)
+    for component in components:
+        sys.stdout.buffer.write(renderer.text(component, request["width"]).encode("utf-8") + b"\0")

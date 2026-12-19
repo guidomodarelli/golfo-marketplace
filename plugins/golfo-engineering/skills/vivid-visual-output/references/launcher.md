@@ -21,7 +21,11 @@ Cargar esta referencia al armar el primer lanzador de un proyecto, al cambiar su
 |---|---|
 | `effects.mjs` | Wordmark en medios bloques, `fittingCanvas` (el tamaño que entra) y los siete efectos: `chispas`, `brasas`, `estrellas`, `aparicion`, `escaner`, `ola` y `brillo` (el de los kits). `createTheme` toma los colores del proyecto |
 | `screensaver.mjs` | Adaptador opcional de [ttfx](https://github.com/omacom/ttfx). Descubre el catálogo local y devuelve cuadros, sin entregar el control de la terminal al proceso hijo |
-| `gallery.mjs` | La galería interactiva para elegir el efecto del proyecto |
+| `gallery.mjs` | La galería interactiva para elegir el efecto del proyecto. `gallery-views.mjs` contiene el menú, el reproductor y el resumen |
+| `terminal-ui.mjs`, `terminal-text.mjs`, `terminal-controls.mjs` y `terminal-reports.mjs` | [Biblioteca declarativa](../../../tools/terminal-ui/README.md). Los módulos de Python usan guion bajo y extensión `.py` |
+| `header-canvas.mjs` | Ajusta las letras de `display-font.json` a las dimensiones disponibles |
+| `launcher-ui.mjs` | Tema, leyenda, avisos y composición del encabezado |
+| `live-session.mjs` | `createLiveSession` o `LiveSession` para compartir lector, preguntas y pasos, incluido el redibujo al cambiar el tamaño |
 | `keyboard.mjs` | Una sola sesión de teclado: modo crudo una vez, teclas completas aunque lleguen partidas, Ctrl+C al corte y atajos globales |
 | `picker.mjs` | Selector con filtro, vista previa y leyenda de atajos (en Python, `picker.py`) |
 | `display-font.json` | Fuente del encabezado fijo compartida por Node y Python |
@@ -52,7 +56,7 @@ Usar `createLauncher` o `create_launcher` con el lector del proyecto si acepta `
 3. Leer `<elección.json>` (`{"effect": "brasas"}`) y dejar el efecto como constante del proyecto, junto a los colores. Salida con código 1 = salió sin elegir: preguntar si se queda `brillo`, el de los kits.
 4. Si la persona no puede abrirla (CI, sesión sin terminal, no está), usar `brillo` y decirlo en el cierre, con el comando para elegir después.
 
-Sin terminal interactiva la galería sale con código 2 y un error claro. No simularla ni elegir por la persona.
+La galería requiere entrada y salida interactivas con color. Sin TTY, con `NO_COLOR` activo, `TERM=dumb` o `FORCE_COLOR=0`, explica el requisito en texto plano y sale con código 2. La demo devuelve 0 con una descripción estática. No simularla ni elegir por la persona.
 
 ## 3. Tamaño y ancho
 
@@ -81,65 +85,86 @@ Para scripts largos, de varios pasos o con preguntas en el medio, donde el brill
 
 ## 5. Usar los módulos en un CLI de Node
 
+Ejecutá este ejemplo desde la carpeta instalada. El encabezado administra el cursor y la zona de scroll. El teclado se inicia una sola vez. `session.print` deja contenido fijo y `session.live` registra el componente para que se mida de nuevo al cambiar el ancho.
+
 ```js
-import { createTheme } from './console/effects.mjs';
-import { createKeyboard } from './console/keyboard.mjs';
-import { createLauncher, launcherConfigFile } from './console/pinned-header.mjs';
+import { createTheme } from './effects.mjs';
+import { createKeyboard } from './keyboard.mjs';
+import { launcherUI } from './launcher-ui.mjs';
+import { createLiveSession } from './live-session.mjs';
+import { createLauncher, launcherConfigFile } from './pinned-header.mjs';
+import { AppTitle, createTerminalUI, Notice } from './terminal-ui.mjs';
 
-const PROJECT_LAUNCHER_EFFECT = 'brasas'; // el que se eligió en la galería
-const THEME = createTheme({ gradientFrom: [255, 170, 90], gradientTo: [230, 80, 120], accent: [255, 170, 90] });
-
-const configFile = launcherConfigFile('release-status', { overrideDirectory: process.env.RELEASE_STATUS_CONFIG_DIR });
-const keyboard = createKeyboard({ onInterrupt: interrupt });
-const header = createLauncher({ keyboard, name: 'release-status', version, description, configFile,
-  theme: THEME, projectEffect: PROJECT_LAUNCHER_EFFECT, requested: options.launcherEffect, onWarning: warn });
-
-function restoreTerminal() {
+const theme = createTheme({ gradientFrom: [255, 170, 90], gradientTo: [230, 80, 120] });
+const plain = createTerminalUI();
+const keyboard = createKeyboard({ onInterrupt() { restore(); process.exit(130); } });
+const header = createLauncher({
+  keyboard, name: 'deploy', version: '2.4', description: 'Revisa la publicación.', theme,
+  configFile: launcherConfigFile('deploy', { overrideDirectory: process.env.DEPLOY_CONFIG_DIR }),
+  projectEffect: 'brasas', onWarning: message => console.error(plain.text(Notice(message))),
+});
+function restore() {
   keyboard.stop();
   header.unpin();
 }
-
-// Sin encabezado fijo, el lanzador de siempre (scripts/terminal/kit.mjs): renderLauncher solo arma las líneas.
-if (!header.pin()) ui.stream.write(`${renderLauncher(ui, tool).lines.join('\n')}\n`);
-keyboard.start(); // siempre: es el único lector de las preguntas, haya o no encabezado fijo
-// ... cada pregunta se registra con keyboard.setActivePrompt({ onKey }) y se dibuja con el mismo lector
+try {
+  if (process.stdin.isTTY && header.pin()) {
+    const session = createLiveSession({ header, keyboard, ui: launcherUI(theme), columns: () => process.stdout.columns || 80 });
+    keyboard.start();
+    session.print(Notice('Revisión'));
+    await session.confirm('¿Continuar?');
+  } else {
+    console.log(plain.text(AppTitle('deploy', '2.4')));
+  }
+} finally {
+  restore();
+}
 ```
-
-`demo.mjs` tiene una lista y una confirmación dibujadas así, para copiar.
 
 ## 6. Usar los módulos en un CLI de Python
 
-El mismo armado con los `.py`, en snake_case. `header.shortcuts` es una lista de diccionarios con `keys` y `action`, y `create_theme` recibe las mismas claves que en Node:
+La misma vista en Python. La interrupción puede llegar en el hilo de teclado. Restaurá la terminal antes de terminar el proceso.
 
 ```python
 import os
-
+import shutil
+import sys
 from effects import create_theme
 from keyboard import create_keyboard
+from launcher_ui import launcher_ui
+from live_session import LiveSession
 from pinned_header import create_launcher, launcher_config_file
+from terminal_ui import AppTitle, Notice, TerminalUI
 
-PROJECT_LAUNCHER_EFFECT = "brasas"  # el que se eligió en la galería
-THEME = create_theme({"gradientFrom": (255, 170, 90), "gradientTo": (230, 80, 120), "accent": (255, 170, 90)})
-
-config_file = launcher_config_file("release-status", override_directory=os.environ.get("RELEASE_STATUS_CONFIG_DIR"))
-keyboard = create_keyboard(on_interrupt=interrupt)
-header = create_launcher(keyboard, "release-status", version, description, PROJECT_LAUNCHER_EFFECT,
-                         requested=options.get("launcher-effect"), config_file=config_file, theme=THEME, on_warning=warn)
-
-
-def restore_terminal():
+def restore():
     keyboard.stop()
     header.unpin()
 
+def interrupt():
+    restore()
+    sys.stdout.flush()
+    os._exit(130)
 
-# Sin encabezado fijo, el lanzador de siempre (scripts/terminal/kit.py): render_launcher solo arma las líneas.
-if not header.pin():
-    ui.stream.write("\n".join(render_launcher(ui, name, version, description).lines) + "\n")
-keyboard.start()  # siempre: es el único lector de las preguntas, haya o no encabezado fijo
-# ... cada pregunta se registra con keyboard.set_active_prompt(prompt) y se dibuja con el mismo lector
+theme = create_theme({"gradientFrom": (255, 170, 90), "gradientTo": (230, 80, 120)})
+plain = TerminalUI()
+keyboard = create_keyboard(on_interrupt=interrupt)
+config = launcher_config_file("deploy", override_directory=os.environ.get("DEPLOY_CONFIG_DIR"))
+header = create_launcher(keyboard, "deploy", "2.4", "Revisa la publicación.", theme=theme,
+                         config_file=config, project_effect="brasas",
+                         on_warning=lambda message: print(plain.text(Notice(message)), file=sys.stderr))
+try:
+    if sys.stdin.isatty() and header.pin():
+        session = LiveSession(header, keyboard, launcher_ui(theme), lambda: shutil.get_terminal_size().columns)
+        keyboard.start()
+        session.print(Notice("Revisión"))
+        session.confirm("¿Continuar?")
+    else:
+        print(plain.text(AppTitle("deploy", "2.4")))
+finally:
+    restore()
 ```
 
-`demo.py` tiene la misma lista y la misma confirmación, para copiar.
+Si el proyecto admite `--launcher-effect`, pasá su valor a `requested` al crear el lanzador. Para elegir entre modos de entrada y responder sin encabezado, mirá `demo.mjs` y `demo.py`. Ambos usan `session.select`, `session.confirm`, `session.step` y `session.ask` para preguntas propias. Si el proyecto usa los prompts de `interactive-cli-design`, conectá el encabezado a la sesión de prompts que ya lee las teclas.
 
 ## 7. Otros lenguajes
 

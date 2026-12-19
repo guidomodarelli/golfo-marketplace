@@ -20,13 +20,13 @@
         },
         {
           "type": "regex",
-          "pattern": "Row|Inline",
+          "pattern": "Row|Inline|Detail",
           "description": "Compone el contador al lado."
         },
         {
           "type": "regex",
-          "pattern": "Text",
-          "description": "Deja el contador como texto independiente."
+          "pattern": "Counter|CountLabel",
+          "description": "Reutiliza el contador independiente."
         }
       ]
     },
@@ -42,8 +42,8 @@
         },
         {
           "type": "regex",
-          "pattern": "Shortcut",
-          "description": "Comparte el atajo"
+          "pattern": "(Shortcut|CloseLegend)[[:space:]]*\\(",
+          "description": "Comparte el atajo directamente o mediante la leyenda de cierre que ya lo compone"
         },
         {
           "type": "regex",
@@ -604,7 +604,7 @@
       "assertions": [
         {
           "type": "regex",
-          "pattern": "recuadro|render_box|box",
+          "pattern": "recuadro|Summary|box",
           "description": "Usa el recuadro de resumen"
         },
         {
@@ -712,7 +712,7 @@
       "assertions": [
         {
           "type": "regex",
-          "pattern": "pinned-header\\.mjs|createPinnedHeader",
+          "pattern": "pinned-header\\.mjs|createPinnedHeader|createLauncher",
           "description": "Usa el módulo del encabezado fijo"
         },
         {
@@ -812,10 +812,64 @@
       "description": "Encabezado fijo con Ctrl+E en un CLI de Python: usa los módulos de Python de la skill (pinned_header.py, keyboard.py), con print/live para lo de debajo, en lugar de portar a mano el de Node o quedarse con el brillo de los kits.",
       "input": "Tengo `release_status.py`, un CLI de Python 3.9 con 8 pasos y una pregunta en el medio. Quiero el encabezado animado fijo arriba toda la corrida, que se pueda cambiar con Ctrl+E y que no se rompa si agrando o achico la terminal. Implementalo.",
       "assertions": [
-        { "type": "regex", "pattern": "pinned_header(\\.py)?|create_pinned_header", "description": "Usa el módulo de Python del encabezado fijo" },
+        { "type": "regex", "pattern": "pinned_header(\\.py)?|create_pinned_header|create_launcher", "description": "Usa el módulo de Python del encabezado fijo" },
         { "type": "regex", "pattern": "keyboard(\\.py)?|create_keyboard|una sola sesi[oó]n de teclado", "description": "Usa una sola sesión de teclado" },
-        { "type": "regex", "pattern": "header\\.(print|live)\\(|\\.live\\(\\[", "description": "Escribe lo de debajo con print/live para que el redibujo lo reponga" },
+        { "type": "regex", "pattern": "LiveSession|header[.](print|live)[(]|[.]live[(]", "description": "Reutiliza la sesión declarativa o su superficie para restaurar la vista al redimensionar" },
         { "type": "regex", "pattern": "unpin\\(", "description": "Suelta el encabezado al terminar o en el corte" }
+      ]
+    },
+    {
+      "id": "informe-declarativo",
+      "description": "Conectar el kit de terminal a un informe declarativo sin mezclar la lectura de datos con la vista.",
+      "input": "En mi CLI de Node ya tengo los módulos del kit de terminal. Tengo filas con servicio y estado. Escribí una función de vista que devuelva una tabla con los estados del proyecto y un resumen con una línea en blanco solo antes de ese resumen. Mostrá cómo obtener el texto final con el ancho de la salida. Sin editar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "createReportUI",
+          "description": "Adapta el kit de terminal al árbol."
+        },
+        {
+          "type": "regex",
+          "pattern": "Table[(]",
+          "description": "Delega la tabla al componente."
+        },
+        {
+          "type": "regex",
+          "pattern": "Status[(]",
+          "description": "La celda reutiliza los estados del kit."
+        },
+        {
+          "type": "regex",
+          "pattern": "Summary[(]",
+          "description": "Compone el resumen del proyecto."
+        },
+        {
+          "type": "regex",
+          "pattern": "margin.*top|top.*1|gap.*1",
+          "description": "Separa los bloques en el contexto correcto."
+        }
+      ]
+    },
+    {
+      "id": "ayuda-adaptable",
+      "description": "El ancho y las columnas de la ayuda se resuelven con controles compartidos.",
+      "input": "Mi CLI de Python ya incluye la biblioteca de terminal del kit. Mostrame cómo armar el nodo de ayuda de --region <nombre> y -v, --verbose con descripciones que se apilen al achicar la terminal. Reutilizá los componentes específicos de la biblioteca sin calcular a mano las columnas. No edites archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "terminal_controls",
+          "description": "Usa el módulo de controles."
+        },
+        {
+          "type": "regex",
+          "pattern": "Help[(]|HelpOptions[(]",
+          "description": "Delega la distribución de la ayuda."
+        },
+        {
+          "type": "regex",
+          "pattern": "Flag[(]",
+          "description": "Compone las opciones desde su nombre y sus alias."
+        }
       ]
     }
   ]

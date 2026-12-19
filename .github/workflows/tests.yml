@@ -118,7 +118,11 @@ jobs:
           LAUNCHER_PYTHON=$(uv python find 3.9)
           export LAUNCHER_PYTHON
           "$LAUNCHER_PYTHON" --version
-          node --test plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-parity.test.mjs \
+          PYTHON="$LAUNCHER_PYTHON" node --test \
+            plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/controls-parity.test.mjs \
+            plugins/golfo-engineering/skills/vivid-visual-output/tests/reports-parity.test.mjs \
+            plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-examples.test.mjs \
+            plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-parity.test.mjs \
             plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-kit-parity.test.mjs \
             plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-kit.test.mjs \
             plugins/golfo-engineering/skills/vivid-visual-output/tests/showcase.test.mjs

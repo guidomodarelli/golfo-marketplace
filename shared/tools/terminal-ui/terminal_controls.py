@@ -1,0 +1,270 @@
+"""Controles compuestos. El llamador conserva el foco, el filtro, las marcas y el desplazamiento."""
+
+from typing import NamedTuple
+
+if __package__:
+    from .terminal_text import cell_slice, physical_lines
+    from .terminal_ui import (Button, Columns, Counter, Detail, Feedback, Field, Fit, Inline, Key,
+                              KeyGroup, Layout, Legend, Lines, Option, Overlay, Panel, Paragraph, Question, Row, Search,
+                              Shortcut, Stack, Text, Wrap, overlay_width)
+else:
+    from terminal_text import cell_slice, physical_lines
+    from terminal_ui import (Button, Columns, Counter, Detail, Feedback, Field, Fit, Inline, Key,
+                             KeyGroup, Layout, Legend, Lines, Option, Overlay, Panel, Paragraph, Question, Row, Search,
+                             Shortcut, Stack, Text, Wrap, overlay_width)
+
+
+def Flag(name, *, short=None, argument=None, **props):
+    """Una opción de línea de comandos con su alias y argumento opcionales."""
+    prefix = f"-{short}, " if short else ""
+    argument = f" <{argument}>" if argument else ""
+    return Text(f"{prefix}--{name}{argument}", tone="strong", **props)
+
+
+def HelpOption(label, description, *, at=None, **props):
+    """Una opción y su explicación en dos columnas o apiladas."""
+    name = label if hasattr(label, "kind") else Text(label, tone="strong")
+    detail = Paragraph(description)
+    if at is None:
+        return Stack(name, detail, **props)
+    return Columns(name, detail, at=at, **props)
+
+
+def HelpOptions(options, *, gap=2, stack_at=40, **props):
+    def compose(ui, columns):
+        labels = (ui.text(label, columns) if hasattr(label, "kind") else label for label, _ in options)
+        minimum = max(map(ui.measure, labels), default=0) + gap
+        at = minimum if columns > max(minimum, stack_at) else None
+        return Stack(*(HelpOption(label, description, at=at) for label, description in options),
+                     gap=1 if at is None else 0)
+    return Layout(compose, **props)
+
+
+def Help(command, options, *, intro=None, footer=None, indent=0, **props):
+    """El llamador elige el contexto del bloque y la sangría de la lista."""
+    return Stack(Paragraph("Uso: " + command), intro, HelpOptions(options, margin={"left": indent}),
+                 footer, **props)
+
+
+def IconLabel(icon, label, *, icon_width=0, **props):
+    return Inline(Text(icon, minimum=icon_width) if icon else None, Text(label), gap=1, **props)
+
+
+def InputLabel(message, *, placeholder="", default=None, **props):
+    hints = [f"({placeholder})" if placeholder else "", f"[{default}]" if default is not None else ""]
+    return Text(" ".join(part for part in (message, *hints) if part) + ": ", **props)
+
+
+def CommandPrompt(commands, prompt, **props):
+    return Text(" · ".join([*commands, prompt]), **props)
+
+
+def Confirmation(default_yes, **props):
+    return Text("[S/n]" if default_yes else "[s/N]", **props)
+
+
+def ConfirmButtons(focused, yes="sí", no="no", **props):
+    return Row(Button("✅ " + yes, focused), Button("❌ " + no, not focused), gap=3, **props)
+
+
+def ConfirmLegend(focused, *, yes="sí", no="no", extra=(), **props):
+    """Enter confirma el botón enfocado y comparte su descripción con la tecla directa."""
+    return Legend([Shortcut(("s", "Enter") if focused else "s", yes),
+                   Shortcut("n" if focused else ("n", "Enter"), no), *extra], **props)
+
+
+def Prompt(heading, body, footer, *, error=None, **props):
+    return Stack(heading, body, error, footer, **props)
+
+
+def TextPrompt(message, value, footer, *, painter=None, placeholder="", masked=False, problem="",
+               hint="", indent=0, **props):
+    return Prompt(Question(message, painter), Field(value, painter, placeholder, masked, margin={"left": indent}),
+                  Stack(Text(hint, tone="muted") if hint else None, footer, margin={"top": 1}),
+                  error=Feedback(problem, painter, margin={"left": indent}) if problem else None, **props)
+
+
+def NumberedList(items, *, indent=0, **props):
+    """Etiqueta, descripción, marca y separación opcionales. La numeración sigue al cambiar de grupo."""
+    def compose(ui, _columns):
+        width = max((ui.measure(item["label"]) for item in items), default=0)
+        digits = len(str(len(items)))
+        return Stack(*(Inline(
+            Text(f"{index:>{digits}})"), Text(item["label"], minimum=width if item.get("description") else 0),
+            Text(item["description"], margin={"left": 1}) if item.get("description") else None,
+            Text(item["mark"]) if item.get("mark") else None, gap=1,
+            margin={"top": item.get("before", 0), "left": indent})
+            for index, item in enumerate(items, 1)))
+    return Layout(compose, **props)
+
+
+def Options(items, cursor, *, highlight=True, **props):
+    """La etiqueta de cada opción se alinea con la más ancha de la lista."""
+    def compose(ui, _columns):
+        width = max((ui.measure(item["label"]) for item in items), default=0)
+        return Stack(*(Option(item["label"], index == cursor, checked=item.get("checked"),
+                              description=item.get("description"), label_width=width if item.get("description") else 0,
+                              highlight=highlight) for index, item in enumerate(items)))
+    return Layout(compose, **props)
+
+
+def Filter(query, **props):
+    return Inline(Text("›", tone="muted"), Text(query, tone="strong"), gap=1, **props)
+
+
+def ListHeading(message, *, painter=None, marked=None, query="", **props):
+    title = Detail(Question(message, painter), Counter(marked) if marked is not None else None)
+    return Wrap(Inline(title, Filter(query) if query else None, gap=1), **props)
+
+
+def More(count, *, above=False, **props):
+    arrow = "↑" if above else "↓"
+    return Text(f"{arrow} {count} más", tone="muted", **props)
+
+
+def Pagination(position, total, **props):
+    """El indicador de página usa la misma tecla que la leyenda."""
+    return Inline(Counter(position, total), Text(" ·", tone="muted"), Key("PgUp/PgDn"), **props)
+
+
+def History(answers, live, rows, **props):
+    """Solo las últimas respuestas vigentes que caben por encima del bloque activo."""
+    def compose(ui, columns):
+        active = ui.render(live, columns)
+        room = max(0, rows - len(active))
+        previous = ui.render(Wrap(Lines(answer for answer in answers if answer)), columns)
+        return Stack(Lines(previous[-room:]) if room else None, Lines(active))
+    return Layout(compose, **props)
+
+
+class Window(NamedTuple):
+    start: int
+    end: int
+    hidden_above: int
+    hidden_below: int
+
+
+def visible_window(cursor: int, total: int, size: int) -> Window:
+    """`size` filas con el resaltado en el medio, pegadas al principio o al final en los bordes."""
+    rows = max(0, min(size, total))
+    start = max(0, min(cursor - rows // 2, total - rows))
+    return Window(start, start + rows, start, total - start - rows)
+
+
+def physical_window(heights, cursor, capacity):
+    """Centrar por filas físicas. Los indicadores solo ocupan lugar si hay desborde."""
+    if sum(heights) <= capacity:
+        return visible_window(cursor, len(heights), len(heights))
+    start, end = cursor, cursor + 1
+    remaining = capacity - 2 - heights[cursor]
+    while remaining > 0:
+        if start and heights[start - 1] <= remaining:
+            start -= 1
+            remaining -= heights[start]
+        elif end >= len(heights) or heights[end] > remaining:
+            break
+        if end < len(heights) and heights[end] <= remaining:
+            remaining -= heights[end]
+            end += 1
+    return Window(start, end, start, len(heights) - end)
+
+
+class Page(NamedTuple):
+    """Las teclas de página avanzan por la cantidad de opciones efectivamente visibles."""
+    content: object
+    size: int
+    fits: bool
+
+
+def selection_page(ui, columns, rows, *, heading, items, cursor, legend, navigation=None, error=None,
+                   empty=None, minimum=3, indent=0):
+    """Calcula el espacio con los propios controles, tanto para abrir como para redibujar."""
+    columns = max(columns, indent + 1)
+    title = ui.render(heading, columns)
+    bottom = ui.render(Stack(navigation, error, legend), columns)
+    blocks = [ui.render(Wrap(item, continuation="strong" if index == cursor else "plain"), columns)
+              for index, item in enumerate(items)]
+    capacity = rows - len(title) - len(bottom)
+    focus = max(0, min(cursor, len(blocks) - 1))
+    heights = [len(block) for block in blocks]
+    visible = physical_window(heights, focus, max(1, capacity))
+    size = max(1, visible.end - visible.start)
+    paged = len(blocks) > size
+    if paged and len(title) == 1 and cursor < len(items):
+        full = Detail(Lines(title), Pagination(cursor + 1, len(items)))
+        compact = Detail(Lines(title), Counter(cursor + 1, len(items)))
+        title = ui.render(Fit(full, compact, Lines(title)), columns)
+    display = Stack(Lines(title), empty if not blocks else None,
+                    More(visible.hidden_above, above=True, margin={"left": indent}) if visible.hidden_above else None,
+                    *(Lines(block) for block in blocks[visible.start:visible.end]),
+                    More(visible.hidden_below, margin={"left": indent}) if visible.hidden_below else None,
+                    Lines(bottom))
+    # Al abrir, reservar ambas flechas. Los textos largos se miden igual que durante la navegación.
+    required = max(min(minimum, len(items)), max(heights, default=0))
+    return Page(display, size, capacity - 2 >= required)
+
+
+def menu_page(ui, columns, rows, *, heading, items, cursor, legend, empty, reserve=0):
+    """Ventana centrada de filas simples. Reserva opcional para que un panel no salte al filtrar."""
+    header = ui.render(heading, columns)
+    footer = ui.render(legend, columns)
+    count = max(1, min(max(reserve, len(items)), rows - len(header) - len(footer)))
+    window = visible_window(cursor, len(items), count)
+    body = items[window.start:window.end] or [empty]
+    content = Stack(Lines(header), Stack(*body, margin={"bottom": count - len(body) if reserve else 0}),
+                    Lines(footer))
+    return Page(content, count, len(header) + len(footer) + 1 <= rows)
+
+
+def CloseLegend(*, paged=False, keys=("Enter", "Esc"), action="cerrar", **props):
+    """En paneles angostos prioriza las teclas enteras sobre la descripción."""
+    close = Legend([Shortcut(keys, action)])
+    choices = [Inline(Key("↑/↓"), close, gap=3)] if paged else []
+    return Fit(*choices, close, KeyGroup(keys, wrap=True), **props)
+
+
+def page_size(rows):
+    """Dos bordes, título, espacio antes de la leyenda y una fila de atajos."""
+    return max(1, rows * 3 // 4 - 5)
+
+
+def detail_panel(ui, background, *, title, body, offset, columns, rows, footer_gap=1):
+    """Compone el panel y devuelve el primer renglón visible para la próxima pulsación."""
+    width = overlay_width(columns)
+    inner = max(1, width - 4)
+    lines = physical_lines(body, inner)
+    size = min(page_size(rows), max(1, rows - 4 - footer_gap))
+    footer = CloseLegend(paged=len(lines) > size, margin={"top": footer_gap})
+    size = min(size, max(1, rows - 3 - len(ui.render(footer, inner))))
+    start = min(max(0, offset), max(0, len(lines) - size))
+    counter = Counter(start + 1, len(lines)) if len(lines) > size else None
+    available = inner - (ui.measure(ui.render(counter, inner)[0]) + 1 if counter else 0)
+    heading = Inline(Text(cell_slice(title, 0, max(0, available)), tone="strong"), counter, gap=1)
+    dialog = Panel(heading, Lines(lines[start:start + size]), footer)
+    height = min(rows, max(len(background), len(ui.render(dialog, width)) + 2)) if width >= 5 else rows
+    return Overlay(dialog, columns, height).compose(ui, background), start
+
+
+def PromptFooter(actions, *, problem="", gap=0, **props):
+    """Una validación junto al campo se sustituye por los atajos al volver a editar."""
+    return Stack(Feedback(problem) if problem else Legend(actions, layout="row", gap=gap), **props)
+
+
+def InlineQuestion(message, value, footer, *, placeholder="", **props):
+    field = Field(value, pointer=False, placeholder=placeholder, value_tone="plain")
+    return Prompt(Inline(Question(message), field, gap=1), None, footer, **props)
+
+
+def FilterSelect(message, items, cursor, footer, *, query, total, limit, placeholder, empty, **props):
+    """La lista conserva su límite visual aunque el filtro reduzca los resultados."""
+    first = max(0, min(cursor - limit + 1, len(items) - limit))
+    count = Counter(len(items), total, separator=" de ", margin={"left": 1})
+    title = Inline(Question(message), Search(query, placeholder=placeholder), count, gap=1)
+    options = Options(items[first:first + limit], cursor - first) if items else empty
+    return Prompt(title, options, footer, **props)
+
+
+def Checklist(message, items, cursor, footer, **props):
+    count = Counter(sum(bool(item.get("checked")) for item in items), len(items), separator=" de ")
+    return Prompt(Inline(Question(message), count, gap=1), Options(items, cursor, highlight=False),
+                  footer, **props)

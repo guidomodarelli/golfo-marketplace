@@ -16,7 +16,7 @@ Para cuando el proyecto no tiene librería de prompts y no conviene sumar una, o
 
 | Carpeta | Qué hay |
 |---|---|
-| `scripts/prompts/node/` | `index.mjs` (lo que se importa), `prompts.mjs` (la sesión y los prompts), `keyboard.mjs` (modo crudo único), `keys.mjs` (teclas), `matching.mjs` (filtro y ventana), `legend.mjs`, `terminal-ui.mjs` y `terminal-text.mjs` ([componentes](../../../tools/terminal-ui/README.md)), `style.mjs` (capacidades y tema), `text.mjs` (ancho visible) y `example.mjs` |
+| `scripts/prompts/node/` | `index.mjs` (lo que se importa), `prompts.mjs` (la sesión y los prompts), `keyboard.mjs` (modo crudo único), `keys.mjs` (teclas), `matching.mjs` (filtro), `legend.mjs`, `flow.mjs` (captura), `terminal-ui.mjs`, `terminal-controls.mjs`, `terminal-reports.mjs` y `terminal-text.mjs` ([componentes](../../../tools/terminal-ui/README.md)), `style.mjs` (capacidades y tema), `text.mjs` (ancho visible) y `example.mjs` |
 | `scripts/prompts/python/` | El paquete `cli_prompts/` con los mismos módulos y `example.py` |
 | `scripts/prompts/tests/` | Lógica pura (`logic.test.mjs`, `test_logic.py`) y escenarios en PTY real contra los dos ejemplos (`test_pty.py`, con `tools/cli-audit/pty_harness.py` del plugin) |
 
@@ -73,6 +73,10 @@ Mismos prompts y nombres en `snake_case` (`typed_confirmation`, `set_theme`, `bl
 
 ### Un componente por vez
 
+La sesión decide qué preguntar y qué hacer con la respuesta. Para cambiar cómo se ve, seguí la [API declarativa](../../../tools/terminal-ui/README.md#preguntas-selectores-y-ayuda). Las vistas pasan propiedades a `TextPrompt`, `ListHeading`, `Option`, `EmptyState` y `Legend`. En Python distinguí `cli_prompts.Shortcut`, que registra una acción global, de `cli_prompts.terminal_ui.Shortcut`, que participa en la leyenda.
+
+Para una lista nueva con filtro que deba integrarse al controlador, usá `selection_page` o `selectionPage`. Le pasás el título, las opciones, el foco, la navegación y el pie. Presentá `content` y usá `size` para avanzar de página y `fits` para pasar al menú numerado. El alto incluye las opciones de varias líneas. Al retroceder, `History` recibe solo las respuestas vigentes.
+
 Cada fila se copia tal cual dentro del `try`/`finally` (Node) o el `with session:` (Python) de arriba. TTY, `NO_COLOR`, agente, CI, Windows y Ctrl+C ya los resuelve la sesión: no hay que pasar flags ni chequearlos en cada pregunta. Para elegir entre extender un control o componer uno nuevo, aplicá la [regla de la biblioteca](../scripts/prompts/AGENTS.md).
 
 | Componente | Node | Python |
@@ -94,7 +98,7 @@ Cada fila se copia tal cual dentro del `try`/`finally` (Node) o el `with session
 - `session.capture(step)` llama a `step(respuestas)` por cada pregunta. En Node esperar la promesa. Elegir la siguiente pregunta según las respuestas vigentes, incluso en ramas anidadas. Terminar devolviendo `None` o `undefined`. Ejecutar fuera de la captura. Ver los ejemplos ejecutables en `scripts/prompts/tests/flow.py` y `flow.mjs`.
 - Ctrl+K reabre el paso anterior y descarta desde esa respuesta. Ctrl+L vuelve al inicio sin borrar preferencias. Ofrecer Volver atrás y Volver al menú principal en ese orden, sin destinos duplicados. En plano aceptar `:atras` y `:menu` y conservar lo impreso. Al iniciar una escritura retirar comandos y atajos.
 - En `text` usar `local=True` o `local: true` con `validate` solo para validación pura. Mostrar el formato en `placeholder` y el error junto al campo mientras escribe. Conservar cursor, texto y respuestas previas. Validar rutas, archivos o red al aceptar. Mostrar el valor aceptado (ID, correo, fecha o código). Usar `secret` para credenciales y ocultarlas también en los errores.
-- En `select` pasar `details` como mapa de valor a texto para plan, contrato, requisitos, ayuda, historial o predeterminados. Enter abre una consulta, ↑/↓ y PgUp/PgDn recorren todas las filas. Enter o Esc vuelven al mismo filtro y foco. En plano imprimir todo. `transient` evita fijar una decisión auxiliar. Una consulta nunca ejecuta ni confirma.
+- En `select` pasar `details` como mapa de valor a texto para plan, contrato, requisitos, ayuda, historial o predeterminados. Enter abre una consulta, ↑/↓ y PgUp/PgDn recorren todas las filas. Enter o Esc vuelven al mismo filtro y foco. En plano imprimir todo. Para componer un detalle propio usá `detail_panel` o `detailPanel`. La [capa superpuesta](../../../tools/terminal-ui/README.md#una-tecla-un-atajo-y-una-leyenda) resuelve el tamaño, el espacio antes del cierre y la restauración del fondo. `transient` evita fijar una decisión auxiliar. Una consulta nunca ejecuta ni confirma.
 - Para datos persistentes seguir [Predeterminados por operación](flags-and-config.md#predeterminados-por-operación). Para peticiones seguir [Antes del primer efecto](remote-actions.md#antes-del-primer-efecto).
 
 ### Qué garantizan
@@ -132,7 +136,7 @@ Flechas solo si se puede preguntar y hay color (sin `NO_COLOR`, `TERM` distinto 
 - **Orden del filtro:** primero las opciones cuyo nombre (etiqueta o valor) empieza con lo escrito, después las que lo contienen y al final las que solo lo tienen en la descripción; dentro de cada grupo, el orden original. Sin ese orden, en un menú de subcomandos escribir `s` deja resaltado `up` porque su descripción dice «hasta», y no `status`.
 - **Se filtra y se mide sin escapes:** si no, `m` o un dígito coinciden con el código de color de la etiqueta.
 - **Lo tipeado va en el renglón de la pregunta**, después de `›`, en el acento y en negrita.
-- **Filtro sin resultados:** una fila atenuada `nada coincide: Backspace borra, Esc limpia`, nunca una lista vacía.
+- **Filtro sin resultados:** una fila atenuada `nada coincide. Probá con otro filtro.`, nunca una lista vacía.
 - **El resaltado vuelve a la primera coincidencia** cada vez que cambia el filtro.
 - **Las teclas de navegación se atienden antes que el filtro** y nunca caen en él: el lector las devuelve con nombre (`enter`, `up`).
 - **La marca va antes de la descripción** (`status  (último usado) …`): al cortar la fila a `columnas - 1` se pierde el final de la descripción y no la marca.
@@ -163,7 +167,7 @@ Mostrar toda la lista cuando cabe. Si desborda, desplazar la ventana con el foco
 
 - **Cómo se ve** (chip de la tecla, acción atenuada, columnas alineadas, forma sin color `[Espacio] marcar`) lo define `vivid-visual-output` (`references/terminal.md`, «Bloques que se reutilizan», fila «Leyenda de teclas»).
 - **Va debajo de la lista**, en su renglón y con uno en blanco antes, y cuenta en las filas que el redibujo sube.
-- Mostrar Espacio solo para marcar y Backspace y Esc cuando haya algo que borrar o limpiar. Conservar la búsqueda por escritura sin anunciar «Filtrar».
+- `ConfirmButtons` y `ConfirmLegend` reciben el mismo foco. Las teclas que comparten acción se agrupan con una barra, por ejemplo `n / Enter` junto a «no». Mostrar Espacio solo para marcar y Backspace y Esc cuando haya algo que borrar o limpiar. Conservar la búsqueda por escritura sin anunciar «Filtrar».
 - **El contador va en el encabezado** (`· 2 marcadas`), no en la leyenda.
 - **En una terminal angosta se parte por pares**, nunca dentro de uno, y un renglón nuevo no empieza con el separador.
 - **Se borra al responder.** Bajo un agente no hay leyenda, porque no hay prompt.

@@ -3,7 +3,12 @@
  *
  * @module matching
  */
-import { normalizeForMatch, visibleWidth } from './text.mjs';
+import { normalizeForMatch } from './text.mjs';
+import { createTerminalUI } from './terminal-ui.mjs';
+import { IconLabel } from './terminal-controls.mjs';
+export { visibleWindow, physicalWindow } from './terminal-controls.mjs';
+
+const labels = createTerminalUI();
 
 /** Filas de opciones que se dibujan como máximo y como mínimo, sin contar `↑ N más` / `↓ N más`. */
 export const MAXIMUM_VISIBLE_OPTIONS = Infinity;
@@ -46,7 +51,7 @@ export function displayLabel(choice, showIcons) {
   const label = choice.label ?? choice.value;
   if (!showIcons) return label;
   const icon = choice.icon?.trim() || DEFAULT_CHOICE_ICON;
-  return `${icon}${" ".repeat(Math.max(1, 3 - visibleWidth(icon)))}${label}`;
+  return labels.render(IconLabel(icon, label, { iconWidth: 2 }), 1)[0];
 }
 
 /**
@@ -71,21 +76,6 @@ export function rankChoices(choices, query) {
 }
 
 /**
- * Las posiciones que se dibujan: `size` filas con el resaltado en el medio, pegadas al principio o al final en
- * los bordes. `hiddenAbove` y `hiddenBelow` son los números de `↑ N más` y `↓ N más`.
- * @param {number} cursor
- * @param {number} total
- * @param {number} size
- * @returns {{ start: number, end: number, hiddenAbove: number, hiddenBelow: number }}
- */
-export function visibleWindow(cursor, total, size) {
-  const windowRows = Math.max(0, Math.min(size, total));
-  const start = Math.max(0, Math.min(cursor - Math.floor(windowRows / 2), total - windowRows));
-  const end = start + windowRows;
-  return { start, end, hiddenAbove: start, hiddenBelow: total - end };
-}
-
-/**
  * Cuántas opciones entran: las filas de la terminal menos las fijas del prompt (pregunta, flechas, leyenda y lo
  * reservado arriba), como mucho `maximum`. Devuelve `0` si no entran ni `minimum` opciones (o la lista entera, si
  * es más corta): ahí la pregunta va como menú numerado, que no se redibuja y no lo rompe el scroll.
@@ -102,20 +92,4 @@ export function windowSize(
   const available = Number.isFinite(terminalRows) ? terminalRows - fixedRows : maximum;
   if (available < Math.min(minimum, total)) return 0;
   return Math.min(maximum, available);
-}
-
-/** Centra por filas físicas. Los indicadores solo ocupan lugar si hay desborde. */
-export function physicalWindow(heights, cursor, capacity) {
-  if (heights.reduce((sum, height) => sum + height, 0) <= capacity) {
-    return visibleWindow(cursor, heights.length, heights.length);
-  }
-  let start = cursor;
-  let end = cursor + 1;
-  let remaining = capacity - 2 - heights[cursor];
-  while (remaining > 0) {
-    if (start && heights[start - 1] <= remaining) remaining -= heights[--start];
-    else if (end >= heights.length || heights[end] > remaining) break;
-    if (end < heights.length && heights[end] <= remaining) remaining -= heights[end++];
-  }
-  return { start, end, hiddenAbove: start, hiddenBelow: heights.length - end };
 }

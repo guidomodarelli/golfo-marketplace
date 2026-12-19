@@ -3,7 +3,9 @@
 import math
 from typing import List, NamedTuple, Optional, Sequence
 
-from .text import normalize_for_match, visible_width
+from .text import normalize_for_match
+from .terminal_ui import TerminalUI
+from .terminal_controls import IconLabel, Window, visible_window, physical_window
 
 MAXIMUM_VISIBLE_OPTIONS = math.inf
 MINIMUM_VISIBLE_OPTIONS = 3
@@ -41,14 +43,7 @@ def display_label(choice: Choice, show_icons: bool) -> str:
     if not show_icons:
         return choice.shown_label
     icon = (choice.icon or '').strip() or DEFAULT_CHOICE_ICON
-    return f"{icon}{' ' * max(1, 3 - visible_width(icon))}{choice.shown_label}"
-
-
-class Window(NamedTuple):
-    start: int
-    end: int
-    hidden_above: int
-    hidden_below: int
+    return TerminalUI().render(IconLabel(icon, choice.shown_label, icon_width=2), 1)[0]
 
 
 def rank_choices(choices: Sequence[Choice], query: str) -> List[int]:
@@ -69,13 +64,6 @@ def rank_choices(choices: Sequence[Choice], query: str) -> List[int]:
     return [index for _rank, index in sorted(ranked)]
 
 
-def visible_window(cursor: int, total: int, size: int) -> Window:
-    """`size` filas con el resaltado en el medio, pegadas al principio o al final en los bordes."""
-    rows = max(0, min(size, total))
-    start = max(0, min(cursor - rows // 2, total - rows))
-    return Window(start, start + rows, start, total - start - rows)
-
-
 def window_size(terminal_rows: float, fixed_rows: int, maximum: int = MAXIMUM_VISIBLE_OPTIONS,
                 minimum: int = MINIMUM_VISIBLE_OPTIONS, total: float = math.inf) -> int:
     """Opciones que entran: filas de la terminal menos las fijas del prompt, como mucho `maximum`.
@@ -87,21 +75,3 @@ def window_size(terminal_rows: float, fixed_rows: int, maximum: int = MAXIMUM_VI
     if available < min(minimum, total):
         return 0
     return min(maximum, available)
-
-
-def physical_window(heights, cursor, capacity):
-    """Centrar por filas físicas. Los indicadores solo ocupan lugar si hay desborde."""
-    if sum(heights) <= capacity:
-        return visible_window(cursor, len(heights), len(heights))
-    start, end = cursor, cursor + 1
-    remaining = capacity - 2 - heights[cursor]
-    while remaining > 0:
-        if start and heights[start - 1] <= remaining:
-            start -= 1
-            remaining -= heights[start]
-        elif end >= len(heights) or heights[end] > remaining:
-            break
-        if end < len(heights) and heights[end] <= remaining:
-            remaining -= heights[end]
-            end += 1
-    return Window(start, end, start, len(heights) - end)

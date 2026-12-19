@@ -10,27 +10,28 @@
 // Exit codes: 0 eligió (o salió sin --output), 1 salió sin elegir con --output, 2 uso o terminal inválidos,
 // 130 cortada con Ctrl+C.
 
-import { createTerminalUI, keycap, Legend, Shortcut } from './terminal-ui.mjs';
+import { Flag, Help } from './terminal-controls.mjs';
+import { createTerminalUI, EmptyState, Feedback, Lines, Notice, Paragraph, Stack } from './terminal-ui.mjs';
+import { launcherUI } from './launcher-ui.mjs';
+import { EffectMenu, GallerySummary, Player } from './gallery-views.mjs';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { EFFECTS, ESCAPE, FRAME_MS, LARGEST_SIZE, LAUNCHER_EFFECTS, RESET, canDrawWordmark, createAnimation, createTheme, fittingCanvas, foreground, headerWidth as clampHeaderWidth } from './effects.mjs';
+import { EFFECTS, ESCAPE, FRAME_MS, LARGEST_SIZE, LAUNCHER_EFFECTS, RESET, canDrawWordmark, createAnimation, createTheme, fittingCanvas, headerWidth as clampHeaderWidth } from './effects.mjs';
 import { createKeyboard } from './keyboard.mjs';
 
 // Fuera de la carpeta de la skill, que puede estar instalada en una caché de solo lectura.
 const FAVORITES_FILE = join(homedir(), '.cache', 'vivid-visual-output', 'launcher-favorites.json');
-const USAGE = `Uso: node gallery.mjs --name <nombre> [--version <x.y.z>] [--description <texto>] [--theme <archivo>] [--output <archivo>]
-
-Muestra los efectos del lanzador animados sobre el nombre del script para elegir uno.
-  --name         nombre del script (letras, dígitos, - _ . y espacios)
-  --version      versión de la línea de meta (default 1.0.0)
-  --description  qué hace el script (default: un texto de ejemplo)
-  --theme        JSON con los colores del proyecto (gradient, gradientFrom, gradientTo, highlight, accent, muted,
-                 ember); sin gradient ni gradientFrom/gradientTo, el wordmark va en arcoíris
-  --output       archivo donde escribir la elección como JSON
-  -h, --help     esta ayuda
-`;
+const plain = createTerminalUI();
+const USAGE = Help('node gallery.mjs --name <nombre> [--version <x.y.z>] [--description <texto>] [--theme <archivo>] [--output <archivo>]', [
+  [Flag('name'), 'nombre del script (letras, dígitos, - _ . y espacios)'],
+  [Flag('version'), 'versión de la línea de meta (por defecto 1.0.0)'],
+  [Flag('description'), 'qué hace el script (por defecto un texto de ejemplo)'],
+  [Flag('theme'), 'JSON con los colores del proyecto (gradient, gradientFrom, gradientTo, highlight, accent, muted, ember). Sin gradient ni gradientFrom/gradientTo, el nombre va en arcoíris.'],
+  [Flag('output'), 'archivo donde escribir la elección como JSON'],
+  [Flag('help', { short: 'h' }), 'esta ayuda'],
+], { indent: 2, intro: Paragraph('Muestra los efectos del lanzador animados sobre el nombre del script para elegir uno.', { margin: { top: 1 } }) });
 
 /** Lee el tema del proyecto: un objeto con colores [r, g, b] (ember: tres colores; gradient: dos o más). */
 function readTheme(themeFile) {
@@ -66,14 +67,14 @@ function parseOptions() {
       },
     });
     if (values.help) {
-      process.stdout.write(USAGE);
+      process.stdout.write(plain.text(USAGE, Math.max(3, process.stdout.columns || 80)) + '\n');
       process.exit(0);
     }
     if (!values.name) throw new Error('Falta --name: el nombre del script que va a mostrar el lanzador.');
     if (!canDrawWordmark(values.name)) throw new Error(`--name «${values.name}» tiene caracteres que la fuente no dibuja: usá letras, dígitos, - _ . y espacios.`);
     return { ...values, palette: readTheme(values.theme) };
   } catch (parseError) {
-    process.stderr.write(`✖ ${parseError.message}\n\n${USAGE}`);
+    process.stderr.write(plain.text(Stack([Feedback(parseError.message), USAGE], { gap: 1 })) + '\n');
     process.exit(2);
   }
 }
@@ -87,22 +88,13 @@ const CLEAR_SCREEN = `${ESCAPE}2J${ESCAPE}H`;
 const CLEAR_TO_END = `${ESCAPE}0J`;
 const HOME = `${ESCAPE}H`;
 const KEYS = { enter: '\r', escape: '\x1b', up: '\x1b[A', down: '\x1b[B', right: '\x1b[C', left: '\x1b[D', ctrlC: '\x03' };
-const SYMBOLS = { favorite: '★', notFavorite: '☆', pointer: '❯' };
-
 const EFFECT_NAMES = LAUNCHER_EFFECTS;
 const stream = process.stdout;
 let keyboard = null; // la sesión de teclado; se crea al arrancar
 
 // ── Presentación ────────────────────────────────────────────────────────────────────────────────────────────
-const paint = (rgb, text, { bold = false } = {}) => `${bold ? `${ESCAPE}1m` : ''}${foreground(rgb)}${text}${RESET}`;
-const muted = (text) => paint(THEME.muted, text);
-const accent = (text, options) => paint(THEME.accent, text, options);
-const favoriteMark = (isFavorite) => (isFavorite ? paint([255, 205, 90], SYMBOLS.favorite) : muted(SYMBOLS.notFavorite));
-
-function legendLines(hints) {
-  const ui = createTerminalUI({ key: label => keycap(label, foreground(THEME.highlight)), muted });
-  return ui.render(Legend(hints, { layout: 'row', gap: 3 }), Math.max(20, (stream.columns ?? 80) - 2));
-}
+const ui = launcherUI(THEME);
+const columns = () => Math.max(1, (stream.columns || 80) - 2);
 
 /** Ancho del encabezado: el de la terminal, con tope en 120 columnas. */
 const headerWidth = () => clampHeaderWidth(stream.columns);
@@ -114,7 +106,8 @@ function loadFavorites() {
     const saved = JSON.parse(readFileSync(FAVORITES_FILE, 'utf8'));
     return new Set((saved.favorites ?? []).filter((effectName) => EFFECTS[effectName]));
   } catch (readError) {
-    process.stderr.write(`⚠ No pude leer ${FAVORITES_FILE} (${readError.message}); arranco sin favoritos.\n`);
+    const warning = Notice('No pude leer ' + FAVORITES_FILE + ' (' + readError.message + '), arranco sin favoritos.', { mark: '⚠' });
+    process.stderr.write(plain.text(warning) + '\n');
     return new Set();
   }
 }
@@ -155,51 +148,27 @@ function startEffect() {
   stream.write(CLEAR_SCREEN);
 }
 
-function playerHeaderLines() {
-  const effectName = currentEffectName();
-  const position = muted(`[${state.effectIndex + 1}/${EFFECT_NAMES.length}]`);
-  const sizeNote = state.usedSize < state.requestedSize ? muted(` (pediste ${state.requestedSize}; con ${headerWidth()} columnas no entra)`) : '';
-  return [
-    '',
-    `${position} ${favoriteMark(state.favorites.has(effectName))} ${accent(effectName, { bold: true })} ${muted('·')} ${EFFECTS[effectName].description}`,
-    `${muted(`tamaño ${state.usedSize} · ${headerWidth()} columnas de encabezado`)}${sizeNote}`,
-    '',
-  ];
-}
-
-function playerFooterLines() {
-  return [
-    '',
-    ...legendLines([Shortcut('Enter', 'siguiente'), Shortcut('←', 'anterior'), Shortcut('e', 'elegir'), Shortcut('f', 'favorito'), Shortcut('m', 'menú'), Shortcut('+/-', 'tamaño'), Shortcut('q', 'salir')]),
-  ];
+function draw(component) {
+  const lines = ui.render(component, columns());
+  stream.write(HOME + lines.map(line => line + ESCAPE + 'K').join('\n') + CLEAR_TO_END);
 }
 
 function drawPlayer() {
-  const metaLine = `${accent(`v${options.version}`, { bold: true })} ${muted(`· ${options.description}`)}`;
-  const frame = state.animation
-    ? state.animation.frame(Date.now() - state.startedAt)
-    : [muted(`«${state.name}» no entra en ${stream.columns} columnas: agrandá la ventana.`)];
-  const lines = [...playerHeaderLines(), ...frame, metaLine, ...playerFooterLines()];
-  stream.write(`${HOME}${lines.map((line) => `${line}${ESCAPE}K`).join('\n')}${CLEAR_TO_END}`);
+  const effect = currentEffectName();
+  const frame = state.animation ? Lines(state.animation.frame(Date.now() - state.startedAt))
+    : EmptyState('«' + state.name + '» no entra en ' + stream.columns + ' columnas: agrandá la ventana.');
+  draw(Player(frame, {
+    effect, index: state.effectIndex, total: EFFECT_NAMES.length, favorite: state.favorites.has(effect),
+    size: state.usedSize, requested: state.requestedSize, width: headerWidth(),
+    version: options.version, description: options.description, margin: { top: 1 },
+  }));
 }
 
 function drawMenu() {
-  const entries = menuEntries();
-  const lines = ['', `${accent('Efectos del lanzador', { bold: true })} ${muted(state.onlyFavorites ? '· solo favoritos' : `· ${state.favorites.size} favoritos`)}`, ''];
-  if (state.search !== null) lines[2] = `${accent('Buscar')} / ${state.search}▏ · ${entries.length} resultados`;
-  if (!entries.length) lines.push(muted(state.search !== null ? '  Sin resultados. Esc limpia la búsqueda.' : '  Todavía no marcaste favoritos. Apretá v para ver todos.'));
-  const capacity = Math.max(1, (stream.rows || 24) - 9);
-  const start = Math.max(0, Math.min(state.menuCursor - Math.floor(capacity / 2), entries.length - capacity));
-  entries.slice(start, start + capacity).forEach((effectName, offset) => {
-    const index = start + offset;
-    const selected = index === state.menuCursor;
-    const pointer = selected ? accent(SYMBOLS.pointer, { bold: true }) : ' ';
-    const label = selected ? accent(effectName.padEnd(10), { bold: true }) : effectName.padEnd(10);
-    lines.push(`${pointer} ${favoriteMark(state.favorites.has(effectName))} ${label} ${muted(EFFECTS[effectName].description)}`);
-  });
-  if (state.search !== null) lines.push('', ...legendLines([Shortcut('↑/↓', 'mover'), Shortcut('Enter', 'reproducir'), Shortcut('Esc', 'limpiar')]));
-  else lines.push('', ...legendLines([Shortcut('/', 'buscar'), Shortcut('↑/↓', 'mover'), Shortcut('Enter', 'reproducir'), Shortcut('e', 'elegir'), Shortcut('f', 'favorito'), Shortcut('v', state.onlyFavorites ? 'ver todos' : 'solo favoritos'), Shortcut('Esc', 'volver'), Shortcut('q', 'salir')]));
-  stream.write(`${HOME}${lines.map((line) => `${line}${ESCAPE}K`).join('\n')}${CLEAR_TO_END}`);
+  draw(EffectMenu(menuEntries(), state.menuCursor, {
+    favorites: state.favorites, onlyFavorites: state.onlyFavorites, search: state.search,
+    rows: (stream.rows || 24) - 1, margin: { top: 1 },
+  }));
 }
 
 function render() {
@@ -281,27 +250,22 @@ function restoreTerminal() {
 
 function quit(exitCode = 0) {
   restoreTerminal();
-  const favorites = [...state.favorites];
-  if (state.chosen) {
-    stream.write(`\n${paint([120, 210, 140], '✔')} ${accent('Elegiste', { bold: true })} ${state.chosen} ${muted(`· ${EFFECTS[state.chosen].description}`)}\n`);
-    if (options.output) stream.write(`\n💾 Elección en ${options.output.replace(homedir(), '~')}\n`);
-  }
-  if (favorites.length) {
-    stream.write(`\n${accent('★ Tus favoritos', { bold: true })}\n${favorites.map((effectName) => `  ${favoriteMark(true)} ${effectName} ${muted(`· ${EFFECTS[effectName].description}`)}`).join('\n')}\n${muted(`Guardados en ${FAVORITES_FILE}`)}\n\n`);
-  } else {
-    stream.write(`\n${muted('No marcaste favoritos.')}\n\n`);
-  }
+  const summary = GallerySummary(state.chosen, options.output?.replace(homedir(), '~'), [...state.favorites],
+    FAVORITES_FILE, { margin: { top: 1, bottom: 1 } });
+  stream.write(ui.text(summary, stream.columns || 80) + '\n');
   process.exit(exitCode === 0 && options.output && !state.chosen ? 1 : exitCode);
 }
 
-if (!stream.isTTY || !process.stdin.isTTY) {
-  process.stderr.write('✖ La galería necesita una terminal interactiva: abrila directo en una consola, no en un pipe, en CI ni bajo un agente.\n');
+if (!stream.isTTY || !process.stdin.isTTY || process.env.NO_COLOR || process.env.TERM === 'dumb'
+    || ['0', 'false'].includes(process.env.FORCE_COLOR?.toLowerCase())) {
+  const problem = Feedback('La galería necesita una terminal interactiva con color. Abrila en una consola con color activo.');
+  process.stderr.write(plain.text(problem) + '\n');
   process.exit(2);
 }
 
 process.on('uncaughtException', (caughtError) => {
   restoreTerminal();
-  process.stderr.write(`✖ La galería falló: ${caughtError.stack ?? caughtError}\n`);
+  process.stderr.write(plain.text(Feedback('La galería falló: ' + (caughtError.stack ?? caughtError))) + '\n');
   process.exit(1);
 });
 process.on('SIGINT', () => quit(130));

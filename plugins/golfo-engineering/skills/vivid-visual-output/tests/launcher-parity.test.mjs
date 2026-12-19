@@ -10,7 +10,11 @@ import { EventEmitter } from 'node:events';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createSeededRandom, gradientColor, LAUNCHER_EFFECTS } from '../scripts/launcher/effects.mjs';
+import { createSeededRandom, createTheme, gradientColor, LAUNCHER_EFFECTS } from '../scripts/launcher/effects.mjs';
+import { Player, EffectMenu, GallerySummary } from '../scripts/launcher/gallery-views.mjs';
+import { launcherUI } from '../scripts/launcher/launcher-ui.mjs';
+import { Lines, Stack } from '../scripts/launcher/terminal-ui.mjs';
+import { stripAnsi } from '../scripts/launcher/terminal-text.mjs';
 import { isPrintableKey, splitKeys } from '../scripts/launcher/keyboard.mjs';
 import { screensaverAnimation } from '../scripts/launcher/screensaver.mjs';
 import { createPinnedHeader } from '../scripts/launcher/pinned-header.mjs';
@@ -72,7 +76,45 @@ function firstDifference(expected, actual) {
   return `difieren en el carácter ${index}\n  node:   ${context(expected)}\n  python: ${context(actual)}`;
 }
 
+test('la galería mantiene los bytes al buscar, filtrar favoritos, cambiar el ancho y cerrar', () => {
+  const cases = [1, 2, 22, 40, 120].flatMap(width => [
+    { width, rows: 17, favorites: ['brillo', 'ola'], entries: ['brillo', 'ola'], onlyFavorites: true, search: null, chosen: 'brillo' },
+    { width, rows: 10, favorites: [], entries: [], onlyFavorites: true, search: null, chosen: null },
+    { width, rows: 12, favorites: ['ola'], entries: [], onlyFavorites: false, search: 'zzz', chosen: null },
+    { width, rows: 16, favorites: [], entries: ['ola'], onlyFavorites: false, search: 'ola', chosen: 'ola' },
+  ]);
+  const result = spawnSync(PYTHON, [join(TESTS_DIRECTORY, 'ports', 'gallery-driver.py')], {
+    input: JSON.stringify(cases), env: { ...process.env, PYTHONUTF8: '1' },
+  });
+  assert.equal(result.status, 0, result.error?.message ?? result.stderr.toString());
+  const ui = launcherUI(createTheme());
+  let offset = 0;
+  for (const { width, rows, favorites, entries, onlyFavorites, search, chosen } of cases) {
+    const player = Player(Lines(['GOLFO']), { effect: 'brillo', index: 1, total: 3, favorite: favorites.includes('brillo'),
+      size: width < 40 ? 1 : 2, requested: 2, width, version: '1.2', description: 'Prueba de 👋🏽' });
+    const menu = EffectMenu(entries, 0, { favorites: new Set(favorites), onlyFavorites, search, rows });
+    const summary = GallerySummary(chosen, 'efecto.json', favorites, 'favoritos.json');
+    const expected = ui.text(Stack([player, menu, summary], { gap: 1 }), width);
+    const plain = stripAnsi(expected);
+    assert.equal(plain.includes('Sin resultados.'), search === 'zzz');
+    assert.equal(plain.includes('Todavía no marcaste favoritos.'), onlyFavorites && !favorites.length);
+    assert.equal(plain.includes('efecto.json'), Boolean(chosen));
+    assert.equal(plain.includes('favoritos.json'), favorites.length > 0);
+    const end = result.stdout.indexOf(0, offset);
+    assert.ok(end >= offset);
+    const actual = result.stdout.subarray(offset, end);
+    if (!actual.equals(Buffer.from(expected))) assert.fail(firstDifference(expected, actual.toString()));
+    offset = end + 1;
+  }
+  assert.equal(offset, result.stdout.length);
+});
+
 const SCENARIOS = [
+  { title: 'Filtro vacío y restauración al cambiar el ancho, cierre y selección de paleta', name: 'me',
+    columns: 104, rows: 42, description: 'Versión de 👋🏽 🇦🇷 y prueba con texto 測試',
+    steps: [['pin'], ['live', ['¿Destino?', '❯ demo']], ['key', '\x05'], ['key', 'z'], ['key', 'z'],
+      ['resize', 65, 29], ['advance', 100], ['tick'], ['key', '\x1b'], ['resize', 125, 45],
+      ['key', '\x07'], ['key', '\x1b[B'], ['key', '\r'], ['advance', 2000], ['tick'], ['unpin']] },
   { title: 'La leyenda sigue el borde del nombre en pantalla completa', name: 'ME MANAGER', columns: 320, rows: 40,
     steps: [['pin'], ['advance', 80], ['resize', 96, 32], ['advance', 80], ['resize', 180, 40], ['unpin']] },
   { title: 'Modales con mosaico, filtro, cancelación y confirmación sin contestar la pregunta',

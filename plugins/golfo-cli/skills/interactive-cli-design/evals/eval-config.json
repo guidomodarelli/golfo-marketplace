@@ -1519,6 +1519,60 @@
         { "type": "regex", "pattern": "M[eé]xico.{0,40}icon:|icon:.{0,40}M[eé]xico", "description": "México también lleva icon (todas las opciones del grupo o ninguna)" },
         { "type": "regex", "pattern": "Espa[nñ]a.{0,40}icon:|icon:.{0,40}Espa[nñ]a", "description": "España también lleva icon (todas las opciones del grupo o ninguna)" }
       ]
+    },
+    {
+      "id": "componer-lista-filtrada",
+      "description": "La sesión usa la misma medición al elegir la página y al redibujar.",
+      "input": "Estoy extendiendo el controlador de menús de los prompts nativos del kit en Python. Ya tengo el filtro, el cursor y los índices visibles. Mostrame solo la función de vista que compone la pregunta con el filtro, las opciones, el estado sin coincidencias y la leyenda. Quiero saber cuánto avanzar con PgDn aunque las descripciones ocupen varias filas. No edites archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "selection_page",
+          "description": "Calcula la página con los componentes reales."
+        },
+        {
+          "type": "regex",
+          "pattern": "ListHeading",
+          "description": "Usa el encabezado del selector."
+        },
+        {
+          "type": "regex",
+          "pattern": "EmptyState",
+          "description": "Conserva una vista al filtrar sin resultados."
+        },
+        {
+          "type": "regex",
+          "pattern": "Legend",
+          "description": "Usa la leyenda compartida."
+        },
+        {
+          "type": "regex",
+          "pattern": "[.]size|[Tt]ama[nñ]o de la p[aá]gina",
+          "description": "Avanza por la página medida."
+        }
+      ]
+    },
+    {
+      "id": "componer-confirmacion",
+      "description": "Las alternativas y la tecla predeterminada responden al mismo foco.",
+      "input": "En los prompts propios del kit de Node necesito componer una vista de confirmación de borrado con dos botones. Al mover el foco quiero que la leyenda indique con cuál opción comparte acción Enter. Solo acá quiero una fila libre antes de la leyenda. Escribí el componente con las piezas existentes y el foco por parámetro, sin crear otro lector ni editar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "ConfirmButtons",
+          "description": "Usa el par de botones de confirmación."
+        },
+        {
+          "type": "regex",
+          "pattern": "ConfirmLegend",
+          "description": "Delega la agrupación del atajo al componente del kit."
+        },
+        {
+          "type": "regex",
+          "pattern": "margin.*top|top.*1",
+          "description": "Aplica el margen localmente."
+        }
+      ]
     }
   ]
 }

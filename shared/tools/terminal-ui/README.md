@@ -1,20 +1,34 @@
 # Componentes declarativos de terminal
 
-Los prompts y el lanzador usan los mismos componentes en Python y Node. Conservá juntos `terminal_ui.py` y `terminal_text.py`, o `terminal-ui.mjs` y `terminal-text.mjs`. Están junto al código de cada kit. En un proyecto que usa ambos kits importá una sola copia por lenguaje. En el marketplace se editan en `shared/tools/terminal-ui` y se distribuyen con `pnpm sync-shared-files`.
+La vista declara un árbol. La sesión conserva la entrada, el foco, las respuestas, el reloj y el tamaño de la terminal. El renderizador recibe el árbol y las columnas disponibles. Devuelve filas con `render` o un texto sin salto final con `text`. Podés volver a dibujar el mismo árbol al cambiar el ancho.
+
+## Qué copiar
+
+Los módulos están junto a los prompts de `interactive-cli-design` y en `scripts/launcher/` de `vivid-visual-output`. Usá una sola copia por lenguaje en el proyecto. En el marketplace se editan en `shared/tools/terminal-ui` y se distribuyen con `pnpm sync-shared-files`.
+
+| Para usar | Node | Python |
+|---|---|---|
+| Componentes y medición | `terminal-ui.mjs` y `terminal-text.mjs` | `terminal_ui.py` y `terminal_text.py` |
+| Preguntas, selectores, ayuda y paneles de detalle | Sumá `terminal-controls.mjs` | Sumá `terminal_controls.py` |
+| Tablas, carteles y resúmenes | Sumá `terminal-reports.mjs` e inyectá `kit.mjs` | Sumá `terminal_reports.py` e inyectá `kit.py` |
+
+El kit de informes vive en `scripts/terminal/` de `vivid-visual-output`. Conservá `width-data.json` junto al kit. El instalador del lanzador incluye los componentes. Los ejemplos siguientes se ejecutan desde la carpeta de los módulos. Dentro del paquete de prompts de Python, anteponé `cli_prompts.` a los imports. Su `Shortcut` de teclado registra acciones. Para dibujar un atajo importá `Shortcut` de `cli_prompts.terminal_ui`.
 
 ## Una tecla, un atajo y una leyenda
 
-`Key` dibuja una tecla. `KeyGroup` separa las alternativas con una barra atenuada. `Shortcut` combina el grupo con su descripción. Por ejemplo, `[Enter] / [Esc] cerrar` se compacta a `[Enter]/[Esc] cerrar` si falta espacio. Si las teclas juntas tampoco entran, `KeyGroup(("Enter", "Esc"), wrap=True)` en Python y `KeyGroup(["Enter", "Esc"], { wrap: true })` en Node las reparten en dos filas sin cortarlas. Un acorde como `Ctrl+K` se pasa como una sola cadena. `Legend` acepta esos atajos o pares y los alinea por ancho visible. El modo `layout="row"` conserva el orden horizontal. El tema se inyecta en el renderizador. Por defecto las teclas aparecen entre corchetes. Usá `keycap` solo en RGB, o el pintor del kit según las capacidades de la terminal.
+`Key` representa una tecla. `KeyGroup` separa alternativas con una barra atenuada. `Shortcut` agrega la descripción y `Legend` alinea los pares por ancho visible. `Ctrl+K` es un acorde y se pasa como una sola etiqueta. Al reducir el ancho, `[Enter] / [Esc] cerrar` se compacta a `[Enter]/[Esc] cerrar`. `CloseLegend` prioriza las teclas completas si tampoco entra la acción.
 
 ```python
 from terminal_ui import Legend, Overlay, Panel, Shortcut, TerminalUI, Text
 
 ui = TerminalUI()
 close = Shortcut(("Enter", "Esc"), "cerrar")
-help_lines = ui.render(Legend([close]), 80)
+background = ui.render(Legend([close]), 80)
 panel = Panel(Text("Plan"), Legend([close], margin={"top": 1}))
-frame = Overlay(panel, 80, 12).compose(ui, help_lines)
-restored = Overlay(None, 80, 12).compose(ui, help_lines)
+frame = Overlay(panel, 80, 12).compose(ui, background)
+restored = Overlay(None, 80, 12).compose(ui, background)
+assert restored == background
+print("\n".join(frame))
 ```
 
 ```js
@@ -22,17 +36,96 @@ import { createTerminalUI, Legend, Overlay, Panel, Shortcut, Text } from './term
 
 const ui = createTerminalUI();
 const close = Shortcut(['Enter', 'Esc'], 'cerrar');
-const help = ui.render(Legend([close]), 80);
+const background = ui.render(Legend([close]), 80);
 const panel = Panel([Text('Plan'), Legend([close], { margin: { top: 1 } })]);
 const viewport = { columns: 80, rows: 12 };
-const frame = Overlay(panel, viewport).compose(ui, help);
-const restored = Overlay(null, viewport).compose(ui, help);
+const frame = Overlay(panel, viewport).compose(ui, background);
+const restored = Overlay(null, viewport).compose(ui, background);
+console.assert(restored.join('\n') === background.join('\n'));
+console.log(frame.join('\n'));
 ```
 
-## Composición
+- `Overlay` centra el panel con márgenes a ambos lados. Conservá el fondo vigente, recomponelo al cambiar de tamaño y entregalo sin panel al cerrar. Para anidar capas, usá el resultado de la anterior como fondo. En una superficie con cursor absoluto, `draw` posiciona la capa y la superficie vuelve a pintar el fondo.
+- `detail_panel` o `detailPanel` combina la superposición, el título, la paginación, el contador y `CloseLegend`. Recibe el desplazamiento y devuelve el primer renglón visible. Para plan, ayuda o historial dentro de `session.select` pasá `details`. El controlador ya maneja las teclas y conserva el foco.
+- `Panel` recorta el desborde residual al ancho interior. En resúmenes estáticos con rutas o enlaces usá `overflow="unframed"` para conservar el dato entero. `title` rotula el borde.
 
-- `margin` reserva filas arriba y abajo y celdas a izquierda y derecha (`top`, `bottom`, `left`, `right`). Vale cero por defecto. Se aplica en la instancia que lo recibe y no se hereda. En una leyenda, un margen vacío o de cero en un atajo conserva la alineación por columnas. Si un atajo requiere espacio adicional, la leyenda usa filas y mantiene la separación entre los atajos que caben juntos. En el ejemplo solo hay una fila extra dentro del panel.
-- `Stack` apila bloques, `Row` salta entre hijos completos e `Inline` produce una línea lógica para que el consumidor la ajuste. `gap` separa hijos. Python recibe hijos posicionales y propiedades nombradas. Node recibe un arreglo y un objeto de propiedades.
-- `Button` representa una acción con foco. `Option` añade una descripción y, si se pasa un estado de marcado, un `Checkbox`. `Question`, `Answer`, `Field` y `Feedback` usan el pintor del prompt. Pasá `masked` para secretos y guardá solo un resumen oculto.
-- `Panel` agrega el borde. El contenido extenso se pagina antes de componerlo con el ancho interior del panel (ancho de la capa menos cuatro celdas). El borde recorta cualquier desborde residual. En resúmenes estáticos, usá `title` para rotular el borde y `overflow="unframed"` para mostrar rutas completas fuera del marco.
-- `Overlay` centra el panel. En cada cambio de foco, contenido o tamaño, recalculá el fondo y componé de nuevo. Al cerrar, entregá ese fondo sin panel. Para anidar capas, usá el resultado de la anterior como fondo. En superficies con cursor absoluto, `draw` devuelve la capa posicionada y la superficie vuelve a pintar el fondo al cerrar. La sesión conserva el único lector de teclado y restaura el cursor.
+## Composición y contexto
+
+- En Python pasá los hijos como argumentos posicionales y las propiedades por nombre. En Node pasá un arreglo de hijos y un objeto de propiedades. `Stack` apila, `Row` distribuye filas sin cortar un hijo, `Inline` une fragmentos de una línea y `Columns` fija el inicio de la segunda columna en `at`. `gap` separa hijos presentes.
+- `margin` reserva filas arriba y abajo y celdas a izquierda y derecha con `top`, `bottom`, `left` y `right`. Por defecto vale cero y solo afecta a la instancia. Los hijos reciben el ancho restante. `Legend` admite `layout="row"` y usa filas cuando un atajo necesita un tema o márgenes propios.
+- `Text` admite un `tone` semántico y un mínimo de celdas con `minimum`. `Paragraph` ajusta por palabras y `Wrap` por grafemas. `Lines` integra filas ya medidas, como el cuadro de una animación. `clip` recorta contenido prescindible. `Fit` elige la primera variante que entra y usa la última como respaldo.
+- `Layout` recibe una función pura `(ui, columns)` que devuelve otro componente. Usalo si la composición depende del ancho interior. Si la necesidad es nueva, componé un control pequeño. Reservá `renderers` para integrar un motor de dibujo como el kit de informes.
+- El tema define `key`, `muted`, `accent` y los roles de `tones`. `theme` en un nodo cambia esos valores para ese subárbol. En RGB podés inyectar `keycap` con el primer plano del proyecto. Para prompts reales usá `prompt_ui(session.painter)` o `promptUI(session.painter)` para respetar la profundidad de color. El tema plano conserva las teclas entre corchetes.
+
+## Preguntas, selectores y ayuda
+
+```python
+from terminal_controls import ConfirmButtons, ConfirmLegend, Prompt
+from terminal_ui import Question, Stack, TerminalUI
+
+ui = TerminalUI()
+question = Question("¿Continuar?")
+legend = ConfirmLegend(False, gap=3, margin={"top": 1})
+dialog = Prompt(question, ConfirmButtons(False), legend)
+local = {"key": lambda label: f"<{label}>"}
+print(ui.text(Stack(dialog, ConfirmLegend(True, gap=3, theme=local), gap=1), 50))
+```
+
+```js
+import { ConfirmButtons, ConfirmLegend, Prompt } from './terminal-controls.mjs';
+import { createTerminalUI, Question, Stack } from './terminal-ui.mjs';
+
+const ui = createTerminalUI();
+const question = Question('¿Continuar?');
+const legend = ConfirmLegend(false, { gap: 3, margin: { top: 1 } });
+const dialog = Prompt(question, ConfirmButtons(false), legend);
+const local = { key: label => '<' + label + '>' };
+console.log(ui.text(Stack([dialog, ConfirmLegend(true, { gap: 3, theme: local })], { gap: 1 }), 50));
+```
+
+| Necesidad | Componentes |
+|---|---|
+| Edición | `Question`, `Field`, `Feedback` y `Answer`. `TextPrompt` los compone con una leyenda y validación. Para secretos pasá `masked` y guardá solo el resumen oculto. |
+| Selección | `Option` combina foco, `Checkbox` o `Favorite` y descripción. `IconLabel` mide el ícono. `Options` alinea el grupo. `NumberedList`, `InputLabel`, `CommandPrompt` y `Confirmation` cubren la entrada plana. |
+| Menú con filtro | `ListHeading`, `Filter`, `Counter`, `Pagination`, `More` y `EmptyState`. `selection_page` o `selectionPage` mide las filas físicas, incluidas las de navegación y errores. La sesión usa `size` al avanzar de página y `fits` para elegir el respaldo numerado. |
+| Galería y selector | `Search`, `CountLabel` y `menu_page` o `menuPage`. `reserve` permite conservar la altura del panel al filtrar. |
+| Flujo | `History` muestra las últimas respuestas vigentes encima de la pregunta. `session.capture` se ocupa de descartar respuestas y de volver atrás. |
+| Preguntas en el lanzador | `InlineQuestion`, `FilterSelect`, `Checklist` y `PromptFooter` se presentan mediante `LiveSession` o `createLiveSession`. Reutilizá el único lector del encabezado. |
+| Ayuda | `Help` combina uso, introducción, `HelpOptions` y pie. Cada `HelpOption` alinea un `Flag` con su descripción y se apila si falta espacio. |
+
+## Informes y progreso
+
+```python
+import sys
+import kit
+from terminal_reports import Definitions, Status, Summary, Table, report_ui
+from terminal_ui import Stack
+
+output = kit.create_output(sys.stdout)
+ui = report_ui(kit, output)
+columns = [{"title": "Servicio", "read": lambda row: row["name"]},
+           {"title": "Estado", "read": lambda row: Status(row["status"]), "color_of": lambda row: row["status"]}]
+table = Table(columns, [{"name": "api", "status": "done"}])
+result = Summary("Publicación", Definitions([("Entorno", "pruebas")]), framed=not output.is_agent)
+view = Stack(kit.Task("Compilar", state="done"), table, result, gap=1)
+output.write(ui.text(view, output.layout_width) + "\n")
+```
+
+```js
+import * as kit from './kit.mjs';
+import { createReportUI, Definitions, Status, Summary, Table } from './terminal-reports.mjs';
+import { Stack } from './terminal-ui.mjs';
+
+const output = kit.createOutput(process.stdout);
+const ui = createReportUI(kit, output);
+const columns = [{ title: 'Servicio', read: row => row.name },
+  { title: 'Estado', read: row => Status(row.status), colorOf: row => row.status }];
+const table = Table(columns, [{ name: 'api', status: 'done' }]);
+const result = Summary('Publicación', [Definitions([['Entorno', 'pruebas']])], { framed: !output.isAgent });
+const view = Stack([kit.Task('Compilar', { state: 'done' }), table, result], { gap: 1 });
+output.stream.write(ui.text(view, output.layoutWidth) + '\n');
+```
+
+- `AppTitle`, `Metadata` y `LaunchBanner` presentan el programa. `DangerBanner` identifica un entorno peligroso. `Notice`, `Detail`, `ResultTitle` y `Definitions` componen avisos y resultados. `Table` mide sus celdas y se apila al faltar ancho. Pasá `stacked` para forzarlo. `palette` aplica la paleta del kit solo al informe que la recibe y sus hijos. Conserva las propiedades explícitas de `theme` que hereda de sus padres o declara la propia instancia.
+- `Spinner` toma un cuadro. `Progress` combina indicador, `Counter`, título, tiempo y nota. `Step` y `StepDetails` muestran un paso numerado. `Command` separa los argumentos ya escapados para poder copiar el comando.
+- El kit autónomo conserva `run_step` o `runStep` y sus temporizadores. El dibujo lo resuelve `Task` con `state`, `frame`, `elapsed` y `note`. En vistas propias pasá esos datos a la instancia. La sesión detiene el reloj, restaura el cursor y escribe en el canal correspondiente. Mantené JSON y datos para otros programas fuera del árbol visual.
