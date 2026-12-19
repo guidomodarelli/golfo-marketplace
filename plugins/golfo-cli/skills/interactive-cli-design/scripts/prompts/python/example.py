@@ -17,8 +17,8 @@ import sys
 import shutil
 import time
 
-from cli_prompts.terminal_controls import Flag, Help
-from cli_prompts.terminal_ui import (Command, Counter, Detail, Notice, Paragraph, Progress, Stack, Step, StepDetails,
+from cli_prompts.terminal_controls import EquivalentCommand, Flag, Help
+from cli_prompts.terminal_ui import (Counter, Detail, Notice, Paragraph, Progress, Stack, Step, StepDetails,
                                      TerminalUI, Text, prompt_ui)
 from cli_prompts import DEFAULT_THEME, Choice, Other, Painter, PromptSession, PromptUnavailableError, Shortcut, detect_color_depth
 
@@ -106,7 +106,7 @@ class ExampleParser(argparse.ArgumentParser):
                        Paragraph("Salida: 0 bien, 1 falló o se canceló, 2 uso incorrecto o faltan datos, 130 Ctrl+C."), margin={"top": 1})
         usage = Help("python3 example.py [opciones]", options, indent=2,
                      intro=Text("Opciones:", tone="strong", margin={"top": 1}), footer=footer)
-        return ui.text(Stack(heading, usage, gap=1), max(3, shutil.get_terminal_size().columns)) + "\n"
+        return ui.text(Stack(heading, usage, gap=1), min(80, max(3, shutil.get_terminal_size().columns))) + "\n"
 
 
 def parse_flags(argv):
@@ -156,7 +156,8 @@ def equivalent_command(environment, services, tag, message):
     if environment == "produccion":
         parts.append(f"--confirm {services[0]}")
     parts.append("--yes")
-    return Command(parts, multiline=sys.platform != "win32" and sys.stderr.isatty(), margin={"left": 2})
+    return EquivalentCommand(parts, nerd_font=sys.stderr.isatty() and os.environ.get("NERD_FONT") != "0",
+                             multiline=sys.platform != "win32" and sys.stderr.isatty(), indent=2, margin={"top": 1})
 
 
 def run_step(session, index, title, details, *, before=0, after=0):
@@ -249,8 +250,7 @@ def main(argv):
             session.close()
             fail(str(unavailable))
     if asked:
-        repeat = Stack(Text("$ Para repetirlo sin preguntas:"), equivalent_command(environment, services, tag, message),
-                       margin={"top": 1})
+        repeat = equivalent_command(environment, services, tag, message)
         session.write(TerminalUI().text(repeat, max(5, session.columns)) + "\n")
     sys.stdout.write(f"environment={environment} services={','.join(services)} tag={tag} accent={ACCENTS[accent['index']][0]}\n")
     return EXIT_OK

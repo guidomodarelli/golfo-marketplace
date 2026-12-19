@@ -6,7 +6,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
 from cli_prompts import Painter
-from cli_prompts.terminal_controls import (Checklist, CloseLegend, ConfirmButtons, ConfirmLegend, FilterSelect, Flag, Help,
+from cli_prompts.terminal_controls import (Checklist, CloseLegend, ConfirmButtons, ConfirmLegend, EquivalentCommand, FilterSelect, Flag, Help,
                                          History, IconLabel, InlineQuestion, ListHeading, NumberedList, PromptFooter,
                                          TextPrompt, detail_panel, menu_page, selection_page)
 from cli_prompts.terminal_ui import (AppTitle, Columns, Command, CountLabel, Counter, EmptyState, Favorite, Key, Layout, Legend, Metadata,
@@ -47,6 +47,8 @@ def draw(case):
         History(["Inicio", word, "Destino"], page.content, rows), Text(f"{page.size} {int(page.fits)} {menu.size} {start}"),
         Text("\n".join(dialog)), Progress(word, counter=Counter(2, 4), indicator=Spinner(focus, frames="🌕🌑"), note="casi"),
         Step(1, 3, "Compilar", frame=focus, elapsed="2 s"), StepDetails([word, "dos"]),
+        EquivalentCommand(["demo", "--lugar", word, "--sí"], nerd_font=case["depth"] == 24,
+                          indent=2, multiline=focus > 0, margin={"top": 1}),
         Command(["demo", "--lugar", word, "--sí"]), Notice("Listo", mark="✔", tone="done"),
     ], ui
 

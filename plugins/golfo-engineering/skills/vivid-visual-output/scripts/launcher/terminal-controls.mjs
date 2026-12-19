@@ -1,12 +1,18 @@
 /** Controles compuestos. El llamador conserva el foco, el filtro, las marcas y el desplazamiento. */
 import { cellSlice, physicalLines } from './terminal-text.mjs';
-import { Button, Columns, Counter, Detail, Feedback, Field, Fit, Inline, Key, KeyGroup, Layout, Legend, Lines,
+import { Button, Columns, Command, Counter, Detail, Feedback, Field, Fit, Inline, Key, KeyGroup, Layout, Legend, Lines,
   Option, Overlay, overlayWidth, Panel, Paragraph, Question, Row, Search, Shortcut, Stack, Text, Wrap } from './terminal-ui.mjs';
 
-/** Una opción de línea de comandos con su alias y argumento opcionales. */
-export function Flag(name, { short, argument, ...props } = {}) {
+/**
+ * El nombre y el valor de la opción conservan sus roles en la tabla y en los ejemplos.
+ * @param {string} name
+ * @param {object} [props]
+ * @returns {object}
+ */
+export function Flag(name, { short, argument, tone = 'accent', argumentTone = 'muted', ...props } = {}) {
   const prefix = short ? '-' + short + ', ' : '';
-  return Text(prefix + '--' + name + (argument ? ' <' + argument + '>' : ''), { tone: 'strong', ...props });
+  const value = argument ? Text('<' + argument + '>', { tone: argumentTone }) : null;
+  return Inline([Text(prefix + '--' + name, { tone }), value], { gap: 1, ...props });
 }
 
 /** Una opción y su explicación en dos columnas o apiladas. */
@@ -16,11 +22,11 @@ export function HelpOption(label, description, { at, ...props } = {}) {
   return at == null ? Stack([name, detail], props) : Columns(name, detail, { at, ...props });
 }
 
-export function HelpOptions(options, { gap = 2, stackAt = 40, ...props } = {}) {
+export function HelpOptions(options, { gap = 2, stackAt = 40, descriptionMinimum = 24, ...props } = {}) {
   return Layout((ui, columns) => {
     const labels = options.map(([label]) => label?.kind ? ui.text(label, columns) : label);
     const minimum = labels.reduce((width, label) => Math.max(width, ui.measure(label)), 0) + gap;
-    const at = columns > Math.max(minimum, stackAt) ? minimum : null;
+    const at = columns > Math.max(minimum, stackAt) && columns - minimum >= descriptionMinimum ? minimum : null;
     return Stack(options.map(([label, description]) => HelpOption(label, description, { at })), { gap: at == null ? 1 : 0 });
   }, props);
 }
@@ -32,6 +38,20 @@ export function Help(command, options, { intro, footer, indent = 0, ...props } =
 
 export function IconLabel(icon, label, { iconWidth = 0, ...props } = {}) {
   return Inline([icon ? Text(icon, { minimum: iconWidth }) : null, Text(label)], { gap: 1, ...props });
+}
+
+/**
+ * Mantiene el icono fuera del comando copiable. El consumidor cita los argumentos para su shell.
+ * @param {string[]} parts
+ * @param {object} [props]
+ * @returns {object}
+ */
+export function EquivalentCommand(parts, {
+  title = 'Para repetirlo sin preguntas:', nerdFont = false, indent = 0, multiline = false, ...props
+} = {}) {
+  const heading = IconLabel(nerdFont ? '\uf120' : '$', title);
+  const command = Command(parts, { multiline, margin: { left: indent } });
+  return Stack([heading, command], props);
 }
 
 export function InputLabel(message, { placeholder, defaultValue, ...props } = {}) {

@@ -4,21 +4,21 @@ from typing import NamedTuple
 
 if __package__:
     from .terminal_text import cell_slice, physical_lines
-    from .terminal_ui import (Button, Columns, Counter, Detail, Feedback, Field, Fit, Inline, Key,
+    from .terminal_ui import (Button, Columns, Command, Counter, Detail, Feedback, Field, Fit, Inline, Key,
                               KeyGroup, Layout, Legend, Lines, Option, Overlay, Panel, Paragraph, Question, Row, Search,
                               Shortcut, Stack, Text, Wrap, overlay_width)
 else:
     from terminal_text import cell_slice, physical_lines
-    from terminal_ui import (Button, Columns, Counter, Detail, Feedback, Field, Fit, Inline, Key,
+    from terminal_ui import (Button, Columns, Command, Counter, Detail, Feedback, Field, Fit, Inline, Key,
                              KeyGroup, Layout, Legend, Lines, Option, Overlay, Panel, Paragraph, Question, Row, Search,
                              Shortcut, Stack, Text, Wrap, overlay_width)
 
 
-def Flag(name, *, short=None, argument=None, **props):
-    """Una opción de línea de comandos con su alias y argumento opcionales."""
+def Flag(name, *, short=None, argument=None, tone="accent", argument_tone="muted", **props):
+    """El nombre y el valor de la opción conservan sus roles en la tabla y en los ejemplos."""
     prefix = f"-{short}, " if short else ""
-    argument = f" <{argument}>" if argument else ""
-    return Text(f"{prefix}--{name}{argument}", tone="strong", **props)
+    value = Text(f"<{argument}>", tone=argument_tone) if argument else None
+    return Inline(Text(f"{prefix}--{name}", tone=tone), value, gap=1, **props)
 
 
 def HelpOption(label, description, *, at=None, **props):
@@ -30,11 +30,11 @@ def HelpOption(label, description, *, at=None, **props):
     return Columns(name, detail, at=at, **props)
 
 
-def HelpOptions(options, *, gap=2, stack_at=40, **props):
+def HelpOptions(options, *, gap=2, stack_at=40, description_minimum=24, **props):
     def compose(ui, columns):
         labels = (ui.text(label, columns) if hasattr(label, "kind") else label for label, _ in options)
         minimum = max(map(ui.measure, labels), default=0) + gap
-        at = minimum if columns > max(minimum, stack_at) else None
+        at = minimum if columns > max(minimum, stack_at) and columns - minimum >= description_minimum else None
         return Stack(*(HelpOption(label, description, at=at) for label, description in options),
                      gap=1 if at is None else 0)
     return Layout(compose, **props)
@@ -48,6 +48,13 @@ def Help(command, options, *, intro=None, footer=None, indent=0, **props):
 
 def IconLabel(icon, label, *, icon_width=0, **props):
     return Inline(Text(icon, minimum=icon_width) if icon else None, Text(label), gap=1, **props)
+
+
+def EquivalentCommand(parts, *, title="Para repetirlo sin preguntas:", nerd_font=False, indent=0, multiline=False, **props):
+    """Mantiene el icono fuera del comando copiable. El consumidor cita los argumentos para su shell."""
+    heading = IconLabel("\uf120" if nerd_font else "$", title)
+    command = Command(parts, multiline=multiline, margin={"left": indent})
+    return Stack(heading, command, **props)
 
 
 def InputLabel(message, *, placeholder="", default=None, **props):

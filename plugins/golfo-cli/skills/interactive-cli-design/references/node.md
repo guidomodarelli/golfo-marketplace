@@ -41,68 +41,24 @@ const features = flags.features?.flatMap((value) => value.split(',')).filter((va
 
 ## Ayuda
 
-Con `parseArgs` la ayuda se escribe a mano. Este helper arma cada sección en dos columnas, distinguiendo cada papel con una paleta chica (títulos en acento y negrita, comandos en negrita, flags en acento, valores atenuados), y la apila si la terminal es angosta. `styleText` con `stream` omite los escapes cuando stdout no es una terminal o hay `NO_COLOR`; necesita Node 22.13 o posterior. Mide con `.length`: alcanza para nombres ASCII y descripciones en español, no para emojis ni texto de doble ancho.
+Con `parseArgs`, copiá los [módulos de prompts](native-prompts.md#módulos-listos) a `prompts/`. Componé las secciones con `HelpOptions` y usá `Help` para una ayuda completa. El control mide en celdas, alinea las dos columnas y apila la descripción cuando no caben al menos 24 celdas para ella. El tema respeta `NO_COLOR` y la salida por pipe.
 
 ```js
-import { styleText } from 'node:util';
+import { createPainter, detectColorDepth } from './prompts/index.mjs';
+import { Flag, HelpOptions } from './prompts/terminal-controls.mjs';
+import { Inline, promptUI, Stack, Text } from './prompts/terminal-ui.mjs';
 
-// El carácter del proyecto: reemplazar estos valores, solo muestran la forma. Un acento más negrita y atenuación: ningún papel se confunde con otro.
-const HELP_ACCENT = 'green';
-const HELP_STYLES = { title: ['bold', HELP_ACCENT], command: 'bold', flag: HELP_ACCENT, value: 'dim' };
-const HELP_INDENT = 2;
-const HELP_GAP = 2;
-const MIN_DESCRIPTION_COLUMNS = 24;
-const MAXIMUM_HELP_COLUMNS = 80; // la tabla nunca es más ancha, aunque la terminal sí lo sea
-
-const paint = (role, text) => styleText(HELP_STYLES[role], text, { stream: process.stdout });
-const terminalColumns = () =>
-  Math.min(process.stdout.columns || Number(process.env.COLUMNS) || MAXIMUM_HELP_COLUMNS, MAXIMUM_HELP_COLUMNS);
-
-function wrapWords(text, width) {
-  const lines = [];
-  let line = '';
-  for (const word of text.split(' ')) {
-    if (line && line.length + 1 + word.length > width) {
-      lines.push(line);
-      line = word;
-    } else {
-      line = line ? `${line} ${word}` : word;
-    }
-  }
-  return [...lines, line];
-}
-
-/** Una sección de dos columnas. term: [[rol | null, texto], ...]; el rol pinta cada parte del nombre. */
-function renderHelpSection(title, rows, columns = terminalColumns()) {
-  const terms = rows.map(({ term, description }) => ({
-    plain: term.map(([, text]) => text).join(''),
-    painted: term.map(([role, text]) => (role ? paint(role, text) : text)).join(''),
-    description,
-  }));
-  const nameWidth = Math.max(...terms.map(({ plain }) => plain.length));
-  const descriptionColumn = HELP_INDENT + nameWidth + HELP_GAP;
-  const descriptionWidth = columns - 1 - descriptionColumn;
-  const indent = ' '.repeat(HELP_INDENT);
-  const lines = [paint('title', title)];
-  for (const { plain, painted, description } of terms) {
-    if (descriptionWidth < MIN_DESCRIPTION_COLUMNS) {
-      lines.push(indent + painted, ...wrapWords(description, columns - 1 - 2 * HELP_INDENT).map((line) => indent + indent + line));
-      continue;
-    }
-    const [first, ...rest] = wrapWords(description, descriptionWidth);
-    lines.push(`${indent}${painted}${' '.repeat(descriptionColumn - HELP_INDENT - plain.length)}${first}`);
-    lines.push(...rest.map((line) => ' '.repeat(descriptionColumn) + line));
-  }
-  return lines.join('\n');
-}
-
-renderHelpSection('Opciones', [
-  { term: [['flag', '-n, --name'], [null, ' '], ['value', '<valor>']], description: 'Nombre del proyecto. Obligatorio sin terminal.' },
-  { term: [['flag', '-h, --help']], description: 'Muestra esta ayuda.' },
-]);
+const depth = detectColorDepth(process.stdout, { toolName: 'tool' });
+const ui = promptUI(createPainter(depth));
+const columns = Math.max(3, Math.min(process.stdout.columns || Number(process.env.COLUMNS) || 80, 80));
+const usage = Inline([Text('Uso:'), Text('tool init', { tone: 'bold' }), Flag('name', { argument: 'valor' })], { gap: 1 });
+const options = HelpOptions([
+  [Flag('name', { short: 'n', argument: 'valor' }), 'Nombre del proyecto. Obligatorio sin terminal.'],
+  [Flag('help', { short: 'h' }), 'Muestra esta ayuda.'],
+], { margin: { left: 2 } });
+const section = Stack([Text('Opciones', { tone: 'strong' }), options]);
+process.stdout.write(ui.text(Stack([usage, section], { gap: 1 }), columns) + '\n');
 ```
-
-La línea de uso y los ejemplos se pintan con el mismo `paint`: `${paint('command', 'tool init')} ${paint('flag', '--name')} ${paint('value', '<valor>')}`.
 
 Con `commander` 13 o posterior, `configureHelp` acepta `styleCommandText`, `styleSubcommandText`, `styleOptionText`, `styleArgumentText` y `styleTitle`, y ya arma las dos columnas: pintar ahí con los mismos roles.
 
@@ -158,17 +114,18 @@ Inquirer lanza una excepción: distinguirla por nombre con `error.name === 'Exit
 ## Punto de entrada
 
 ```js
+import { createTerminalUI, Notice } from './prompts/terminal-ui.mjs';
+
 main(process.argv.slice(2)).catch((error) => {
+  const terminal = createTerminalUI();
   if (error instanceof CancelledError) {
-    prompts.cancel('Cancelado: no se cambió nada.', PROMPT_STREAM);
+    prompts.cancel(terminal.text(Notice('Cancelado: no se cambió nada.')), PROMPT_STREAM);
     process.exitCode = EXIT_CODE.cancelled;
-  } else if (error instanceof UsageError) {
-    process.stderr.write(`${TOOL_NAME}: ${error.message}\n`);
-    process.exitCode = EXIT_CODE.usage;
-  } else {
-    process.stderr.write(`${TOOL_NAME}: ${error.message}\n`);
-    process.exitCode = EXIT_CODE.failure;
+    return;
   }
+  const problem = Notice(error.message, { mark: TOOL_NAME + ':', tone: 'error' });
+  process.stderr.write(terminal.text(problem) + '\n');
+  process.exitCode = error instanceof UsageError ? EXIT_CODE.usage : EXIT_CODE.failure;
 });
 ```
 
@@ -179,6 +136,9 @@ Asignar `process.exitCode` en vez de llamar a `process.exit()`, que puede cortar
 Las comillas dependen de la plataforma: simples en POSIX, donde dejan el valor literal, y dobles en Windows, porque `cmd.exe` no entiende las simples.
 
 ```js
+import { EquivalentCommand } from './prompts/terminal-controls.mjs';
+import { createTerminalUI } from './prompts/terminal-ui.mjs';
+
 const POSIX_SAFE_TOKEN = /^[\w@%+=:,./-]+$/;
 const WINDOWS_SAFE_TOKEN = /^[\w@+=:,./\\-]+$/;
 
@@ -192,16 +152,14 @@ function quoteForShell(value) {
   return `"${escaped}"`;
 }
 
-const TERMINAL_ICON = '\u{F120}'; // nf-fa-terminal
-const TERMINAL_ICON_FALLBACK = '$';
-const COMMAND_INDENT = '  ';
-
-/** Al final de una corrida con preguntas: el ícono va en el título y el comando solo, para copiarlo. */
 function printEquivalentCommand(toolName, commandArguments) {
-  const usesNerdFont = Boolean(process.stderr.isTTY) && process.env.NERD_FONT !== '0';
-  const icon = usesNerdFont ? TERMINAL_ICON : TERMINAL_ICON_FALLBACK;
-  const command = [toolName, ...commandArguments.map(quoteForShell)].join(' ');
-  process.stderr.write(`\n${icon} Para repetirlo sin preguntas:\n${COMMAND_INDENT}${command}\n`);
+  const parts = [toolName, ...commandArguments.map(quoteForShell)];
+  const repeat = EquivalentCommand(parts, {
+    nerdFont: Boolean(process.stderr.isTTY) && process.env.NERD_FONT !== '0',
+    multiline: Boolean(process.stderr.isTTY) && process.platform !== 'win32',
+    indent: 2, margin: { top: 1 },
+  });
+  process.stderr.write(createTerminalUI().text(repeat, Math.max(3, process.stderr.columns || 80)) + '\n');
 }
 ```
 

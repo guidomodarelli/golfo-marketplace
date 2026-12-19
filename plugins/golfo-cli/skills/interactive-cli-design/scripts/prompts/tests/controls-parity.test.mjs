@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createPainter } from '../node/style.mjs';
 import { AppTitle, Checkbox, Columns, Command, CountLabel, Counter, createTerminalUI, EmptyState, Favorite, Key, Layout, Legend,
   Metadata, Notice, Option, Progress, promptUI, ResultTitle, Search, Shortcut, Spinner, Stack, Step, StepDetails, Text, Wrap } from '../node/terminal-ui.mjs';
-import { Checklist, CloseLegend, ConfirmButtons, ConfirmLegend, detailPanel, FilterSelect, Flag, Help, History, IconLabel,
+import { Checklist, CloseLegend, ConfirmButtons, ConfirmLegend, detailPanel, EquivalentCommand, FilterSelect, Flag, Help, History, IconLabel,
   InlineQuestion, ListHeading, menuPage, NumberedList, PromptFooter, selectionPage, TextPrompt } from '../node/terminal-controls.mjs';
 import { physicalLines, visibleWidth } from '../node/terminal-text.mjs';
 
@@ -48,6 +48,9 @@ function draw({ width, rows, word, focus, depth }) {
     History(['Inicio', word, 'Destino'], page.content, rows), Text([page.size, Number(page.fits), menu.size, dialog.start].join(' ')),
     Text(dialog.lines.join('\n')), Progress(word, { counter: Counter(2, 4), indicator: Spinner(focus, { frames: '🌕🌑' }), note: 'casi' }),
     Step(1, 3, 'Compilar', { frame: focus, elapsed: '2 s' }), StepDetails([word, 'dos']),
+    EquivalentCommand(['demo', '--lugar', word, '--sí'], {
+      nerdFont: depth === 24, indent: 2, multiline: focus > 0, margin: { top: 1 },
+    }),
     Command(['demo', '--lugar', word, '--sí']), Notice('Listo', { mark: '✔', tone: 'done' }),
   ].map(component => ui.text(component, width));
 }
@@ -68,6 +71,15 @@ test('la descripción ignora el color previo, alinea continuaciones y no pierde 
   assert.deepEqual(ui.render(description, 10), ['v1 · texto', '     la', '     👩‍💻123', '     456']);
   assert.deepEqual(ui.render(description, 30), ['v1 · texto la 👩‍💻123456']);
   assert.deepEqual(ui.render(description, 5), []);
+});
+
+test('la ayuda distingue la opción de su valor y el icono queda fuera del comando', () => {
+  const ui = createTerminalUI({ accent: label => '*' + label + '*', muted: label => '(' + label + ')' });
+  assert.equal(ui.text(Flag('name', { short: 'n', argument: 'valor' })), '*-n, --name* (<valor>)');
+  const parts = ['tool', '--name', "'dos palabras'"];
+  const view = EquivalentCommand(parts, { indent: 2, nerdFont: true, margin: { top: 1 } });
+  assert.deepEqual(ui.render(view, 80), ['', '\uf120 Para repetirlo sin preguntas:', "  tool --name 'dos palabras'"]);
+  assert.deepEqual(ui.render(EquivalentCommand(parts), 20), ['$ Para repetirlo sin preguntas:', "tool --name 'dos palabras'"]);
 });
 
 test('los saltos preservan banderas, tonos de piel, ideogramas y secuencias unidas', () => {

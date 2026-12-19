@@ -11,8 +11,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { Flag, Help } from './terminal-controls.mjs';
-import { Command, Counter, createTerminalUI, Detail, Notice, Paragraph, Progress, promptUI, Stack, Step, StepDetails, Text } from './terminal-ui.mjs';
+import { EquivalentCommand, Flag, Help } from './terminal-controls.mjs';
+import { Counter, createTerminalUI, Detail, Notice, Paragraph, Progress, promptUI, Stack, Step, StepDetails, Text } from './terminal-ui.mjs';
 import { createPainter, createPromptSession, DEFAULT_THEME, detectColorDepth, PromptUnavailableError } from './index.mjs';
 
 const TOOL_NAME = 'prompts-demo';
@@ -82,7 +82,7 @@ function help() {
   const usage = Help('node example.mjs [opciones]', options, {
     intro: Text('Opciones:', { tone: 'strong', margin: { top: 1 } }), footer, indent: 2,
   });
-  return ui.text(Stack([heading, usage], { gap: 1 }), Math.max(3, process.stdout.columns || 80));
+  return ui.text(Stack([heading, usage], { gap: 1 }), Math.min(80, Math.max(3, process.stdout.columns || 80)));
 }
 
 function fail(message, code = EXIT_USAGE) {
@@ -130,7 +130,10 @@ function equivalentCommand(values) {
   const parts = ['node example.mjs', `--environment ${values.environment}`, `--services ${values.services.join(',')}`, `--tag ${quote(values.tag)}`, `--message ${quote(values.message)}`, '--token-file <ruta>'];
   if (values.environment === 'produccion') parts.push(`--confirm ${values.services[0]}`);
   parts.push('--yes');
-  return Command(parts, { multiline: process.platform !== 'win32' && Boolean(process.stderr.isTTY), margin: { left: 2 } });
+  return EquivalentCommand(parts, {
+    nerdFont: Boolean(process.stderr.isTTY) && process.env.NERD_FONT !== '0',
+    multiline: process.platform !== 'win32' && Boolean(process.stderr.isTTY), indent: 2, margin: { top: 1 },
+  });
 }
 
 async function runStep(session, index, title, details, { before = 0, after = 0 } = {}) {
@@ -235,8 +238,7 @@ async function main() {
     session.close();
 
     if (asked) {
-      const repeat = Stack([Text('$ Para repetirlo sin preguntas:'), equivalentCommand({ environment, services, tag, message })],
-        { margin: { top: 1 } });
+      const repeat = equivalentCommand({ environment, services, tag, message });
       process.stderr.write(createTerminalUI().text(repeat, Math.max(5, session.columns)) + '\n');
     }
     process.stdout.write(`environment=${environment} services=${services.join(',')} tag=${tag} accent=${ACCENTS[accentIndex].name}\n`);

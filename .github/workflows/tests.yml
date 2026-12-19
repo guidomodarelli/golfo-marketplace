@@ -120,6 +120,7 @@ jobs:
           "$LAUNCHER_PYTHON" --version
           PYTHON="$LAUNCHER_PYTHON" node --test \
             plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/controls-parity.test.mjs \
+            plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/reference-examples.test.mjs \
             plugins/golfo-engineering/skills/vivid-visual-output/tests/reports-parity.test.mjs \
             plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-examples.test.mjs \
             plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-parity.test.mjs \

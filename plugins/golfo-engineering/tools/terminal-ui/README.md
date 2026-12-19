@@ -91,7 +91,8 @@ console.log(ui.text(Stack([dialog, ConfirmLegend(true, { gap: 3, theme: local })
 | Galería y selector | `Search`, `CountLabel` y `menu_page` o `menuPage`. `reserve` permite conservar la altura del panel al filtrar. |
 | Flujo | `History` muestra las últimas respuestas vigentes encima de la pregunta. `session.capture` se ocupa de descartar respuestas y de volver atrás. |
 | Preguntas en el lanzador | `InlineQuestion`, `FilterSelect`, `Checklist` y `PromptFooter` se presentan mediante `LiveSession` o `createLiveSession`. Reutilizá el único lector del encabezado. |
-| Ayuda | `Help` combina uso, introducción, `HelpOptions` y pie. Cada `HelpOption` alinea un `Flag` con su descripción y se apila si falta espacio. |
+| Ayuda | `Help` combina uso, introducción, `HelpOptions` y pie. Cada `HelpOption` alinea un `Flag` con su descripción y se apila si falta espacio. `Flag` admite tonos separados para el nombre y el valor. |
+| Repetir la acción | `EquivalentCommand` compone `IconLabel` y `Command`. Pasá `indent` y `margin` en el uso, `nerdFont` o `nerd_font` según la terminal y `multiline` solo cuando el shell acepte continuaciones. |
 
 ## Informes y progreso
 

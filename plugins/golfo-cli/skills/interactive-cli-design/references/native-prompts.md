@@ -39,7 +39,7 @@ if (!session.canPrompt && missingFlags.length) {
 }
 try {
   const environment = values.environment ?? await session.select({ message: '¿A qué entorno?', choices, flag: '--environment' });
-  const services = values.services ?? await session.multiselect({ message: '¿Qué servicios?', choices: services, minimum: 1, flag: '--services' });
+  const services = values.services ?? await session.multiselect({ message: '¿Qué servicios?', choices: serviceChoices, minimum: 1, flag: '--services' });
   const tag = values.tag ?? await session.select({ message: '¿Etiqueta?', choices: tags, other: { validate: validateTag, placeholder: '2.3.0-rc1' }, flag: '--tag' });
   const token = await session.secret({ message: 'Token', validate: validateToken, flag: '--token-file' });
   if (environment === 'produccion') await session.typedConfirmation({ message: `Escribí «${services[0]}» para seguir`, expected: services[0], flag: '--confirm' });
