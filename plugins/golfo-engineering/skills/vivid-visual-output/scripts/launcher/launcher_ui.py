@@ -31,11 +31,11 @@ def HeaderControls(actions, values, *, mode=None, vertical=False, gap=0, **props
     return Stack(*cells, **props) if vertical else Row(*cells, gap=gap, **props)
 
 
-def FixedHeader(frame, controls, metadata, *, notice=None, side=None, gap=0, **props):
+def FixedHeader(frame, controls, metadata, *, notice=None, side=None, gap=0, trim=True, **props):
     """La fila del aviso sigue reservada cuando vence. El bloque vivo no cambia de posición."""
     banner = Lines(frame)
     main = Columns(banner, controls, at=side) if side is not None else Stack(banner, controls, gap=gap)
-    return Stack(main, notice or Text(""), Lines(metadata), trim=True, **props)
+    return Stack(main, notice or Text(""), Lines(metadata), trim=trim, **props)
 
 
 def ChoiceNotice(label, *, description="", saved=False, **props):

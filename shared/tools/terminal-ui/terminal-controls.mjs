@@ -9,10 +9,10 @@ import { Button, Columns, Command, Counter, Detail, Feedback, Field, Fit, Inline
  * @param {object} [props]
  * @returns {object}
  */
-export function Flag(name, { short, argument, tone = 'accent', argumentTone = 'muted', ...props } = {}) {
+export function Flag(name, { short, argument, tone = 'accent', argumentTone = 'muted', gap = 1, ...props } = {}) {
   const prefix = short ? '-' + short + ', ' : '';
   const value = argument ? Text('<' + argument + '>', { tone: argumentTone }) : null;
-  return Inline([Text(prefix + '--' + name, { tone }), value], { gap: 1, ...props });
+  return Inline([Text(prefix + '--' + name, { tone }), value], { gap, ...props });
 }
 
 /** Una opción y su explicación en dos columnas o apiladas. */
@@ -36,8 +36,8 @@ export function Help(command, options, { intro, footer, indent = 0, ...props } =
   return Stack([Paragraph('Uso: ' + command), intro, HelpOptions(options, { margin: { left: indent } }), footer], props);
 }
 
-export function IconLabel(icon, label, { iconWidth = 0, ...props } = {}) {
-  return Inline([icon ? Text(icon, { minimum: iconWidth }) : null, Text(label)], { gap: 1, ...props });
+export function IconLabel(icon, label, { iconWidth = 0, gap = 1, ...props } = {}) {
+  return Inline([icon ? Text(icon, { minimum: iconWidth }) : null, Text(label)], { gap, ...props });
 }
 
 /**
@@ -62,8 +62,8 @@ export function InputLabel(message, { placeholder, defaultValue, ...props } = {}
 export const CommandPrompt = (commands, prompt, props) => Text([...commands, prompt].join(' · '), props);
 export const Confirmation = (defaultYes, props) => Text(defaultYes ? '[S/n]' : '[s/N]', props);
 
-export function ConfirmButtons(focused, { yes = 'sí', no = 'no', ...props } = {}) {
-  return Row([Button('✅ ' + yes, { selected: focused }), Button('❌ ' + no, { selected: !focused })], { gap: 3, ...props });
+export function ConfirmButtons(focused, { yes = 'sí', no = 'no', gap = 3, ...props } = {}) {
+  return Row([Button('✅ ' + yes, { selected: focused }), Button('❌ ' + no, { selected: !focused })], { gap, ...props });
 }
 
 /** Enter confirma el botón enfocado y comparte su descripción con la tecla directa. */
@@ -104,8 +104,8 @@ export function Options(items, cursor, { highlight = true, ...props } = {}) {
   }, props);
 }
 
-export function Filter(query, props = {}) {
-  return Inline([Text('›', { tone: 'muted' }), Text(query, { tone: 'strong' })], { gap: 1, ...props });
+export function Filter(query, { gap = 1, ...props } = {}) {
+  return Inline([Text('›', { tone: 'muted' }), Text(query, { tone: 'strong' })], { gap, ...props });
 }
 
 export function ListHeading(message, { painter, marked, query, ...props } = {}) {
@@ -113,8 +113,8 @@ export function ListHeading(message, { painter, marked, query, ...props } = {}) 
   return Wrap(Inline([title, query ? Filter(query) : null], { gap: 1 }), props);
 }
 
-export function More(count, { above = false, ...props } = {}) {
-  return Text((above ? '↑ ' : '↓ ') + count + ' más', { tone: 'muted', ...props });
+export function More(count, { above = false, tone = 'muted', ...props } = {}) {
+  return Text((above ? '↑ ' : '↓ ') + count + ' más', { tone, ...props });
 }
 
 export function Pagination(position, total, props) {

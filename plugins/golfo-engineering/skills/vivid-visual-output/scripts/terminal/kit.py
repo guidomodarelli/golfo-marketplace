@@ -555,20 +555,32 @@ def fit_column_widths(natural_widths: Sequence[int], minimum_widths: Sequence[in
     return widths  # si todavía suman más que available_width, la tabla se apila
 
 
-def _longest_word(text: str) -> int:
-    return max(visible_width(word) for word in text.split(" "))
+def _table_rows(columns, rows):
+    """Lee cada celda una sola vez y conserva sus saltos aun si la tabla acaba apilada."""
+    return [(row, [re.split(r"\r\n?|\n", column["read"](row)) for column in columns]) for row in rows]
+
+
+def _wrap_cell(lines, width):
+    return [part for line in lines for part in ([line] if visible_width(line) <= width else wrap_text(line, width))]
 
 
 def render_table(output: Output, columns: Sequence[Mapping[str, Any]], rows: Sequence[Any]) -> str:
-    """Cada columna: {"title", "read": fila → texto, "color_of"?: fila → color, "align_right"?}. Si no entra, primero
-    achica las columnas más anchas y parte sus celdas en varias líneas; recién si ni así entra, apila las filas."""
-    natural_widths = [max([visible_width(column["title"])] + [visible_width(column["read"](row)) for row in rows]) for column in columns]
-    minimum_widths = [max([visible_width(column["title"])] + [_longest_word(column["read"](row)) for row in rows]) for column in columns]
+    """Cada columna admite title, read, color_of y align_right. El ancho natural corresponde a la línea
+    más ancha. Si la palabra más larga de cada columna impide el ajuste, se apilan las filas."""
+    records = _table_rows(columns, rows)
+    natural_widths = [visible_width(column["title"]) for column in columns]
+    minimum_widths = natural_widths.copy()
+    for _, cells in records:
+        for index, lines in enumerate(cells):
+            for line in lines:
+                natural_widths[index] = max(natural_widths[index], visible_width(line))
+                for word in line.split(" "):
+                    minimum_widths[index] = max(minimum_widths[index], visible_width(word))
     gaps_width = COLUMN_GAP * (len(columns) - 1)
     fitted = fit_column_widths(natural_widths, minimum_widths, output.layout_width - gaps_width)
     if sum(fitted) + gaps_width > output.layout_width:
-        return render_stacked_rows(output, columns, rows)
-    cell_lines = [[wrap_text(column["read"](row), fitted[index]) for index, column in enumerate(columns)] for row in rows]
+        return _stacked_records(output, columns, records)
+    cell_lines = [[_wrap_cell(lines, fitted[index]) for index, lines in enumerate(cells)] for _, cells in records]
     # Después de partir, cada columna mide lo que ocupa su línea más ancha, sin espacio de sobra.
     column_widths = [
         max([visible_width(column["title"])] + [visible_width(line) for lines in cell_lines for line in lines[index]])
@@ -580,7 +592,7 @@ def render_table(output: Output, columns: Sequence[Mapping[str, Any]], rows: Seq
         for index, column in enumerate(columns)
     )
     body: List[str] = []
-    for row_index, row in enumerate(rows):
+    for row_index, (row, _) in enumerate(records):
         line_count = max(len(lines) for lines in cell_lines[row_index])
         for line_index in range(line_count):
             cells = []
@@ -597,16 +609,19 @@ def render_table(output: Output, columns: Sequence[Mapping[str, Any]], rows: Seq
 def render_stacked_rows(output: Output, columns: Sequence[Mapping[str, Any]], rows: Sequence[Any]) -> str:
     """Cada fila es un bloque (el nombre y, debajo, un campo por línea) y una línea divisoria la separa de la
     siguiente."""
-    title_column, detail_columns = columns[0], columns[1:]
+    return _stacked_records(output, columns, _table_rows(columns, rows))
+
+
+def _stacked_records(output, columns, records):
     divider = paint(output, "muted", STACKED_ROW_DIVIDER * output.layout_width)
     field_width = max(output.layout_width - len(STACKED_FIELD_INDENT), 1)
     blocks = []
-    for row in rows:
-        lines = [paint_bold(output, line) for line in wrap_text(title_column["read"](row), output.layout_width)]
-        for column in detail_columns:
-            # El campo se parte dos columnas más angosto y cada línea lleva la sangría: wrap_text no conserva espacios
-            # al inicio. Un dato que no entra ni partido (una URL, un ID) va sin sangría, para no pasarse del ancho.
-            for line in wrap_text(f"{column['title']}: {column['read'](row)}", field_width):
+    for row, cells in records:
+        lines = [paint_bold(output, line) for line in _wrap_cell(cells[0], output.layout_width)]
+        for column, cell in zip(columns[1:], cells[1:]):
+            # La etiqueta pertenece a la primera línea. Una URL demasiado larga se conserva sin sangría.
+            field = [f"{column['title']}: {cell[0]}", *cell[1:]]
+            for line in _wrap_cell(field, field_width):
                 indented = line if visible_width(line) > field_width else f"{STACKED_FIELD_INDENT}{line}"
                 color_of = column.get("color_of")
                 lines.append(paint(output, color_of(row), indented) if color_of else indented)

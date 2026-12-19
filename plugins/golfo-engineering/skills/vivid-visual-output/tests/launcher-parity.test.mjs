@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSeededRandom, createTheme, gradientColor, LAUNCHER_EFFECTS } from '../scripts/launcher/effects.mjs';
 import { Player, EffectMenu, GallerySummary } from '../scripts/launcher/gallery-views.mjs';
-import { launcherUI } from '../scripts/launcher/launcher-ui.mjs';
+import { FixedHeader, launcherUI } from '../scripts/launcher/launcher-ui.mjs';
 import { Lines, Stack } from '../scripts/launcher/terminal-ui.mjs';
 import { stripAnsi } from '../scripts/launcher/terminal-text.mjs';
 import { isPrintableKey, splitKeys } from '../scripts/launcher/keyboard.mjs';
@@ -90,12 +90,14 @@ test('la galería mantiene los bytes al buscar, filtrar favoritos, cambiar el an
   const ui = launcherUI(createTheme());
   let offset = 0;
   for (const { width, rows, favorites, entries, onlyFavorites, search, chosen } of cases) {
-    const player = Player(Lines(['GOLFO']), { effect: 'brillo', index: 1, total: 3, favorite: favorites.includes('brillo'),
+    const header = FixedHeader(['GOLFO  '], Lines(['acciones']), [], { trim: false });
+    const player = Player(header, { gap: 0, effect: 'brillo', index: 1, total: 3, favorite: favorites.includes('brillo'),
       size: width < 40 ? 1 : 2, requested: 2, width, version: '1.2', description: 'Prueba de 👋🏽' });
     const menu = EffectMenu(entries, 0, { favorites: new Set(favorites), onlyFavorites, search, rows });
-    const summary = GallerySummary(chosen, 'efecto.json', favorites, 'favoritos.json');
+    const summary = GallerySummary(chosen, 'efecto.json', favorites, 'favoritos.json', { gap: 2 });
     const expected = ui.text(Stack([player, menu, summary], { gap: 1 }), width);
     const plain = stripAnsi(expected);
+    assert.match(plain, /GOLFO  \nacciones/);
     assert.equal(plain.includes('Sin resultados.'), search === 'zzz');
     assert.equal(plain.includes('Todavía no marcaste favoritos.'), onlyFavorites && !favorites.length);
     assert.equal(plain.includes('efecto.json'), Boolean(chosen));

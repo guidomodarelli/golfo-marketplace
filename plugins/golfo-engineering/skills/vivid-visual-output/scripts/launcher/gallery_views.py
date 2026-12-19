@@ -10,14 +10,14 @@ PLAYER_KEYS = (("Enter", "siguiente"), ("←", "anterior"), ("e", "elegir"), ("f
 PLAY_KEYS = (("↑/↓", "mover"), ("Enter", "reproducir"))
 
 
-def Player(frame, *, effect, index, total, favorite, size, requested, width, version, description, **props):
+def Player(frame, *, effect, index, total, favorite, size, requested, width, version, description, gap=1, **props):
     title = Inline(Counter(index + 1, total, brackets=True), Favorite(favorite),
                    Text(effect, tone="strong"), gap=1)
     size_note = Notice(f"(pediste {requested}, con {width} columnas no entra)") if size < requested else None
     dimensions = Detail(Notice(f"tamaño {size}"), Notice(f"{width} columnas de encabezado"))
     heading = Stack(Detail(title, Text(EFFECTS[effect].description)), Inline(dimensions, size_note, gap=1))
     content = Stack(frame, Metadata(version, description))
-    return Stack(heading, content, Legend(PLAYER_KEYS, layout="row", gap=3), gap=1, **props)
+    return Stack(heading, content, Legend(PLAYER_KEYS, layout="row", gap=3), gap=gap, **props)
 
 
 def EffectMenu(entries, cursor, *, favorites, only_favorites, search, rows, **props):
@@ -41,7 +41,7 @@ def EffectMenu(entries, cursor, *, favorites, only_favorites, search, rows, **pr
                                                legend=legend, empty=empty).content, **props)
 
 
-def GallerySummary(chosen, output, favorites, path, **props):
+def GallerySummary(chosen, output, favorites, path, *, gap=1, **props):
     selection = None
     if chosen:
         title = Inline(ResultTitle("Elegiste"), Text(chosen), gap=1)
@@ -54,4 +54,4 @@ def GallerySummary(chosen, output, favorites, path, **props):
                         Layout(lambda _ui, columns: Stack(*labels, margin={"left": min(2, columns - 1)})), Notice(f"Guardados en {path}"))
     else:
         listing = EmptyState("No marcaste favoritos.")
-    return Stack(selection, saved, listing, gap=1, **props)
+    return Stack(selection, saved, listing, gap=gap, **props)

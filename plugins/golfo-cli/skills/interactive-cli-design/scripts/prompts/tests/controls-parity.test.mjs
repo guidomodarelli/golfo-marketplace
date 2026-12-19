@@ -4,10 +4,10 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { createPainter } from '../node/style.mjs';
-import { AppTitle, Checkbox, Columns, Command, CountLabel, Counter, createTerminalUI, EmptyState, Favorite, Key, Layout, Legend,
-  Metadata, Notice, Option, Progress, promptUI, ResultTitle, Search, Shortcut, Spinner, Stack, Step, StepDetails, Text, Wrap } from '../node/terminal-ui.mjs';
-import { Checklist, CloseLegend, ConfirmButtons, ConfirmLegend, detailPanel, EquivalentCommand, FilterSelect, Flag, Help, History, IconLabel,
-  InlineQuestion, ListHeading, menuPage, NumberedList, PromptFooter, selectionPage, TextPrompt } from '../node/terminal-controls.mjs';
+import { Answer, AppTitle, Button, Checkbox, Columns, Command, CountLabel, Counter, createTerminalUI, Detail, EmptyState, Favorite, Feedback, Key, Layout, Legend,
+  Metadata, Notice, Option, Progress, promptUI, Question, ResultTitle, Search, Shortcut, Spinner, Stack, Step, StepDetails, Text, Wrap } from '../node/terminal-ui.mjs';
+import { Checklist, CloseLegend, ConfirmButtons, ConfirmLegend, detailPanel, EquivalentCommand, Filter, FilterSelect, Flag, Help, History, IconLabel,
+  InlineQuestion, ListHeading, menuPage, More, NumberedList, PromptFooter, selectionPage, TextPrompt } from '../node/terminal-controls.mjs';
 import { physicalLines, visibleWidth } from '../node/terminal-text.mjs';
 
 const driver = fileURLToPath(new URL('terminal_ui_driver.py', import.meta.url));
@@ -34,6 +34,17 @@ function draw({ width, rows, word, focus, depth }) {
   return [
     Help('demo', [[Flag('help', { short: 'h' }), 'muestra ayuda sin iniciar sesión'],
       [Flag('name', { argument: 'nombre' }), word]], { indent: 2 }),
+    Stack([
+      Notice('listo', { mark: '✔', gap: 2 }), AppTitle('demo', 1, { gap: 0 }), ResultTitle('ok', { gap: 2 }),
+      Detail([Text('a'), Text('b')], { gap: 0 }), IconLabel('+', 'api', { gap: 2 }),
+      ConfirmButtons(true, { gap: 1 }), Filter(word, { gap: 0 }), Flag('perfil', { argument: 'id', gap: 3 }),
+      Option('api', { focused: true, gap: 3 }), Question('¿Cuál?', null, { gap: 0 }), Answer('País', word, null, { gap: 2 }),
+      Feedback('fallo', null, { gap: 2 }), TextPrompt('Clave', '', footer, { error: Text('falta') }),
+      Progress('subir', { indicator: Text('+'), gap: 3 }), Step(1, 3, 'subir', { plain: true, gap: 2 }),
+      Step(1, 3, 'subir', { counter: Text('hoy'), indicator: Text('>'), gap: 0 }),
+      More(4, { tone: 'done' }), Favorite(true, { tone: 'strong' }), Button('api', { selected: true, tone: 'done' }),
+      Checkbox(true, null, { tone: 'muted' }), Checkbox(false, null, { tone: 'strong' }),
+    ]),
     CountLabel(focus, 'lugar', 'lugares'), AppTitle(word, '1'), ResultTitle('Listo'),
     Legend([localized, Shortcut('F1', 'ayuda')], { gap: 2 }), CloseLegend({ paged: true }), Key('Enter'),
     Columns(IconLabel(word, 'demo'), Counter(1, 8), { at: 10 }),
@@ -63,6 +74,13 @@ test('el tema de un atajo o una casilla queda limitado a esa instancia', () => {
   assert.deepEqual(ui.render(block, 60), ['<Enter> / <Esc> cerrar  [A] abrir', 'sí ◉', 'ok ◉']);
   assert.equal(ui.text(ConfirmLegend(true, { gap: 2 })), '[s] / [Enter] sí  [n] no');
   assert.equal(ui.text(ConfirmLegend(false, { gap: 2 })), '[s] sí  [n] / [Enter] no');
+});
+
+test('cada instancia controla sus espacios sin alterar el valor predeterminado', () => {
+  const ui = createTerminalUI();
+  const messages = Stack([Notice('listo', { mark: '✔', gap: 2 }), Notice('listo', { mark: '✔' }),
+    IconLabel('+', 'api', { gap: 0 }), Progress('subir', { indicator: Text('+'), gap: 3 })]);
+  assert.deepEqual(ui.render(messages, 80), ['✔  listo', '✔ listo', '+api', '+   subir']);
 });
 
 test('la descripción ignora el color previo, alinea continuaciones y no pierde palabras largas', () => {

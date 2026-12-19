@@ -300,29 +300,29 @@ export function Checkbox(checked, painter, props = {}) {
 
 /** El mismo renglón admite casilla o favorito y alinea la descripción por celdas. */
 export function Option(label, { focused, painter, checked, description, alignment = 0, leading,
-  labelWidth = 0, highlight = true, ...props }) {
+  labelWidth = 0, highlight = true, gap = 1, ...props }) {
   const strong = painter ? text => painter.accent(text, { bold: true }) : 'strong';
   const pointer = painter?.glyphs.pointer ?? '❯';
   const marker = Text(focused ? pointer : ' ', { tone: focused ? strong : 'plain' });
   const box = checked != null ? Checkbox(checked, painter) : null;
   const title = Text(label, { tone: focused && highlight ? strong : 'plain', minimum: labelWidth });
   const detail = description ? Text(description, { tone: 'muted', margin: { left: alignment + 1 } }) : null;
-  return Inline([marker, leading, box, title, detail], { gap: 1, ...props });
+  return Inline([marker, leading, box, title, detail], { gap, ...props });
 }
 
-export function Question(message, painter, { suffix = '', ...props } = {}) {
+export function Question(message, painter, { suffix = '', gap = 1, ...props } = {}) {
   const mark = painter?.glyphs.question ?? '?';
   const strong = painter ? text => painter.accent(text, { bold: true }) : 'strong';
   const title = Text(message, { tone: painter?.bold ?? 'plain' });
-  return Inline([Text(mark, { tone: strong }), Inline([title, suffix ? Text(suffix) : null])], { gap: 1, ...props });
+  return Inline([Text(mark, { tone: strong }), Inline([title, suffix ? Text(suffix) : null])], { gap, ...props });
 }
 
-export function Answer(message, answer, painter, { mark = '✔', ...props } = {}) {
+export function Answer(message, answer, painter, { mark = '✔', gap = 1, ...props } = {}) {
   const glyph = painter?.glyphs.answered ?? mark;
   if (painter?.plain) return Text(glyph + ' ' + message + ': ' + answer, props);
   const done = painter ? text => painter.paint('done', text) : 'done';
   return Inline([Text(glyph, { tone: done }), Text(message), Text('›', { tone: 'muted' }),
-    Text(answer, { tone: painter ? 'accent' : 'strong' })], { gap: 1, ...props });
+    Text(answer, { tone: painter ? 'accent' : 'strong' })], { gap, ...props });
 }
 
 /** El nodo no conserva el valor real de un secreto. */
@@ -334,9 +334,9 @@ export function Field(value, painter, { placeholder, masked, pointer = true, car
     caret ? Text(glyphs.caret, { tone: 'accent' }) : null], props);
 }
 
-export function Feedback(problem, painter, { mark = '✖', ...props } = {}) {
+export function Feedback(problem, painter, { mark = '✖', gap = 1, ...props } = {}) {
   if (painter) return Text(painter.glyphs.error + ' ' + problem, { tone: text => painter.paint('error', text), ...props });
-  return Inline([Text(mark, { tone: 'error' }), Text(problem, { tone: 'error' })], { gap: 1, ...props });
+  return Inline([Text(mark, { tone: 'error' }), Text(problem, { tone: 'error' })], { gap, ...props });
 }
 
 export function Counter(current, total, { separator = '/', brackets = false, tone = 'muted', ...props } = {}) {
@@ -355,12 +355,12 @@ export function Detail(children, props = {}) {
   return Inline(parts, { gap: 1, ...props });
 }
 
-export function Notice(message, { mark, tone = 'muted', ...props } = {}) {
-  return Inline([mark ? Text(mark, { tone }) : null, Text(message, { tone })], { gap: 1, ...props });
+export function Notice(message, { mark, tone = 'muted', gap = 1, ...props } = {}) {
+  return Inline([mark ? Text(mark, { tone }) : null, Text(message, { tone })], { gap, ...props });
 }
 
-export function ResultTitle(title, { mark = '✔', status = 'done', ...props } = {}) {
-  return Inline([Text(mark, { tone: status }), Text(title, { tone: 'strong' })], { gap: 1, ...props });
+export function ResultTitle(title, { mark = '✔', status = 'done', gap = 1, ...props } = {}) {
+  return Inline([Text(mark, { tone: status }), Text(title, { tone: 'strong' })], { gap, ...props });
 }
 
 export function AppTitle(name, version, props = {}) {
@@ -402,9 +402,9 @@ export function Spinner(frame, { frames = SPINNER_FRAMES, tone = 'accent', ...pr
   return Text(symbols[((frame % symbols.length) + symbols.length) % symbols.length], { tone, ...props });
 }
 
-export function Progress(title, { counter, indicator, elapsed, note, ...props } = {}) {
+export function Progress(title, { counter, indicator, elapsed, note, gap = 1, ...props } = {}) {
   return Inline([indicator, counter, Text(title), elapsed ? Text(elapsed, { tone: 'muted' }) : null,
-    note ? Inline([Text('·', { tone: 'muted' }), Text(note, { tone: 'muted' })], { gap: 1 }) : null], { gap: 1, ...props });
+    note ? Inline([Text('·', { tone: 'muted' }), Text(note, { tone: 'muted' })], { gap: 1 }) : null], { gap, ...props });
 }
 
 /** Paso numerado, animado mientras hay un cuadro y con estado explícito al cerrar. */

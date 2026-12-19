@@ -14,11 +14,11 @@ else:
                              Shortcut, Stack, Text, Wrap, overlay_width)
 
 
-def Flag(name, *, short=None, argument=None, tone="accent", argument_tone="muted", **props):
+def Flag(name, *, short=None, argument=None, tone="accent", argument_tone="muted", gap=1, **props):
     """El nombre y el valor de la opción conservan sus roles en la tabla y en los ejemplos."""
     prefix = f"-{short}, " if short else ""
     value = Text(f"<{argument}>", tone=argument_tone) if argument else None
-    return Inline(Text(f"{prefix}--{name}", tone=tone), value, gap=1, **props)
+    return Inline(Text(f"{prefix}--{name}", tone=tone), value, gap=gap, **props)
 
 
 def HelpOption(label, description, *, at=None, **props):
@@ -46,8 +46,8 @@ def Help(command, options, *, intro=None, footer=None, indent=0, **props):
                  footer, **props)
 
 
-def IconLabel(icon, label, *, icon_width=0, **props):
-    return Inline(Text(icon, minimum=icon_width) if icon else None, Text(label), gap=1, **props)
+def IconLabel(icon, label, *, icon_width=0, gap=1, **props):
+    return Inline(Text(icon, minimum=icon_width) if icon else None, Text(label), gap=gap, **props)
 
 
 def EquivalentCommand(parts, *, title="Para repetirlo sin preguntas:", nerd_font=False, indent=0, multiline=False, **props):
@@ -70,8 +70,8 @@ def Confirmation(default_yes, **props):
     return Text("[S/n]" if default_yes else "[s/N]", **props)
 
 
-def ConfirmButtons(focused, yes="sí", no="no", **props):
-    return Row(Button("✅ " + yes, focused), Button("❌ " + no, not focused), gap=3, **props)
+def ConfirmButtons(focused, yes="sí", no="no", *, gap=3, **props):
+    return Row(Button("✅ " + yes, focused), Button("❌ " + no, not focused), gap=gap, **props)
 
 
 def ConfirmLegend(focused, *, yes="sí", no="no", extra=(), **props):
@@ -86,9 +86,10 @@ def Prompt(heading, body, footer, *, error=None, **props):
 
 def TextPrompt(message, value, footer, *, painter=None, placeholder="", masked=False, problem="",
                hint="", indent=0, **props):
+    if problem and "error" not in props:
+        props["error"] = Feedback(problem, painter, margin={"left": indent})
     return Prompt(Question(message, painter), Field(value, painter, placeholder, masked, margin={"left": indent}),
-                  Stack(Text(hint, tone="muted") if hint else None, footer, margin={"top": 1}),
-                  error=Feedback(problem, painter, margin={"left": indent}) if problem else None, **props)
+                  Stack(Text(hint, tone="muted") if hint else None, footer, margin={"top": 1}), **props)
 
 
 def NumberedList(items, *, indent=0, **props):
@@ -115,8 +116,8 @@ def Options(items, cursor, *, highlight=True, **props):
     return Layout(compose, **props)
 
 
-def Filter(query, **props):
-    return Inline(Text("›", tone="muted"), Text(query, tone="strong"), gap=1, **props)
+def Filter(query, *, gap=1, **props):
+    return Inline(Text("›", tone="muted"), Text(query, tone="strong"), gap=gap, **props)
 
 
 def ListHeading(message, *, painter=None, marked=None, query="", **props):
@@ -124,9 +125,9 @@ def ListHeading(message, *, painter=None, marked=None, query="", **props):
     return Wrap(Inline(title, Filter(query) if query else None, gap=1), **props)
 
 
-def More(count, *, above=False, **props):
+def More(count, *, above=False, tone="muted", **props):
     arrow = "↑" if above else "↓"
-    return Text(f"{arrow} {count} más", tone="muted", **props)
+    return Text(f"{arrow} {count} más", tone=tone, **props)
 
 
 def Pagination(position, total, **props):

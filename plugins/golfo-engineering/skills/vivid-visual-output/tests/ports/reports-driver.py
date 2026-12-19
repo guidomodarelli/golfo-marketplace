@@ -18,6 +18,14 @@ def themed_summary(local):
     return Stack(Stack(Key("F1"), summary, theme={"key": lambda label: "<" + label + ">"}), *fields)
 
 
+def services(stacked):
+    return Table([
+        {"title": "Servicio", "read": lambda row: Stack(Text("api"), Text("worker"), Text("東京"))},
+        {"title": "Estado", "read": lambda row: Stack(Text("listo"), Text("en cola"), gap=1)},
+        {"title": "N", "read": lambda row: "12\r\n3", "align_right": True},
+    ], [{}], stacked=stacked)
+
+
 def render(case):
     stream = SimpleNamespace(is_tty=True, columns=case["width"])
     output = kit.output_for(stream, case["depth"], case["agent"])
@@ -35,7 +43,7 @@ def render(case):
         themed_summary(local), LaunchBanner("demo", "1.7", "Publicar una versión para el equipo"),
         Summary(title, fields, palette=local, margin={"left": 1}),
         Summary("", Layout(lambda _ui, width: Text(width)), framed=False),
-        Table(columns, case["rows"], palette=local, stacked=case["stacked"]),
+        Table(columns, case["rows"], palette=local, stacked=case["stacked"]), services(case["stacked"]),
         Status("done"), Status("warning", "atención", compact=True),
         kit.Task("Descargar", frame=3, note="1 de 2", elapsed="1 s", palette=local),
         kit.Task("Descargar", state="note", margin={"left": 2}),

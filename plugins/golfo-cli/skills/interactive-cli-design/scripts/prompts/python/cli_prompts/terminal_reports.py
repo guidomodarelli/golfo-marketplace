@@ -67,15 +67,9 @@ def report_ui(kit, output, *, palette=None, key_color=None):
         local = children_ui(ui, target)
 
         def column_with_text(column):
-            # El kit mide cada celda varias veces. Componerla una vez por fila y por render.
-            cells = {}
-
             def read(row):
-                key = id(row)
-                if key not in cells:
-                    cell = column["read"](row)
-                    cells[key] = local.text(cell, target.layout_width) if hasattr(cell, "kind") else str(cell)
-                return cells[key]
+                cell = column["read"](row)
+                return local.text(cell, target.layout_width) if hasattr(cell, "kind") else str(cell)
             return {**column, "read": read}
 
         render = kit.render_stacked_rows if props.get("stacked") else kit.render_table

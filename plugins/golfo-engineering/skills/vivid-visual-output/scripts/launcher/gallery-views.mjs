@@ -8,13 +8,13 @@ const PLAYER_KEYS = [['Enter', 'siguiente'], ['←', 'anterior'], ['e', 'elegir'
   ['m', 'menú'], ['+/-', 'tamaño'], ['q', 'salir']];
 const PLAY_KEYS = [['↑/↓', 'mover'], ['Enter', 'reproducir']];
 
-export function Player(frame, { effect, index, total, favorite, size, requested, width, version, description, ...props }) {
+export function Player(frame, { effect, index, total, favorite, size, requested, width, version, description, gap = 1, ...props }) {
   const title = Inline([Counter(index + 1, total, { brackets: true }), Favorite(favorite), Text(effect, { tone: 'strong' })], { gap: 1 });
   const sizeNote = size < requested ? Notice('(pediste ' + requested + ', con ' + width + ' columnas no entra)') : null;
   const dimensions = Detail([Notice('tamaño ' + size), Notice(width + ' columnas de encabezado')]);
   const heading = Stack([Detail([title, Text(EFFECTS[effect].description)]), Inline([dimensions, sizeNote], { gap: 1 })]);
   const content = Stack([frame, Metadata(version, description)]);
-  return Stack([heading, content, Legend(PLAYER_KEYS, { layout: 'row', gap: 3 })], { gap: 1, ...props });
+  return Stack([heading, content, Legend(PLAYER_KEYS, { layout: 'row', gap: 3 })], { gap, ...props });
 }
 
 export function EffectMenu(entries, cursor, { favorites, onlyFavorites, search, rows, ...props }) {
@@ -36,7 +36,7 @@ export function EffectMenu(entries, cursor, { favorites, onlyFavorites, search, 
   return Layout((ui, columns) => menuPage(ui, columns, rows, { heading, items, cursor, legend, empty }).content, props);
 }
 
-export function GallerySummary(chosen, output, favorites, path, props) {
+export function GallerySummary(chosen, output, favorites, path, { gap = 1, ...props } = {}) {
   const title = Inline([ResultTitle('Elegiste'), Text(chosen)], { gap: 1 });
   const selection = chosen ? Detail([title, Notice(EFFECTS[chosen].description)]) : null;
   const saved = chosen && output ? Notice('Elección en ' + output, { mark: '💾', tone: 'plain' }) : null;
@@ -46,5 +46,5 @@ export function GallerySummary(chosen, output, favorites, path, props) {
     ? Stack([Inline([Favorite(true), Text('Tus favoritos', { tone: 'strong' })], { gap: 1 }),
       Layout((_ui, columns) => Stack(labels, { margin: { left: Math.min(2, columns - 1) } })), Notice('Guardados en ' + path)])
     : EmptyState('No marcaste favoritos.');
-  return Stack([selection, saved, listing], { gap: 1, ...props });
+  return Stack([selection, saved, listing], { gap, ...props });
 }

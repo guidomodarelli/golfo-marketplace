@@ -87,6 +87,12 @@ const CASES = [
     [{ title: 'Servicio', key: 'name' }, { title: 'Ruta', key: 'url' }],
     [{ name: 'api', url: 'https://ejemplo.com/servicios/api/gateway' }, { name: 'web', url: 'corta' }],
   ] },
+  ...[PLAIN, COLOR_24, { depth: 1, isTTY: true, columns: 15 }].map(output => ({
+    name: 'renderTable con saltos de línea y celdas vacías a ' + (output.columns ?? 80) + ' columnas, color ' + output.depth,
+    call: 'renderTable', output,
+    args: [[{ title: 'Servicio', key: 'name' }, { title: 'Estado', key: 'status' }],
+      [{ name: 'api\nworker\n東京', status: 'listo\r\n\r\nen cola' }, { name: 'web', status: 'ok' }]],
+  })),
   { name: 'renderTable sin filas', call: 'renderTable', output: COLOR_24, args: [SERVICE_COLUMNS, []] },
   ...[COLOR_24, PLAIN, NARROW_24, { depth: 4, isTTY: true, columns: 12, rows: 24 }].map((output) => ({
     name: `renderBox ${output.depth} bits, ${output.columns ?? 'sin TTY'} columnas`,

@@ -28,10 +28,10 @@ export function HeaderControls(actions, values, { mode, vertical, gap = 0, ...pr
 }
 
 /** La fila del aviso sigue reservada cuando vence. El bloque vivo no cambia de posición. */
-export function FixedHeader(frame, controls, metadata, { notice, side, gap = 0, ...props } = {}) {
+export function FixedHeader(frame, controls, metadata, { notice, side, gap = 0, trim = true, ...props } = {}) {
   const banner = Lines(frame);
   const main = side != null ? Columns(banner, controls, { at: side }) : Stack([banner, controls], { gap });
-  return Stack([main, notice ?? Text(''), Lines(metadata)], { trim: true, ...props });
+  return Stack([main, notice ?? Text(''), Lines(metadata)], { trim, ...props });
 }
 
 export function ChoiceNotice(label, { description, saved, ...props } = {}) {

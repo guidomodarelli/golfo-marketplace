@@ -366,7 +366,7 @@ class Overlay:
 
 def Inline(*children, **props):
     """Fragmentos de una misma línea lógica. El contenedor decide dónde partirla."""
-    return Row(*children, wrap=False, **props)
+    return Row(*children, **{**props, "wrap": False})
 
 
 def prompt_ui(painter):
@@ -381,19 +381,21 @@ def prompt_ui(painter):
 
 
 def Button(label, selected, highlight=None, pointer="❯", **props):
-    return Text(pointer + " " + label if selected else "  " + label,
-                tone=(highlight or "strong") if selected else "plain", **props)
+    props.setdefault("tone", (highlight or "strong") if selected else "plain")
+    return Text(pointer + " " + label if selected else "  " + label, **props)
 
 
 def Checkbox(checked, painter=None, **props):
     glyphs = painter.glyphs if painter else {"checked": "◉", "unchecked": "◯"}
     if checked:
-        return Text(glyphs["checked"], tone=(lambda text: painter.paint("done", text)) if painter else "done", **props)
-    return Text(glyphs["unchecked"], tone=painter.muted if painter else "muted", **props)
+        props.setdefault("tone", (lambda text: painter.paint("done", text)) if painter else "done")
+    else:
+        props.setdefault("tone", painter.muted if painter else "muted")
+    return Text(glyphs["checked" if checked else "unchecked"], **props)
 
 
 def Option(label, focused, painter=None, checked=None, description="", alignment=0, *,
-           leading=None, label_width=0, highlight=True, **props):
+           leading=None, label_width=0, highlight=True, gap=1, **props):
     """El mismo renglón admite casilla o favorito y alinea la descripción por celdas."""
     strong = (lambda text: painter.accent(text, bold=True)) if painter else "strong"
     pointer = painter.glyphs["pointer"] if painter else "❯"
@@ -401,23 +403,23 @@ def Option(label, focused, painter=None, checked=None, description="", alignment
     checkbox = Checkbox(checked, painter) if checked is not None else None
     title = Text(label, tone=strong if focused and highlight else "plain", minimum=label_width)
     detail = Text(description, tone="muted", margin={"left": alignment + 1}) if description else None
-    return Inline(marker, leading, checkbox, title, detail, gap=1, **props)
+    return Inline(marker, leading, checkbox, title, detail, gap=gap, **props)
 
 
-def Question(message, painter=None, suffix="", **props):
+def Question(message, painter=None, suffix="", *, gap=1, **props):
     mark = painter.glyphs["question"] if painter else "?"
     strong = (lambda text: painter.accent(text, bold=True)) if painter else "strong"
     title = Text(message, tone=painter.bold if painter else "plain")
-    return Inline(Text(mark, tone=strong), Inline(title, Text(suffix) if suffix else None), gap=1, **props)
+    return Inline(Text(mark, tone=strong), Inline(title, Text(suffix) if suffix else None), gap=gap, **props)
 
 
-def Answer(message, answer, painter=None, *, mark="✔", **props):
+def Answer(message, answer, painter=None, *, mark="✔", gap=1, **props):
     glyph = painter.glyphs["answered"] if painter else mark
     if painter and painter.plain:
         return Text(f"{glyph} {message}: {answer}", **props)
     done = (lambda text: painter.paint("done", text)) if painter else "done"
     return Inline(Text(glyph, tone=done), Text(message), Text("›", tone="muted"),
-                  Text(answer, tone="accent" if painter else "strong"), gap=1, **props)
+                  Text(answer, tone="accent" if painter else "strong"), gap=gap, **props)
 
 
 def Field(value, painter=None, placeholder="", masked=False, *, pointer=True, caret=True,
@@ -431,10 +433,11 @@ def Field(value, painter=None, placeholder="", masked=False, *, pointer=True, ca
                   Text(glyphs["caret"], tone="accent") if caret else None, **props)
 
 
-def Feedback(problem, painter=None, *, mark="✖", **props):
+def Feedback(problem, painter=None, *, mark="✖", gap=1, **props):
     if painter:
-        return Text(f"{painter.glyphs['error']} {problem}", tone=lambda text: painter.paint("error", text), **props)
-    return Inline(Text(mark, tone="error"), Text(problem, tone="error"), gap=1, **props)
+        props.setdefault("tone", lambda text: painter.paint("error", text))
+        return Text(f"{painter.glyphs['error']} {problem}", **props)
+    return Inline(Text(mark, tone="error"), Text(problem, tone="error"), gap=gap, **props)
 
 
 def Counter(current, total=None, *, separator="/", brackets=False, tone="muted", **props):
@@ -442,7 +445,7 @@ def Counter(current, total=None, *, separator="/", brackets=False, tone="muted",
     return Text(f"[{label}]" if brackets else label, tone=tone, **props)
 
 
-def Detail(*children, **props):
+def Detail(*children, gap=1, **props):
     """Separa datos relacionados con un punto que pertenece al tema."""
     parts = []
     for child in children:
@@ -450,19 +453,19 @@ def Detail(*children, **props):
             if parts:
                 parts.append(Text("·", tone="muted"))
             parts.append(child)
-    return Inline(*parts, gap=1, **props)
+    return Inline(*parts, gap=gap, **props)
 
 
-def Notice(message, *, mark=None, tone="muted", **props):
-    return Inline(Text(mark, tone=tone) if mark else None, Text(message, tone=tone), gap=1, **props)
+def Notice(message, *, mark=None, tone="muted", gap=1, **props):
+    return Inline(Text(mark, tone=tone) if mark else None, Text(message, tone=tone), gap=gap, **props)
 
 
-def ResultTitle(title, *, mark="✔", status="done", **props):
-    return Inline(Text(mark, tone=status), Text(title, tone="strong"), gap=1, **props)
+def ResultTitle(title, *, mark="✔", status="done", gap=1, **props):
+    return Inline(Text(mark, tone=status), Text(title, tone="strong"), gap=gap, **props)
 
 
-def AppTitle(name, version, **props):
-    return Inline(Text(name, tone="strong"), Text(f"v{version}", tone="muted"), gap=1, **props)
+def AppTitle(name, version, *, gap=1, **props):
+    return Inline(Text(name, tone="strong"), Text(f"v{version}", tone="muted"), gap=gap, **props)
 
 
 def CountLabel(count, singular, plural, **props):
@@ -474,7 +477,8 @@ def EmptyState(message, **props):
 
 
 def Favorite(active, **props):
-    return Text("★" if active else "☆", tone="favorite" if active else "muted", **props)
+    props.setdefault("tone", "favorite" if active else "muted")
+    return Text("★" if active else "☆", **props)
 
 
 def Search(query, *, label=None, placeholder="", count=None, **props):
@@ -506,19 +510,21 @@ def Spinner(frame, *, frames=SPINNER_FRAMES, tone="accent", **props):
     return Text(frames[frame % len(frames)], tone=tone, **props)
 
 
-def Progress(title, *, counter=None, indicator=None, elapsed=None, note=None, **props):
+def Progress(title, *, counter=None, indicator=None, elapsed=None, note=None, gap=1, **props):
     return Inline(indicator, counter, Text(title), Text(elapsed, tone="muted") if elapsed else None,
-                  Inline(Text("·", tone="muted"), Text(note, tone="muted"), gap=1) if note else None, gap=1, **props)
+                  Inline(Text("·", tone="muted"), Text(note, tone="muted"), gap=1) if note else None, gap=gap, **props)
 
 
 def Step(index, total, title, *, frame=None, elapsed=None, mark="✔", status="done",
-         plain=False, frames=SPINNER_FRAMES, **props):
+         plain=False, frames=SPINNER_FRAMES, gap=1, **props):
     """Paso numerado, animado mientras hay un cuadro y con estado explícito al cerrar."""
     counter = Counter(index, total, brackets=True, tone="plain" if plain else "strong")
     if plain:
-        return Inline(counter, Text(title + ("… error" if status == "error" else "… ok")), gap=1, **props)
+        return Inline(counter, Text(title + ("… error" if status == "error" else "… ok")), gap=gap, **props)
     indicator = Spinner(frame, frames=frames) if frame is not None else Text(mark, tone=status)
-    return Progress(title, counter=counter, indicator=indicator, elapsed=elapsed, **props)
+    props.setdefault("counter", counter)
+    props.setdefault("indicator", indicator)
+    return Progress(title, gap=gap, elapsed=elapsed, **props)
 
 
 def StepDetails(details, **props):

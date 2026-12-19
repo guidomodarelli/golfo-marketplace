@@ -46,20 +46,13 @@ export function createReportUI(kit, output, { palette = output.theme ?? kit.THEM
     table(ui, width, [columns, rows], props) {
       const target = context(width, props);
       const local = childrenUI(ui, target);
-      const mapped = columns.map(column => {
-        // El kit mide cada celda varias veces. Componerla una vez por fila y por render.
-        const cells = new Map();
-        return {
-          ...column,
-          read(row) {
-            if (!cells.has(row)) {
-              const cell = column.read(row);
-              cells.set(row, cell?.kind ? local.text(cell, target.layoutWidth) : String(cell));
-            }
-            return cells.get(row);
-          },
-        };
-      });
+      const mapped = columns.map(column => ({
+        ...column,
+        read(row) {
+          const cell = column.read(row);
+          return cell?.kind ? local.text(cell, target.layoutWidth) : String(cell);
+        },
+      }));
       const render = props.stacked ? kit.renderStackedRows : kit.renderTable;
       return render(target, mapped, rows).split('\n');
     },

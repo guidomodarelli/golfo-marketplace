@@ -6,11 +6,11 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
 from cli_prompts import Painter
-from cli_prompts.terminal_controls import (Checklist, CloseLegend, ConfirmButtons, ConfirmLegend, EquivalentCommand, FilterSelect, Flag, Help,
-                                         History, IconLabel, InlineQuestion, ListHeading, NumberedList, PromptFooter,
+from cli_prompts.terminal_controls import (Checklist, CloseLegend, ConfirmButtons, ConfirmLegend, EquivalentCommand, Filter, FilterSelect, Flag, Help,
+                                         History, IconLabel, InlineQuestion, ListHeading, More, NumberedList, PromptFooter,
                                          TextPrompt, detail_panel, menu_page, selection_page)
-from cli_prompts.terminal_ui import (AppTitle, Columns, Command, CountLabel, Counter, EmptyState, Favorite, Key, Layout, Legend, Metadata,
-                                   Notice, Option, Progress, ResultTitle, Search, Shortcut, Spinner, Step, StepDetails, Text,
+from cli_prompts.terminal_ui import (Answer, AppTitle, Button, Checkbox, Columns, Command, CountLabel, Counter, Detail, EmptyState, Favorite, Feedback, Key, Layout, Legend, Metadata,
+                                   Notice, Option, Progress, Question, ResultTitle, Search, Shortcut, Spinner, Stack, Step, StepDetails, Text,
                                    Wrap, prompt_ui)
 
 
@@ -33,6 +33,17 @@ def draw(case):
     return [
         Help("demo", [(Flag("help", short="h"), "muestra ayuda sin iniciar sesión"),
                       (Flag("name", argument="nombre"), word)], indent=2),
+        Stack(
+            Notice("listo", mark="✔", gap=2), AppTitle("demo", 1, gap=0), ResultTitle("ok", gap=2),
+            Detail(Text("a"), Text("b"), gap=0), IconLabel("+", "api", gap=2),
+            ConfirmButtons(True, gap=1), Filter(word, gap=0), Flag("perfil", argument="id", gap=3),
+            Option("api", True, gap=3), Question("¿Cuál?", gap=0), Answer("País", word, gap=2),
+            Feedback("fallo", gap=2), TextPrompt("Clave", "", footer, error=Text("falta")),
+            Progress("subir", indicator=Text("+"), gap=3), Step(1, 3, "subir", plain=True, gap=2),
+            Step(1, 3, "subir", counter=Text("hoy"), indicator=Text(">"), gap=0),
+            More(4, tone="done"), Favorite(True, tone="strong"), Button("api", True, tone="done"),
+            Checkbox(True, tone="muted"), Checkbox(False, tone="strong"),
+        ),
         CountLabel(focus, "lugar", "lugares"), AppTitle(word, "1"), ResultTitle("Listo"),
         Legend([localized, Shortcut("F1", "ayuda")], gap=2), CloseLegend(paged=True), Key("Enter"),
         Columns(IconLabel(word, "demo"), Counter(1, 8), at=10),

@@ -327,21 +327,40 @@ export function fitColumnWidths(naturalWidths, minimumWidths, availableWidth) {
   return widths; // si todavía suman más que availableWidth, la tabla se apila
 }
 
-const longestWord = (text) => Math.max(...text.split(' ').map(visibleWidth));
+/** Lee cada celda una sola vez y conserva sus saltos aun si la tabla acaba apilada. */
+function tableRows(columns, rows) {
+  return rows.map(row => ({
+    row,
+    cells: columns.map(({ read }) => read(row).split(/\r\n?|\n/u)),
+  }));
+}
+
+function wrapCell(lines, width) {
+  return lines.flatMap(line => visibleWidth(line) <= width ? [line] : wrapText(line, width));
+}
 
 /**
- * Cada columna: { title, read(row), colorOf?(row), alignRight? }. Si no entra, primero achica las columnas más
- * anchas y parte sus celdas en varias líneas; recién si ni así entra, apila las filas.
+ * Cada columna admite { title, read(row), colorOf?(row), alignRight? }. El ancho natural corresponde a
+ * la línea más ancha. Si la palabra más larga de cada columna impide el ajuste, se apilan las filas.
  */
 export function renderTable(output, columns, rows) {
-  const naturalWidths = columns.map(({ title, read }) => Math.max(visibleWidth(title), ...rows.map((row) => visibleWidth(read(row)))));
-  const minimumWidths = columns.map(({ title, read }) => Math.max(visibleWidth(title), ...rows.map((row) => longestWord(read(row)))));
+  const records = tableRows(columns, rows);
+  const naturalWidths = columns.map(({ title }) => visibleWidth(title));
+  const minimumWidths = [...naturalWidths];
+  for (const { cells } of records) {
+    cells.forEach((lines, index) => {
+      for (const line of lines) {
+        naturalWidths[index] = Math.max(naturalWidths[index], visibleWidth(line));
+        for (const word of line.split(' ')) minimumWidths[index] = Math.max(minimumWidths[index], visibleWidth(word));
+      }
+    });
+  }
   const gapsWidth = COLUMN_GAP * (columns.length - 1);
   const fitted = fitColumnWidths(naturalWidths, minimumWidths, output.layoutWidth - gapsWidth);
   if (fitted.reduce((total, width) => total + width, 0) + gapsWidth > output.layoutWidth) {
-    return renderStackedRows(output, columns, rows);
+    return stackedRecords(output, columns, records);
   }
-  const cellLines = rows.map((row) => columns.map(({ read }, index) => wrapText(read(row), fitted[index])));
+  const cellLines = records.map(({ cells }) => cells.map((lines, index) => wrapCell(lines, fitted[index])));
   // Después de partir, cada columna mide lo que ocupa su línea más ancha, sin espacio de sobra.
   const columnWidths = columns.map(({ title }, index) =>
     Math.max(visibleWidth(title), ...cellLines.flatMap((lines) => lines[index].map(visibleWidth))),
@@ -350,7 +369,7 @@ export function renderTable(output, columns, rows) {
   const header = columns
     .map(({ title, alignRight }, index) => paintBold(output, padVisible(title, columnWidths[index], { alignRight })))
     .join(gap);
-  const body = rows.flatMap((row, rowIndex) => {
+  const body = records.flatMap(({ row }, rowIndex) => {
     const lineCount = Math.max(...cellLines[rowIndex].map((lines) => lines.length));
     return Array.from({ length: lineCount }, (_, lineIndex) =>
       columns
@@ -367,17 +386,21 @@ export function renderTable(output, columns, rows) {
 
 /** Cada fila es un bloque (el nombre y, debajo, un campo por línea) y una línea divisoria la separa de la siguiente. */
 export function renderStackedRows(output, columns, rows) {
-  const [titleColumn, ...detailColumns] = columns;
+  return stackedRecords(output, columns, tableRows(columns, rows));
+}
+
+function stackedRecords(output, columns, records) {
+  const detailColumns = columns.slice(1);
   const divider = paint(output, 'muted', STACKED_ROW_DIVIDER.repeat(output.layoutWidth));
-  return rows
-    .map((row) =>
+  return records
+    .map(({ row, cells }) =>
       [
-        ...wrapText(titleColumn.read(row), output.layoutWidth).map((line) => paintBold(output, line)),
-        // El campo se parte dos columnas más angosto y cada línea lleva la sangría: wrapText no conserva espacios al inicio.
-        // Un dato que no entra ni partido (una URL, un ID) va sin sangría, para no pasarse del ancho y partirse.
-        ...detailColumns.flatMap(({ title, read, colorOf }) => {
+        ...wrapCell(cells[0], output.layoutWidth).map(line => paintBold(output, line)),
+        ...detailColumns.flatMap(({ title, colorOf }, index) => {
           const fieldWidth = Math.max(output.layoutWidth - STACKED_FIELD_INDENT.length, 1);
-          return wrapText(`${title}: ${read(row)}`, fieldWidth).map((line) => {
+          const [first, ...rest] = cells[index + 1];
+          // La etiqueta pertenece a la primera línea. Una URL demasiado larga se conserva sin sangría.
+          return wrapCell([title + ': ' + first, ...rest], fieldWidth).map(line => {
             const indented = visibleWidth(line) > fieldWidth ? line : `${STACKED_FIELD_INDENT}${line}`;
             return colorOf ? paint(output, colorOf(row), indented) : indented;
           });

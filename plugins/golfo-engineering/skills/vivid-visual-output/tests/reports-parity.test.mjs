@@ -27,6 +27,14 @@ function themedSummary() {
   return Stack([Stack([Key('F1'), summary], { theme: { key: label => '<' + label + '>' } }), ...fields]);
 }
 
+function services(stacked) {
+  return Table([
+    { title: 'Servicio', read: () => Stack([Text('api'), Text('worker'), Text('東京')]) },
+    { title: 'Estado', read: () => Stack([Text('listo'), Text('en cola')], { gap: 1 }) },
+    { title: 'N', read: () => '12\r\n3', alignRight: true },
+  ], [{}], { stacked });
+}
+
 function render({ depth, width, agent, stacked }) {
   const output = kit.outputFor({ isTTY: true, columns: width }, depth, agent);
   const ui = createReportUI(kit, output);
@@ -41,7 +49,7 @@ function render({ depth, width, agent, stacked }) {
     themedSummary(), LaunchBanner('demo', '1.7', 'Publicar una versión para el equipo'),
     Summary(title, [fields], { palette: local, margin: { left: 1 } }),
     Summary('', [Layout((_ui, inner) => Text(inner))], { framed: false }),
-    Table(columns, rows, { palette: local, stacked }),
+    Table(columns, rows, { palette: local, stacked }), services(stacked),
     Status('done'), Status('warning', 'atención', { compact: true }),
     kit.Task('Descargar', { frame: 3, note: '1 de 2', elapsed: '1 s', palette: local }),
     kit.Task('Descargar', { state: 'note', margin: { left: 2 } }),
@@ -65,6 +73,16 @@ test('las teclas usan el mismo formato en texto plano, color indexado y RGB', ()
     else if (depth === 24) assert.match(label, /\x1b\[38;2;20;35;70m Esc \x1b\[0m/);
     else assert.equal(label, kit.paint(output, 'accent', ' Esc ', { bold: true }));
   }
+});
+
+test('las filas físicas de una celda se alinean incluso con blancos, CRLF y doble ancho', () => {
+  const ui = createReportUI(kit, kit.outputFor({ isTTY: true, columns: 80 }, 1));
+  const aligned = ['Servicio  Estado    N', 'api       listo    12', 'worker              3', '東京      en cola'];
+  assert.deepEqual(ui.render(services(false), 21), aligned);
+  assert.deepEqual(ui.render(services(false), 80), aligned);
+  const stacked = ['api', 'worker', '東京', '  Estado: listo', '  ', '  en cola', '  N: 12', '  3'];
+  assert.deepEqual(ui.render(services(true), 80), stacked);
+  assert.deepEqual(ui.render(services(false), 16), stacked);
 });
 
 test('las tablas componen cada celda una sola vez y se adaptan al próximo ancho', () => {
