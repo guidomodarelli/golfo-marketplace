@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { createPainter } from '../node/style.mjs';
 import { Answer, AppTitle, Button, Checkbox, Columns, Command, CountLabel, Counter, createTerminalUI, Detail, EmptyState, Favorite, Feedback, Key, Layout, Legend,
-  Metadata, Notice, Option, Progress, promptUI, Question, ResultTitle, Search, Shortcut, Spinner, Stack, Step, StepDetails, Text, Wrap } from '../node/terminal-ui.mjs';
+  Lines, Metadata, Notice, Option, Paragraph, Progress, promptUI, Question, ResultTitle, Search, Shortcut, Spinner, Stack, Step, StepDetails, Text, Wrap } from '../node/terminal-ui.mjs';
 import { Checklist, CloseLegend, ConfirmButtons, ConfirmLegend, detailPanel, EquivalentCommand, Filter, FilterSelect, Flag, Help, History, IconLabel,
   InlineQuestion, ListHeading, menuPage, More, NumberedList, PromptFooter, selectionPage, TextPrompt } from '../node/terminal-controls.mjs';
 import { physicalLines, visibleWidth } from '../node/terminal-text.mjs';
@@ -28,7 +28,7 @@ function draw({ width, rows, word, focus, depth }) {
     legend: footer, empty, reserve: 9,
   });
   const dialog = detailPanel(ui, ui.render(menu.content, width), {
-    title: word, body: ('Destino ' + word + '\n').repeat(14), offset: focus * 3, columns: width, rows,
+    title: word, body: ('Destino ' + word + (focus % 2 ? '\r\n' : '\n')).repeat(14), offset: focus * 3, columns: width, rows,
   });
   const localized = Shortcut(['Enter', 'Esc'], 'cerrar', { theme: { key: label => '<' + label + '>', muted: String } });
   return [
@@ -57,7 +57,8 @@ function draw({ width, rows, word, focus, depth }) {
     FilterSelect('País', options, focus, footer, { query: word, total: 10, limit: 4, placeholder: '', empty }),
     Checklist('Elegí', options.slice(0, 3), 1, footer), NumberedList(options.slice(0, 3), { indent: 2 }), menu.content,
     History(['Inicio', word, 'Destino'], page.content, rows), Text([page.size, Number(page.fits), menu.size, dialog.start].join(' ')),
-    Text(dialog.lines.join('\n')), Progress(word, { counter: Counter(2, 4), indicator: Spinner(focus, { frames: '🌕🌑' }), note: 'casi' }),
+    Text('a\r\n\r\nb\r'), Paragraph('a\r\n\r\nb\r'), Lines(dialog.lines),
+    Progress(word, { counter: Counter(2, 4), indicator: Spinner(focus, { frames: '🌕🌑' }), note: 'casi' }),
     Step(1, 3, 'Compilar', { frame: focus, elapsed: '2 s' }), StepDetails([word, 'dos']),
     EquivalentCommand(['demo', '--lugar', word, '--sí'], {
       nerdFont: depth === 24, indent: 2, multiline: focus > 0, margin: { top: 1 },
@@ -98,6 +99,28 @@ test('la ayuda distingue la opción de su valor y el icono queda fuera del coman
   const view = EquivalentCommand(parts, { indent: 2, nerdFont: true, margin: { top: 1 } });
   assert.deepEqual(ui.render(view, 80), ['', '\uf120 Para repetirlo sin preguntas:', "  tool --name 'dos palabras'"]);
   assert.deepEqual(ui.render(EquivalentCommand(parts), 20), ['$ Para repetirlo sin preguntas:', "tool --name 'dos palabras'"]);
+});
+
+test('los saltos de Windows conservan las filas del panel, los huecos y el desplazamiento', () => {
+  const ui = createTerminalUI();
+  const lines = ['RAM 3072', '', 'GPU host', 'Android', 'Datos', 'Red', 'Idioma', 'Teclado', ''];
+  const drawPlan = (separator, offset) => detailPanel(ui, ['fondo'], {
+    title: 'Plan', body: lines.join(separator), offset, columns: 50, rows: 12,
+  });
+  for (const separator of ['\r\n', '\r', '\n']) {
+    const content = lines.join(separator);
+    const panel = drawPlan(separator, 0);
+    assert.deepEqual(panel, drawPlan('\n', 0));
+    const last = drawPlan(separator, 99);
+    assert.deepEqual(last, drawPlan('\n', 99));
+    assert.equal(last.start, 5);
+    assert.deepEqual(panel.lines.filter(row => row.includes('│')).map(row => row.split('│')[1].trim()),
+      ['Plan 1/9', 'RAM 3072', '', 'GPU host', 'Android', '', '[Enter] / [Esc] cerrar']);
+    assert.ok(panel.lines.every(row => !/[\r\n]/u.test(row)));
+    assert.deepEqual(ui.render(Text(content), 50), lines);
+    assert.deepEqual(ui.render(Paragraph(content), 50), lines);
+    assert.deepEqual(physicalLines(content, 50), lines);
+  }
 });
 
 test('los saltos preservan banderas, tonos de piel, ideogramas y secuencias unidas', () => {

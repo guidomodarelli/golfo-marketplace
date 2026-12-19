@@ -9,8 +9,8 @@ from cli_prompts import Painter
 from cli_prompts.terminal_controls import (Checklist, CloseLegend, ConfirmButtons, ConfirmLegend, EquivalentCommand, Filter, FilterSelect, Flag, Help,
                                          History, IconLabel, InlineQuestion, ListHeading, More, NumberedList, PromptFooter,
                                          TextPrompt, detail_panel, menu_page, selection_page)
-from cli_prompts.terminal_ui import (Answer, AppTitle, Button, Checkbox, Columns, Command, CountLabel, Counter, Detail, EmptyState, Favorite, Feedback, Key, Layout, Legend, Metadata,
-                                   Notice, Option, Progress, Question, ResultTitle, Search, Shortcut, Spinner, Stack, Step, StepDetails, Text,
+from cli_prompts.terminal_ui import (Answer, AppTitle, Button, Checkbox, Columns, Command, CountLabel, Counter, Detail, EmptyState, Favorite, Feedback, Key, Layout, Legend,
+                                   Lines, Metadata, Notice, Option, Paragraph, Progress, Question, ResultTitle, Search, Shortcut, Spinner, Stack, Step, StepDetails, Text,
                                    Wrap, prompt_ui)
 
 
@@ -27,7 +27,8 @@ def draw(case):
     page = selection_page(ui, width, rows, heading=title, items=items, cursor=focus, legend=footer, indent=2)
     menu = menu_page(ui, width, rows, heading=Search(word, label="Buscar", count=Counter(8, 16)),
                      items=items if focus else [], cursor=focus, legend=footer, empty=empty, reserve=9)
-    dialog, start = detail_panel(ui, ui.render(menu.content, width), title=word, body=("Destino " + word + "\n") * 14,
+    body = ("Destino " + word + ("\r\n" if focus % 2 else "\n")) * 14
+    dialog, start = detail_panel(ui, ui.render(menu.content, width), title=word, body=body,
                                  offset=focus * 3, columns=width, rows=rows)
     localized = Shortcut(("Enter", "Esc"), "cerrar", theme={"key": lambda label: "<" + label + ">", "muted": str})
     return [
@@ -56,7 +57,8 @@ def draw(case):
         FilterSelect("País", options, focus, footer, query=word, total=10, limit=4, placeholder="", empty=empty),
         Checklist("Elegí", options[:3], 1, footer), NumberedList(options[:3], indent=2), menu.content,
         History(["Inicio", word, "Destino"], page.content, rows), Text(f"{page.size} {int(page.fits)} {menu.size} {start}"),
-        Text("\n".join(dialog)), Progress(word, counter=Counter(2, 4), indicator=Spinner(focus, frames="🌕🌑"), note="casi"),
+        Text("a\r\n\r\nb\r"), Paragraph("a\r\n\r\nb\r"), Lines(dialog),
+        Progress(word, counter=Counter(2, 4), indicator=Spinner(focus, frames="🌕🌑"), note="casi"),
         Step(1, 3, "Compilar", frame=focus, elapsed="2 s"), StepDetails([word, "dos"]),
         EquivalentCommand(["demo", "--lugar", word, "--sí"], nerd_font=case["depth"] == 24,
                           indent=2, multiline=focus > 0, margin={"top": 1}),

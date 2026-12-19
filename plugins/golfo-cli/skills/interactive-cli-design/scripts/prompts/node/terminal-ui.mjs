@@ -1,4 +1,4 @@
-import { cellSlice, physicalLines, truncateToWidth, visibleWidth, wordLines } from './terminal-text.mjs';
+import { cellSlice, normalizeLineBreaks, physicalLines, truncateToWidth, visibleWidth, wordLines } from './terminal-text.mjs';
 
 export const plainKey = label => '[' + label + ']';
 
@@ -15,7 +15,7 @@ export const Wrap = (child, props = {}) => ({ kind: 'wrap', content: child, prop
 /** Ajusta entre palabras sin cortar un nombre de opción o una ruta larga. */
 export function Paragraph(value, { tone = 'plain', ...props } = {}) {
   return Layout((ui, columns) => {
-    const lines = value.split('\n').flatMap(sentence => wordLines(sentence, columns, { measure: ui.measure }));
+    const lines = normalizeLineBreaks(value).split('\n').flatMap(sentence => wordLines(sentence, columns, { measure: ui.measure }));
     return Stack(lines.map(line => Text(line, { tone })));
   }, props);
 }
@@ -146,7 +146,7 @@ function renderer(theme, overrides) {
     if (kind === 'text') {
       const paint = tone(props.tone);
       const minimum = size(props.minimum ?? 0);
-      return String(content).split('\n').map(line =>
+      return normalizeLineBreaks(content).split('\n').map(line =>
         paint(minimum ? line + ' '.repeat(Math.max(0, minimum - measure(line))) : line));
     }
     if (kind === 'shortcut') return [shortcut(content, columns).join(' ')];

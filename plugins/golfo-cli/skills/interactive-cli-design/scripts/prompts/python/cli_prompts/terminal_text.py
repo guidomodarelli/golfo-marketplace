@@ -83,11 +83,16 @@ def truncate_to_width(text: str, width: int) -> str:
     return result
 
 
+def normalize_line_breaks(text):
+    """Convierte los finales CRLF, CR y LF antes de contar las filas o medir los grafemas."""
+    return str(text).replace("\r\n", "\n").replace("\r", "\n")
+
+
 def physical_lines(text, width):
     """Ajusta por grafemas y conserva todos los datos y los saltos explícitos."""
     lines = [""]
     used = 0
-    for glyph in _graphemes(strip_ansi(text)):
+    for glyph in _graphemes(normalize_line_breaks(strip_ansi(text))):
         cells = grapheme_width(glyph)
         if glyph == "\n" or (used and used + cells > width):
             lines.append("")

@@ -4,9 +4,9 @@ from dataclasses import dataclass, field, replace
 from typing import Callable
 
 if __package__:
-    from .terminal_text import truncate_to_width, visible_width, cell_slice, physical_lines, word_lines
+    from .terminal_text import truncate_to_width, visible_width, cell_slice, normalize_line_breaks, physical_lines, word_lines
 else:
-    from terminal_text import truncate_to_width, visible_width, cell_slice, physical_lines, word_lines
+    from terminal_text import truncate_to_width, visible_width, cell_slice, normalize_line_breaks, physical_lines, word_lines
 
 
 @dataclass(frozen=True)
@@ -52,7 +52,7 @@ def Wrap(child, *, continuation="plain", **props):
 def Paragraph(value, *, tone="plain", **props):
     """Ajusta entre palabras sin cortar un nombre de opción o una ruta larga."""
     def compose(ui, columns):
-        return Stack(*(Text(line, tone=tone) for sentence in value.split("\n")
+        return Stack(*(Text(line, tone=tone) for sentence in normalize_line_breaks(value).split("\n")
                        for line in word_lines(sentence, columns, measure=ui.measure)))
     return Layout(compose, **props)
 
@@ -226,7 +226,7 @@ class TerminalUI:
         if kind == "text":
             paint = self._tone(props.get("tone", "plain"))
             minimum = _size(props.get("minimum", 0))
-            lines = str(content).split("\n")
+            lines = normalize_line_breaks(content).split("\n")
             if minimum:
                 lines = [line + " " * (minimum - self.measure(line)) for line in lines]
             return [paint(line) for line in lines]

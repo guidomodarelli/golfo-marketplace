@@ -93,11 +93,20 @@ export function truncateToWidth(text, width) {
   return result;
 }
 
+/**
+ * Unifica los saltos antes de medir las filas. Intl.Segmenter agrupa CRLF en un solo grafema.
+ * @param {string} text
+ * @returns {string}
+ */
+export function normalizeLineBreaks(text) {
+  return String(text).replace(/\r\n?/g, '\n');
+}
+
 /** Ajusta por grafemas sin perder datos ni saltos explícitos. */
 export function physicalLines(text, width) {
   const lines = [''];
   let used = 0;
-  for (const { segment } of graphemeSegmenter.segment(stripAnsi(text))) {
+  for (const { segment } of graphemeSegmenter.segment(normalizeLineBreaks(stripAnsi(text)))) {
     const cells = graphemeWidth(segment);
     if (segment === '\n' || (used && used + cells > width)) {
       lines.push('');
