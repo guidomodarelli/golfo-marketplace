@@ -93,11 +93,20 @@ export function truncateToWidth(text, width) {
   return result;
 }
 
+/**
+ * Unifica los saltos antes de medir las filas. Intl.Segmenter agrupa CRLF en un solo grafema.
+ * @param {string} text
+ * @returns {string}
+ */
+export function normalizeLineBreaks(text) {
+  return String(text).replace(/\r\n?/g, '\n');
+}
+
 /** Ajusta por grafemas sin perder datos ni saltos explícitos. */
 export function physicalLines(text, width) {
   const lines = [''];
   let used = 0;
-  for (const { segment } of graphemeSegmenter.segment(stripAnsi(text))) {
+  for (const { segment } of graphemeSegmenter.segment(normalizeLineBreaks(stripAnsi(text)))) {
     const cells = graphemeWidth(segment);
     if (segment === '\n' || (used && used + cells > width)) {
       lines.push('');
@@ -108,6 +117,39 @@ export function physicalLines(text, width) {
       used += cells;
     }
   }
+  return lines;
+}
+
+/**
+ * Ajusta por palabras sin contar escapes. Los encabezados pueden partir palabras largas por grafema.
+ * @param {string} text
+ * @param {number} width
+ * @param {{measure?: (word: string) => number, splitLong?: boolean}} [options]
+ * @returns {string[]}
+ */
+export function wordLines(text, width, { measure = visibleWidth, splitLong = false } = {}) {
+  const lines = [];
+  let current = '';
+  let used = 0;
+  for (const word of stripAnsi(text).trim().split(/\s+/u)) {
+    const cells = measure(word);
+    if (current && used + 1 + cells <= width) {
+      current += ' ' + word;
+      used += 1 + cells;
+      continue;
+    }
+    if (current) lines.push(current);
+    if (splitLong && cells > width) {
+      const parts = physicalLines(word, width);
+      current = parts.pop();
+      for (const part of parts) lines.push(part);
+      used = measure(current);
+    } else {
+      current = word;
+      used = cells;
+    }
+  }
+  lines.push(current);
   return lines;
 }
 

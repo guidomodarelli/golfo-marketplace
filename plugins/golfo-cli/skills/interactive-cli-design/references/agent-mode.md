@@ -41,13 +41,18 @@ Un error de uso sale con exit 2 y trae **todo** lo necesario para reintentar sin
 tool: faltan --scope y --status para crear.
   --scope   release | prod
   --status  ver: tool --site BR --list
-Reintentá: tool --site BR --scope <release|prod> --status <estado>
+Reintentá: tool --site BR --scope <release|prod> --status <status>
 ```
 
-Con `--json`, lo mismo va en `error.missing` y `error.retry_command`. El texto y el JSON salen del mismo dato:
+Con `--json`, lo mismo va en `error.missing` y `error.retry_command`. El texto y el JSON salen del mismo dato. La variante de texto usa los [módulos de prompts](native-prompts.md#módulos-listos) con el tema plano.
 
 ```python
-import json, shlex, sys
+import json
+import shlex
+import sys
+
+from cli_prompts.terminal_reports import Definitions
+from cli_prompts.terminal_ui import Notice, Stack, TerminalUI
 
 EXIT_USAGE = 2
 
@@ -69,12 +74,13 @@ def report_usage_error(error, as_json):
     if as_json:
         print(json.dumps({"ok": False, "error": error, "done": [], "resume_command": None}, ensure_ascii=False))
     else:
-        print(f"tool: {error['message'][0].lower()}{error['message'][1:]}", file=sys.stderr)
-        width = max(len(item["flag"]) for item in error["missing"])
-        for item in error["missing"]:
-            detail = " | ".join(item["values"]) if item.get("values") else f"ver: {item['values_command']}"
-            print(f"  {item['flag']:<{width}}  {detail}", file=sys.stderr)
-        print(f"Reintentá: {error['retry_command']}", file=sys.stderr)
+        message = error["message"]
+        details = [(item["flag"], " | ".join(item["values"]) if item.get("values") else f"ver: {item['values_command']}")
+                   for item in error["missing"]]
+        view = Stack(Notice(message[0].lower() + message[1:], mark="tool:"),
+                     Definitions(details, gap=2, margin={"left": 2}),
+                     Notice(error["retry_command"], mark="Reintentá:"))
+        print(TerminalUI().text(view), file=sys.stderr)
     return EXIT_USAGE
 ```
 
@@ -107,7 +113,7 @@ Error:
       { "flag": "--scope", "values": ["release", "prod"], "required_for": ["create", "dry-run"] },
       { "flag": "--status", "values_command": "tool --site BR --list", "required_for": ["create", "dry-run"] }
     ],
-    "retry_command": "tool --site BR --scope <release|prod> --status <estado>"
+    "retry_command": "tool --site BR --scope <release|prod> --status <status>"
   },
   "done": [],
   "resume_command": null

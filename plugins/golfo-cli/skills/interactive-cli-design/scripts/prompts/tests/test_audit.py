@@ -218,13 +218,16 @@ class AuditTest(unittest.TestCase):
         for program, script in [("node", "gallery.mjs"), (sys.executable, "gallery.py")]:
             with tempfile.TemporaryDirectory() as directory:
                 choice = Path(directory) / "chosen.json"
-                process = PtyProcess([program, str(LAUNCHER / script), "--name", "demo", "--output", str(choice)])
+                env = dict(os.environ, HOME=directory, TERM="xterm-256color", COLORTERM="truecolor")
+                env.pop("NO_COLOR", None)
+                env.pop("FORCE_COLOR", None)
+                process = PtyProcess([program, str(LAUNCHER / script), "--name", "demo", "--output", str(choice)], env=env)
                 try:
                     process.expect("siguiente")
                     process.send("m", "/", "q")
                     process.expect("Buscar / q")
                     process.send("backspace", "escaner")
-                    process.expect("1 resultados")
+                    process.expect("1 resultado")
                     process.send("enter", "e")
                     self.assertEqual(process.wait(), 0)
                     self.assertEqual(json.loads(choice.read_text())["effect"], "escaner")
@@ -367,6 +370,15 @@ session.close();"""
             with self.subTest(program=program[0]):
                 report = self.run_audit("--profile", "confirm", "--at", "¿Continuar?", "--", *program)
                 self.assertTrue({"CLI029", "VIS030"}.issubset(report["passed"]))
+
+    def test_confirmation_checks_the_actual_action_of_each_key(self):
+        sys.path.insert(0, str(ENGINEERING / AUDIT.parent))
+        from controls import confirmation_legend
+        self.assertTrue(confirmation_legend("s sí   n no   Enter sí", "sí"))
+        self.assertTrue(confirmation_legend("s sí   n / Enter no", "no"))
+        self.assertFalse(confirmation_legend("s sí   n / Enter no", "sí"))
+        self.assertFalse(confirmation_legend("s / Enter sí   n / Enter no", "no"))
+        self.assertFalse(confirmation_legend("s / Enter no   n sí", "no"))
 
     def test_static_table_validates_alignment_without_driving_a_menu(self):
         with tempfile.TemporaryDirectory() as directory:

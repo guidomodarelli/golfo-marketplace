@@ -12,12 +12,14 @@
  * resultado sin escapes, como lo vería un log.
  */
 
-import { RESET, createTheme, foreground } from '../launcher/effects.mjs';
+import { createTheme } from '../launcher/effects.mjs';
 import { ENTER_KEYS, createKeyboard, isPrintableKey } from '../launcher/keyboard.mjs';
 import { createPinnedHeader } from '../launcher/pinned-header.mjs';
-import {
-  THEME, createOutput, graphemes, optionLabel, padVisible, visibleWidth, paint, paintBold, renderBox, renderTable, statusLabel, truncateVisible,
-} from './kit.mjs';
+import { ARROW_DOWN, ARROW_UP, createLiveSession } from '../launcher/live-session.mjs';
+import { Checklist, FilterSelect, Flag, Help, IconLabel, InlineQuestion, PromptFooter } from '../launcher/terminal-controls.mjs';
+import { createReportUI, Definitions, LaunchBanner, Status, Summary, Table } from '../launcher/terminal-reports.mjs';
+import { Answer, createTerminalUI, Detail, EmptyState, Feedback, Notice, ResultTitle, Stack, Step, Text } from '../launcher/terminal-ui.mjs';
+import * as kit from './kit.mjs';
 
 // ── Constantes del proyecto (las del CLI que lo copia) ──────────────────────────────────────────────────────
 const TOOL_NAME = 'equipo';
@@ -25,9 +27,7 @@ const TOOL_VERSION = '1.0.0';
 const TOOL_DESCRIPTION = 'Da de alta personas en el equipo y les asigna permisos.';
 const LAUNCHER_EFFECT = 'brillo';
 const LAUNCHER_THEME = createTheme(); // reemplazar por los colores del proyecto
-const CHIP_BACKGROUND = [44, 62, 70]; // el de la tecla F2 del encabezado
-const LEGEND_GAP = '   ';
-const TRUECOLOR_DEPTH = 24;
+const plain = createTerminalUI();
 const ROLES = [
   { value: 'admin', emoji: '👑', word: 'admin', detail: 'todo, también facturación' },
   { value: 'editor', emoji: '✏️', word: 'editor', detail: 'crea y edita contenido' },
@@ -54,8 +54,6 @@ const EXISTING_MEMBERS = [
 const STATUS_WORDS = { done: 'activo', warning: 'inactivo', skipped: 'invitado', changed: 'nuevo', error: 'bloqueado' };
 const FILTER_VISIBLE_ROWS = 6;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const ARROW_UP = '\x1b[A';
-const ARROW_DOWN = '\x1b[B';
 const BACKSPACE_KEYS = ['\x7f', '\b'];
 const SPACE = ' ';
 const FNV_OFFSET_BASIS = 0x811c9dc5;
@@ -64,28 +62,30 @@ const SAMPLE_ANSWERS = {
   name: 'Lucía Fernández', email: 'lucia@ejemplo.com', role: 'editor', country: 'uy', notifications: ['email', 'slack'],
 };
 
-const USAGE = 'Uso: node showcase.mjs [--fast]\n  --fast      pasos de 150 ms\n  -h, --help  muestra esta ayuda\n';
+const USAGE = Help('node showcase.mjs [--fast]', [
+  [Flag('fast'), 'pasos de 150 ms'], [Flag('help', { short: 'h' }), 'muestra esta ayuda'],
+], { indent: 2 });
+
 const STEP_MS = 900;
 const FAST_STEP_MS = 150;
 
 const argv = process.argv.slice(2);
 if (argv.includes('-h') || argv.includes('--help')) {
-  process.stdout.write(USAGE);
+  process.stdout.write(plain.text(USAGE, Math.max(3, process.stdout.columns || 80)) + '\n');
   process.exit(0);
 }
 const unknownOption = argv.find((argument) => argument !== '--fast');
 if (unknownOption !== undefined) {
-  process.stderr.write(`✖ Opción desconocida: ${unknownOption}\n${USAGE}`);
+  process.stderr.write(plain.text(Stack([Feedback('Opción desconocida: ' + unknownOption), USAGE])) + '\n');
   process.exit(2);
 }
 const options = { fast: argv.includes('--fast') };
 
 const stream = process.stdout;
-const ui = createOutput(stream);
-const interactive = Boolean(stream.isTTY && process.stdin.isTTY) && ui.depth > 1 && !ui.isAgent;
-const muted = (text) => paint(ui, 'muted', text);
-const accent = (text) => paint(ui, 'accent', text, { bold: true });
-const label = (item) => optionLabel(ui, item.emoji, item.word);
+const output = kit.createOutput(stream);
+const ui = createReportUI(kit, output, { keyColor: LAUNCHER_THEME.highlight });
+const interactive = Boolean(stream.isTTY && process.stdin.isTTY) && output.depth > 1 && !output.isAgent;
+const label = item => ui.text(IconLabel(output.depth > 1 && !output.isAgent ? item.emoji : null, item.word));
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 /** Sin tildes ni mayúsculas, para que «mex» encuentre «México». */
 const foldText = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -99,6 +99,8 @@ if (header) {
   for (const { keys, action } of header.shortcuts) keyboard.addShortcuts(keys, action);
 }
 
+const session = createLiveSession({ header, keyboard, ui, columns: () => output.width });
+
 function restoreTerminal() {
   keyboard?.stop();
   header?.unpin();
@@ -107,80 +109,26 @@ function restoreTerminal() {
 
 function interrupt() {
   restoreTerminal();
-  stream.write(`\n${muted('Interrumpido: no se creó nada.')}\n`);
+  stream.write(ui.text(Notice('Interrumpido: no se creó nada.', { margin: { top: 1 } })) + '\n');
   process.exit(130);
-}
-
-const print = (text) => (header ? header.print(text) : stream.write(text));
-
-// ── Preguntas ───────────────────────────────────────────────────────────────────────────────────────────────
-/** La tecla como el chip de F2 del encabezado; sin color de 24 bits, entre corchetes y en negrita. */
-const chip = (key) => (ui.depth === TRUECOLOR_DEPTH
-  ? `[48;2;${CHIP_BACKGROUND.join(';')}m[1m${foreground(LAUNCHER_THEME.highlight)} ${key} ${RESET}`
-  : paintBold(ui, `[${key}]`));
-/** La leyenda de teclas, separada de la pregunta por una línea en blanco. */
-const legend = (pairs) => ['', pairs.map(([key, action]) => `${chip(key)} ${muted(action)}`).join(LEGEND_GAP)];
-const footer = (error, pairs) => (error ? ['', errorLine(error)] : legend(pairs));
-const answered = (question, answer) => `${paint(ui, 'done', '✔')} ${question} ${muted('›')} ${accent(answer)}`;
-const errorLine = (message) => `${paint(ui, 'error', '✖')} ${paint(ui, 'error', message)}`;
-
-/** Una pregunta es el bloque vivo del encabezado: `render()` da sus líneas y `onKey(key, finish)` la actualiza. */
-function ask({ render, onKey }) {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = (value, summary) => {
-      done = true;
-      keyboard.setActivePrompt(null);
-      header.live([]);
-      header.print(`${summary}\n`);
-      resolve(value);
-    };
-    keyboard.setActivePrompt({
-      onKey: (key) => {
-        onKey(key, finish);
-        if (!done) header.live(render());
-      },
-    });
-    header.live(render());
-  });
-}
-
-/** Opciones fijas: flechas y Enter. */
-function select(question, choices, initialValue) {
-  const width = Math.max(...choices.map((choice) => visibleWidth(label(choice))));
-  let cursor = Math.max(choices.findIndex((choice) => choice.value === initialValue), 0);
-  return ask({
-    render: () => [
-      `${accent('?')} ${question}`,
-      ...choices.map((choice, index) => (index === cursor
-        ? `${accent('❯')} ${accent(padVisible(label(choice), width))}  ${muted(choice.detail)}`
-        : `  ${padVisible(label(choice), width)}  ${muted(choice.detail)}`)),
-      ...legend([['↑↓', 'mover'], ['Enter', 'elegir']]),
-    ],
-    onKey: (key, finish) => {
-      if (key === ARROW_UP) cursor = (cursor - 1 + choices.length) % choices.length;
-      else if (key === ARROW_DOWN) cursor = (cursor + 1) % choices.length;
-      else if (ENTER_KEYS.includes(key)) finish(choices[cursor].value, answered(question, label(choices[cursor])));
-    },
-  });
 }
 
 /** Texto libre: se escribe en el lugar; el error aparece debajo al confirmar y se va al volver a escribir. */
 function textInput(question, { placeholder, validate }) {
   let value = '';
   let error = '';
-  return ask({
-    render: () => [
-      `${accent('?')} ${question} ${value ? value : muted(placeholder)}${accent('▏')}`,
-      ...footer(error, [['Enter', 'confirmar']]),
-    ],
+  return session.ask({
+    render() {
+      const footer = PromptFooter([['Enter', 'confirmar']], { problem: error, margin: { top: 1 } });
+      return InlineQuestion(question, value, footer, { placeholder });
+    },
     onKey: (key, finish) => {
       if (ENTER_KEYS.includes(key)) {
         error = validate(value.trim()) ?? '';
-        if (!error) finish(value.trim(), answered(question, value.trim()));
+        if (!error) finish(value.trim(), Answer(question, value.trim()));
         return;
       }
-      if (BACKSPACE_KEYS.includes(key)) value = graphemes(value).slice(0, -1).join('');
+      if (BACKSPACE_KEYS.includes(key)) value = kit.graphemes(value).slice(0, -1).join('');
       else if (isPrintableKey(key)) value += key;
       else return;
       error = '';
@@ -193,26 +141,23 @@ function filterSelect(question, choices) {
   let query = '';
   let cursor = 0;
   const matches = () => choices.filter((choice) => foldText(choice.word).includes(foldText(query)));
-  return ask({
+  return session.ask({
     render: () => {
-      const found = matches();
-      const firstVisible = Math.min(Math.max(cursor - FILTER_VISIBLE_ROWS + 1, 0), Math.max(found.length - FILTER_VISIBLE_ROWS, 0));
-      const visible = found.slice(firstVisible, firstVisible + FILTER_VISIBLE_ROWS);
-      const rows = visible.map((choice, offset) => (firstVisible + offset === cursor ? `${accent('❯')} ${accent(label(choice))}` : `  ${label(choice)}`));
-      const counter = muted(`${found.length} de ${choices.length}`);
-      return [
-        `${accent('?')} ${question} ${query || muted('escribí para filtrar')}${accent('▏')}  ${counter}`,
-        ...(rows.length ? rows : [`  ${muted(`Sin resultados para «${query}»: borrá letras para ver más.`)}`]),
-        ...legend([['↑↓', 'mover'], ['Enter', 'elegir'], ['Retroceso', 'borrar']]),
-      ];
+      const items = matches().map(choice => ({ label: label(choice) }));
+      const footer = PromptFooter([['↑/↓', 'mover'], ['Enter', 'elegir'], ['Retroceso', 'borrar']],
+        { gap: 3, margin: { top: 1 } });
+      const empty = EmptyState('Sin resultados para «' + query + '»: borrá letras para ver más.', { margin: { left: 2 } });
+      return FilterSelect(question, items, cursor, footer, {
+        query, total: choices.length, limit: FILTER_VISIBLE_ROWS, placeholder: 'escribí para filtrar', empty,
+      });
     },
     onKey: (key, finish) => {
       const found = matches();
       if (key === ARROW_UP && found.length) cursor = (cursor - 1 + found.length) % found.length;
       else if (key === ARROW_DOWN && found.length) cursor = (cursor + 1) % found.length;
-      else if (ENTER_KEYS.includes(key) && found.length) finish(found[cursor].value, answered(question, label(found[cursor])));
+      else if (ENTER_KEYS.includes(key) && found.length) finish(found[cursor].value, Answer(question, label(found[cursor])));
       else if (BACKSPACE_KEYS.includes(key)) {
-        query = graphemes(query).slice(0, -1).join('');
+        query = kit.graphemes(query).slice(0, -1).join('');
         cursor = 0;
       } else if (isPrintableKey(key)) {
         query += key;
@@ -224,20 +169,18 @@ function filterSelect(question, choices) {
 
 /** Checklist: Espacio marca, «a» marca o desmarca todo, Enter confirma con al menos uno. */
 function checklist(question, choices) {
-  const width = Math.max(...choices.map((choice) => visibleWidth(label(choice))));
   const checked = new Set(choices.filter((choice) => choice.checked).map((choice) => choice.value));
   let cursor = 0;
   let error = '';
-  return ask({
-    render: () => [
-      `${accent('?')} ${question} ${muted(`${checked.size} de ${choices.length}`)}`,
-      ...choices.map((choice, index) => {
-        const box = checked.has(choice.value) ? paint(ui, 'done', '◉') : muted('◯');
-        const text = `${box} ${padVisible(label(choice), width)}  ${muted(choice.detail)}`;
-        return index === cursor ? `${accent('❯')} ${text}` : `  ${text}`;
-      }),
-      ...footer(error, [['↑↓', 'mover'], ['Espacio', 'marcar'], ['a', 'todos'], ['Enter', 'confirmar']]),
-    ],
+  return session.ask({
+    render() {
+      const items = choices.map(choice => ({
+        label: label(choice), description: choice.detail, checked: checked.has(choice.value),
+      }));
+      const hints = [['↑/↓', 'mover'], ['Espacio', 'marcar'], ['a', 'todos'], ['Enter', 'confirmar']];
+      const footer = PromptFooter(hints, { problem: error, gap: 3, margin: { top: 1 } });
+      return Checklist(question, items, cursor, footer);
+    },
     onKey: (key, finish) => {
       error = '';
       if (key === ARROW_UP) cursor = (cursor - 1 + choices.length) % choices.length;
@@ -253,43 +196,22 @@ function checklist(question, choices) {
         if (checked.size === 0) error = 'Elegí al menos un canal: sin ninguno no se entera de nada.';
         else {
           const picked = choices.filter((choice) => checked.has(choice.value));
-          finish(picked.map((choice) => choice.value), answered(question, picked.map(label).join(', ')));
+          finish(picked.map((choice) => choice.value), Answer(question, picked.map(label).join(', ')));
         }
       }
     },
   });
 }
 
-/** Sí o no, con el default en mayúscula. */
-function confirm(question) {
-  return ask({
-    render: () => [`${accent('?')} ${question} ${muted('[S/n]')}`, ...legend([['s', 'sí'], ['n', 'no']])],
-    onKey: (key, finish) => {
-      if (key.toLowerCase() === 's' || ENTER_KEYS.includes(key)) finish(true, answered(question, 'sí'));
-      else if (key.toLowerCase() === 'n') finish(false, answered(question, 'no'));
-    },
-  });
-}
-
-// ── Pasos ───────────────────────────────────────────────────────────────────────────────────────────────────
 async function runStep(index, total, title, durationMs) {
-  const counter = accent(`[${index}/${total}]`);
-  const startedAt = Date.now();
-  const elapsed = () => muted(`${((Date.now() - startedAt) / 1000).toFixed(1)} s`);
   if (!header) {
     await sleep(durationMs);
-    stream.write(`[${index}/${total}] ${title}… ok\n`);
+    stream.write(ui.text(Step(index, total, title, { plain: true })) + '\n');
     return;
   }
-  let frame = 0;
-  const spinner = setInterval(() => {
-    header.live([`${accent(THEME.spinnerFrames[frame % THEME.spinnerFrames.length])} ${counter} ${title} ${elapsed()}`]);
-    frame += 1;
-  }, THEME.spinnerIntervalMs);
-  await sleep(durationMs);
-  clearInterval(spinner);
-  header.live([]);
-  header.print(`${paint(ui, 'done', '✔')} ${counter} ${title} ${elapsed()}\n`);
+  await session.step(index, total, title, durationMs, {
+    intervalMs: output.theme.spinnerIntervalMs, frames: output.theme.spinnerFrames,
+  });
 }
 
 // ── Resultado ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -307,7 +229,7 @@ function memberRow({ name, role, country, status, lastSeen }) {
     name,
     role: label(findBy(ROLES, role)),
     country: label(findBy(COUNTRIES, country)),
-    status: `${statusLabel(status).split(' ')[0]} ${STATUS_WORDS[status]}`,
+    status: Status(status, STATUS_WORDS[status]),
     statusColor: status,
     lastSeen,
   };
@@ -315,53 +237,55 @@ function memberRow({ name, role, country, status, lastSeen }) {
 
 function renderResult(user) {
   const userId = userIdFor(user.email);
-  const box = renderBox(ui, `✔ Usuario creado · ${user.name}`, [
-    `ID         ${userId}`,
-    `Mail       ${user.email}`,
-    `Rol        ${label(findBy(ROLES, user.role))}`,
-    `País       ${label(findBy(COUNTRIES, user.country))}`,
-    `Avisos     ${user.notifications.map((value) => label(findBy(NOTIFICATIONS, value))).join(', ')}`,
-    `Invitación https://equipo.ejemplo.com/invitaciones/${userId}`,
+  const fields = Definitions([
+    ['ID', userId], ['Mail', user.email], ['Rol', label(findBy(ROLES, user.role))],
+    ['País', label(findBy(COUNTRIES, user.country))],
+    ['Avisos', user.notifications.map(value => label(findBy(NOTIFICATIONS, value))).join(', ')],
+    ['Invitación', 'https://equipo.ejemplo.com/invitaciones/' + userId],
   ]);
+  const title = Detail([ResultTitle('Usuario creado'), Text(user.name)]);
+  const box = Summary(title, [fields]);
   const members = [...EXISTING_MEMBERS, { ...user, status: 'changed', lastSeen: 'recién' }].map(memberRow);
-  const table = renderTable(ui, [
+  const table = Table([
     { title: 'Persona', read: (row) => row.name },
     { title: 'Rol', read: (row) => row.role },
     { title: 'País', read: (row) => row.country },
     { title: 'Estado', read: (row) => row.status, colorOf: (row) => row.statusColor },
     { title: 'Última vez', read: (row) => row.lastSeen, alignRight: true },
   ], members);
-  return `\n${box}\n\n${paintBold(ui, `Equipo (${members.length})`)}\n${table}\n`;
+  const listing = Stack([Text('Equipo (' + members.length + ')', { tone: 'bold' }), table]);
+  return ui.text(Stack([box, listing], { gap: 1, margin: { top: 1 } }), output.layoutWidth) + '\n';
 }
 
 async function main() {
   const stepMs = options.fast ? FAST_STEP_MS : STEP_MS;
   let user = SAMPLE_ANSWERS;
   if (interactive) {
-    if (!header.pin()) header.print(`${muted('(ventana baja: el encabezado no se fija)')}\n`);
+    if (!header.pin()) session.print(Notice('(ventana baja: el encabezado no se fija)'));
     keyboard.start();
-    header.print('\n');
     const name = await textInput('¿Cómo se llama?', {
       placeholder: 'nombre y apellido',
       validate: (value) => (value.split(/\s+/).length < 2 ? 'Poné nombre y apellido, por ejemplo «Lucía Fernández».' : null),
     });
     const email = await textInput('¿Su mail?', {
       placeholder: 'nombre@empresa.com',
-      validate: (value) => (EMAIL_PATTERN.test(value) ? null : `«${truncateVisible(value || ' ', 30)}» no parece un mail: falta la @ o el dominio.`),
+      validate: (value) => (EMAIL_PATTERN.test(value) ? null : `«${kit.truncateVisible(value || ' ', 30)}» no parece un mail: falta la @ o el dominio.`),
     });
-    const role = await select('¿Qué rol tiene?', ROLES, 'editor');
+    const roles = ROLES.map(item => ({ value: item.value, label: label(item), description: item.detail }));
+    const role = await session.select('¿Qué rol tiene?', roles, { initial: 'editor' });
     const country = await filterSelect('¿Desde qué país trabaja?', COUNTRIES);
     const notifications = await checklist('¿Por dónde le avisamos?', NOTIFICATIONS);
     user = { name, email, role, country, notifications };
-    print('\n');
-    if (!(await confirm(`¿Creo a ${name} como ${label(findBy(ROLES, role))}?`))) {
+    const question = '¿Creo a ' + name + ' como ' + label(findBy(ROLES, role)) + '?';
+    if (!(await session.confirm(question, { margin: { top: 1 }, answerProps: { margin: { bottom: 1 } } }))) {
       restoreTerminal();
-      stream.write(`\n${muted('↷ Cancelado: no se creó nada.')}\n`);
+      stream.write(ui.text(Notice('Cancelado: no se creó nada.', { mark: '↷', margin: { top: 1 } })) + '\n');
       return 1;
     }
-    print('\n');
   } else {
-    stream.write(`${TOOL_NAME} v${TOOL_VERSION}\n${TOOL_DESCRIPTION}\nSin terminal interactiva: uso respuestas de ejemplo.\n\n`);
+    const intro = Stack([LaunchBanner(TOOL_NAME, TOOL_VERSION, TOOL_DESCRIPTION),
+      Notice('Sin terminal interactiva: uso respuestas de ejemplo.')], { margin: { bottom: 1 } });
+    stream.write(ui.text(intro, output.layoutWidth) + '\n');
   }
   await runStep(1, 3, 'Crear la cuenta', stepMs);
   await runStep(2, 3, 'Asignar permisos', stepMs);
@@ -373,7 +297,7 @@ async function main() {
 
 process.on('uncaughtException', (caughtError) => {
   restoreTerminal();
-  process.stderr.write(`✖ showcase.mjs falló: ${caughtError.stack ?? caughtError}\n`);
+  process.stderr.write(plain.text(Feedback('showcase.mjs falló: ' + (caughtError.stack ?? caughtError))) + '\n');
   process.exit(1);
 });
 for (const [signalName, exitCode] of [['SIGTERM', 143], ['SIGINT', 130]]) {

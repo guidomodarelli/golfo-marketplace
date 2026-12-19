@@ -49,8 +49,25 @@ class PtyScenarios:
         self.addCleanup(process.close)
         return process
 
+    def test_help_stacks_flags_and_preserves_descriptions_in_a_narrow_console(self):
+        for columns, color in [(40, False), (90, True)]:
+            with self.subTest(columns=columns):
+                env = environment(COLUMNS=str(columns), **({} if color else {"NO_COLOR": "1"}))
+                process = PtyProcess([*self.command, "--help"], env=env, cwd=PROMPTS_DIRECTORY, rows=80, columns=columns)
+                self.addCleanup(process.close)
+                self.assertEqual(process.wait(), 0)
+                self.assertIn("--token-file <ruta>", process.visible)
+                self.assertIn("archivo con el token de despliegue", process.visible)
+                self.assertIn("-h, --help", process.visible)
+                if color:
+                    self.assertIn("--tag <etiqueta>         latest, stable, beta u otra", process.visible)
+                else:
+                    self.assertNotIn("\x1b", process.raw)
+                    self.assertIn("--tag <etiqueta>\n  latest, stable, beta u otra", process.visible.replace("\r", ""))
+                    self.assertTrue(all(len(line.rstrip()) <= columns for line in process.visible.splitlines()))
+
     def test_full_flow_with_f2_before_during_and_after_each_question(self):
-        process = self.start()
+        process = self.start(NERD_FONT="1")
         time.sleep(0.25)
         process.send("f2")  # durante el primer paso, antes de toda pregunta
         process.expect("¿A qué entorno publico?")
@@ -112,6 +129,7 @@ class PtyScenarios:
             "✓ ¿Publico 2 servicios en producción con la etiqueta rc1? › sí",
         ):
             self.assertIn(summary, screen)
+        self.assertIn("\uf120 Para repetirlo sin preguntas:", process.visible)
         # 8 F2 en total: 8 % 3 = 2, el tercer acento.
         self.assertIn("environment=produccion services=billing,geolocation tag=rc1 accent=naranja", screen)
         self.assertNotIn("mover", screen, "la leyenda se borra al responder")
@@ -184,7 +202,7 @@ class PtyScenarios:
         self.assertEqual(process.wait(), 130)
 
     def test_without_color_falls_back_to_the_numbered_menu(self):
-        process = self.start(NO_COLOR="1")
+        process = self.start(NO_COLOR="1", NERD_FONT="0")
         process.expect("1) desarrollo")
         process.expect("Número [1-3]:")
         process.type_text("9")
@@ -211,6 +229,7 @@ class PtyScenarios:
         process.send("enter")
         self.assertEqual(process.wait(20), 0, process.visible[-2000:])
         screen = process.screen()
+        self.assertIn("$ Para repetirlo sin preguntas:", process.visible)
         self.assertIn("+ ¿A qué entorno publico?: staging", screen)
         self.assertNotIn("🧪", screen)  # sin color se omite el emoji y queda la palabra
         self.assertIn("+ ¿Qué servicios publico?: billing, geolocation", screen)

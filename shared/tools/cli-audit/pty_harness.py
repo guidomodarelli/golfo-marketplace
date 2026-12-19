@@ -308,6 +308,18 @@ class PtyProcess:
         """Lo que la terminal muestra ahora, scrollback incluido."""
         return ScreenEmulator(self.rows, self.columns).feed(self.raw).text()
 
+    def resize(self, *, rows: int, columns: int) -> None:
+        """Cambia la ventana real de la pseudoconsola, incluido el aviso de resize al proceso."""
+        if sys.platform == "win32":
+            self._process.setwinsize(rows, columns)
+        else:
+            import fcntl
+            import struct
+            import termios
+
+            fcntl.ioctl(self._master, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
+        self.rows, self.columns = rows, columns
+
     def terminate(self) -> None:
         """Manda SIGTERM (solo POSIX: en Windows no hay una señal equivalente que mandarle a la ConPTY)."""
         import signal as signal_module

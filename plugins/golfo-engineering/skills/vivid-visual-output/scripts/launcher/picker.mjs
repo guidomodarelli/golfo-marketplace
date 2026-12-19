@@ -1,16 +1,16 @@
 /** Selector temporal del encabezado. El único lector le presta las teclas hasta Enter o Esc. */
 import { visibleWidth } from './effects.mjs';
-import { Button, createTerminalUI, Legend, Overlay, overlayWidth, Panel, Text } from './terminal-ui.mjs';
+import { Button, Counter, createTerminalUI, Detail, EmptyState, Inline, Legend, Overlay, overlayWidth, Panel, Text } from './terminal-ui.mjs';
+import { menuPage } from './terminal-controls.mjs';
 
 /** Dibuja sobre la pregunta con coordenadas absolutas sin alterar el cursor del lector. */
 export function modal(menu, columns, rows, headerRows, { chip, muted, accent, visibleWidth, moveTo }) {
   const width = overlayWidth(columns);
   const available = rows - headerRows;
   if (!menu || width < 24 || available < 8) return '';
-  const inner = width - 4;
-  const lines = menu.lines(inner, Math.max(6, Math.floor(available * 3 / 4) - 2), chip, muted, accent);
   const ui = createTerminalUI({ measure: visibleWidth, key: chip, muted, accent });
-  return Overlay(Panel(lines.map(line => Text(line))), { columns, rows: available }).draw(ui, moveTo, headerRows);
+  const view = menu.content(ui, width - 4, Math.max(6, Math.floor(available * 3 / 4) - 2));
+  return Overlay(Panel([view]), { columns, rows: available }).draw(ui, moveTo, headerRows);
 }
 const NAVIGATION = new Map([
   ['\x1b[A', 'up'], ['\x1bOA', 'up'], ['\x1b[B', 'down'], ['\x1bOB', 'down'],
@@ -33,7 +33,20 @@ export function createPicker(title, options, selected) {
   let matches = options;
   let index = options.indexOf(selected);
   let page = 1;
+  function content(ui, columns, available) {
+    const position = Counter(matches.length ? index + 1 : 0, matches.length, { tone: 'accent' });
+    const label = Inline([Text(title, { tone: 'accent' }), position], { gap: 1 });
+    const heading = Detail([label, query ? Text(query, { tone: 'accent' }) : null], { clip: true });
+    const view = menuPage(ui, Math.max(1, columns - 1), available, {
+      heading, cursor: index, items: matches.map((name, position) => Button(name, { selected: position === index })),
+      empty: EmptyState('Sin resultados'), reserve: options.length,
+      legend: Legend(PICKER_KEYS, { layout: 'row', gap: 1, margin: { top: 1 } }),
+    });
+    page = view.size;
+    return view.content;
+  }
   return {
+    content,
     get selected() { return matches[index]; },
     input(sequence) {
       const key = NAVIGATION.get(sequence) ?? sequence;
@@ -54,16 +67,8 @@ export function createPicker(title, options, selected) {
       return 'preview';
     },
     lines(columns, available, chip, muted, accent) {
-      const legend = keyRows(PICKER_KEYS, columns - 1, chip, muted, { margin: { top: 1 } });
-      page = Math.max(1, Math.min(options.length, available - legend.length - 2));
-      const first = Math.max(0, Math.min(index - Math.floor(page / 2), matches.length - page));
-      const label = `${title} ${matches.length ? index + 1 : 0}/${matches.length}${query ? ' · ' + query : ''}`;
       const ui = createTerminalUI({ measure: visibleWidth, key: chip, muted, accent });
-      const items = matches.slice(first, first + page).map((name, offset) =>
-        ui.render(Button(name, { selected: first + offset === index, highlight: accent }), columns)[0]);
-      if (!items.length) items.push('Sin resultados');
-      while (items.length < page) items.push('');
-      return [accent(label.slice(0, columns - 1)), ...items, ...legend];
+      return ui.render(content(ui, columns, available), columns);
     },
   };
 }

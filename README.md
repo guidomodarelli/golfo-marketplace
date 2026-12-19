@@ -317,10 +317,17 @@ skills (`shared/tools/skill-coverage/`, la fuente que `pnpm sync-shared-files` c
 de las devDependencies para el análisis por símbolos.
 `pnpm run test:pr-reply-hook` corre con `node --test` la suite del hook de respuestas de PR de
 `golfo-github`: ejecuta el hook como proceso, igual que Claude Code, contra los templates reales del plugin.
-`pnpm run test:vivid-launcher` corre con `node --test` la suite del lanzador de `vivid-visual-output`
-(`scripts/launcher/`): tamaños del wordmark, efectos, la sesión de teclado con secuencias partidas, el
-encabezado fijo con F2 sobre una terminal falsa y los errores de uso de la galería, y la del kit de
-terminal (`scripts/terminal/`), con la vidriera de Node y Python recorrida en una pseudoconsola real.
+La [biblioteca de terminal](shared/tools/terminal-ui/README.md) tiene dos suites. `pnpm run test:vivid-launcher`
+prueba el instalador, los ejemplos de la guía, el encabezado con Ctrl+E y Ctrl+G, la galería, la demo y los
+informes. `pnpm run test:cli-prompts` cubre los prompts, la navegación y la ayuda. Ambas ejercitan Python y
+Node en pseudoterminal y comparan bytes. Los pares cuyos nombres o carpetas difieren se declaran en `parity.json`.
+
+Al cambiar una vista, `pnpm run check-terminal-composition` revisa los árboles sintácticos de ambos lenguajes.
+Admite rutas explícitas de módulos `.mjs` y `.py`. Distingue llamadas directas al pintor (`UI001`), espaciado
+manual (`UI002`), color ANSI (`UI003`) y símbolos de controles armados a mano (`UI004`). El JSON separa
+`passed`, `failed` y `unchecked`. Corregí los hallazgos en el componente responsable o pasá propiedades a
+la instancia. Un hallazgo o un formato sin revisar devuelve 1. Los temas, renderizadores y adaptadores de
+terminal se verifican con sus pruebas de comportamiento. La suite de prompts incluye este control.
 `pnpm run test:pr-flow-graph` corre con `node --test` las suites de `pr-flow-graph`: el
 validador del modelo, los renderers de Mermaid y HTML, la compuerta de Lean, el contrato del CLI y la
 página del grafo en un navegador real. Esta última usa `playwright-core` y su Chromium, igual que la
@@ -383,6 +390,7 @@ Durante una tarea, corré solo lo que cubre el cambio y dejá la suite completa 
 | Medidor de `ui-interaction-efficiency` (`scripts/interaction-recorder.js`) | `pnpm run test:ui-interaction-efficiency` (con Playwright) |
 | Emojis de `vivid-visual-output` (`scripts/emoji/`) | `pnpm run test:vivid-emoji` |
 | Verificador de `cross-language-parity` (`scripts/check-parity-diff.mjs`) | `pnpm run test:cross-language-parity` |
+| Componentes compartidos de terminal (`shared/tools/terminal-ui/`) | `pnpm run test:cli-prompts` y `pnpm run test:vivid-launcher` |
 | Módulos de prompts de `interactive-cli-design` (`scripts/prompts/`) | `pnpm run test:cli-prompts` (lógica en Node y Python y escenarios en una pseudoconsola real; en Windows, los de PTY necesitan `pip install pywinpty` y si no se saltean) |
 | Orquestador de `android-flow-automation` y scripts de `edit-android-demo-recording` (`plugins/golfo-android/skills/edit-android-demo-recording/scripts/`: compilador, componente del cursor, proyecto de HyperFrames, placa de título, cinta mock o E2E con el commit de la app, compresión final para GitHub, verificador, procedencia, carpeta de trabajo por etapas e instalador) | `pnpm run test:edit-android-demo-recording` (los casos con fotogramas reales necesitan `ffmpeg` y `ffprobe`, y los del commit, `git`; el render del cursor y el de la placa de título, además, `HYPERFRAMES_TEST_PROJECT` apuntando a una carpeta preparada con `ensure_tools.py --project <carpeta> --install`; sin eso se saltean) |
 | `demo-tech-deck` (`plugins/golfo-demo/skills/demo-tech-deck/scripts/`: componentes, verificador `check_deck.py`, importador `import_capture.py` y ejemplo offline) | `pnpm run test:demo-tech-deck` (la CI la repite con Python 3.9, la versión mínima que promete) |

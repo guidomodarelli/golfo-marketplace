@@ -1,0 +1,178 @@
+{
+  "groups": [
+    {
+      "name": "terminal-ui",
+      "files": [
+        "shared/tools/terminal-ui/terminal-ui.mjs",
+        "shared/tools/terminal-ui/terminal_ui.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/controls-parity.test.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/terminal_ui_driver.py",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/terminal-ui.test.mjs"
+      ]
+    },
+    {
+      "name": "terminal-controls",
+      "files": [
+        "shared/tools/terminal-ui/terminal-controls.mjs",
+        "shared/tools/terminal-ui/terminal_controls.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/controls-parity.test.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/terminal_ui_driver.py",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/terminal-ui.test.mjs"
+      ]
+    },
+    {
+      "name": "terminal-text",
+      "files": [
+        "shared/tools/terminal-ui/terminal-text.mjs",
+        "shared/tools/terminal-ui/terminal_text.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/controls-parity.test.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/terminal_ui_driver.py",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/terminal-ui.test.mjs"
+      ]
+    },
+    {
+      "name": "terminal-reports",
+      "files": [
+        "shared/tools/terminal-ui/terminal-reports.mjs",
+        "shared/tools/terminal-ui/terminal_reports.py"
+      ],
+      "tests": [
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/reports-parity.test.mjs",
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/ports/reports-driver.py"
+      ]
+    },
+    {
+      "name": "prompts/prompts",
+      "files": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/prompts.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/python/cli_prompts/prompts.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/test_pty.py",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/logic.test.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/test_logic.py"
+      ]
+    },
+    {
+      "name": "prompts/flow",
+      "files": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/flow.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/python/cli_prompts/flow.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/test_flow.py"
+      ]
+    },
+    {
+      "name": "prompts/matching",
+      "files": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/matching.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/python/cli_prompts/matching.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/test_pty.py",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/logic.test.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/test_logic.py"
+      ]
+    },
+    {
+      "name": "prompts/legend",
+      "files": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/legend.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/python/cli_prompts/legend.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/test_pty.py",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/logic.test.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/test_logic.py"
+      ]
+    },
+    {
+      "name": "prompts/style",
+      "files": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/style.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/python/cli_prompts/style.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/controls-parity.test.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/terminal_ui_driver.py",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/terminal-ui.test.mjs"
+      ]
+    },
+    {
+      "name": "prompts/example",
+      "files": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/example.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/python/example.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/test_pty.py",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/logic.test.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/test_logic.py"
+      ]
+    },
+    {
+      "name": "launcher/pinned-header",
+      "files": [
+        "plugins/golfo-engineering/skills/vivid-visual-output/scripts/launcher/pinned-header.mjs",
+        "plugins/golfo-engineering/skills/vivid-visual-output/scripts/launcher/pinned_header.py"
+      ],
+      "tests": [
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-parity.test.mjs",
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/ports/pinned-header-driver.py"
+      ]
+    },
+    {
+      "name": "launcher/launcher-ui",
+      "files": [
+        "plugins/golfo-engineering/skills/vivid-visual-output/scripts/launcher/launcher-ui.mjs",
+        "plugins/golfo-engineering/skills/vivid-visual-output/scripts/launcher/launcher_ui.py"
+      ],
+      "tests": [
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-parity.test.mjs",
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/ports/pinned-header-driver.py"
+      ]
+    },
+    {
+      "name": "launcher/header-canvas",
+      "files": [
+        "plugins/golfo-engineering/skills/vivid-visual-output/scripts/launcher/header-canvas.mjs",
+        "plugins/golfo-engineering/skills/vivid-visual-output/scripts/launcher/header_canvas.py"
+      ],
+      "tests": [
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-parity.test.mjs",
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/ports/pinned-header-driver.py"
+      ]
+    },
+    {
+      "name": "launcher/gallery-views",
+      "files": [
+        "plugins/golfo-engineering/skills/vivid-visual-output/scripts/launcher/gallery-views.mjs",
+        "plugins/golfo-engineering/skills/vivid-visual-output/scripts/launcher/gallery_views.py"
+      ],
+      "tests": [
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-interaction.test.mjs",
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/ports/launcher-interaction.py",
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-parity.test.mjs",
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/ports/gallery-driver.py"
+      ]
+    },
+    {
+      "name": "launcher/live-session",
+      "files": [
+        "plugins/golfo-engineering/skills/vivid-visual-output/scripts/launcher/live-session.mjs",
+        "plugins/golfo-engineering/skills/vivid-visual-output/scripts/launcher/live_session.py"
+      ],
+      "tests": [
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-interaction.test.mjs",
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/ports/launcher-interaction.py"
+      ]
+    }
+  ]
+}

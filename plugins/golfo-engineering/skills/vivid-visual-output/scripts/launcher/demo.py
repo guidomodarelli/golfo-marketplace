@@ -11,15 +11,17 @@ Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efec
 import os
 import signal
 import sys
-import threading
-import time
+import shutil
 import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from console import ArgumentError, is_terminal, option_value, parse_arguments, prepare_output  # noqa: E402
-from terminal_ui import Legend, TerminalUI, keycap
-from effects import ESCAPE, LAUNCHER_EFFECTS, RESET, can_draw_wordmark, create_theme, foreground  # noqa: E402
+from launcher_ui import launcher_ui
+from live_session import LiveSession
+from terminal_ui import Answer, AppTitle, Detail, Feedback, Legend, Notice, Paragraph, ResultTitle, Stack, TerminalUI, Text
+from terminal_controls import Flag, Help, TextPrompt
+from effects import ESCAPE, LAUNCHER_EFFECTS, RESET, can_draw_wordmark, create_theme  # noqa: E402
 from keyboard import ENTER_KEYS, create_keyboard  # noqa: E402
 from pinned_header import create_launcher, launcher_config_file  # noqa: E402
 
@@ -31,27 +33,23 @@ PROJECT_LAUNCHER_EFFECT = "brillo"
 THEME = create_theme()  # reemplazar por los colores del proyecto
 PRODUCTION_CONFIRMATION = "PROD!"
 ENVIRONMENTS = [
-    {"value": "test", "label": "🧪 test", "detail": "entorno de pruebas"},
-    {"value": "release", "label": "📦 release", "detail": "candidato a publicar"},
-    {"value": "prod", "label": "🚨 prod", "detail": "clientes reales"},
+    {"value": "test", "icon": "🧪", "label": "test", "description": "entorno de pruebas"},
+    {"value": "release", "icon": "📦", "label": "release", "description": "candidato a publicar"},
+    {"value": "prod", "icon": "🚨", "label": "prod", "description": "clientes reales"},
 ]
-ARROW_UP = "\x1b[A"
-ARROW_DOWN = "\x1b[B"
-SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 SPINNER_INTERVAL_MS = 80
-COLORS = {"success": (120, 210, 140)}
+ANSWER_PROPS = {"mark": "✓", "margin": {"bottom": 1}}
+PLAIN = TerminalUI()
 OPTIONS = {"name": {"type": "string", "default": TOOL_NAME}, "launcher-effect": {"type": "string"}, "auto": {"type": "boolean"}, "manual": {"type": "boolean"}, "fast": {"type": "boolean"},
            "help": {"type": "boolean", "short": "h"}}
-USAGE = (
-    "Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]\n"
-    f"  --name <nombre>             nombre del wordmark (default: {TOOL_NAME})\n"
-    f"  --launcher-effect <efecto>  efecto del encabezado: {', '.join(LAUNCHER_EFFECTS)}\n"
-    "  --auto                      rota efectos y paletas\n"
-    "  --manual                    arranca sin rotación (predeterminado)\n"
-    "  --fast                      pasos de 150 ms (para probarlo en una pseudoconsola)\n"
-    "  -h, --help                  muestra esta ayuda\n"
-    "Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con Ctrl+E.\n"
-)
+USAGE = Help("python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]", [
+    (Flag("name", argument="nombre"), f"nombre del encabezado (por defecto {TOOL_NAME})"),
+    (Flag("launcher-effect", argument="efecto"), "efecto del encabezado: " + ", ".join(LAUNCHER_EFFECTS)),
+    (Flag("auto"), "rota efectos y paletas"),
+    (Flag("manual"), "arranca sin rotación (predeterminado)"),
+    (Flag("fast"), "pasos de 150 ms (para probarlo en una pseudoconsola)"),
+    (Flag("help", short="h"), "muestra esta ayuda"),
+], indent=2, footer=Paragraph("VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con Ctrl+E."))
 CONFIG_DIRECTORY_VARIABLE = "VIVID_LAUNCHER_CONFIG_DIR"
 STEP_MS = 2000
 FAST_STEP_MS = 150
@@ -65,16 +63,9 @@ EXIT_TERMINATED = 143
 stream = sys.stdout
 
 
-def paint(rgb, text, bold=False):
-    return f"{ESCAPE + '1m' if bold else ''}{foreground(rgb)}{text}{RESET}"
-
-
-def muted(text):
-    return paint(THEME["muted"], text)
-
-
-def accent(text):
-    return paint(THEME["accent"], text, bold=True)
+def report(problem, *, warning=False):
+    component = Notice(problem, mark="⚠") if warning else Feedback(problem)
+    sys.stderr.write(PLAIN.text(component) + "\n")
 
 
 def terminal_columns():
@@ -96,7 +87,7 @@ def parse_options(argv):
     try:
         values = parse_arguments(argv, OPTIONS)
         if values.get("help"):
-            sys.stdout.write(USAGE)
+            sys.stdout.write(PLAIN.text(USAGE, max(3, shutil.get_terminal_size().columns)) + "\n")
             sys.exit(0)
         if values.get("manual") and values.get("auto"):
             raise ArgumentError("Elegí --auto o --manual.")
@@ -104,7 +95,7 @@ def parse_options(argv):
             raise ArgumentError(f"--name «{values['name']}» tiene caracteres que la fuente no dibuja.")
         return values
     except ArgumentError as parse_error:
-        sys.stderr.write(f"✖ {parse_error}\n")
+        report(str(parse_error))
         sys.exit(EXIT_USAGE)
 
 
@@ -117,10 +108,12 @@ class Demo:
             self.header = create_launcher(self.keyboard, options["name"], TOOL_VERSION, TOOL_DESCRIPTION, PROJECT_LAUNCHER_EFFECT,
                                     config_file=self.config_file, theme=THEME, automatic=False if options.get("manual") else options.get("auto"), stream=stream,
                                     requested=option_value(options, "launcher-effect"),
-                                    on_warning=lambda message: sys.stderr.write(f"⚠ {message}\n"))
+                                    on_warning=lambda message: report(message, warning=True))
         except ValueError as effect_error:
-            sys.stderr.write(f"✖ {effect_error}\n")
+            report(str(effect_error))
             sys.exit(EXIT_USAGE)
+        self.ui = launcher_ui(THEME)
+        self.session = LiveSession(self.header, self.keyboard, self.ui, lambda: terminal_columns() or 80)
         self.restored = False
 
     def write(self, text):
@@ -138,92 +131,26 @@ class Demo:
     def interrupt(self):
         """Ctrl+C llega como tecla (modo crudo): deja la terminal como estaba y sale con 130, desde cualquier hilo."""
         self.restore_terminal()
-        self.write(f"\n{muted('Interrumpido.')}\n")
+        self.write(self.ui.text(Notice("Interrumpido.", margin={"top": 1})) + "\n")
         stream.flush()
         os._exit(EXIT_INTERRUPTED)
 
     # ── Preguntas con la misma sesión de teclado ────────────────────────────────────────────────────────────
-    def legend(self, pairs):
-        # Ctrl+E se anuncia en la leyenda superior, debajo de la animación.
-        ui = TerminalUI(key=lambda label: keycap(label, foreground(THEME["highlight"])), muted=muted)
-        return ui.render(Legend(pairs, layout="row", gap=3), terminal_columns() or 80)
-
-    def answered(self, question, answer):
-        return f"{paint(COLORS['success'], '✓')} {question} {muted('›')} {accent(answer)}"
-
-    def ask(self, render, on_key):
-        """`render()` da las líneas de la pregunta y `on_key(key, finish)` la actualiza; `finish` deja una línea
-        resumida. Bloquea hasta la respuesta: las teclas llegan por el hilo del teclado."""
-        state = {"value": None}
-        done = threading.Event()
-        lock = threading.Lock()
-
-        def draw(lines):
-            # La pregunta es el bloque vivo del encabezado: se redibuja en su lugar y, si la ventana cambia de tamaño,
-            # el encabezado la vuelve a dibujar entera.
-            self.header.live(lines)
-
-        def finish(value, summary):
-            self.keyboard.set_active_prompt(None)
-            self.header.live([])
-            self.header.print(f"{summary}\n\n")
-            state["value"] = value
-            done.set()
-
-        class Prompt:
-            @staticmethod
-            def on_key(key):
-                with lock:
-                    if done.is_set():
-                        return
-                    on_key(key, finish)
-                    if not done.is_set():
-                        draw(render())
-
-        with lock:
-            self.keyboard.set_active_prompt(Prompt)
-            draw(render())
-        done.wait()
-        return state["value"]
-
-    def select(self, question, choices):
-        width = max(len(choice["label"]) for choice in choices)
-        cursor = [0]
-
-        def render():
-            lines = [f"{accent('?')} {question}"]
-            for index, choice in enumerate(choices):
-                if index == cursor[0]:
-                    lines.append(f"{accent('❯')} {accent(choice['label'].ljust(width))}  {muted(choice['detail'])}")
-                else:
-                    lines.append(f"  {choice['label'].ljust(width)}  {muted(choice['detail'])}")
-            return [*lines, "", *self.legend([("↑/↓", "mover"), ("Enter", "elegir")])]
-
-        def on_key(key, finish):
-            if key == ARROW_UP:
-                cursor[0] = (cursor[0] - 1 + len(choices)) % len(choices)
-            elif key == ARROW_DOWN:
-                cursor[0] = (cursor[0] + 1) % len(choices)
-            elif key in ENTER_KEYS:
-                finish(choices[cursor[0]]["value"], self.answered(question, choices[cursor[0]]["label"]))
-
-        return self.ask(render, on_key)
-
     def confirm_production(self):
         question = "🚨 Producción · Confirmación obligatoria"
         value = ""
         error = ""
 
         def render():
-            return [accent(question), "  " + "•" * len(value), muted(error),
-                    *self.legend([("Enter", "confirmar"), ("Esc", "vaciar")])]
+            legend = Legend([("Enter", "confirmar"), ("Esc", "vaciar")], layout="row", gap=3)
+            return TextPrompt(question, value, legend, masked=True, problem=error, indent=2)
 
         def on_key(key, finish):
             nonlocal value, error
             error = ""
             if key in ENTER_KEYS:
                 if value == PRODUCTION_CONFIRMATION:
-                    return finish(True, self.answered(question, "••••••"))
+                    return finish(True, Answer(question, "••••••", **ANSWER_PROPS))
                 value = ""
                 error = "La confirmación no coincide."
             elif key == "\x1b":
@@ -233,58 +160,35 @@ class Demo:
             elif len(key) == 1:
                 value += key
 
-        return self.ask(render, on_key)
-
-    def confirm(self, question):
-        def render():
-            return [f"{accent('?')} {question} {muted('[S/n]')}", "", *self.legend([("s", "sí"), ("n", "no")])]
-
-        def on_key(key, finish):
-            if key.lower() == "s" or key in ENTER_KEYS:
-                finish(True, self.answered(question, "sí"))
-            elif key.lower() == "n":
-                finish(False, self.answered(question, "no"))
-
-        return self.ask(render, on_key)
-
-    # ── Pasos ────────────────────────────────────────────────────────────────────────────────────────────────
-    def run_step(self, index, total, title, duration_ms):
-        counter = accent(f"[{index}/{total}]")
-        started_at = time.monotonic()
-        frame = 0
-        def elapsed():
-            return muted(f"{time.monotonic() - started_at:.1f} s")
-
-        # El spinner es el bloque vivo; al terminar, el paso queda como línea fija.
-        while (time.monotonic() - started_at) * 1000 < duration_ms:
-            self.header.live([f"{accent(SPINNER_FRAMES[frame % len(SPINNER_FRAMES)])} {counter} {title} {elapsed()}"])
-            frame += 1
-            time.sleep(min(SPINNER_INTERVAL_MS / 1000, max(0, duration_ms / 1000 - (time.monotonic() - started_at))))
-        self.header.live([])
-        self.header.print(f"{paint(COLORS['success'], '✔')} {counter} {title} {elapsed()}\n")
+        return self.session.ask(render, on_key)
 
     def main(self):
-        if not is_terminal(stream) or not is_terminal(sys.stdin) or os.environ.get("NO_COLOR") or os.environ.get("TERM") == "dumb":
-            sys.stderr.write(f"{self.options['name']} v{TOOL_VERSION}\n{TOOL_DESCRIPTION}\n")
-            sys.stderr.write("Sin terminal interactiva con color: el encabezado no se fija, no se anima ni escucha Ctrl+E.\n")
+        if (not is_terminal(stream) or not is_terminal(sys.stdin) or os.environ.get("NO_COLOR")
+                or os.environ.get("TERM") == "dumb" or os.environ.get("FORCE_COLOR", "").lower() in ("0", "false")):
+            fallback = Stack(AppTitle(self.options["name"], TOOL_VERSION), Text(TOOL_DESCRIPTION),
+                             Notice("Sin terminal interactiva con color: el encabezado no se fija, no se anima ni escucha Ctrl+E."))
+            sys.stderr.write(PLAIN.text(fallback) + "\n")
             return EXIT_SUCCESS
         if not self.header.pin():
-            self.header.print(f"\n{muted(f'(ventana de {terminal_rows()} filas: el encabezado no se fija)')}\n\n")
+            self.session.print(Notice(f"(ventana de {terminal_rows()} filas: el encabezado no se fija)",
+                                      margin={"top": 1, "bottom": 1}))
         self.keyboard.start()
         step_ms = FAST_STEP_MS if self.options.get("fast") else STEP_MS
-        environment = self.select("¿En qué entorno publico?", ENVIRONMENTS)
+        environment = self.session.select("¿En qué entorno publico?", ENVIRONMENTS, answer_props=ANSWER_PROPS)
         if environment == "prod":
             self.confirm_production()
-        self.run_step(1, 3, "Compilar paquetes", step_ms)
-        self.run_step(2, 3, "Correr tests", step_ms)
-        if not self.confirm(f"¿Publico en {environment}?"):
+        self.session.step(1, 3, "Compilar paquetes", step_ms, interval_ms=SPINNER_INTERVAL_MS)
+        self.session.step(2, 3, "Correr tests", step_ms, interval_ms=SPINNER_INTERVAL_MS)
+        if not self.session.confirm(f"¿Publico en {environment}?", answer_props=ANSWER_PROPS):
             self.restore_terminal()
-            self.write(f"{muted('↷ Cancelado antes de publicar.')}\n")
+            self.write(self.ui.text(Notice("Cancelado antes de publicar.", mark="↷")) + "\n")
             return EXIT_CANCELLED
-        self.run_step(3, 3, f"Publicar en {environment}", step_ms)
+        self.session.step(3, 3, f"Publicar en {environment}", step_ms, interval_ms=SPINNER_INTERVAL_MS)
         self.restore_terminal()
-        summary = f"· encabezado «{self.header.effect_name}» · efectos: {', '.join(LAUNCHER_EFFECTS)}"
-        self.write(f"\n{paint(COLORS['success'], '✔')} {accent('Listo')} {muted(summary)}\n")
+        result = ResultTitle("Listo")
+        summary = Detail(result, Notice(f"encabezado «{self.header.effect_name}»"),
+                         Notice(f"efectos: {', '.join(LAUNCHER_EFFECTS)}"), margin={"top": 1})
+        self.write(self.ui.text(summary) + "\n")
         return EXIT_SUCCESS
 
 
@@ -309,7 +213,7 @@ def main(argv):
         return demo.main()
     except Exception:  # noqa: BLE001 — cualquier falla deja la terminal como estaba antes de salir
         demo.restore_terminal()
-        sys.stderr.write(f"✖ demo.py falló: {traceback.format_exc()}\n")
+        report(f"demo.py falló: {traceback.format_exc()}")
         return EXIT_FAILURE
 
 

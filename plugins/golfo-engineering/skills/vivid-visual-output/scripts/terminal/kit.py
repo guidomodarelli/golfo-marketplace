@@ -228,8 +228,9 @@ class Output:
     `layout_width`, el de tablas, recuadros y carteles: el de la terminal hasta MAXIMUM_LAYOUT_COLUMNS, o ese tope sin
     TTY. Los dos se leen en cada uso, porque la terminal puede cambiar de tamaño."""
 
-    def __init__(self, stream: Any, depth: int, is_agent: bool = False) -> None:
+    def __init__(self, stream: Any, depth: int, is_agent: bool = False, *, theme=THEME) -> None:
         self.stream = stream
+        self.theme = theme
         self.depth = depth
         self.is_agent = is_agent
         self.can_animate = depth > 1 and is_terminal(stream)
@@ -260,8 +261,13 @@ class Output:
                 flush()
 
 
-def output_for(stream: Any, depth: int, is_agent: bool = False) -> Output:
-    return Output(stream, depth, is_agent)
+def output_for(stream: Any, depth: int, is_agent: bool = False, *, theme=THEME) -> Output:
+    return Output(stream, depth, is_agent, theme=theme)
+
+
+def _theme(output):
+    """Los adaptadores de salida de versiones anteriores pueden no definir una paleta propia."""
+    return getattr(output, "theme", THEME)
 
 
 def _prepare_stream(stream: Any) -> None:
@@ -289,9 +295,9 @@ def _prepare_stream(stream: Any) -> None:
         pass  # sin consola de Windows (un pipe): no hay modo que prender
 
 
-def create_output(stream: Any, env: Optional[Environment] = None) -> Output:
+def create_output(stream: Any, env: Optional[Environment] = None, *, theme=THEME) -> Output:
     _prepare_stream(stream)
-    return output_for(stream, detect_color_depth(stream, env), is_agent_session(env))
+    return output_for(stream, detect_color_depth(stream, env), is_agent_session(env), theme=theme)
 
 
 # --- Ancho visible -------------------------------------------------------------------------------------------------
@@ -501,7 +507,7 @@ def paint(output: Output, color_name: str, text: str, bold: bool = False) -> str
     if output.depth == 1:
         return text
     weight = "1;" if bold else ""
-    return f"{ESCAPE}{weight}{_color_code(THEME['colors'][color_name], output.depth)}m{text}{RESET}"
+    return f"{ESCAPE}{weight}{_color_code(_theme(output)['colors'][color_name], output.depth)}m{text}{RESET}"
 
 
 def paint_bold(output: Output, text: str) -> str:
@@ -514,7 +520,7 @@ def paint_gradient(output: Output, text: str) -> str:
     if output.depth < 24:
         return paint(output, "accent", text, bold=True)
     clusters = graphemes(text)
-    gradient = THEME["gradient"]
+    gradient = _theme(output)["gradient"]
     painted = [
         f"{ESCAPE}1;38;2;{_rgb_code(_mix_rgb(gradient['from'], gradient['to'], index / max(len(clusters) - 1, 1)))}m{cluster}"
         for index, cluster in enumerate(clusters)
@@ -522,8 +528,8 @@ def paint_gradient(output: Output, text: str) -> str:
     return f"{''.join(painted)}{RESET}"
 
 
-def status_label(status_name: str) -> str:
-    status = THEME["statuses"][status_name]
+def status_label(status_name: str, *, theme=THEME) -> str:
+    status = theme["statuses"][status_name]
     return f"{status['glyph']} {status['word']}"
 
 
@@ -549,20 +555,32 @@ def fit_column_widths(natural_widths: Sequence[int], minimum_widths: Sequence[in
     return widths  # si todavía suman más que available_width, la tabla se apila
 
 
-def _longest_word(text: str) -> int:
-    return max(visible_width(word) for word in text.split(" "))
+def _table_rows(columns, rows):
+    """Lee cada celda una sola vez y conserva sus saltos aun si la tabla acaba apilada."""
+    return [(row, [re.split(r"\r\n?|\n", column["read"](row)) for column in columns]) for row in rows]
+
+
+def _wrap_cell(lines, width):
+    return [part for line in lines for part in ([line] if visible_width(line) <= width else wrap_text(line, width))]
 
 
 def render_table(output: Output, columns: Sequence[Mapping[str, Any]], rows: Sequence[Any]) -> str:
-    """Cada columna: {"title", "read": fila → texto, "color_of"?: fila → color, "align_right"?}. Si no entra, primero
-    achica las columnas más anchas y parte sus celdas en varias líneas; recién si ni así entra, apila las filas."""
-    natural_widths = [max([visible_width(column["title"])] + [visible_width(column["read"](row)) for row in rows]) for column in columns]
-    minimum_widths = [max([visible_width(column["title"])] + [_longest_word(column["read"](row)) for row in rows]) for column in columns]
+    """Cada columna admite title, read, color_of y align_right. El ancho natural corresponde a la línea
+    más ancha. Si la palabra más larga de cada columna impide el ajuste, se apilan las filas."""
+    records = _table_rows(columns, rows)
+    natural_widths = [visible_width(column["title"]) for column in columns]
+    minimum_widths = natural_widths.copy()
+    for _, cells in records:
+        for index, lines in enumerate(cells):
+            for line in lines:
+                natural_widths[index] = max(natural_widths[index], visible_width(line))
+                for word in line.split(" "):
+                    minimum_widths[index] = max(minimum_widths[index], visible_width(word))
     gaps_width = COLUMN_GAP * (len(columns) - 1)
     fitted = fit_column_widths(natural_widths, minimum_widths, output.layout_width - gaps_width)
     if sum(fitted) + gaps_width > output.layout_width:
-        return render_stacked_rows(output, columns, rows)
-    cell_lines = [[wrap_text(column["read"](row), fitted[index]) for index, column in enumerate(columns)] for row in rows]
+        return _stacked_records(output, columns, records)
+    cell_lines = [[_wrap_cell(lines, fitted[index]) for index, lines in enumerate(cells)] for _, cells in records]
     # Después de partir, cada columna mide lo que ocupa su línea más ancha, sin espacio de sobra.
     column_widths = [
         max([visible_width(column["title"])] + [visible_width(line) for lines in cell_lines for line in lines[index]])
@@ -574,7 +592,7 @@ def render_table(output: Output, columns: Sequence[Mapping[str, Any]], rows: Seq
         for index, column in enumerate(columns)
     )
     body: List[str] = []
-    for row_index, row in enumerate(rows):
+    for row_index, (row, _) in enumerate(records):
         line_count = max(len(lines) for lines in cell_lines[row_index])
         for line_index in range(line_count):
             cells = []
@@ -591,16 +609,19 @@ def render_table(output: Output, columns: Sequence[Mapping[str, Any]], rows: Seq
 def render_stacked_rows(output: Output, columns: Sequence[Mapping[str, Any]], rows: Sequence[Any]) -> str:
     """Cada fila es un bloque (el nombre y, debajo, un campo por línea) y una línea divisoria la separa de la
     siguiente."""
-    title_column, detail_columns = columns[0], columns[1:]
+    return _stacked_records(output, columns, _table_rows(columns, rows))
+
+
+def _stacked_records(output, columns, records):
     divider = paint(output, "muted", STACKED_ROW_DIVIDER * output.layout_width)
     field_width = max(output.layout_width - len(STACKED_FIELD_INDENT), 1)
     blocks = []
-    for row in rows:
-        lines = [paint_bold(output, line) for line in wrap_text(title_column["read"](row), output.layout_width)]
-        for column in detail_columns:
-            # El campo se parte dos columnas más angosto y cada línea lleva la sangría: wrap_text no conserva espacios
-            # al inicio. Un dato que no entra ni partido (una URL, un ID) va sin sangría, para no pasarse del ancho.
-            for line in wrap_text(f"{column['title']}: {column['read'](row)}", field_width):
+    for row, cells in records:
+        lines = [paint_bold(output, line) for line in _wrap_cell(cells[0], output.layout_width)]
+        for column, cell in zip(columns[1:], cells[1:]):
+            # La etiqueta pertenece a la primera línea. Una URL demasiado larga se conserva sin sangría.
+            field = [f"{column['title']}: {cell[0]}", *cell[1:]]
+            for line in _wrap_cell(field, field_width):
                 indented = line if visible_width(line) > field_width else f"{STACKED_FIELD_INDENT}{line}"
                 color_of = column.get("color_of")
                 lines.append(paint(output, color_of(row), indented) if color_of else indented)
@@ -662,7 +683,7 @@ def render_danger_banner(output: Output, environment_name: str, subtitle: str) -
     rows += wrap_text(f"{option_label(output, '🚨', name)} · {subtitle}", inner_width) + [""]
     centered = [pad_visible(" " * max((inner_width - visible_width(row)) // 2, 0) + row, inner_width) for row in rows]
     if output.depth > 1:
-        return [f"{ESCAPE}{THEME['danger']}m  {row}  {RESET}" for row in centered]
+        return [f"{ESCAPE}{_theme(output)['danger']}m  {row}  {RESET}" for row in centered]
     return [f"│ {row} │" for row in centered]
 
 
@@ -706,7 +727,7 @@ def paint_wordmark(output: Output, rows: Sequence[str], band_center: Optional[fl
     """Degradé en diagonal; con `band_center`, la franja del brillo aclara las celdas cercanas a esa diagonal."""
     if output.depth < 24:
         return [paint(output, "accent", row, bold=True) for row in rows]
-    shimmer, gradient = THEME["shimmer"], THEME["gradient"]
+    shimmer, gradient = _theme(output)["shimmer"], _theme(output)["gradient"]
     last_diagonal = max(len(rows[0]) - 1 + 2 * (len(rows) - 1), 1)
     painted = []
     for row_index, row in enumerate(rows):
@@ -745,7 +766,7 @@ def render_launcher(output: Output, name: str, version: str, description: str) -
 
 def shimmer_cycle(output: Output, rows: Sequence[str]) -> List[List[str]]:
     """Los cuadros de un ciclo del brillo: un barrido en diagonal y un descanso en el degradé."""
-    shimmer = THEME["shimmer"]
+    shimmer = _theme(output)["shimmer"]
     last_diagonal = len(rows[0]) - 1 + 2 * (len(rows) - 1)
     frames = []
     band_center = -shimmer["band_columns"]
@@ -786,7 +807,7 @@ def launcher_shimmer(output: Output, launcher: Launcher) -> Iterator[None]:
     drawn_frames = [0]
 
     def animate() -> None:
-        while not stopped.wait(THEME["shimmer"]["frame_ms"] / 1000):
+        while not stopped.wait(_theme(output)["shimmer"]["frame_ms"] / 1000):
             if fits_on_screen():
                 draw(frames[drawn_frames[0] % len(frames)])
                 drawn_frames[0] += 1
@@ -816,6 +837,37 @@ def _milliseconds() -> float:
     return time.time() * 1000
 
 
+class Task:
+    """Estado declarativo de un paso del kit. También se puede ubicar en un árbol de TerminalUI."""
+    kind = "task"
+
+    def __init__(self, label, *, state="pending", elapsed="", frame=None, note="", **props):
+        self.content = label
+        self.props = dict(props, state=state, elapsed=elapsed, frame=frame, note=note)
+
+
+def render_task(output: Output, task: Task, *, indent: int = 0) -> str:
+    """Dibujo puro. No lee el reloj, no escribe al stream y no altera el estado de la tarea."""
+    label, props = task.content, task.props
+    state, elapsed, frame = props["state"], props["elapsed"], props["frame"]
+    if state == "note":
+        return " " * indent + label
+    if state in ("done", "error"):
+        if output.is_agent:
+            return label + ("… ok" if state == "done" else "… error")
+        mark = paint(output, state, _theme(output)["statuses"][state]["glyph"])
+        time_label = " " + paint(output, "muted", "· " + elapsed) if elapsed else ""
+        return " " * indent + f"{mark} {label}{time_label}"
+    if frame is None:
+        return "... " + label + (f" ({elapsed})" if elapsed else "")
+    frames = _theme(output)["spinner_frames"]
+    mark = paint(output, "accent", frames[frame % len(frames)])
+    note = " · " + props["note"] if props["note"] else ""
+    duration = " " + elapsed if elapsed else ""
+    text = truncate_visible(f"{label}{duration}{note}", output.width - 3)
+    return f"{mark} {text}"
+
+
 class Spinner:
     """Spinner Braille con el tiempo transcurrido. Sin animación, una línea al arrancar y otra cada
     `heartbeat_interval_ms`. `set_note` agrega un estado («reintentando, 2/3»); sin animación, una línea solo cuando
@@ -830,12 +882,12 @@ class Spinner:
         self._stopped = threading.Event()
         self._frame_index = 0
         if not output.can_animate:
-            output.write(f"... {label}\n")
-            self._worker = self._start_worker(THEME["heartbeat_interval_ms"], self._beat)
+            output.write(render_task(output, Task(label)) + "\n")
+            self._worker = self._start_worker(_theme(output)["heartbeat_interval_ms"], self._beat)
             return
         output.write(HIDE_CURSOR)
         self._draw_frame()
-        self._worker = self._start_worker(THEME["spinner_interval_ms"], self._draw_frame)
+        self._worker = self._start_worker(_theme(output)["spinner_interval_ms"], self._draw_frame)
 
     def _start_worker(self, interval_ms: float, tick: Callable[[], None]) -> threading.Thread:
         def run() -> None:
@@ -850,19 +902,17 @@ class Spinner:
         return format_elapsed(self._now() - self._started_at)
 
     def _beat(self) -> None:
-        self._output.write(f"... {self._label} ({self.elapsed_text()})\n")
+        beat = Task(self._label, elapsed=self.elapsed_text())
+        self._output.write(render_task(self._output, beat) + "\n")
 
     def _draw_frame(self) -> None:
-        frames = THEME["spinner_frames"]
-        frame = frames[self._frame_index % len(frames)]
+        task = Task(self._label, elapsed=self.elapsed_text(), frame=self._frame_index, note=self._note)
         self._frame_index += 1
-        note = f" · {self._note}" if self._note else ""
-        text = truncate_visible(f"{self._label} {self.elapsed_text()}{note}", self._output.width - 3)
-        self._output.write(f"{CLEAR_LINE}{paint(self._output, 'accent', frame)} {text}")
+        self._output.write(CLEAR_LINE + render_task(self._output, task))
 
     def set_note(self, text: str) -> None:
         if not self._output.can_animate and text != self._note and text:
-            self._output.write(f"    {text}\n")
+            self._output.write(render_task(self._output, Task(text, state="note"), indent=4) + "\n")
         self._note = text
 
     def stop(self) -> None:
@@ -904,13 +954,11 @@ def run_step(output: Output, label: str, work: Callable[[Any], Result], now: Cal
         result = work(spinner)
     except BaseException:
         spinner.stop()
-        output.write(f"{label}… error\n" if output.is_agent else f"  {paint(output, 'error', THEME['statuses']['error']['glyph'])} {label}\n")
+        output.write(render_task(output, Task(label, state="error"), indent=2) + "\n")
         raise
     spinner.stop()
-    output.write(
-        f"{label}… ok\n" if output.is_agent
-        else f"  {paint(output, 'done', THEME['statuses']['done']['glyph'])} {label} {paint(output, 'muted', f'· {spinner.elapsed_text()}')}\n"
-    )
+    done = Task(label, state="done", elapsed="" if output.is_agent else spinner.elapsed_text())
+    output.write(render_task(output, done, indent=2) + "\n")
     return result
 
 

@@ -16,6 +16,7 @@ import json
 import os
 import signal
 import sys
+import shutil
 import threading
 import time
 import traceback
@@ -24,24 +25,26 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from console import ArgumentError, is_terminal, node_error_message, option_value, parse_arguments, prepare_output  # noqa: E402
-from terminal_ui import Legend, TerminalUI, keycap
-from effects import EFFECTS, ESCAPE, FRAME_MS, LARGEST_SIZE, LAUNCHER_EFFECTS, RESET, can_draw_wordmark, create_animation, create_theme, fitting_canvas, foreground  # noqa: E402
+from gallery_views import EffectMenu, GallerySummary, Player
+from launcher_ui import launcher_ui
+from terminal_controls import Flag, Help
+from terminal_ui import EmptyState, Feedback, Lines, Notice, Paragraph, Stack, TerminalUI
+from effects import EFFECTS, ESCAPE, FRAME_MS, LARGEST_SIZE, LAUNCHER_EFFECTS, RESET, can_draw_wordmark, create_animation, create_theme, fitting_canvas  # noqa: E402
 from effects import header_width as clamp_header_width  # noqa: E402
 from keyboard import create_keyboard  # noqa: E402
 
 # Fuera de la carpeta de la skill, que puede estar instalada en una caché de solo lectura.
 FAVORITES_FILE = os.path.join(str(Path.home()), ".cache", "vivid-visual-output", "launcher-favorites.json")
-USAGE = """Uso: python3 gallery.py --name <nombre> [--version <x.y.z>] [--description <texto>] [--theme <archivo>] [--output <archivo>]
-
-Muestra los efectos del lanzador animados sobre el nombre del script para elegir uno.
-  --name         nombre del script (letras, dígitos, - _ . y espacios)
-  --version      versión de la línea de meta (default 1.0.0)
-  --description  qué hace el script (default: un texto de ejemplo)
-  --theme        JSON con los colores del proyecto (gradient, gradientFrom, gradientTo, highlight, accent, muted,
-                 ember); sin gradient ni gradientFrom/gradientTo, el wordmark va en arcoíris
-  --output       archivo donde escribir la elección como JSON
-  -h, --help     esta ayuda
-"""
+USAGE = Help("python3 gallery.py --name <nombre> [--version <x.y.z>] [--description <texto>] [--theme <archivo>] [--output <archivo>]", [
+    (Flag("name"), "nombre del script (letras, dígitos, - _ . y espacios)"),
+    (Flag("version"), "versión de la línea de meta (por defecto 1.0.0)"),
+    (Flag("description"), "qué hace el script (por defecto un texto de ejemplo)"),
+    (Flag("theme"), "JSON con los colores del proyecto (gradient, gradientFrom, gradientTo, highlight, accent, muted, "
+                "ember). Sin gradient ni gradientFrom/gradientTo, el nombre va en arcoíris."),
+    (Flag("output"), "archivo donde escribir la elección como JSON"),
+    (Flag("help", short="h"), "esta ayuda"),
+], indent=2, intro=Paragraph("Muestra los efectos del lanzador animados sobre el nombre del script para elegir uno.",
+                            margin={"top": 1}))
 OPTIONS = {
     "name": {"type": "string"},
     "version": {"type": "string", "default": "1.0.0"},
@@ -58,9 +61,7 @@ CLEAR_SCREEN = f"{ESCAPE}2J{ESCAPE}H"
 CLEAR_TO_END = f"{ESCAPE}0J"
 HOME = f"{ESCAPE}H"
 KEYS = {"enter": "\r", "escape": "\x1b", "up": "\x1b[A", "down": "\x1b[B", "right": "\x1b[C", "left": "\x1b[D"}
-SYMBOLS = {"favorite": "★", "not_favorite": "☆", "pointer": "❯"}
-FAVORITE_COLOR = (255, 205, 90)
-SUCCESS_COLOR = (120, 210, 140)
+PLAIN = TerminalUI()
 FALLBACK_COLUMNS = 80
 EFFECT_NAMES = LAUNCHER_EFFECTS
 EXIT_CHOSEN = 0
@@ -107,7 +108,7 @@ def parse_options(argv):
     try:
         values = parse_arguments(argv, OPTIONS)
         if values.get("help"):
-            sys.stdout.write(USAGE)
+            sys.stdout.write(PLAIN.text(USAGE, max(3, shutil.get_terminal_size().columns)) + "\n")
             sys.stdout.flush()
             sys.exit(0)
         name = option_value(values, "name")
@@ -117,7 +118,7 @@ def parse_options(argv):
             raise ArgumentError(f"--name «{name}» tiene caracteres que la fuente no dibuja: usá letras, dígitos, - _ . y espacios.")
         return {**values, "palette": read_theme(option_value(values, "theme"))}
     except (ArgumentError, ThemeError) as parse_error:
-        sys.stderr.write(f"✖ {parse_error}\n\n{USAGE}")
+        sys.stderr.write(PLAIN.text(Stack(Feedback(str(parse_error)), USAGE, gap=1)) + "\n")
         sys.exit(EXIT_USAGE)
 
 
@@ -125,6 +126,7 @@ class Gallery:
     def __init__(self, options, stream=None):
         self.options = options
         self.theme = options["palette"]
+        self.ui = launcher_ui(self.theme)
         self.stream = stream or sys.stdout
         self.lock = threading.RLock()
         self.finished = threading.Event()
@@ -148,18 +150,6 @@ class Gallery:
         self.failure = None
 
     # ── Presentación ──────────────────────────────────────────────────────────────────────────────────────────
-    def paint(self, rgb, text, bold=False):
-        return f"{ESCAPE + '1m' if bold else ''}{foreground(rgb)}{text}{RESET}"
-
-    def muted(self, text):
-        return self.paint(self.theme["muted"], text)
-
-    def accent(self, text, bold=False):
-        return self.paint(self.theme["accent"], text, bold)
-
-    def favorite_mark(self, is_favorite):
-        return self.paint(FAVORITE_COLOR, SYMBOLS["favorite"]) if is_favorite else self.muted(SYMBOLS["not_favorite"])
-
     def columns(self):
         try:
             columns = os.get_terminal_size(self.stream.fileno()).columns
@@ -167,11 +157,11 @@ class Gallery:
         except (OSError, ValueError, AttributeError):
             return None
 
-    def legend_lines(self, hints):
-        """Arma la leyenda en renglones del ancho de la terminal, partiendo entre pares tecla+acción, nunca en medio."""
-        maximum_width = max(20, (self.columns() or FALLBACK_COLUMNS) - 2)
-        ui = TerminalUI(key=lambda label: keycap(label, foreground(self.theme["highlight"])), muted=self.muted)
-        return ui.render(Legend(hints, layout="row", gap=3), maximum_width)
+    def rows(self):
+        try:
+            return os.get_terminal_size(self.stream.fileno()).lines or 24
+        except (OSError, ValueError, AttributeError):
+            return 24
 
     def header_width(self):
         return clamp_header_width(self.columns())
@@ -189,7 +179,8 @@ class Gallery:
                 saved = json.load(favorites_file)
             return [effect_name for effect_name in (saved.get("favorites") or []) if effect_name in EFFECTS]
         except (OSError, ValueError, AttributeError) as read_error:
-            sys.stderr.write(f"⚠ No pude leer {FAVORITES_FILE} ({read_error}); arranco sin favoritos.\n")
+            warning = Notice(f"No pude leer {FAVORITES_FILE} ({read_error}), arranco sin favoritos.", mark="⚠")
+            sys.stderr.write(PLAIN.text(warning) + "\n")
             return []
 
     def save_favorites(self):
@@ -213,57 +204,23 @@ class Gallery:
         self.started_at = time.time() * 1000
         self.write(CLEAR_SCREEN)
 
-    def player_header_lines(self):
-        effect_name = self.current_effect_name()
-        position = self.muted(f"[{self.effect_index + 1}/{len(EFFECT_NAMES)}]")
-        size_note = self.muted(f" (pediste {self.requested_size}; con {self.header_width()} columnas no entra)") if self.used_size < self.requested_size else ""
-        return [
-            "",
-            f"{position} {self.favorite_mark(effect_name in self.favorites)} {self.accent(effect_name, bold=True)} {self.muted('·')} {EFFECTS[effect_name].description}",
-            f"{self.muted(f'tamaño {self.used_size} · {self.header_width()} columnas de encabezado')}{size_note}",
-            "",
-        ]
-
-    def player_footer_lines(self):
-        hints = [("Enter", "siguiente"), ("←", "anterior"), ("e", "elegir"), ("f", "favorito"), ("m", "menú"), ("+/-", "tamaño"), ("q", "salir")]
-        return ["", *self.legend_lines(hints)]
+    def draw(self, component):
+        lines = self.ui.render(component, max(1, (self.columns() or FALLBACK_COLUMNS) - 2))
+        self.write(HOME + "\n".join(line + ESCAPE + "K" for line in lines) + CLEAR_TO_END)
 
     def draw_player(self):
-        version = self.options["version"]
-        description = self.options["description"]
-        meta_line = f"{self.accent(f'v{version}', bold=True)} {self.muted(f'· {description}')}"
-        if self.animation:
-            frame = self.animation.frame(time.time() * 1000 - self.started_at)
-        else:
-            frame = [self.muted(f"«{self.name}» no entra en {self.columns()} columnas: agrandá la ventana.")]
-        lines = [*self.player_header_lines(), *frame, meta_line, *self.player_footer_lines()]
-        self.write(f"{HOME}{chr(10).join(f'{line}{ESCAPE}K' for line in lines)}{CLEAR_TO_END}")
+        name = self.current_effect_name()
+        frame = (Lines(self.animation.frame(time.time() * 1000 - self.started_at)) if self.animation
+                 else EmptyState(f"«{self.name}» no entra en {self.columns()} columnas: agrandá la ventana."))
+        self.draw(Player(frame, effect=name, index=self.effect_index, total=len(EFFECT_NAMES),
+                         favorite=name in self.favorites, size=self.used_size, requested=self.requested_size,
+                         width=self.header_width(), version=self.options["version"],
+                         description=self.options["description"], margin={"top": 1}))
 
     def draw_menu(self):
-        entries = self.menu_entries()
-        summary = "· solo favoritos" if self.only_favorites else f"· {len(self.favorites)} favoritos"
-        lines = ["", f"{self.accent('Efectos del lanzador', bold=True)} {self.muted(summary)}", ""]
-        if self.search is not None:
-            lines[2] = f"{self.accent('Buscar')} / {self.search}▏ · {len(entries)} resultados"
-        if not entries:
-            lines.append(self.muted("  Sin resultados. Esc limpia la búsqueda." if self.search is not None
-                                    else "  Todavía no marcaste favoritos. Apretá v para ver todos."))
-        try:
-            rows = os.get_terminal_size(self.stream.fileno()).lines or 24
-        except (OSError, ValueError, AttributeError):
-            rows = 24
-        capacity = max(1, rows - 9)
-        start = max(0, min(self.menu_cursor - capacity // 2, len(entries) - capacity))
-        for index, effect_name in enumerate(entries[start:start + capacity], start):
-            selected = index == self.menu_cursor
-            pointer = self.accent(SYMBOLS["pointer"], bold=True) if selected else " "
-            label = self.accent(effect_name.ljust(10), bold=True) if selected else effect_name.ljust(10)
-            lines.append(f"{pointer} {self.favorite_mark(effect_name in self.favorites)} {label} {self.muted(EFFECTS[effect_name].description)}")
-        hints = [("/", "buscar"), ("↑/↓", "mover"), ("Enter", "reproducir"), ("e", "elegir"), ("f", "favorito"), ("v", "ver todos" if self.only_favorites else "solo favoritos"), ("Esc", "volver"), ("q", "salir")]
-        if self.search is not None:
-            hints = [("↑/↓", "mover"), ("Enter", "reproducir"), ("Esc", "limpiar")]
-        lines.extend(["", *self.legend_lines(hints)])
-        self.write(f"{HOME}{chr(10).join(f'{line}{ESCAPE}K' for line in lines)}{CLEAR_TO_END}")
+        self.draw(EffectMenu(self.menu_entries(), self.menu_cursor, favorites=self.favorites,
+                             only_favorites=self.only_favorites, search=self.search, rows=self.rows() - 1,
+                             margin={"top": 1}))
 
     def render(self):
         if self.view == "player":
@@ -384,16 +341,10 @@ class Gallery:
             self.finished.set()
 
     def summary(self):
-        if self.chosen:
-            self.write(f"\n{self.paint(SUCCESS_COLOR, '✔')} {self.accent('Elegiste', bold=True)} {self.chosen} {self.muted(f'· {EFFECTS[self.chosen].description}')}\n")
-            output = self.options.get("output")
-            if output:
-                self.write(f"\n💾 Elección en {output.replace(str(Path.home()), '~', 1)}\n")
-        if self.favorites:
-            favorites = "\n".join(f"  {self.favorite_mark(True)} {effect_name} {self.muted(f'· {EFFECTS[effect_name].description}')}" for effect_name in self.favorites)
-            self.write(f"\n{self.accent('★ Tus favoritos', bold=True)}\n{favorites}\n{self.muted(f'Guardados en {FAVORITES_FILE}')}\n\n")
-        else:
-            self.write(f"\n{self.muted('No marcaste favoritos.')}\n\n")
+        output = self.options.get("output")
+        path = output.replace(str(Path.home()), "~", 1) if output else None
+        summary = GallerySummary(self.chosen, path, self.favorites, FAVORITES_FILE, margin={"top": 1, "bottom": 1})
+        self.write(self.ui.text(summary, self.columns() or FALLBACK_COLUMNS) + "\n")
         if self.exit_code == 0 and self.options.get("output") and not self.chosen:
             return EXIT_NOT_CHOSEN
         return self.exit_code
@@ -410,15 +361,15 @@ class Gallery:
         self.keyboard.start()
         with self.lock:
             self.start_effect()
-            self.measured_size = self.columns()
+            self.measured_size = (self.columns(), self.rows())
         # El hilo principal anima y mide la ventana: Python no tiene evento de resize.
         while not self.finished.wait(FRAME_MS / 1000):
             with self.lock:
                 if self.finished.is_set():
                     break
-                columns = self.columns()
-                if columns != self.measured_size:
-                    self.measured_size = columns
+                size = (self.columns(), self.rows())
+                if size != self.measured_size:
+                    self.measured_size = size
                     if self.view == "player":
                         self.start_effect()
                     else:
@@ -428,7 +379,7 @@ class Gallery:
         with self.lock:
             self.restore_terminal()
             if self.failure:
-                sys.stderr.write(f"✖ La galería falló: {self.failure}\n")
+                sys.stderr.write(PLAIN.text(Feedback(f"La galería falló: {self.failure}")) + "\n")
                 return EXIT_FAILURE
             return self.summary()
 
@@ -436,8 +387,10 @@ class Gallery:
 def main(argv):
     prepare_output()
     options = parse_options(argv)
-    if not is_terminal(sys.stdout) or not is_terminal(sys.stdin):
-        sys.stderr.write("✖ La galería necesita una terminal interactiva: abrila directo en una consola, no en un pipe, en CI ni bajo un agente.\n")
+    if (not is_terminal(sys.stdout) or not is_terminal(sys.stdin) or os.environ.get("NO_COLOR")
+            or os.environ.get("TERM") == "dumb" or os.environ.get("FORCE_COLOR", "").lower() in ("0", "false")):
+        problem = Feedback("La galería necesita una terminal interactiva con color. Abrila en una consola con color activo.")
+        sys.stderr.write(PLAIN.text(problem) + "\n")
         return EXIT_USAGE
     gallery = Gallery(options)
     # Sin esto, la shell quedaría en la pantalla alternativa y sin cursor.
@@ -448,7 +401,7 @@ def main(argv):
         return gallery.run()
     except Exception:  # noqa: BLE001 — cualquier falla deja la terminal como estaba antes de salir
         gallery.restore_terminal()
-        sys.stderr.write(f"✖ La galería falló: {traceback.format_exc()}\n")
+        sys.stderr.write(PLAIN.text(Feedback(f"La galería falló: {traceback.format_exc()}")) + "\n")
         return EXIT_FAILURE
 
 

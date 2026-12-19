@@ -92,9 +92,10 @@ export function detectColorDepth(stream, env = process.env) {
  * Lo que el kit necesita saber de un stream para dibujar. `width` es el ancho de la terminal (sin TTY, infinito);
  * `layoutWidth`, el de tablas, recuadros y carteles: el de la terminal hasta MAXIMUM_LAYOUT_COLUMNS, o ese tope sin TTY.
  */
-export function outputFor(stream, depth, isAgent = false) {
+export function outputFor(stream, depth, isAgent = false, { theme = THEME } = {}) {
   return {
     stream,
+    theme,
     depth,
     isAgent,
     canAnimate: depth > 1 && Boolean(stream.isTTY),
@@ -107,8 +108,8 @@ export function outputFor(stream, depth, isAgent = false) {
   };
 }
 
-export function createOutput(stream, env = process.env) {
-  return outputFor(stream, detectColorDepth(stream, env), isAgentSession(env));
+export function createOutput(stream, env = process.env, options) {
+  return outputFor(stream, detectColorDepth(stream, env), isAgentSession(env), options);
 }
 
 // --- Ancho visible -------------------------------------------------------------------------------------------------
@@ -280,7 +281,7 @@ function colorCode(color, depth) {
 export function paint(output, colorName, text, { bold = false } = {}) {
   if (output.depth === 1) return text;
   const weight = bold ? '1;' : '';
-  return `${ESCAPE}${weight}${colorCode(THEME.colors[colorName], output.depth)}m${text}${RESET}`;
+  return `${ESCAPE}${weight}${colorCode((output.theme ?? THEME).colors[colorName], output.depth)}m${text}${RESET}`;
 }
 
 export function paintBold(output, text) {
@@ -294,14 +295,14 @@ export function paintGradient(output, text) {
   if (output.depth < 24) return paint(output, 'accent', text, { bold: true });
   const clusters = graphemes(text);
   const painted = clusters.map((cluster, index) => {
-    const rgb = mixRgb(THEME.gradient.from, THEME.gradient.to, index / Math.max(clusters.length - 1, 1));
+    const rgb = mixRgb((output.theme ?? THEME).gradient.from, (output.theme ?? THEME).gradient.to, index / Math.max(clusters.length - 1, 1));
     return `${ESCAPE}1;38;2;${rgb.join(';')}m${cluster}`;
   });
   return `${painted.join('')}${RESET}`;
 }
 
-export function statusLabel(statusName) {
-  const { glyph, word } = THEME.statuses[statusName];
+export function statusLabel(statusName, theme = THEME) {
+  const { glyph, word } = theme.statuses[statusName];
   return `${glyph} ${word}`;
 }
 
@@ -326,21 +327,40 @@ export function fitColumnWidths(naturalWidths, minimumWidths, availableWidth) {
   return widths; // si todavía suman más que availableWidth, la tabla se apila
 }
 
-const longestWord = (text) => Math.max(...text.split(' ').map(visibleWidth));
+/** Lee cada celda una sola vez y conserva sus saltos aun si la tabla acaba apilada. */
+function tableRows(columns, rows) {
+  return rows.map(row => ({
+    row,
+    cells: columns.map(({ read }) => read(row).split(/\r\n?|\n/u)),
+  }));
+}
+
+function wrapCell(lines, width) {
+  return lines.flatMap(line => visibleWidth(line) <= width ? [line] : wrapText(line, width));
+}
 
 /**
- * Cada columna: { title, read(row), colorOf?(row), alignRight? }. Si no entra, primero achica las columnas más
- * anchas y parte sus celdas en varias líneas; recién si ni así entra, apila las filas.
+ * Cada columna admite { title, read(row), colorOf?(row), alignRight? }. El ancho natural corresponde a
+ * la línea más ancha. Si la palabra más larga de cada columna impide el ajuste, se apilan las filas.
  */
 export function renderTable(output, columns, rows) {
-  const naturalWidths = columns.map(({ title, read }) => Math.max(visibleWidth(title), ...rows.map((row) => visibleWidth(read(row)))));
-  const minimumWidths = columns.map(({ title, read }) => Math.max(visibleWidth(title), ...rows.map((row) => longestWord(read(row)))));
+  const records = tableRows(columns, rows);
+  const naturalWidths = columns.map(({ title }) => visibleWidth(title));
+  const minimumWidths = [...naturalWidths];
+  for (const { cells } of records) {
+    cells.forEach((lines, index) => {
+      for (const line of lines) {
+        naturalWidths[index] = Math.max(naturalWidths[index], visibleWidth(line));
+        for (const word of line.split(' ')) minimumWidths[index] = Math.max(minimumWidths[index], visibleWidth(word));
+      }
+    });
+  }
   const gapsWidth = COLUMN_GAP * (columns.length - 1);
   const fitted = fitColumnWidths(naturalWidths, minimumWidths, output.layoutWidth - gapsWidth);
   if (fitted.reduce((total, width) => total + width, 0) + gapsWidth > output.layoutWidth) {
-    return renderStackedRows(output, columns, rows);
+    return stackedRecords(output, columns, records);
   }
-  const cellLines = rows.map((row) => columns.map(({ read }, index) => wrapText(read(row), fitted[index])));
+  const cellLines = records.map(({ cells }) => cells.map((lines, index) => wrapCell(lines, fitted[index])));
   // Después de partir, cada columna mide lo que ocupa su línea más ancha, sin espacio de sobra.
   const columnWidths = columns.map(({ title }, index) =>
     Math.max(visibleWidth(title), ...cellLines.flatMap((lines) => lines[index].map(visibleWidth))),
@@ -349,7 +369,7 @@ export function renderTable(output, columns, rows) {
   const header = columns
     .map(({ title, alignRight }, index) => paintBold(output, padVisible(title, columnWidths[index], { alignRight })))
     .join(gap);
-  const body = rows.flatMap((row, rowIndex) => {
+  const body = records.flatMap(({ row }, rowIndex) => {
     const lineCount = Math.max(...cellLines[rowIndex].map((lines) => lines.length));
     return Array.from({ length: lineCount }, (_, lineIndex) =>
       columns
@@ -366,17 +386,21 @@ export function renderTable(output, columns, rows) {
 
 /** Cada fila es un bloque (el nombre y, debajo, un campo por línea) y una línea divisoria la separa de la siguiente. */
 export function renderStackedRows(output, columns, rows) {
-  const [titleColumn, ...detailColumns] = columns;
+  return stackedRecords(output, columns, tableRows(columns, rows));
+}
+
+function stackedRecords(output, columns, records) {
+  const detailColumns = columns.slice(1);
   const divider = paint(output, 'muted', STACKED_ROW_DIVIDER.repeat(output.layoutWidth));
-  return rows
-    .map((row) =>
+  return records
+    .map(({ row, cells }) =>
       [
-        ...wrapText(titleColumn.read(row), output.layoutWidth).map((line) => paintBold(output, line)),
-        // El campo se parte dos columnas más angosto y cada línea lleva la sangría: wrapText no conserva espacios al inicio.
-        // Un dato que no entra ni partido (una URL, un ID) va sin sangría, para no pasarse del ancho y partirse.
-        ...detailColumns.flatMap(({ title, read, colorOf }) => {
+        ...wrapCell(cells[0], output.layoutWidth).map(line => paintBold(output, line)),
+        ...detailColumns.flatMap(({ title, colorOf }, index) => {
           const fieldWidth = Math.max(output.layoutWidth - STACKED_FIELD_INDENT.length, 1);
-          return wrapText(`${title}: ${read(row)}`, fieldWidth).map((line) => {
+          const [first, ...rest] = cells[index + 1];
+          // La etiqueta pertenece a la primera línea. Una URL demasiado larga se conserva sin sangría.
+          return wrapCell([title + ': ' + first, ...rest], fieldWidth).map(line => {
             const indented = visibleWidth(line) > fieldWidth ? line : `${STACKED_FIELD_INDENT}${line}`;
             return colorOf ? paint(output, colorOf(row), indented) : indented;
           });
@@ -431,7 +455,7 @@ export function renderDangerBanner(output, environmentName, subtitle) {
   if (art && visibleWidth(art[0]) <= innerWidth) rows.push(...art, ''); // más angosta que el arte: sin letras grandes
   rows.push(...wrapText(`${optionLabel(output, '🚨', name)} · ${subtitle}`, innerWidth), '');
   const centered = rows.map((row) => padVisible(' '.repeat(Math.max(Math.floor((innerWidth - visibleWidth(row)) / 2), 0)) + row, innerWidth));
-  if (output.depth > 1) return centered.map((row) => `${ESCAPE}${THEME.danger}m  ${row}  ${RESET}`);
+  if (output.depth > 1) return centered.map((row) => `${ESCAPE}${(output.theme ?? THEME).danger}m  ${row}  ${RESET}`);
   return centered.map((row) => `│ ${row} │`);
 }
 
@@ -459,13 +483,13 @@ export function wordmarkRows(name) {
 /** Degradé en diagonal; con `bandCenter`, la franja del brillo aclara las celdas cercanas a esa diagonal. */
 export function paintWordmark(output, rows, bandCenter = null) {
   if (output.depth < 24) return rows.map((row) => paint(output, 'accent', row, { bold: true }));
-  const { highlight, bandColumns } = THEME.shimmer;
+  const { highlight, bandColumns } = (output.theme ?? THEME).shimmer;
   const lastDiagonal = Math.max([...rows[0]].length - 1 + 2 * (rows.length - 1), 1);
   return rows.map((row, rowIndex) => {
     const cells = [...row].map((cell, column) => {
       if (cell === ' ') return cell;
       const diagonal = column + 2 * rowIndex; // la fila de abajo va corrida: el degradé y el brillo caen en diagonal
-      const base = mixRgb(THEME.gradient.from, THEME.gradient.to, diagonal / lastDiagonal);
+      const base = mixRgb((output.theme ?? THEME).gradient.from, (output.theme ?? THEME).gradient.to, diagonal / lastDiagonal);
       const closeness = bandCenter === null ? 0 : Math.max(0, 1 - Math.abs(diagonal - bandCenter) / bandColumns);
       return `${ESCAPE}38;2;${mixRgb(base, highlight, closeness ** 2).join(';')}m${cell}`;
     });
@@ -501,7 +525,7 @@ export function renderLauncher(output, { name, version, description }) {
 
 /** Los cuadros de un ciclo del brillo: un barrido en diagonal y un descanso en el degradé. */
 export function shimmerCycle(output, rows) {
-  const { bandColumns, stepColumns, restFrames } = THEME.shimmer;
+  const { bandColumns, stepColumns, restFrames } = (output.theme ?? THEME).shimmer;
   const lastDiagonal = [...rows[0]].length - 1 + 2 * (rows.length - 1);
   const frames = [];
   for (let bandCenter = -bandColumns; bandCenter <= lastDiagonal + bandColumns; bandCenter += stepColumns) {
@@ -536,7 +560,7 @@ export async function withLauncherShimmer(output, launcher, work) {
     if (!fitsOnScreen()) return;
     draw(frames[frameIndex % frames.length]);
     frameIndex += 1;
-  }, THEME.shimmer.frameMs);
+  }, (output.theme ?? THEME).shimmer.frameMs);
   try {
     return await work;
   } finally {
@@ -553,6 +577,29 @@ export function formatElapsed(elapsedMs) {
   return `${String(Math.floor(totalSeconds / 60)).padStart(2, '0')}:${String(totalSeconds % 60).padStart(2, '0')}`;
 }
 
+/** Estado declarativo de un paso del kit. También se puede ubicar en un árbol de TerminalUI. */
+export function Task(label, { state = 'pending', elapsed = '', frame, note = '', ...props } = {}) {
+  return { kind: 'task', content: label, props: { ...props, state, elapsed, frame, note } };
+}
+
+/** Dibujo puro. No lee el reloj, no escribe al stream y no altera el estado de la tarea. */
+export function renderTask(output, task, { indent = 0 } = {}) {
+  const { content: label, props: { state, elapsed, frame, note } } = task;
+  const theme = output.theme ?? THEME;
+  if (state === 'note') return ' '.repeat(indent) + label;
+  if (state === 'done' || state === 'error') {
+    if (output.isAgent) return label + (state === 'done' ? '… ok' : '… error');
+    const mark = paint(output, state, theme.statuses[state].glyph);
+    const time = elapsed ? ' ' + paint(output, 'muted', '· ' + elapsed) : '';
+    return ' '.repeat(indent) + mark + ' ' + label + time;
+  }
+  if (frame == null) return '... ' + label + (elapsed ? ' (' + elapsed + ')' : '');
+  const frames = Array.from(theme.spinnerFrames);
+  const mark = paint(output, 'accent', frames[((frame % frames.length) + frames.length) % frames.length]);
+  const text = truncateVisible(label + (elapsed ? ' ' + elapsed : '') + (note ? ' · ' + note : ''), output.width - 3);
+  return mark + ' ' + text;
+}
+
 /**
  * Spinner Braille con el tiempo transcurrido. Sin animación, una línea al arrancar y otra cada heartbeatIntervalMs.
  * `setNote` agrega un estado («reintentando, 2/3»); sin animación, una línea solo cuando cambia. `stop` es idempotente:
@@ -564,12 +611,13 @@ export function startSpinner(output, label, { now = Date.now } = {}) {
   let note = '';
   let stopped = false;
   if (!output.canAnimate) {
-    output.stream.write(`... ${label}\n`);
-    const heartbeat = setInterval(() => output.stream.write(`... ${label} (${elapsedText()})\n`), THEME.heartbeatIntervalMs);
+    output.stream.write(renderTask(output, Task(label)) + '\n');
+    const heartbeat = setInterval(() =>
+      output.stream.write(renderTask(output, Task(label, { elapsed: elapsedText() })) + '\n'), (output.theme ?? THEME).heartbeatIntervalMs);
     return {
       elapsedText,
       setNote(text) {
-        if (text !== note && text) output.stream.write(`    ${text}\n`);
+        if (text !== note && text) output.stream.write(renderTask(output, Task(text, { state: 'note' }), { indent: 4 }) + '\n');
         note = text;
       },
       stop() {
@@ -580,14 +628,13 @@ export function startSpinner(output, label, { now = Date.now } = {}) {
   }
   let frameIndex = 0;
   const drawFrame = () => {
-    const frame = THEME.spinnerFrames[frameIndex % THEME.spinnerFrames.length];
+    const task = Task(label, { frame: frameIndex, elapsed: elapsedText(), note });
     frameIndex += 1;
-    const text = truncateVisible(`${label} ${elapsedText()}${note ? ` · ${note}` : ''}`, output.width - 3);
-    output.stream.write(`${CLEAR_LINE}${paint(output, 'accent', frame)} ${text}`);
+    output.stream.write(CLEAR_LINE + renderTask(output, task));
   };
   output.stream.write(HIDE_CURSOR);
   drawFrame();
-  const timer = setInterval(drawFrame, THEME.spinnerIntervalMs);
+  const timer = setInterval(drawFrame, (output.theme ?? THEME).spinnerIntervalMs);
   return {
     elapsedText,
     setNote(text) {
@@ -616,13 +663,12 @@ export async function runStep(output, label, work, { now = Date.now } = {}) {
     result = await work(spinner);
   } catch (workError) {
     spinner.stop();
-    output.stream.write(output.isAgent ? `${label}… error\n` : `  ${paint(output, 'error', THEME.statuses.error.glyph)} ${label}\n`);
+    output.stream.write(renderTask(output, Task(label, { state: 'error' }), { indent: 2 }) + '\n');
     throw workError;
   }
   spinner.stop();
-  output.stream.write(output.isAgent
-    ? `${label}… ok\n`
-    : `  ${paint(output, 'done', THEME.statuses.done.glyph)} ${label} ${paint(output, 'muted', `· ${spinner.elapsedText()}`)}\n`);
+  const done = Task(label, { state: 'done', elapsed: output.isAgent ? '' : spinner.elapsedText() });
+  output.stream.write(renderTask(output, done, { indent: 2 }) + '\n');
   return result;
 }
 

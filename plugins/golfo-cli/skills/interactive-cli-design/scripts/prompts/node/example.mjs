@@ -11,7 +11,9 @@
  */
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { createPromptSession, DEFAULT_THEME, PromptUnavailableError } from './index.mjs';
+import { EquivalentCommand, Flag, Help } from './terminal-controls.mjs';
+import { Counter, createTerminalUI, Detail, Notice, Paragraph, Progress, promptUI, Stack, Step, StepDetails, Text } from './terminal-ui.mjs';
+import { createPainter, createPromptSession, DEFAULT_THEME, detectColorDepth, PromptUnavailableError } from './index.mjs';
 
 const TOOL_NAME = 'prompts-demo';
 const VERSION = '1.0.0';
@@ -19,9 +21,9 @@ const EXIT_OK = 0;
 const EXIT_FAILED = 1;
 const EXIT_USAGE = 2;
 const STEP_MS = Number(process.env.PROMPTS_DEMO_STEP_MS ?? 1200);
-const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+const REPLACE_LINE = '\r\x1b[2K';
+const TOTAL_STEPS = 3;
 const SPINNER_INTERVAL_MS = 90;
-const COMMAND_INDENT = '  ';
 const TAG_PATTERN = /^[a-z0-9][a-z0-9._-]*$/i;
 const PRODUCTION_CONFIRMATION = 'PROD!';
 const ENVIRONMENTS = [
@@ -56,28 +58,37 @@ const validateTag = (value) => (TAG_PATTERN.test(value) ? undefined : 'La etique
 const validateMessage = (value) => (value.trim() ? undefined : 'Escribí al menos una palabra.');
 const validateToken = (value) => (value.length >= 4 ? undefined : 'El token tiene al menos 4 caracteres.');
 
-const HELP = `${TOOL_NAME} ${VERSION} · publica servicios (ejemplo de los prompts de interactive-cli-design)
+const OPTIONS = {
+  environment: { argument: 'entorno', description: 'desarrollo, staging o produccion' },
+  services: { argument: 'a,b', description: 'servicios a publicar, separados por coma (al menos uno)' },
+  tag: { argument: 'etiqueta', description: 'latest, stable, beta u otra' },
+  message: { argument: 'texto', description: 'mensaje del release' },
+  'token-file': { argument: 'ruta', description: 'archivo con el token de despliegue' },
+  confirm: { argument: 'servicio', description: 'en producción, el primer servicio para confirmar sin preguntar' },
+  yes: { short: 'y', description: 'publica sin la confirmación final' },
+  'no-input': { description: 'nunca pregunta. Sale con código 2 si falta algo' },
+  help: { short: 'h', description: 'muestra esta ayuda' },
+  version: { description: 'muestra la versión' },
+};
 
-Uso: node example.mjs [opciones]
-
-Opciones:
-  --environment <entorno>  desarrollo, staging o produccion
-  --services <a,b>         servicios a publicar (al menos uno)
-  --tag <etiqueta>         latest, stable, beta u otra
-  --message <texto>        mensaje del release
-  --token-file <ruta>      archivo con el token de despliegue
-  --confirm <servicio>     en produccion, el primer servicio, para confirmar sin preguntar
-  -y, --yes                publica sin la confirmación final
-  --no-input               nunca pregunta: falla con exit 2 si falta algo
-  -h, --help               muestra esta ayuda
-  --version                muestra la versión
-
-Sin flags pregunta todo; F2 cambia el acento en cualquier momento.
-Salida: 0 bien, 1 falló o se canceló en la confirmación, 2 uso incorrecto o faltan datos, 130 Ctrl+C.
-`;
+function help() {
+  const ui = promptUI(createPainter(detectColorDepth(process.stdout, { toolName: TOOL_NAME })));
+  const options = Object.entries(OPTIONS).map(([name, { short, argument, description }]) =>
+    [Flag(name, { short, argument }), description]);
+  const heading = Stack([Text(TOOL_NAME + ' ' + VERSION, { tone: 'strong' }),
+    Paragraph('Publica servicios (ejemplo de los prompts de interactive-cli-design).')]);
+  const footer = Stack([Paragraph('Sin flags pregunta todo. F2 cambia el acento en cualquier momento.'),
+    Paragraph('Salida: 0 bien, 1 falló o se canceló, 2 uso incorrecto o faltan datos, 130 Ctrl+C.')], { margin: { top: 1 } });
+  const usage = Help('node example.mjs [opciones]', options, {
+    intro: Text('Opciones:', { tone: 'strong', margin: { top: 1 } }), footer, indent: 2,
+  });
+  return ui.text(Stack([heading, usage], { gap: 1 }), Math.min(80, Math.max(3, process.stdout.columns || 80)));
+}
 
 function fail(message, code = EXIT_USAGE) {
-  process.stderr.write(`✗ error: ${message}\n  Corré node example.mjs --help\n`);
+  const report = Stack([Notice('error: ' + message, { mark: '✗' }),
+    Text('Corré node example.mjs --help', { margin: { left: 2 } })]);
+  process.stderr.write(createTerminalUI().text(report, 80) + '\n');
   process.exit(code);
 }
 
@@ -86,18 +97,8 @@ function parseFlags(argv) {
   try {
     parsed = parseArgs({
       args: argv,
-      options: {
-        environment: { type: 'string' },
-        services: { type: 'string' },
-        tag: { type: 'string' },
-        message: { type: 'string' },
-        'token-file': { type: 'string' },
-        confirm: { type: 'string' },
-        yes: { type: 'boolean', short: 'y' },
-        'no-input': { type: 'boolean' },
-        help: { type: 'boolean', short: 'h' },
-        version: { type: 'boolean' },
-      },
+      options: Object.fromEntries(Object.entries(OPTIONS).map(([name, { short, argument }]) =>
+        [name, { ...(short ? { short } : {}), type: argument ? 'string' : 'boolean' }])),
     });
   } catch (parseError) {
     fail(parseError.message);
@@ -129,40 +130,44 @@ function equivalentCommand(values) {
   const parts = ['node example.mjs', `--environment ${values.environment}`, `--services ${values.services.join(',')}`, `--tag ${quote(values.tag)}`, `--message ${quote(values.message)}`, '--token-file <ruta>'];
   if (values.environment === 'produccion') parts.push(`--confirm ${values.services[0]}`);
   parts.push('--yes');
-  const oneLine = parts.join(' ');
-  // Si no entra, se parte entre argumentos con ` \` (POSIX), nunca a mitad de un valor.
-  const fits = oneLine.length + COMMAND_INDENT.length < (process.stderr.columns ?? Infinity);
-  return fits || process.platform === 'win32' ? oneLine : parts.join(` \\\n${COMMAND_INDENT}  `);
+  return EquivalentCommand(parts, {
+    nerdFont: Boolean(process.stderr.isTTY) && process.env.NERD_FONT !== '0',
+    multiline: process.platform !== 'win32' && Boolean(process.stderr.isTTY), indent: 2, margin: { top: 1 },
+  });
 }
 
-async function runStep(session, counter, title, details) {
-  const painter = () => session.painter;
+async function runStep(session, index, title, details, { before = 0, after = 0 } = {}) {
   const startedAt = Date.now();
-  const elapsed = () => `${((Date.now() - startedAt) / 1000).toFixed(1)}s`;
+  const draw = component => {
+    const ui = session.mode === 'rich' ? promptUI(session.painter) : createTerminalUI();
+    return ui.text(component, Math.max(5, session.columns - 1));
+  };
+  const elapsed = () => ((Date.now() - startedAt) / 1000).toFixed(1) + 's';
   if (session.mode !== 'rich') {
-    process.stderr.write(`${counter} ${title}\n`);
-    await new Promise((resolve) => setTimeout(resolve, STEP_MS));
-    process.stderr.write(`  + hecho · ${elapsed()}\n`);
+    process.stderr.write(draw(Progress(title, { counter: Counter(index, TOTAL_STEPS, { brackets: true }) })) + '\n');
+    await new Promise(resolve => setTimeout(resolve, STEP_MS));
+    process.stderr.write(draw(Detail([Notice('hecho', { mark: '+' }), Text(elapsed())], { margin: { left: 2 } })) + '\n');
     return;
   }
   let frame = 0;
   const drawFrame = () => {
-    const spinner = painter().accent(SPINNER_FRAMES[frame % SPINNER_FRAMES.length]);
-    process.stderr.write(`\r\x1b[2K${spinner} ${painter().accent(counter, { bold: true })} ${title} ${painter().muted(elapsed())}`);
+    const spinning = Step(index, TOTAL_STEPS, title, { frame, elapsed: elapsed(), clip: true, margin: { top: frame ? 0 : before } });
+    process.stderr.write(REPLACE_LINE + draw(spinning));
     frame += 1;
   };
   drawFrame();
   const timer = setInterval(drawFrame, SPINNER_INTERVAL_MS);
-  await new Promise((resolve) => setTimeout(resolve, STEP_MS));
+  await new Promise(resolve => setTimeout(resolve, STEP_MS));
   clearInterval(timer);
-  process.stderr.write(`\r\x1b[2K${painter().paint('done', '✓')} ${painter().accent(counter, { bold: true })} ${title} ${painter().muted(elapsed())}\n`);
-  for (const detail of details) process.stderr.write(`    ${painter().muted('│')} ${detail}\n`);
+  const result = Stack([Step(index, TOTAL_STEPS, title, { mark: '✓', elapsed: elapsed() }),
+    StepDetails(details, { margin: { left: 4 } })], { margin: { bottom: after } });
+  process.stderr.write(REPLACE_LINE + draw(result) + '\n');
 }
 
 async function main() {
   const flags = parseFlags(process.argv.slice(2));
-  if (flags.help) return void process.stdout.write(HELP);
-  if (flags.version) return void process.stdout.write(`${VERSION}\n`);
+  if (flags.help) return void process.stdout.write(help() + '\n');
+  if (flags.version) return void process.stdout.write(createTerminalUI().text(Text(VERSION)) + '\n');
 
   let accentIndex = 0;
   const themeWithAccent = (index) => ({ ...DEFAULT_THEME, colors: { ...DEFAULT_THEME.colors, accent: ACCENTS[index].color } });
@@ -195,9 +200,7 @@ async function main() {
   }
 
   try {
-    const counter = (index) => `[${index}/3]`;
-    await runStep(session, counter(1), 'Leer manifiestos', ['apps/web/package.json', 'apps/api/package.json']);
-    if (session.mode === 'rich') process.stderr.write('\n');
+    await runStep(session, 1, 'Leer manifiestos', ['apps/web/package.json', 'apps/api/package.json'], { after: 1 });
     let asked = false;
     const ask = async (prompt) => {
       asked = true;
@@ -224,17 +227,20 @@ async function main() {
       const accepted = await ask(() => session.confirm({ message: `¿Publico ${services.length} servicios en ${environmentLabel} con la etiqueta ${tag}?`, defaultValue: environment !== 'produccion', flag: '--yes' }));
       if (!accepted) {
         session.close();
-        process.stderr.write('↷ Cancelado antes de publicar: no se cambió nada.\n');
+        const notice = Notice('Cancelado antes de publicar: no se cambió nada.', { mark: '↷' });
+        process.stderr.write(promptUI(session.painter).text(notice, session.columns) + '\n');
         process.exit(EXIT_FAILED);
       }
     }
 
-    if (session.mode === 'rich') process.stderr.write('\n');
-    await runStep(session, counter(2), 'Subir imágenes', services.map((service) => `registry.local/${service}:${tag}`));
-    await runStep(session, counter(3), 'Publicar servicios', services.map((service) => `${service} → réplicas sanas`));
+    await runStep(session, 2, 'Subir imágenes', services.map((service) => `registry.local/${service}:${tag}`), { before: 1 });
+    await runStep(session, 3, 'Publicar servicios', services.map((service) => `${service} → réplicas sanas`));
     session.close();
 
-    if (asked) process.stderr.write(`\n$ Para repetirlo sin preguntas:\n${COMMAND_INDENT}${equivalentCommand({ environment, services, tag, message })}\n`);
+    if (asked) {
+      const repeat = equivalentCommand({ environment, services, tag, message });
+      process.stderr.write(createTerminalUI().text(repeat, Math.max(5, session.columns)) + '\n');
+    }
     process.stdout.write(`environment=${environment} services=${services.join(',')} tag=${tag} accent=${ACCENTS[accentIndex].name}\n`);
   } catch (caughtError) {
     session.close();

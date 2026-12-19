@@ -54,6 +54,15 @@ def confirmation_choice(prompt):
     return None
 
 
+def confirmation_legend(text, focused):
+    """Las teclas directas tienen su respuesta y Enter solo puede acompañar la que tiene foco."""
+    if not focused:
+        return False
+    labels = re.findall(r"\b([sn])(?: */ *Enter)? +(sí|no)\b", text)
+    return ({("s", "sí"), ("n", "no")} <= set(labels)
+            and set(re.findall(r"\bEnter +(sí|no)\b", text)) == {focused})
+
+
 def inspect_control(report, process, options, settle):
     """Las rutas que confirman se ejecutan solo contra simulaciones elegidas por el llamador."""
     profile = options.profile
@@ -153,8 +162,7 @@ def inspect_control(report, process, options, settle):
             return confirmation_choice(snapshot(process).viewport().rpartition(options.at)[2])
 
         answer = selected()
-        report.check("VIS030", answer and re.search(r"\bs +sí\b", text) and re.search(r"\bn +no\b", text)
-                     and re.search(r"\bEnter +" + answer + r"\b", text), profile)
+        report.check("VIS030", confirmation_legend(text, answer), profile)
         error = send("x")
         report.check("CLI029", answer and selected() == answer and "Respondé s o n" in error, profile)
     elif profile in ("phrase", "production"):

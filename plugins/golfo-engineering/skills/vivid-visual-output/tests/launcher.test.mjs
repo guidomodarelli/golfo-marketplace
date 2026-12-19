@@ -496,16 +496,27 @@ describe('instalador del lanzador', () => {
         ? [process.execPath, '--input-type=module', '-e', `
           import { createLauncher } from './pinned-header.mjs';
           import { createKeyboard } from './keyboard.mjs';
-          const header = createLauncher({keyboard:createKeyboard({onInterrupt:()=>{}}), name:'demo', version:'1', description:'Prueba'});
-          header.live(['espera']); header.print('ok\\n'); header.unpin();`]
+          import { createLiveSession } from './live-session.mjs';
+          import { createTerminalUI, Step } from './terminal-ui.mjs';
+          const keyboard = createKeyboard({ onInterrupt() {} });
+          const header = createLauncher({ keyboard, name: 'demo', version: '1', description: 'Prueba' });
+          const session = createLiveSession({ header, keyboard, ui: createTerminalUI(), columns: () => 55 });
+          session.live(Step(1, 2, 'espera', { frame: 0 }));
+          session.print(Step(1, 2, 'Listo', { plain: true }));
+          header.unpin();`]
         : [python, '-c', `from pinned_header import create_launcher
 from keyboard import create_keyboard
-header = create_launcher(create_keyboard(on_interrupt=lambda: None), 'demo', '1', 'Prueba')
-header.live(['espera']); header.print('ok\\n')
+from live_session import LiveSession
+from terminal_ui import Step, TerminalUI
+keyboard = create_keyboard(on_interrupt=lambda: None)
+header = create_launcher(keyboard, 'demo', '1', 'Prueba')
+session = LiveSession(header, keyboard, TerminalUI(), lambda: 55)
+session.live(Step(1, 2, 'espera', frame=0))
+session.print(Step(1, 2, 'Listo', plain=True))
 header.unpin()`];
       const result = spawnSync(example[0], example.slice(1), { cwd: directory, encoding: 'utf8' });
       assert.equal(result.status, 0, result.stderr);
-      assert.equal(result.stdout.trim(), 'ok');
+      assert.equal(result.stdout.trim(), '[1/2] Listo… ok');
       const catalog = join(directory, 'omarchy.json');
       writeFileSync(catalog, 'personalizado');
       const conflict = install();

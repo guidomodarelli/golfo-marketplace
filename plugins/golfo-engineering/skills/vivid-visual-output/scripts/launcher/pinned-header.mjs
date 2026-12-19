@@ -11,11 +11,13 @@
  * Cuándo usarlo y qué no hacer: references/launcher.md («Encabezado fijo y Ctrl+E»).
  */
 
-import { createTerminalUI, keycap, Row, Shortcut, Stack, Text } from './terminal-ui.mjs';
+import { headerCanvas, LARGEST_SIZE } from './header-canvas.mjs';
+import { Metadata } from './terminal-ui.mjs';
+import { ChoiceNotice, FixedHeader, HeaderControls, launcherUI, SaveWarning } from './launcher-ui.mjs';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LAUNCHER_EFFECTS, createCanvas, RESET, createAnimation, fittingCanvas, foreground, physicalRows, visibleWidth } from './effects.mjs';
+import { DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LAUNCHER_EFFECTS, createAnimation, physicalRows, visibleWidth } from './effects.mjs';
 import { createPicker, HEADER_KEYS, modal } from './picker.mjs';
 
 /** Filas que tienen que quedar libres para los pasos; si no, no se fija el encabezado. */
@@ -36,75 +38,6 @@ export function canPinHeader(stream = process.stdout, env = process.env) {
 /** Solo rota mientras el encabezado está visible. El primer tema siempre es el del proyecto. */
 export const ROTATION_MS = 12000;
 const PALETTES = JSON.parse(readFileSync(new URL('./omarchy.json', import.meta.url), 'utf8'));
-const DISPLAY_FONT = JSON.parse(readFileSync(new URL('./display-font.json', import.meta.url), 'utf8'));
-const DISPLAY_SIZES = [
-  { rows: 4, minScale: 1, maxScale: 3 },
-  { rows: 7, minScale: 1.5, maxScale: 6 },
-  { rows: 10, minScale: 3, maxScale: 9 },
-];
-const LARGEST_SIZE = DISPLAY_SIZES.length + 1;
-const DISPLAY_LIMIT = 180;
-const DISPLAY_MARGIN = 2;
-
-/** Unicode intercala los bloques de seis puntos con cuatro caracteres ya existentes. */
-function sextant(bits) {
-  if (!bits) return ' ';
-  if (bits === 21) return '▌';
-  if (bits === 42) return '▐';
-  if (bits === 63) return '█';
-  return String.fromCodePoint(0x1fb00 + bits - 1 - Number(bits > 21) - Number(bits > 42));
-}
-
-/** Mosaico 2×3 por celda. El motor de efectos conserva una máscara y pinta el carácter completo. */
-function mosaicCanvas(name, stream, requestedSize) {
-  const letters = [...name.toLowerCase()].map((letter) => DISPLAY_FONT.mosaic[letter]);
-  if (!letters.length || letters.some((letter) => !letter)) return null;
-  const source = letters[0].map((_, row) => letters.map((letter) => letter[row]).join('00'));
-  const width = Math.min(stream.columns || 80, DISPLAY_LIMIT) - 2 * DISPLAY_MARGIN;
-  for (let size = requestedSize; size > 1; size--) {
-    const { rows } = DISPLAY_SIZES[size - 2];
-    if (rows * 3 > stream.rows || width < rows * letters.length * 0.9) continue;
-    const columns = Math.min(width, Math.ceil(source[0].length * rows / 14));
-    const glyphs = Array.from({ length: rows }, (_, row) => Array.from({ length: columns }, (_, column) => {
-      let bits = 0;
-      for (let i = 0; i < 6; i++) {
-        const y = Math.floor((row * 3 + Math.floor(i / 2) + 0.5) * source.length / (rows * 3));
-        const x = Math.floor((column * 2 + i % 2 + 0.5) * source[0].length / (columns * 2));
-        if (source[y][x] === '1') bits |= 1 << i;
-      }
-      return sextant(bits);
-    }));
-    const pixels = glyphs.flatMap((line) => {
-      const mask = line.map((cell) => cell !== ' ');
-      return [mask, mask];
-    });
-    return { ...createCanvas(pixels, 0, DISPLAY_MARGIN, size), glyphs };
-  }
-  return null;
-}
-
-/** Escala la máscara de 5×7 antes de animarla. Deja al menos dos tercios del alto fuera del dibujo. */
-function headerCanvas(name, effect, stream, requestedSize) {
-  const width = Math.min(stream.columns || 80, DISPLAY_LIMIT) - 2 * DISPLAY_MARGIN;
-  const mosaic = mosaicCanvas(name, stream, requestedSize);
-  if (mosaic) return mosaic;
-  const glyphs = [...name.toLowerCase()].map((letter) => DISPLAY_FONT.compact[letter]);
-  if (!glyphs.length || glyphs.some((glyph) => !glyph)) return null;
-  const units = (glyphs[0][0].length + 1) * glyphs.length - 1;
-  for (let size = requestedSize; size > 1; size--) {
-    const { rows, minScale, maxScale } = DISPLAY_SIZES[size - 2];
-    const pixelWidth = Math.min(maxScale * units, width);
-    if (pixelWidth < minScale * units || rows * 3 > stream.rows) continue;
-    const pixels = Array.from({ length: rows * 2 }, (_, index) => {
-      const source = Math.floor(index * glyphs[0].length / (rows * 2));
-      const bits = glyphs.map((glyph) => glyph[source]).join('0');
-      return Array.from({ length: pixelWidth }, (_, column) => bits[Math.floor(column * units / pixelWidth)] === '1');
-    });
-    return createCanvas(pixels, 0, DISPLAY_MARGIN, size);
-  }
-  return fittingCanvas(name, effect, { terminalColumns: stream.columns, uniformSize: true, compact: true, requestedSize: 1 });
-}
-
 const PALETTE_NAMES = ['proyecto', ...Object.keys(PALETTES)];
 const INITIAL_PALETTE = PALETTE_NAMES.indexOf('tokyo-night');
 
@@ -114,7 +47,6 @@ function paletteTheme(name, project) {
   return { ...project, gradient, ember: gradient.slice(-3) };
 }
 
-const NOTICE_MARK = '✦';
 // Cuatro teclas de cuatro celdas, cuatro espacios y «auto 12s».
 const MINIMUM_CONTROL_COLUMNS = 28;
 const SIDE_THRESHOLD = 132;
@@ -124,7 +56,6 @@ const FOUR_COLUMNS = 80;
 const TWO_COLUMNS = 44;
 /** Ancho de la línea de meta cuando el stream no informa columnas. */
 const MAXIMUM_META_COLUMNS = 120;
-const WARNING_COLOR = [240, 190, 90];
 /**
  * Mientras se arrastra el borde, el encabezado se redibuja entero cada RESIZE_REDRAW_MS como mucho (la terminal ya
  * partió o unió las filas viejas y lo que quedó hay que reemplazarlo enseguida), y una vez más cuando el tamaño queda
@@ -247,11 +178,7 @@ export function createPinnedHeader({
   // Reemplaza a Math.random en los efectos con partículas: con createSeededRandom los cuadros se repiten (test de paridad).
   random = Math.random,
 }) {
-  const paint = (rgb, text, { bold = false } = {}) => `${bold ? `${ESCAPE}1m` : ''}${foreground(rgb)}${text}${RESET}`;
-  const muted = (text) => paint(theme.muted, text);
-  const accent = (text) => paint(theme.accent, text, { bold: true });
-  const chip = key => keycap(key, foreground(theme.highlight));
-
+  const ui = launcherUI(theme, { measure: visibleWidth });
   const saved = preferences(configFile, onWarning);
   if (saved.effect !== undefined && !effects.includes(saved.effect)) onWarning(`Efecto no disponible en ${configFile}: ${saved.effect}`);
   const initialEffect = effect ?? (effects.includes(saved.effect) ? saved.effect : projectEffect);
@@ -263,46 +190,21 @@ export function createPinnedHeader({
     alternate: false, printedLines: 0, linesBeforeAlternate: 0,
   };
 
-  /** La leyenda cambia sin mover las filas reservadas al texto ni a la pregunta. */
-  function controls(columns) {
-    const values = [state.effectName, PALETTE_NAMES[state.palette]];
-    const detailed = columns >= FOUR_COLUMNS && columns < SIDE_THRESHOLD;
-    const cells = HEADER_KEYS.map(([key, label], index) =>
-      Shortcut(key, label + (detailed ? ' · ' + values[index] : '')));
-    if (detailed) cells.push(Text(state.automatic ? 'auto' : 'manual', { tone: 'accent' }));
-    const ui = createTerminalUI({ measure: visibleWidth, key: chip, muted, accent });
-    return ui.render(columns < TWO_COLUMNS ? Stack(cells) : Row(cells, { gap: 3 }), columns);
-  }
-
   function metadata(columns) {
-    const prefix = `v${version} · `;
-    const width = columns - visibleWidth(prefix);
-    if (width < 1 || columns < MINIMUM_CONTROL_COLUMNS) return [];
-    const lines = [];
-    let rest = [...description.trim().replace(/\s+/gu, ' ')];
-    do {
-      const space = rest.length > width ? rest.slice(0, width + 1).lastIndexOf(' ') : -1;
-      const part = rest.splice(0, space > 0 ? space : width).join('');
-      if (rest[0] === ' ') rest.shift();
-      const indent = lines.length ? ' '.repeat(visibleWidth(prefix)) : `${accent(`v${version}`)} ${muted('·')} `;
-      lines.push(indent + muted(part));
-    } while (rest.length);
-    return lines;
+    return columns < MINIMUM_CONTROL_COLUMNS ? [] : ui.render(Metadata(version, description), columns);
   }
 
   function headerLines(frame) {
     const columns = stream.columns ?? MAXIMUM_META_COLUMNS;
-    const active = state.notice && now() < state.notice.until;
-    const notice = active ? [state.notice.text, state.notice.short].find((line) => visibleWidth(line) <= columns) ?? '' : '';
-    const legend = controls(columns);
-    const lines = [...frame];
-    if (columns >= SIDE_THRESHOLD) {
-      for (const [row, text] of legend.entries()) {
-        const left = lines[row] ?? '';
-        lines[row] = left + ' '.repeat(Math.max(0, state.legendColumn - visibleWidth(left))) + text;
-      }
-    } else lines.push('', ...legend);
-    return ['', ...lines, notice, ...state.metadata, ''].map((line) => line.replace(/ +$/, ''));
+    const detailed = columns >= FOUR_COLUMNS && columns < SIDE_THRESHOLD;
+    const mode = state.automatic ? 'auto' : 'manual';
+    const controls = HeaderControls(HEADER_KEYS, [state.effectName, PALETTE_NAMES[state.palette]],
+      { mode: detailed ? mode : null, vertical: columns < TWO_COLUMNS, gap: 3 });
+    const notice = state.notice && now() < state.notice.until ? state.notice.component : null;
+    const header = FixedHeader(frame, controls, state.metadata, {
+      notice, side: columns >= SIDE_THRESHOLD ? state.legendColumn : null, gap: 1, margin: { top: 1, bottom: 1 },
+    });
+    return ui.render(header, columns);
   }
 
   // Sobrescribir primero evita un destello incluso si la terminal ignora DEC 2026.
@@ -389,17 +291,14 @@ export function createPinnedHeader({
     const mode = state.automatic ? 'auto' : 'manual';
     const palette = PALETTE_NAMES[state.palette];
     const label = kind === 'effect' ? state.effectName : kind === 'palette' ? palette : mode;
-    const title = `${paint(theme.highlight, NOTICE_MARK)} ${accent(label)}`;
     const until = now() + SWITCH_NOTICE_MS;
     try {
       const writable = configFile && env.GOLFO_LAUNCHER_READ_ONLY !== '1';
       if (writable) saveEffect(configFile, state.effectName, { palette, mode });
-      const description = kind === 'effect' ? `· ${EFFECTS[state.effectName].description}` : '';
-      const detail = description + (writable ? ' · guardado' : '');
-      state.notice = { text: `${title} ${muted(detail)}`, short: title, until };
+      const description = kind === 'effect' ? EFFECTS[state.effectName].description : '';
+      state.notice = { component: ChoiceNotice(label, { description, saved: writable }), until };
     } catch (writeError) {
-      const warning = `⚠ no pude guardar la elección (${writeError.code ?? writeError.message})`;
-      state.notice = { text: paint(WARNING_COLOR, warning), short: paint(WARNING_COLOR, '⚠ sin guardar'), until };
+      state.notice = { component: SaveWarning(writeError.code ?? writeError.message), until };
     }
   }
 
@@ -480,7 +379,7 @@ export function createPinnedHeader({
   function overlay() {
     if (!picker || !state.pinned) return '';
     const box = modal(picker.menu, stream.columns ?? MAXIMUM_META_COLUMNS, stream.rows, state.rows,
-      { chip, muted, accent, visibleWidth, moveTo: SEQUENCES.moveTo });
+      { chip: ui.key, muted: ui.muted, accent: ui.strong, visibleWidth, moveTo: SEQUENCES.moveTo });
     return SEQUENCES.saveCursor + box + SEQUENCES.restoreCursor;
   }
 

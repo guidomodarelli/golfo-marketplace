@@ -14,17 +14,21 @@ import copy
 import os
 import re
 import sys
+import shutil
 import time
 
-from cli_prompts import DEFAULT_THEME, Choice, Other, PromptSession, PromptUnavailableError, Shortcut
+from cli_prompts.terminal_controls import EquivalentCommand, Flag, Help
+from cli_prompts.terminal_ui import (Counter, Detail, Notice, Paragraph, Progress, Stack, Step, StepDetails,
+                                     TerminalUI, Text, prompt_ui)
+from cli_prompts import DEFAULT_THEME, Choice, Other, Painter, PromptSession, PromptUnavailableError, Shortcut, detect_color_depth
 
 TOOL_NAME = "prompts-demo"
 VERSION = "1.0.0"
 EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
 STEP_SECONDS = int(os.environ.get("PROMPTS_DEMO_STEP_MS", "1200")) / 1000
-SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+REPLACE_LINE = "\r\x1b[2K"
+TOTAL_STEPS = 3
 SPINNER_INTERVAL_SECONDS = 0.09
-COMMAND_INDENT = "  "
 TAG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]*$", re.IGNORECASE)
 PRODUCTION_CONFIRMATION = "PROD!"
 ENVIRONMENTS = [
@@ -70,26 +74,51 @@ def validate_token(value):
 
 
 def fail(message, code=EXIT_USAGE):
-    sys.stderr.write(f"✗ error: {message}\n  Corré python example.py --help\n")
+    report = Stack(Notice(f"error: {message}", mark="✗"), Text("Corré python example.py --help", margin={"left": 2}))
+    sys.stderr.write(TerminalUI().text(report, 80) + "\n")
     sys.exit(code)
 
 
+OPTIONS = [
+    ("environment", "entorno", "desarrollo, staging o produccion", None),
+    ("services", "a,b", "servicios a publicar, separados por coma (al menos uno)", None),
+    ("tag", "etiqueta", "latest, stable, beta u otra", None),
+    ("message", "texto", "mensaje del release", None),
+    ("token-file", "ruta", "archivo con el token de despliegue", None),
+    ("confirm", "servicio", "en producción, el primer servicio para confirmar sin preguntar", None),
+    ("yes", None, "publica sin la confirmación final", "y"),
+    ("no-input", None, "nunca pregunta. Sale con código 2 si falta algo", None),
+    ("help", None, "muestra esta ayuda", "h"),
+    ("version", None, "muestra la versión", None),
+]
+
+
+class ExampleParser(argparse.ArgumentParser):
+    """El mismo catálogo alimenta el parser y las filas de ayuda."""
+
+    def format_help(self):
+        ui = prompt_ui(Painter(detect_color_depth(sys.stdout, TOOL_NAME)))
+        options = [(Flag(name, argument=argument, short=short), description)
+                   for name, argument, description, short in OPTIONS]
+        heading = Stack(Text(f"{TOOL_NAME} {VERSION}", tone="strong"),
+                        Paragraph("Publica servicios (ejemplo de los prompts de interactive-cli-design)."))
+        footer = Stack(Paragraph("Sin flags pregunta todo. F2 cambia el acento en cualquier momento."),
+                       Paragraph("Salida: 0 bien, 1 falló o se canceló, 2 uso incorrecto o faltan datos, 130 Ctrl+C."), margin={"top": 1})
+        usage = Help("python3 example.py [opciones]", options, indent=2,
+                     intro=Text("Opciones:", tone="strong", margin={"top": 1}), footer=footer)
+        return ui.text(Stack(heading, usage, gap=1), min(80, max(3, shutil.get_terminal_size().columns))) + "\n"
+
+
 def parse_flags(argv):
-    parser = argparse.ArgumentParser(
-        prog="example.py", allow_abbrev=False,
-        description="Publica servicios (ejemplo de los prompts de interactive-cli-design).",
-        epilog="Sin flags pregunta todo; F2 cambia el acento. Salida: 0 bien, 1 falló o se canceló, "
-               "2 uso incorrecto o faltan datos, 130 Ctrl+C.",
-    )
-    parser.add_argument("--environment", help="desarrollo, staging o produccion")
-    parser.add_argument("--services", help="servicios a publicar, separados por coma (al menos uno)")
-    parser.add_argument("--tag", help="latest, stable, beta u otra")
-    parser.add_argument("--message", help="mensaje del release")
-    parser.add_argument("--token-file", help="archivo con el token de despliegue")
-    parser.add_argument("--confirm", help="en produccion, el primer servicio, para confirmar sin preguntar")
-    parser.add_argument("-y", "--yes", action="store_true", help="publica sin la confirmación final")
-    parser.add_argument("--no-input", action="store_true", help="nunca pregunta: falla con exit 2 si falta algo")
-    parser.add_argument("--version", action="version", version=VERSION)
+    parser = ExampleParser(prog="example.py", allow_abbrev=False)
+    for name, argument, description, short in OPTIONS:
+        if name == "help":
+            continue
+        flags = (["-" + short] if short else []) + ["--" + name]
+        if name == "version":
+            parser.add_argument(*flags, action="version", version=VERSION)
+        else:
+            parser.add_argument(*flags, action="store" if argument else "store_true", help=description)
     args = parser.parse_args(argv)
     args.services = [service.strip() for service in args.services.split(",") if service.strip()] if args.services is not None else None
     problems = []
@@ -127,36 +156,35 @@ def equivalent_command(environment, services, tag, message):
     if environment == "produccion":
         parts.append(f"--confirm {services[0]}")
     parts.append("--yes")
-    one_line = " ".join(parts)
-    try:
-        columns = os.get_terminal_size(sys.stderr.fileno()).columns
-    except (OSError, ValueError):
-        columns = None
-    # Si no entra, se parte entre argumentos con ` \` (POSIX), nunca a mitad de un valor.
-    if sys.platform == "win32" or not columns or len(one_line) + len(COMMAND_INDENT) < columns:
-        return one_line
-    return (" \\\n" + COMMAND_INDENT + "  ").join(parts)
+    return EquivalentCommand(parts, nerd_font=sys.stderr.isatty() and os.environ.get("NERD_FONT") != "0",
+                             multiline=sys.platform != "win32" and sys.stderr.isatty(), indent=2, margin={"top": 1})
 
 
-def run_step(session, counter, title, details):
+def run_step(session, index, title, details, *, before=0, after=0):
     started_at = time.monotonic()
-    elapsed = lambda: f"{time.monotonic() - started_at:.1f}s"  # noqa: E731
+
+    def draw(component):
+        ui = prompt_ui(session.painter) if session.mode == "rich" else TerminalUI()
+        return ui.text(component, max(5, session.columns - 1))
+
+    def elapsed():
+        return f"{time.monotonic() - started_at:.1f}s"
+
     if session.mode != "rich":
-        sys.stderr.write(f"{counter} {title}\n")
+        session.write(draw(Progress(title, counter=Counter(index, TOTAL_STEPS, brackets=True))) + "\n")
         time.sleep(STEP_SECONDS)
-        sys.stderr.write(f"  + hecho · {elapsed()}\n")
+        session.write(draw(Detail(Notice("hecho", mark="+"), Text(elapsed()), margin={"left": 2})) + "\n")
         return
     frame = 0
     while time.monotonic() - started_at < STEP_SECONDS:
-        painter = session.painter
-        spinner = painter.accent(SPINNER_FRAMES[frame % len(SPINNER_FRAMES)])
-        session.write(f"\r\x1b[2K{spinner} {painter.accent(counter, bold=True)} {title} {painter.muted(elapsed())}")
+        spinning = Step(index, TOTAL_STEPS, title, frame=frame, elapsed=elapsed(), clip=True,
+                        margin={"top": before if not frame else 0})
+        session.write(REPLACE_LINE + draw(spinning))
         frame += 1
         time.sleep(SPINNER_INTERVAL_SECONDS)
-    painter = session.painter
-    session.write(f"\r\x1b[2K{painter.paint('done', '✓')} {painter.accent(counter, bold=True)} {title} {painter.muted(elapsed())}\n")
-    for detail in details:
-        session.write(f"    {painter.muted('│')} {detail}\n")
+    result = Stack(Step(index, TOTAL_STEPS, title, mark="✓", elapsed=elapsed()),
+                   StepDetails(details, margin={"left": 4}), margin={"top": before if not frame else 0, "bottom": after})
+    session.write(REPLACE_LINE + draw(result) + "\n")
 
 
 def main(argv):
@@ -182,10 +210,7 @@ def main(argv):
     asked = []
     with session:
         try:
-            counter = lambda index: f"[{index}/3]"  # noqa: E731
-            run_step(session, counter(1), "Leer manifiestos", ["apps/web/package.json", "apps/api/package.json"])
-            if session.mode == "rich":
-                session.write("\n")
+            run_step(session, 1, "Leer manifiestos", ["apps/web/package.json", "apps/api/package.json"], after=1)
 
             def ask(prompt):
                 asked.append(True)
@@ -216,17 +241,17 @@ def main(argv):
                     default=environment != "produccion", flag="--yes"))
                 if not accepted:
                     session.close()
-                    sys.stderr.write("↷ Cancelado antes de publicar: no se cambió nada.\n")
+                    notice = Notice("Cancelado antes de publicar: no se cambió nada.", mark="↷")
+                    session.write(prompt_ui(session.painter).text(notice, session.columns) + "\n")
                     return EXIT_FAILED
-            if session.mode == "rich":
-                session.write("\n")
-            run_step(session, counter(2), "Subir imágenes", [f"registry.local/{service}:{tag}" for service in services])
-            run_step(session, counter(3), "Publicar servicios", [f"{service} → réplicas sanas" for service in services])
+            run_step(session, 2, "Subir imágenes", [f"registry.local/{service}:{tag}" for service in services], before=1)
+            run_step(session, 3, "Publicar servicios", [f"{service} → réplicas sanas" for service in services])
         except PromptUnavailableError as unavailable:
             session.close()
             fail(str(unavailable))
     if asked:
-        sys.stderr.write(f"\n$ Para repetirlo sin preguntas:\n{COMMAND_INDENT}{equivalent_command(environment, services, tag, message)}\n")
+        repeat = equivalent_command(environment, services, tag, message)
+        session.write(TerminalUI().text(repeat, max(5, session.columns)) + "\n")
     sys.stdout.write(f"environment={environment} services={','.join(services)} tag={tag} accent={ACCENTS[accent['index']][0]}\n")
     return EXIT_OK
 

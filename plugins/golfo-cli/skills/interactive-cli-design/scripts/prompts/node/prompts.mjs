@@ -14,11 +14,13 @@ import { capture, Navigate, navigation, pageSize, panel } from './flow.mjs';
  * @module prompts
  */
 import { createKeyboard } from './keyboard.mjs';
-import { Answer, Button, createTerminalUI, Feedback, Field, Inline, Legend, Option, Question, Stack } from './terminal-ui.mjs';
+import { Answer, EmptyState, Feedback, Inline, Legend, Lines, Notice, Option, promptUI, Question, Stack, Text, Wrap } from './terminal-ui.mjs';
+import { CommandPrompt, Confirmation, ConfirmButtons, ConfirmLegend, History, IconLabel, InputLabel, ListHeading,
+  NumberedList, Prompt, selectionPage, TextPrompt } from './terminal-controls.mjs';
 import { legendPairs } from './legend.mjs';
-import { choicesShowIcons, displayLabel, MINIMUM_VISIBLE_OPTIONS, rankChoices, physicalWindow, windowSize } from './matching.mjs';
+import { choicesShowIcons, displayLabel, MINIMUM_VISIBLE_OPTIONS, rankChoices } from './matching.mjs';
 import { createPainter, DEFAULT_THEME, detectColorDepth, promptAvailability } from './style.mjs';
-import { physicalLines, truncateToWidth, visibleWidth } from './text.mjs';
+import { visibleWidth } from './text.mjs';
 
 export const EXIT_INTERRUPTED = 130;
 export const EXIT_TERMINATED = 143;
@@ -41,8 +43,8 @@ export const DEFAULT_MESSAGES = Object.freeze({
   no: 'no',
   none: 'ninguna',
   marked: (count) => `${count} ${count === 1 ? 'marcada' : 'marcadas'}`,
-  noMatches: 'nada coincide: Backspace borra, Esc limpia',
-  noMatchesWithOther: (query) => `nada coincide: Enter escribe «${query}» como otro valor`,
+  noMatches: 'nada coincide. Probá con otro filtro.',
+  noMatchesWithOther: (query) => `nada coincide. Podés usar «${query}» como otro valor.`,
   otherLabel: 'Otro…',
   otherDescription: 'escribir un valor',
   answerYesOrNo: 'Respondé s o n.',
@@ -183,12 +185,11 @@ export function createPromptSession({
 
   // ── Dibujo en el lugar ──────────────────────────────────────────────────────────────────────────────────────
   const backToPromptStart = () => (state.drawnLines > 0 ? `\r${moveUp(state.drawnLines - 1)}` : '\r');
+  const fitLines = lines => promptUI(painter).render(Lines(lines, { clip: true }), Math.max(1, columns() - 1));
   function draw(lines) {
-    const width = Math.max(1, columns() - 1);
     // Pintar antes de borrar el sobrante evita un cuadro vacío entre pulsaciones.
-    const visible = lines.map((line) => truncateToWidth(line, width));
-    if (surface) surface.live(visible, () => (state.activePrompt?.render() ?? []).map((line) =>
-      truncateToWidth(line, Math.max(1, columns() - 1))));
+    const visible = fitLines(lines);
+    if (surface) surface.live(visible, () => fitLines(state.activePrompt?.render() ?? []));
     else write(`${backToPromptStart()}${visible.join(`${ESCAPE}K\n`)}${CLEAR_TO_END}`);
     state.drawnLines = lines.length;
   }
@@ -201,21 +202,22 @@ export function createPromptSession({
     if (mode === 'rich' && state.activePrompt?.render) draw(state.activePrompt.render());
   }
 
-  const renderLine = component => createTerminalUI({ measure: visibleWidth, ...painter })
-    .render(component, Math.max(4, columns() - 1)).join('\n');
-  const questionLine = (message, suffix = '') => renderLine(Question(message, painter, { suffix }));
+  const renderView = component => promptUI(painter).render(component, Math.max(4, columns() - 1));
+  const renderLine = component => renderView(component).join('\n');
   const answeredLine = (message, answer) => renderLine(Answer(message, answer, painter));
-  const errorLine = problem => renderLine(Feedback(problem, painter, { margin: { left: 2 } }));
   const available = () => Math.max(1, (output.rows || 24) - (surface?.rows ?? reservedRows) - 1);
   const commands = [...navigation.values()];
   const isCommand = value => state.navigable && commands.some(command => command.value === value);
-  function legendLines(legendState) {
-    const groups = [Legend(legendPairs({ ...legendState, shortcuts: legendShortcuts }), { gap: 3 })];
+  function legend(legendState, before = 0) {
+    const controls = legendState.kind === 'confirm'
+      ? ConfirmLegend(legendState.defaultYes, { yes: messages.yes, no: messages.no, extra: legendShortcuts, gap: 3 })
+      : Legend(legendPairs({ ...legendState, shortcuts: legendShortcuts }), { gap: 3 });
+    const groups = [controls];
     if (state.navigable) {
       const commands = [...navigation].map(([key, entry]) => ['Ctrl+' + key.slice(-1).toUpperCase(), entry.label]);
       groups.push(Legend(commands, { gap: 3, margin: { top: 1 } }));
     }
-    return createTerminalUI({ measure: visibleWidth, ...painter }).render(Stack(groups), Math.max(1, columns() - 1));
+    return Stack(groups, { margin: { top: before } });
   }
 
   // ── Teclado ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -246,7 +248,7 @@ export function createPromptSession({
     state.activePrompt = null;
     close();
     const fallback = code === EXIT_TERMINATED ? messages.terminated : messages.interrupted;
-    write(`${painter.muted(typeof notice === 'string' && notice ? notice : fallback)}\n`);
+    write(`${renderLine(Notice(typeof notice === 'string' && notice ? notice : fallback))}\n`);
     exit(code);
   }
 
@@ -278,13 +280,7 @@ export function createPromptSession({
   function runRich({ render: renderPrompt, handleKey, activeOverlay = () => null }) {
     // La misma región contiene las respuestas vigentes y la pregunta, incluso tras un resize.
     function render() {
-      const lines = renderPrompt();
-      const history = (state.history ?? []).filter(Boolean).flatMap(answer => {
-        const wrapped = physicalLines(answer, columns() - 1);
-        return wrapped.length === 1 ? [answer] : wrapped;
-      });
-      const room = Math.max(0, available() - lines.length);
-      const background = history.slice(Math.max(0, history.length - room)).concat(lines);
+      const background = renderView(History(state.history ?? [], Lines(renderPrompt()), available()));
       const overlay = activeOverlay();
       return overlay ? overlay(background) : background;
     }
@@ -318,7 +314,7 @@ export function createPromptSession({
 
   /** Renglón editable sin redibujo (modo plano): eco de lo tipeado, salvo en un secreto. */
   function readLine(prompt, { masked = false } = {}) {
-    write((state.navigable ? ':atras · :menu · ' : '') + prompt);
+    write(renderLine(CommandPrompt(state.navigable ? commands.map(command => command.value) : [], prompt)));
     return new Promise((resolve, reject) => {
       let value = '';
       state.activePrompt = {
@@ -349,37 +345,32 @@ export function createPromptSession({
       const value = typed === '' && defaultValue !== undefined ? defaultValue : typed;
       const problem = validate(value);
       if (!problem) return value;
-      write(`${errorLine(problem).trimStart()}\n`);
+      write(`${renderLine(Feedback(problem, painter))}\n`);
     }
   }
 
   // ── Confirm ─────────────────────────────────────────────────────────────────────────────────────────────────
   async function confirm({ message, destructive = false, defaultValue = !destructive, flag, transient = false }) {
     ensureCanPrompt(message, flag);
-    const marks = defaultValue ? '[S/n]' : '[s/N]';
     const answerText = (value) => (value ? messages.yes : messages.no);
     if (mode === 'plain') {
       for (;;) {
-        const answer = (await readLine(`${message} ${marks}: `)).trim().toLowerCase();
+        const question = renderLine(Inline([Text(message), Confirmation(defaultValue)], { gap: 1 }));
+        const answer = (await readLine(renderLine(InputLabel(question)))).trim().toLowerCase();
         const value = answer === '' ? defaultValue : YES_ANSWERS.has(answer) ? true : NO_ANSWERS.has(answer) ? false : null;
         if (value !== null) {
           write(`${answeredLine(message, answerText(value))}\n`);
           return value;
         }
-        write(`${messages.answerYesOrNo}\n`);
+        write(renderLine(Notice(messages.answerYesOrNo, { tone: 'plain' })) + '\n');
       }
     }
     let error = '';
     return runRich({
-      render: () => [
-        questionLine(message),
-        renderLine(Inline([true, false].map(value => Button((value ? '✅ ' : '❌ ') + answerText(value), {
-          selected: value === defaultValue, highlight: text => painter.accent(text, { bold: true }),
-        })), { gap: 3 })),
-        ...(error ? [errorLine(error)] : []),
-        '',
-        ...legendLines({ kind: 'confirm', defaultYes: defaultValue }),
-      ],
+      render: () => renderView(Prompt(
+        Question(message, painter), ConfirmButtons(defaultValue, { yes: answerText(true), no: answerText(false) }),
+        legend({ kind: 'confirm', defaultYes: defaultValue }, 1),
+        { error: error ? Feedback(error, painter, { margin: { left: 2 } }) : null })),
       handleKey: (key) => {
         if (key.name === 'left' || key.name === 'right') {
           defaultValue = key.name === 'left';
@@ -404,30 +395,22 @@ export function createPromptSession({
     return key.text ? current + key.text : current;
   }
 
-  function fieldLine(value, { masked, placeholder }) {
-    return renderLine(Field(value, painter, { masked, placeholder, margin: { left: 2 } }));
-  }
-
   async function askText({ message, placeholder, defaultValue, validate = () => undefined, flag, local = false }, { masked = false } = {}) {
     ensureCanPrompt(message, flag);
     const summaryOf = (value) => (masked ? SECRET_SUMMARY : value);
     if (mode === 'plain') {
-      const hint = [placeholder && `(${placeholder})`, defaultValue !== undefined && !masked && `[${defaultValue}]`].filter(Boolean).join(' ');
-      const value = await readValidLine(`${message}${hint ? ` ${hint}` : ''}: `, { masked, validate, defaultValue });
+      const prompt = renderLine(InputLabel(message, { placeholder, defaultValue: masked ? undefined : defaultValue }));
+      const value = await readValidLine(prompt, { masked, validate, defaultValue });
       write(`${answeredLine(message, summaryOf(value))}\n`);
       return value;
     }
     let value = '';
     let error = '';
     return runRich({
-      render: () => [
-        questionLine(message),
-        fieldLine(value, { masked, placeholder: placeholder ?? (masked ? '' : defaultValue) }),
-        ...(error ? [errorLine(error)] : []),
-        '',
-        ...(local && value && placeholder ? [painter.muted(placeholder)] : []),
-        ...legendLines({ kind: 'text', value }),
-      ],
+      render: () => renderView(TextPrompt(message, value, legend({ kind: 'text', value }), {
+        painter, placeholder: placeholder || (masked ? '' : defaultValue), masked, problem: error,
+        hint: local && value ? placeholder : '', indent: 2,
+      })),
       handleKey: (key) => {
         error = '';
         if (key.name === 'enter') {
@@ -462,30 +445,27 @@ export function createPromptSession({
   };
 
   async function plainList({ message, choices, defaultValue, other, multiple, minimum }) {
-    const otherChoice = other ? [{ value: OTHER_VALUE, label: painter.plain ? `${painter.glyphs.other} ${messages.otherLabel}` : messages.otherLabel, icon: '📝', description: messages.otherDescription }] : [];
+    const otherChoice = other ? [{ value: OTHER_VALUE,
+      label: painter.plain ? renderLine(IconLabel(painter.glyphs.other, messages.otherLabel)) : messages.otherLabel,
+      icon: '📝', description: messages.otherDescription }] : [];
     const listed = [...choices, ...otherChoice];
     const labelOf = labelerFor(choices);
-    const labelWidth = listed.reduce((width, choice) => Math.max(width, visibleWidth(labelOf(choice))), 0);
-    write(`${message}\n`);
-    listed.forEach((choice, index) => {
-      if (choice === commands[0]) write('\n');
-      const isDefault = !multiple && defaultValue !== undefined && choice.value === defaultValue;
-      const label = labelOf(choice);
-      const gap = ' '.repeat(labelWidth - visibleWidth(label) + 2);
-      const description = choice.description ? gap + choice.description : '';
-      write(`  ${String(index + 1).padStart(String(listed.length).length)}) ${label}${description}${isDefault ? ` ${messages.defaultMark}` : ''}\n`);
-    });
+    const items = listed.map(choice => ({
+      label: labelOf(choice), description: choice.description, before: Number(choice === commands[0]),
+      mark: !multiple && defaultValue !== undefined && choice.value === defaultValue ? messages.defaultMark : '',
+    }));
+    write(renderLine(Stack([Text(message), NumberedList(items, { indent: 2 })])) + '\n');
     const isNumber = (part) => /^[0-9]+$/.test(part) && Number(part) >= 1 && Number(part) <= listed.length;
     if (multiple) {
       for (;;) {
         const parts = (await readLine(messages.numbersPrompt)).split(',').map((part) => part.trim()).filter(Boolean);
         if (!parts.every(isNumber)) {
-          write(`${messages.numbersInRange(listed.length)}\n`);
+          write(renderLine(Notice(messages.numbersInRange(listed.length), { tone: 'plain' })) + '\n');
           continue;
         }
         const picked = new Set(parts.map((part) => listed[Number(part) - 1].value));
         if (picked.size < minimum) {
-          write(`${messages.markAtLeast(minimum)}\n`);
+          write(renderLine(Notice(messages.markAtLeast(minimum), { tone: 'plain' })) + '\n');
           continue;
         }
         const values = choices.filter((choice) => picked.has(choice.value)).map((choice) => choice.value);
@@ -497,11 +477,13 @@ export function createPromptSession({
       const typed = (await readLine(messages.numberPrompt(listed.length))).trim();
       const index = typed === '' && defaultValue !== undefined ? listed.findIndex((choice) => choice.value === defaultValue) : isNumber(typed) ? Number(typed) - 1 : -1;
       if (index < 0) {
-        write(`${messages.numberInRange(listed.length)}\n`);
+        write(renderLine(Notice(messages.numberInRange(listed.length), { tone: 'plain' })) + '\n');
         continue;
       }
       const choice = listed[index];
-      const value = choice.value === OTHER_VALUE ? await readValidLine(other.placeholder ? `${messages.otherPrompt} (${other.placeholder}): ` : `${messages.otherPrompt}: `, { validate: other.validate }) : choice.value;
+      const value = choice.value === OTHER_VALUE
+        ? await readValidLine(renderLine(InputLabel(messages.otherPrompt, { placeholder: other.placeholder })), { validate: other.validate })
+        : choice.value;
       write(`${answeredLine(message, choice.value === OTHER_VALUE ? value : labelOf(choice))}\n`);
       return value;
     }
@@ -512,8 +494,7 @@ export function createPromptSession({
     const footerCount = state.navigable && !multiple ? commands.length : 0;
     const listed = [...choices];
     if (otherChoice) listed.splice(listed.length - footerCount, 0, otherChoice);
-    const labelOf = labelerFor(choices);
-    const labelWidth = listed.reduce((width, choice) => Math.max(width, visibleWidth(labelOf(choice))), 0);
+    const labels = listed.map(labelerFor(listed));
     const searchable = listed.map((choice) => (choice === otherChoice ? { ...choice, value: messages.otherLabel } : choice));
     const view = {
       detail: null, offset: 0,
@@ -531,16 +512,6 @@ export function createPromptSession({
       return matches.concat(Array.from({ length: footerCount }, (_, index) => boundary + index));
     };
 
-    function renderOther() {
-      return [
-        questionLine(message),
-        fieldLine(view.otherText, { masked: false, placeholder: other.placeholder }),
-        ...(view.error ? [errorLine(view.error)] : []),
-        '',
-        ...legendLines({ kind: 'other', value: view.otherText }),
-      ];
-    }
-
     function overlay(background) {
       const page = panel(background, view.detail.label ?? view.detail.value, details[view.detail.value],
         view.offset, columns(), available(), painter);
@@ -549,44 +520,13 @@ export function createPromptSession({
     }
 
     function render() {
-      if (view.otherText !== null) return renderOther();
-      const shown = shownIndexes();
-      const counter = multiple ? painter.muted(` · ${messages.marked(view.marked.size)}`) : '';
-      const typed = view.query ? ` ${painter.muted('›')} ${painter.accent(view.query, { bold: true })}` : '';
-      const legend = legendLines({ kind: multiple ? 'multiselect' : 'select', query: view.query });
-      const errors = view.error ? [errorLine(view.error)] : [];
-      const width = columns() - 1;
-      const heading = questionLine(message, counter + typed);
-      const question = physicalLines(heading, width);
-      const capacity = available() - question.length - errors.length - legend.length - 1;
-      const rows = [];
-      if (shown.length === footerCount) {
-        rows.push(`  ${painter.muted(otherChoice ? messages.noMatchesWithOther(view.query) : messages.noMatches)}`);
+      if (view.otherText !== null) {
+        return renderView(TextPrompt(message, view.otherText, legend({ kind: 'other', value: view.otherText }),
+          { painter, placeholder: other.placeholder, problem: view.error, indent: 2 }));
       }
-      if (shown.length) {
-        const blocks = shown.map((index, position) => {
-          const choice = listed[index];
-          const focused = position === view.cursor;
-          const label = labelOf(choice);
-          const line = renderLine(Option(label, { focused, painter, checked: multiple ? view.marked.has(choice.value) : null,
-            description: choice.description, alignment: labelWidth - visibleWidth(label) }));
-          const wrapped = physicalLines(line, width);
-          const block = wrapped.length === 1 ? [line] : wrapped.map(part => focused ? painter.accent(part, { bold: true }) : part);
-          return choice === commands[0] ? ['', ...block] : block;
-        });
-        const footer = blocks.splice(blocks.length - footerCount);
-        const room = capacity - footer.reduce((sum, block) => sum + block.length, 0);
-        const focus = Math.max(0, Math.min(view.cursor, blocks.length - 1));
-        const visible = physicalWindow(blocks.map(block => block.length), focus, Math.max(1, room));
-        view.pageSize = Math.max(1, visible.end - visible.start);
-        if (visible.hiddenAbove) rows.push('  ' + painter.muted('↑ ' + visible.hiddenAbove + ' más'));
-        rows.push(...blocks.slice(visible.start, visible.end).flat());
-        if (visible.hiddenBelow) rows.push(`  ${painter.muted(`↓ ${visible.hiddenBelow} más`)}`);
-        rows.push(...footer.flat());
-      }
-      const position = shown.length - footerCount > view.pageSize ? painter.muted(` · ${view.cursor + 1}/${shown.length} · PgUp/PgDn`) : '';
-      if (question.length === 1) question[0] = heading + position;
-      return [...question, ...rows, ...errors, '', ...legend];
+      const page = listPage({ listed, labels, shown: shownIndexes(), multiple, footerCount, other, message, ...view });
+      view.pageSize = page.size;
+      return renderView(page.content);
     }
 
     function handleOtherKey(key) {
@@ -647,7 +587,7 @@ export function createPromptSession({
           view.offset = 0;
           return;
         }
-        return { value: choice.value, summary: transient || isCommand(choice.value) ? '' : answeredLine(message, labelOf(choice)) };
+        return { value: choice.value, summary: transient || isCommand(choice.value) ? '' : answeredLine(message, labels[shown[view.cursor]]) };
       } else if (key.name === 'backspace' || key.name === 'escape' || key.name === 'clearLine' || key.text) {
         if (!view.query) view.beforeSearch = view.cursor;
         view.query = key.name === 'escape' ? '' : editText(view.query, key);
@@ -665,27 +605,34 @@ export function createPromptSession({
     if (!Array.isArray(choices) || choices.length === 0) throw new TypeError(`PromptSession: «${message}» necesita al menos una opción`);
   }
 
-  /**
-   * Si el menú con flechas entra en el alto de la terminal (al menos 3 opciones o la lista entera, con la pregunta,
-   * las flechas y la leyenda). Si no entra, va el menú numerado: se imprime una vez y el scroll no lo rompe.
-   */
+  /** La decisión de mostrar el menú usa los mismos componentes que la página activa. */
+  function listPage({ message, listed, shown, multiple, footerCount, other, cursor = 0, marked = new Set(),
+    query = '', error = '', labels = listed.map(labelerFor(listed)) }) {
+    const width = labels.reduce((maximum, label) => Math.max(maximum, visibleWidth(label)), 0);
+    const items = shown.map((index, position) => Option(labels[index], {
+      focused: position === cursor, painter, checked: multiple ? marked.has(listed[index].value) : null,
+      description: listed[index].description, labelWidth: listed[index].description ? width : 0,
+    }));
+    const navigation = footerCount
+      ? Stack(items.splice(-footerCount).map(item => Wrap(item)), { margin: { top: 1 } }) : null;
+    const empty = items.length ? null
+      : EmptyState(other ? messages.noMatchesWithOther(query) : messages.noMatches, { margin: { left: 2 } });
+    return selectionPage(promptUI(painter), columns() - 1, available(), {
+      heading: ListHeading(message, { painter, query, marked: multiple ? messages.marked(marked.size) : null }),
+      items, cursor, navigation, empty, minimum: MINIMUM_VISIBLE_OPTIONS, indent: 2,
+      legend: legend({ kind: multiple ? 'multiselect' : 'select', query }, 1),
+      error: error ? Feedback(error, painter, { margin: { left: 2 } }) : null,
+    });
+  }
+
   function arrowMenuFits({ choices, other, multiple, message }) {
     if (mode !== 'rich') return false;
-    const legend = legendLines({ kind: multiple ? 'multiselect' : 'select', query: '' });
-    let fixedRows = physicalLines('? ' + message, columns() - 1).length + 3 + legend.length;
-    let total = choices.length + (other ? 1 : 0);
-    if (state.navigable && !multiple) {
-      fixedRows += 1 + commands.reduce((sum, command) => sum + physicalLines('    ' + command.label, columns() - 1).length, 0);
-      total -= commands.length;
-    }
-    const label = labelerFor(choices);
-    const width = Math.max(...choices.map(choice => visibleWidth(label(choice))));
-    for (const choice of choices.slice(0, total - Number(Boolean(other)))) {
-      let line = ' '.repeat(multiple ? 4 : 2) + label(choice);
-      if (choice.description) line += ' '.repeat(width - visibleWidth(label(choice)) + 2) + choice.description;
-      if (physicalLines(line, columns() - 1).length > available() - fixedRows) return false;
-    }
-    return windowSize(available(), fixedRows, { total }) > 0;
+    const footerCount = state.navigable && !multiple ? commands.length : 0;
+    const listed = [...choices];
+    if (other) listed.splice(listed.length - footerCount, 0, {
+      value: OTHER_VALUE, label: messages.otherLabel, icon: '📝', description: messages.otherDescription,
+    });
+    return listPage({ message, listed, shown: listed.map((_, index) => index), multiple, footerCount, other }).fits;
   }
 
   async function select({ message, choices, defaultValue, other, flag, details, transient }) {
@@ -697,7 +644,7 @@ export function createPromptSession({
       const value = await (arrowMenuFits(options) ? richList(options) : plainList(options));
       if (isCommand(value)) throw new Navigate(value);
       if (!details || !Object.hasOwn(details, value)) return value;
-      write(details[value] + '\n');
+      write(renderLine(Text(details[value])) + '\n');
     }
   }
 

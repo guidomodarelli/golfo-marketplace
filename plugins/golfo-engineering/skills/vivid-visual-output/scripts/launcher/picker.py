@@ -1,7 +1,9 @@
 """Selector temporal del encabezado. Usa el mismo lector que la pregunta abierta."""
 
 from effects import visible_width
-from terminal_ui import Button, Legend, Overlay, Panel, TerminalUI, Text, overlay_width
+from terminal_controls import menu_page
+from terminal_ui import (Button, Counter, Detail, EmptyState, Inline, Legend, Overlay, Panel,
+                         TerminalUI, Text, overlay_width)
 
 NAVIGATION = {
     "\x1b[A": "up", "\x1bOA": "up", "\x1b[B": "down", "\x1bOB": "down",
@@ -57,20 +59,20 @@ class Picker:
                 return "ignore"
         return "preview"
 
+    def content(self, ui, columns, available):
+        position = Counter(self.index + 1 if self.matches else 0, len(self.matches), tone="accent")
+        title = Inline(Text(self.title, tone="accent"), position, gap=1)
+        heading = Detail(title, Text(self.query, tone="accent") if self.query else None, clip=True)
+        page = menu_page(ui, max(1, columns - 1), available, heading=heading, cursor=self.index,
+                         items=[Button(name, index == self.index) for index, name in enumerate(self.matches)],
+                         empty=EmptyState("Sin resultados"), reserve=len(self.options),
+                         legend=Legend(PICKER_KEYS, layout="row", gap=1, margin={"top": 1}))
+        self.page = page.size
+        return page.content
+
     def lines(self, columns, available, chip, muted, accent):
-        legend = key_rows(PICKER_KEYS, columns - 1, chip, muted, margin={"top": 1})
-        self.page = max(1, min(len(self.options), available - len(legend) - 2))
-        first = max(0, min(self.index - self.page // 2, len(self.matches) - self.page))
-        label = f"{self.title} {self.index + 1 if self.matches else 0}/{len(self.matches)}"
-        if self.query:
-            label += " · " + self.query
         ui = TerminalUI(visible_width, chip, muted, accent)
-        items = [ui.render(Button(name, index == self.index, accent), columns)[0]
-                 for index, name in enumerate(self.matches[first:first + self.page], first)]
-        if not items:
-            items.append("Sin resultados")
-        items.extend([""] * (self.page - len(items)))
-        return [accent(label[:columns - 1]), *items, *legend]
+        return ui.render(self.content(ui, columns, available), columns)
 
 
 def modal(menu, columns, rows, header_rows, chip, muted, accent, visible_width, move_to):
@@ -79,7 +81,6 @@ def modal(menu, columns, rows, header_rows, chip, muted, accent, visible_width, 
     available = rows - header_rows
     if not menu or width < 24 or available < 8:
         return ""
-    inner = width - 4
-    lines = menu.lines(inner, max(6, available * 3 // 4 - 2), chip, muted, accent)
     ui = TerminalUI(visible_width, chip, muted, accent)
-    return Overlay(Panel(*map(Text, lines)), columns, available).draw(ui, move_to, header_rows)
+    content = menu.content(ui, width - 4, max(6, available * 3 // 4 - 2))
+    return Overlay(Panel(content), columns, available).draw(ui, move_to, header_rows)

@@ -4,6 +4,33 @@
   "description": "Evalúa el contrato de un CLI con flags y modo interactivo: decisión de modo según TTY y CI, flags mínimas sin agregar de más, paridad flag-pregunta, widget según el dato, stdout/stderr, exit codes, cancelación, secretos, verificación en pseudoconsola y frontera con vivid-visual-output.",
   "test_cases": [
     {
+      "id": "guia-ayuda-y-comando",
+      "description": "Componer la ayuda y el comando para repetir sin mantener un segundo sistema de estilos.",
+      "input": "Uso los módulos de prompts de Node y parseArgs. Escribí la sección de ayuda de las opciones --name <valor> y --help para que se adapte a 40 y 80 columnas, y el cierre por stderr con el comando equivalente listo para copiar. Los argumentos ya vienen citados en parts. Reutilizá los componentes de la biblioteca, sin editar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "Help(Options)?[[:space:]]*\\(",
+          "description": "Compone la ayuda de dos columnas."
+        },
+        {
+          "type": "regex",
+          "pattern": "Flag[[:space:]]*\\(",
+          "description": "Usa el control de opciones."
+        },
+        {
+          "type": "regex",
+          "pattern": "EquivalentCommand[[:space:]]*\\(",
+          "description": "El comando y su título se componen en un solo control."
+        },
+        {
+          "type": "regex",
+          "pattern": "stderr",
+          "description": "Escribe el comando en el canal correcto."
+        }
+      ]
+    },
+    {
       "id": "extender-atajo",
       "description": "Elegir el componente responsable y componer una variante sin alterar los demás usos.",
       "input": "Voy a cambiar el separador de todas las teclas alternativas de la biblioteca de terminal. Además, solo el panel de revisión debe separar el cierre del contenido por una línea. ¿Dónde implementarías cada cambio? Mostrá el uso con la API de Python, sin editar archivos.",
@@ -37,8 +64,8 @@
         },
         {
           "type": "regex",
-          "pattern": "Shortcut",
-          "description": "Comparte el atajo"
+          "pattern": "(Shortcut|CloseLegend)[[:space:]]*\\(",
+          "description": "Comparte el atajo directamente o mediante la leyenda de cierre que ya lo compone"
         },
         {
           "type": "regex",
@@ -811,7 +838,7 @@
       "assertions": [
         {
           "type": "regex",
-          "pattern": "f120|nf-fa-terminal|nf-oct-terminal|nf-dev-terminal|e795|f489",
+          "pattern": "EquivalentCommand|f120|nf-fa-terminal|nf-oct-terminal|nf-dev-terminal|e795|f489",
           "description": "Usa un ícono de terminal de Nerd Fonts"
         },
         {
@@ -1518,6 +1545,60 @@
         { "type": "regex", "pattern": "Argentina.{0,40}icon:|icon:.{0,40}Argentina", "description": "La bandera de Argentina va en el campo icon de su opción (sin emojis en el patrón: grep de Git Bash no los matchea en UTF-8)" },
         { "type": "regex", "pattern": "M[eé]xico.{0,40}icon:|icon:.{0,40}M[eé]xico", "description": "México también lleva icon (todas las opciones del grupo o ninguna)" },
         { "type": "regex", "pattern": "Espa[nñ]a.{0,40}icon:|icon:.{0,40}Espa[nñ]a", "description": "España también lleva icon (todas las opciones del grupo o ninguna)" }
+      ]
+    },
+    {
+      "id": "componer-lista-filtrada",
+      "description": "La sesión usa la misma medición al elegir la página y al redibujar.",
+      "input": "Estoy extendiendo el controlador de menús de los prompts nativos del kit en Python. Ya tengo el filtro, el cursor y los índices visibles. Mostrame solo la función de vista que compone la pregunta con el filtro, las opciones, el estado sin coincidencias y la leyenda. Quiero saber cuánto avanzar con PgDn aunque las descripciones ocupen varias filas. No edites archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "selection_page",
+          "description": "Calcula la página con los componentes reales."
+        },
+        {
+          "type": "regex",
+          "pattern": "ListHeading",
+          "description": "Usa el encabezado del selector."
+        },
+        {
+          "type": "regex",
+          "pattern": "EmptyState",
+          "description": "Conserva una vista al filtrar sin resultados."
+        },
+        {
+          "type": "regex",
+          "pattern": "Legend",
+          "description": "Usa la leyenda compartida."
+        },
+        {
+          "type": "regex",
+          "pattern": "[.]size|[Tt]ama[nñ]o de la p[aá]gina",
+          "description": "Avanza por la página medida."
+        }
+      ]
+    },
+    {
+      "id": "componer-confirmacion",
+      "description": "Las alternativas y la tecla predeterminada responden al mismo foco.",
+      "input": "En los prompts propios del kit de Node necesito componer una vista de confirmación de borrado con dos botones. Al mover el foco quiero que la leyenda indique con cuál opción comparte acción Enter. Solo acá quiero una fila libre antes de la leyenda. Escribí el componente con las piezas existentes y el foco por parámetro, sin crear otro lector ni editar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "ConfirmButtons",
+          "description": "Usa el par de botones de confirmación."
+        },
+        {
+          "type": "regex",
+          "pattern": "ConfirmLegend",
+          "description": "Delega la agrupación del atajo al componente del kit."
+        },
+        {
+          "type": "regex",
+          "pattern": "margin.*top|top.*1",
+          "description": "Aplica el margen localmente."
+        }
       ]
     }
   ]

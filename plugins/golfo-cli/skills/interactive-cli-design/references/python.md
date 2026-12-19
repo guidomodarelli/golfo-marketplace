@@ -4,10 +4,16 @@ Probado en pseudoconsolas de Windows y Linux con Typer 0.27, questionary 2.1 y p
 
 Usar lo que el proyecto ya tenga. `argparse` es nativo y da `-h`, exit 2 y errores de uso sin dependencias. Typer suma tipos y una ayuda más linda.
 
+Los ejemplos usan los [módulos de prompts](native-prompts.md#módulos-listos). Copiá `cli_prompts/` junto al script. El parser y la biblioteca de preguntas del proyecto se mantienen.
+
 ## Parser con Typer
 
 ```python
+from typing import Annotated, Optional
 import typer
+from cli_prompts.terminal_ui import Notice, TerminalUI, Text
+
+display = TerminalUI()
 
 app = typer.Typer(
     add_completion=False,
@@ -17,7 +23,7 @@ app = typer.Typer(
 
 def show_version(requested: bool) -> None:
     if requested:
-        typer.echo(VERSION)
+        typer.echo(display.text(Text(VERSION)))
         raise typer.Exit()
 
 @app.command(help="Qué hace. Sin flags en una terminal, pregunta lo que falta. Códigos de salida: ...")
@@ -35,7 +41,7 @@ def main(
 - Un parámetro obligatorio se declara `Optional` con default `None`. Si no, Typer falla antes de poder preguntar.
 - `len(sys.argv) == 1` distingue la invocación sin argumentos, que abre el wizard completo.
 
-**Ayuda con `argparse`.** Ya arma las dos columnas, parte la descripción dentro de la suya y la apila debajo cuando el nombre es más ancho que `max_help_position` (24 por default). Por default ocupa todo el ancho de la terminal: limitarlo a 80 con `width`, en el mismo `formatter_class=functools.partial(argparse.HelpFormatter, max_help_position=HELP_NAME_COLUMNS, width=min(shutil.get_terminal_size().columns, MAXIMUM_HELP_COLUMNS))`. Desde Python 3.14 también la pinta (`color=True` es el default) y respeta `NO_COLOR`, `FORCE_COLOR` y la salida a un pipe: flags largos en cian, cortos y subcomandos en verde, `metavar` en amarillo. Como deja del mismo verde las flags cortas y los subcomandos y suma un matiz por elemento, en vez de la paleta chica que pide la regla (`SKILL.md`, «Ayuda»), o en 3.13 y anteriores, que no pintan, escribir la ayuda con un helper propio (como el de [node.md](node.md#ayuda)): los métodos de `HelpFormatter` son privados y pintarlos ahí se rompe entre versiones. Con Typer, verificar en una pseudoconsola que su ayuda con `rich` cumpla el formato del `SKILL.md`.
+**Ayuda con `argparse`.** Ya arma las dos columnas, parte la descripción dentro de la suya y la apila debajo cuando el nombre es más ancho que `max_help_position` (24 por default). Por default ocupa todo el ancho de la terminal: limitarlo a 80 con `width`, en el mismo `formatter_class=functools.partial(argparse.HelpFormatter, max_help_position=HELP_NAME_COLUMNS, width=min(shutil.get_terminal_size().columns, MAXIMUM_HELP_COLUMNS))`. Desde Python 3.14 también la pinta (`color=True` es el default) y respeta `NO_COLOR`, `FORCE_COLOR` y la salida a un pipe: flags largos en cian, cortos y subcomandos en verde, `metavar` en amarillo. Como deja del mismo verde las flags cortas y los subcomandos y suma un matiz por elemento, en vez de la paleta chica que pide la regla (`SKILL.md`, «Ayuda»), o en 3.13 y anteriores, que no pintan, componer la ayuda con `Help`, `HelpOptions` y `Flag` como en [example.py](../scripts/prompts/python/example.py): los métodos de `HelpFormatter` son privados y pintarlos ahí se rompe entre versiones. Con Typer, verificar en una pseudoconsola que su ayuda con `rich` cumpla el formato del `SKILL.md`.
 
 Con `argparse`: `parser.error(mensaje)` sale con 2 y `action="version"` imprime la versión en stdout. Crear el parser con `allow_abbrev=False`: por default acepta `--tok` por `--token`. Sus mensajes de error están en inglés; si el CLI habla otro idioma, sobrescribir `error()` y traducir los más comunes (`unrecognized arguments`, `expected one argument`, `not allowed with argument`).
 
@@ -112,7 +118,7 @@ Usar `unsafe_ask()`. `ask()` atrapa Ctrl+C, imprime un mensaje **en stdout** y d
 try:
     runtime = questionary.select("Runtime", choices=RUNTIMES, output=prompt_output).unsafe_ask()
 except KeyboardInterrupt:
-    typer.echo("Cancelado: no se cambió nada.", err=True)
+    typer.echo(display.text(Notice("Cancelado: no se cambió nada.")), err=True)
     raise typer.Exit(EXIT_CANCELLED) from None
 ```
 
@@ -122,7 +128,7 @@ Atrapar `KeyboardInterrupt` dentro del comando: sin eso, Typer lo convierte en `
 
 ```python
 def fail_usage(message: str) -> typer.Exit:
-    typer.echo(f"{TOOL_NAME}: {message}", err=True)
+    typer.echo(display.text(Notice(message, mark=TOOL_NAME + ":", tone="error")), err=True)
     return typer.Exit(EXIT_USAGE)
 
 raise fail_usage(f'--runtime no acepta "{value}". Valores válidos: {", ".join(RUNTIMES)}.')
@@ -133,6 +139,14 @@ raise fail_usage(f'--runtime no acepta "{value}". Valores válidos: {", ".join(R
 Las comillas dependen de la plataforma. En POSIX, `shlex.quote` deja el valor literal. En Windows pone comillas simples, que `cmd.exe` no entiende, y el comando impreso falla ahí.
 
 ```python
+import os
+import re
+import shlex
+import sys
+
+from cli_prompts.terminal_controls import EquivalentCommand
+from cli_prompts.terminal_ui import TerminalUI
+
 WINDOWS_SAFE_TOKEN = re.compile(r"^[\w@+=:,./\\-]+$")
 
 def quote_for_shell(value: str) -> str:
@@ -145,16 +159,12 @@ def quote_for_shell(value: str) -> str:
     escaped = re.sub(r"(\\+)$", r"\1\1", escaped)
     return f'"{escaped}"'
 
-TERMINAL_ICON = "\uf120"  # nf-fa-terminal
-TERMINAL_ICON_FALLBACK = "$"
-COMMAND_INDENT = "  "
-
-def print_equivalent_command(tool_name: str, command_arguments: list[str]) -> None:
-    """Al final de una corrida con preguntas: el ícono va en el título y el comando solo, para copiarlo."""
-    uses_nerd_font = sys.stderr.isatty() and os.environ.get("NERD_FONT") != "0"
-    icon = TERMINAL_ICON if uses_nerd_font else TERMINAL_ICON_FALLBACK
-    command = " ".join([tool_name, *map(quote_for_shell, command_arguments)])
-    print(f"\n{icon} Para repetirlo sin preguntas:\n{COMMAND_INDENT}{command}", file=sys.stderr)
+def print_equivalent_command(tool_name, command_arguments):
+    parts = [tool_name, *map(quote_for_shell, command_arguments)]
+    repeat = EquivalentCommand(parts, nerd_font=sys.stderr.isatty() and os.environ.get("NERD_FONT") != "0",
+                               multiline=sys.stderr.isatty() and sys.platform != "win32", indent=2, margin={"top": 1})
+    columns = os.get_terminal_size(sys.stderr.fileno()).columns if sys.stderr.isatty() else 80
+    print(TerminalUI().text(repeat, max(3, columns or 80)), file=sys.stderr)
 ```
 
 En Windows no hay una forma de citar que sirva igual en `cmd.exe` y en PowerShell cuando el valor trae `%`, `$`, acento grave o comillas dobles: `cmd.exe` expande `%VAR%` aun entre comillas, y PowerShell, `$var`. Si el valor trae alguno, avisar junto al comando que puede necesitar ajuste según el shell. Una ruta que termina en barra llega a PowerShell con una barra de más, que Windows tolera.

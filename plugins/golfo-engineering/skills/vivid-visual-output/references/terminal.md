@@ -83,7 +83,7 @@ api-gateway     3.14.2   ✓ hecho
 ╰────────────────────────────╯
 ```
 
-- **Toda corrida de un CLI o script abre con el lanzador:** el nombre de la herramienta como wordmark, en letras de bloque de 2 filas (`▀▄█`) pintadas con el degradé del proyecto en diagonal, y debajo una línea de meta: la versión en el acento y en negrita, un `·` atenuado y una descripción breve de qué hace, atenuada y partida al ancho. Sin recuadro ni divisor: el nombre ya es el título, y un marco alrededor solo le quita presencia. Los kits lo dibujan con `renderLauncher` (Node), `Write-Launcher` (PowerShell) y `render_launcher` (bash y Python). No se muestra con `--version`, con una salida para máquinas (`--json`) ni con `--quiet`; con `--help`, el lanzador reemplaza la línea de «qué hace».
+- **Toda corrida de un CLI o script abre con el lanzador:** el nombre de la herramienta como wordmark, en letras de bloque de 2 filas (`▀▄█`) pintadas con el degradé del proyecto en diagonal, y debajo una línea de meta: la versión en el acento y en negrita, un `·` atenuado y una descripción breve de qué hace, atenuada y partida al ancho. Sin recuadro ni divisor: el nombre ya es el título, y un marco alrededor solo le quita presencia. En Node y Python usá `LaunchBanner`, en PowerShell `Write-Launcher` y en bash `render_launcher`. No se muestra con `--version`, con una salida para máquinas (`--json`) ni con `--quiet`; con `--help`, el lanzador reemplaza la línea de «qué hace».
   - **Cuándo baja a una línea.** Si el wordmark no entra en el ancho de layout, o el nombre trae un carácter que la fuente no tiene (la fuente cubre `a-z`, `0-9`, `-`, `_`, `.` y el espacio, sin distinguir mayúsculas), el nombre va en una sola línea, en negrita y en el acento (o con el degradé, donde el kit lo tiene), y la versión atenuada al lado.
   - **Sin color, texto plano:** `release-status v2.3.0` y la descripción debajo, sin letras de bloque. Sin color se está escribiendo para un log, un pipe o un lector de pantalla, y ahí los bloques son ruido que se lee como basura. Bajo un agente, no hay lanzador.
   - **Dos filas, no más.** El wordmark es la única letra grande del arranque: nada de logos de 5 o más filas, que empujan los pasos fuera de la pantalla. La excepción es el cartel de entorno peligroso, más abajo.
@@ -99,7 +99,7 @@ api-gateway     3.14.2   ✓ hecho
 - El resumen dice qué pasó y qué hacer ahora. El código de salida dice lo mismo que el resumen.
 - **El resumen muestra lo que quedó en el sistema, no lo que se mandó.** Los IDs y datos se leen de vuelta de la fuente después de crear. Si la lectura falla, mostrar lo enviado marcado («según lo enviado») y avisar. Si la fuente devuelve datos enmascarados en algún entorno (PII en producción), mostrarlos con la marca «(enmascarado)», no como si fueran el dato real. Si falta un campo, «sin dato en <fuente>», atenuado. Agrupar el resumen por entidad (usuario, recurso).
 - **El entorno y la región van en el encabezado** del resumen y de cada reporte (chequeo de permisos, `--dry-run`), como etiquetas con color: `🧪 RELEASE · pruebas` en verde, `🚨 PROD · producción` en rojo. Sin color: `[RELEASE · pruebas]`.
-- **Entorno peligroso.** Al elegir producción, por flag, por archivo de configuración o en el menú, mostrar un cartel con fondo rojo y letras blancas, de hasta 80 columnas o el ancho de la terminal si es menor, con el nombre del entorno en letras grandes (5 filas de bloques `█`, todas del mismo ancho). Si la terminal es más angosta que el arte, sale sin las letras grandes. Sin color, el mismo cartel con bordes `│` y sin fondo. `renderDangerBanner` (Node) y `render_danger_banner` (Python) lo dibujan. Después del cartel aplicar el perfil [production](../../../tools/cli-audit/README.md#controles-interactivos).
+- **Entorno peligroso.** Al elegir producción, por flag, por archivo de configuración o en el menú, mostrar un cartel con fondo rojo y letras blancas, de hasta 80 columnas o el ancho de la terminal si es menor, con el nombre del entorno en letras grandes (5 filas de bloques `█`, todas del mismo ancho). Si la terminal es más angosta que el arte, sale sin las letras grandes. Sin color, el mismo cartel con bordes `│` y sin fondo. En Node y Python usá `DangerBanner`. Después del cartel aplicar el perfil [production](../../../tools/cli-audit/README.md#controles-interactivos).
   - Es una **excepción** a «dos filas, no más» del lanzador: esa regla es para el arranque. El cartel es una advertencia y tiene que verse.
 - Los errores son una línea clara con color y símbolo, no un stack crudo. El detalle técnico va a un log o detrás de un flag.
 
@@ -175,7 +175,7 @@ Reglas que evitan los fallos más comunes:
 - Separar las acciones y la navegación con una fila libre. Mantener «Volver atrás» y «Volver al menú principal» en ese orden también en la leyenda. Sin indicación redundante de filtro. Conservar palabras y foco aun sin color.
 - En prompts, conservar la presentación de 🛡️ y 🗑️. Medir el grafema completo, reservar dos celdas y un espacio hasta la etiqueta. Usar el icono de la acción y evitar 🆕 decorativo. La normalización del catálogo de abajo se limita a sus propios iconos.
 - Plan en tono neutro, con destino, identificadores y datos enviados ajustados al ancho. Reservar el verde para el resultado confirmado. Dejar altas en tablas con destino y entorno, estados independientes, comandos y errores disponibles para copiar.
-- Para todo panel superpuesto (plan, contrato, ayuda, historial, predeterminados, efectos o paletas), conservar la pantalla de fondo y centrar un panel con márgenes visibles a ambos lados. Usar aproximadamente dos tercios del ancho y hasta 56 columnas. Paginar dentro de sus bordes. Separar la leyenda del contenido con una fila en blanco. Para cerrar, usar [Shortcut con Enter y Esc](../../../tools/terminal-ui/README.md) y la acción «cerrar». Mantenerlas enteras al achicar el panel. Borrar la región inferior antes de reconstruir texto fijo y menú. No fijar consultas, respuestas descartadas ni «¿Agregar elemento?» en ningún resultado. Probar segundas filas, extremos de bordes y cursor al cambiar de tamaño.
+- Para todo panel superpuesto (plan, contrato, ayuda, historial, predeterminados, efectos o paletas), conservar la pantalla de fondo y centrar un panel con márgenes visibles a ambos lados. Usar aproximadamente dos tercios del ancho y hasta 56 columnas. Paginar dentro de sus bordes. Separar la leyenda del contenido con una fila en blanco. Para cerrar, usá [CloseLegend con Enter y Esc](../../../tools/terminal-ui/README.md#una-tecla-un-atajo-y-una-leyenda). Las teclas alternativas comparten una barra y una sola acción. Mantenerlas enteras al achicar el panel. Borrar la región inferior antes de reconstruir texto fijo y menú. No fijar consultas, respuestas descartadas ni «¿Agregar elemento?» en ningún resultado. Probar segundas filas, extremos de bordes y cursor al cambiar de tamaño.
 
 ### Emojis
 
@@ -233,7 +233,7 @@ Para roles fijos de la interfaz, no para valores: el comando para repetir la cor
 
 - **Tablas y recuadros miden como máximo 80 columnas**, o el ancho de la terminal si es menor. También el lanzador de arranque, el resumen y la tabla del `--help`. El encabezado fijo es la excepción: crece con la ventana hasta 180 ([launcher.md](launcher.md#3-tamaño-y-ancho)). Sin TTY, el tope es 80. Los kits lo aplican con `layoutWidth`, `Get-LayoutWidth` o `layout_width` (`MAXIMUM_LAYOUT_COLUMNS`).
 - Con TTY, leer el ancho real en cada dibujo, porque puede cambiar durante la corrida. Fuera de tablas y recuadros, sin TTY no hay ancho: no truncar ni partir las demás líneas.
-- **Si la tabla no entra, primero achicar columnas.** Empezar por la más ancha, de a una, sin bajar del mínimo de cada columna (su parte indivisible más larga: una palabra, un ID), y partir esas celdas en varias líneas. Recién si ni así entra, pasar a formato apilado, como Claude Code: cada fila es un bloque con el nombre y, debajo, una línea por campo (`  Título: valor`), y una línea divisoria atenuada (`─` de lado a lado del ancho de layout) la separa de la siguiente; después de la última fila no va divisoria. Después de partir, cada columna mide lo que ocupa su línea más ancha. Nunca truncar un dato. `renderTable` de Node lo hace con `fitColumnWidths`, y `render_table` de Python con `fit_column_widths`; los kits de PowerShell y bash apilan directo: si el proyecto los usa con una columna larga, portar esa función.
+- **Si la tabla no entra, primero achicar columnas.** Empezar por la más ancha, de a una, sin bajar del mínimo de cada columna (su parte indivisible más larga: una palabra, un ID), y partir esas celdas en varias líneas. Recién si ni así entra, pasar a formato apilado, como Claude Code: cada fila es un bloque con el nombre y, debajo, una línea por campo (`  Título: valor`), y una línea divisoria atenuada (`─` de lado a lado del ancho de layout) la separa de la siguiente; después de la última fila no va divisoria. Después de partir, cada columna mide lo que ocupa su línea más ancha. Nunca truncar un dato. En Node y Python usá `Table`. Los kits de PowerShell y bash apilan directo. Si el proyecto los usa con una columna larga, portá el ajuste de `fitColumnWidths`.
 - **Un dato que se copia nunca se parte.** Una URL, un mail o un ID más ancho que la línea va solo en su renglón, entero y sin sangría, aunque se pase del ancho (dentro de un recuadro, sin borde): partirlo rompe el clic y el copiado. Los tres kits y el de Python lo hacen al partir.
 - **Cortar o partir texto con color nunca parte un escape, y cierra el color al cortar.** Los escapes miden 0 celdas y se copian enteros; si se cortó un texto pintado, terminar con `ESC[0m`. `sliceVisible`, `Get-FittingPrefix` y `slice_visible` lo hacen; el kit de bash recibe texto sin pintar y pinta después.
 - Lo mismo vale para toda línea propia: pasos, errores, banner y el contenido del resumen, también dentro de un recuadro. Partirlas con el mismo ajuste, porque una sola línea larga rompe el recuadro a 40 columnas.
@@ -264,35 +264,32 @@ Cancelar también corta el trabajo, no solo el dibujo. Si la espera corre en un 
 
 ## 7. Kit de Node
 
-Sin dependencias. Node 18 o superior. El kit vive en [`scripts/terminal/kit.mjs`](../scripts/terminal/kit.mjs) y mide el ancho con [`scripts/terminal/width-data.json`](../scripts/terminal/width-data.json): copiar los dos juntos a la carpeta de helpers de consola del proyecto y cambiar solo `THEME`. No reescribirlo a mano: la suite de conformidad (`tests/terminal-kit-parity.test.mjs`) comprueba que da los mismos bytes que el kit de Python, y una copia editada pierde esa garantía.
+Desde Node 18, sin dependencias externas. Conservá [kit.mjs](../scripts/terminal/kit.mjs) y [width-data.json](../scripts/terminal/width-data.json) juntos. Sumá los módulos de la [biblioteca de componentes](../../../tools/terminal-ui/README.md#qué-copiar). Estos ejemplos se ejecutan desde esa carpeta. Si el proyecto ya usa el lanzador, reutilizá sus módulos. En el proyecto pasá la paleta propia en `createOutput(stream, env, { theme })`.
 
-Para ver todo junto antes de copiar, la vidriera [`scripts/terminal/showcase.mjs`](../scripts/terminal/showcase.mjs) (su par en Python es [`showcase.py`](../scripts/terminal/showcase.py), con la misma salida) da de alta un usuario con cada tipo de pregunta sobre el encabezado fijo: opciones fijas con emoji, texto libre con validación, lista con filtro sin tildes, checklist y confirmación. Después corre pasos con spinner y termina con un recuadro de los datos creados y una tabla con íconos y estados de color. Sin terminal interactiva usa respuestas de ejemplo y sale plana. Es la referencia para armar preguntas con la sesión de teclado del lanzador sin `readline` ni `input()`.
-
-| Necesidad | Función |
+| Necesidad | API |
 |---|---|
-| Capacidades del stream | `createOutput(stream)` (o `outputFor(stream, depth, isAgent)`), con `depth`, `isAgent`, `canAnimate`, `width` y `layoutWidth`; `isAgentSession`, `detectColorDepth` |
-| Ancho visible | `visibleWidth`, `graphemes`, `padVisible`, `sliceVisible`, `truncateVisible`, `wrapText`, `stripAnsi` |
-| Color | `paint`, `paintBold`, `paintGradient`, `statusLabel`, `optionLabel` |
-| Tablas y recuadros | `renderTable` (achica columnas con `fitColumnWidths` y, si no entra, `renderStackedRows`), `renderBox` |
-| Entorno peligroso | `renderDangerBanner`, `bigText` |
-| Lanzador | `renderLauncher`, `withLauncherShimmer` (sobre una promesa), `shimmerCycle`, `wordmarkRows` |
-| Esperas | `startSpinner` (con `setNote` y `stop` idempotente), `runStep`, `formatElapsed` |
-| Salida limpia | `installTerminalRestore(output)`, una vez con la salida de la interfaz |
+| Capacidades del stream | `createOutput`, `outputFor`, `detectColorDepth` e `isAgentSession`. Leé `layoutWidth` de nuevo en cada dibujo. |
+| Tema y medidas | `createReportUI(kit, output)` devuelve el renderizador. Inyectá variantes locales en `theme` y la paleta del kit en `palette`. |
+| Lanzador y avisos | `LaunchBanner`, `Notice` y `DangerBanner`. Para encabezados fijos usá la [sesión del lanzador](launcher.md#5-usar-los-módulos-en-un-cli-de-node). |
+| Informes | `Table`, `Status`, `Summary` y `Definitions`. `read` devuelve texto o un componente. |
+| Esperas | `runStep` o `startSpinner` controlan el reloj y presentan `Task`. Con una sesión abierta usá `session.step` o `session.live` con `Step`. |
+| Salida limpia | `installTerminalRestore(output)` una vez, en el stream de la interfaz. |
 
 ```js
-import { createOutput, installTerminalRestore, renderLauncher, renderTable, runStep, withLauncherShimmer } from './console/kit.mjs';
+import * as kit from './kit.mjs';
+import { createReportUI, LaunchBanner, Summary } from './terminal-reports.mjs';
+import { Stack, Text } from './terminal-ui.mjs';
 
-const ui = createOutput(process.stderr); // la interfaz va a stderr; los datos, a stdout
-installTerminalRestore(ui);
-const launcher = renderLauncher(ui, { name: 'deploy', version: '2.4.0', description: 'Publica la app y verifica que responda.' });
-ui.stream.write(`${launcher.lines.join('\n')}\n`); // un solo salto: el brillo sube exactamente launcher.lines.length filas
-const config = await withLauncherShimmer(ui, launcher, loadConfig());
-ui.stream.write('\n');
-await runStep(ui, 'Compilar', () => build(config));
-process.stdout.write(`${renderTable(createOutput(process.stdout), columns, rows)}\n`);
+const output = kit.createOutput(process.stderr);
+kit.installTerminalRestore(output);
+const ui = createReportUI(kit, output);
+const header = LaunchBanner('deploy', '2.4.0', 'Revisa la publicación.');
+const result = Summary('Plan', [Text('Destino de prueba')], { framed: !output.isAgent });
+const view = Stack([output.isAgent ? null : header, result], { gap: 1 });
+output.stream.write(ui.text(view, output.layoutWidth) + '\n');
 ```
 
-Si el proyecto ya tiene helpers de consola, sumarles solo lo que falta en lugar de traer el kit entero (`vivid-visual-output` reusa lo que existe).
+Las funciones de dibujo de bajo nivel se conservan para integraciones existentes. Si una espera de arranque usa `withLauncherShimmer`, su controlador necesita el resultado de `renderLauncher` con las filas del nombre y el alto real. Mantené esa coordinación en el adaptador. En una vista nueva declarás el contenido y el tema. La [demo completa](../scripts/terminal/showcase.mjs) incluye validación, selección, búsqueda, casillas, pasos, un resumen y una tabla. Sin terminal interactiva usa datos de ejemplo.
 
 ## 8. Kit de PowerShell
 
@@ -855,7 +852,7 @@ SPINNER_FRAME_COUNT=10
 SPINNER_INTERVAL_SECONDS=0.09
 HEARTBEAT_SECONDS=20
 
-# Modo agente (§1): renombrar TOOL_AGENT por herramienta.
+# Modo agente (`1): renombrar TOOL_AGENT por herramienta.
 is_agent_session() { # 0 si corre bajo un agente
   case "$(printf '%s' "${TOOL_AGENT:-}" | tr '[:upper:]' '[:lower:]')" in
     0 | false) return 1 ;;
@@ -1355,38 +1352,38 @@ run_with_spinner() { # etiqueta, comando...
 
 ## 10. Kit de Python
 
-Sin dependencias. Python 3.9 o superior. El kit vive en [`scripts/terminal/kit.py`](../scripts/terminal/kit.py), es el par de `kit.mjs` con la misma API en snake_case (`render_table`, `run_step`, `launcher_shimmer`…) y la misma salida byte a byte, y lee la misma [`width-data.json`](../scripts/terminal/width-data.json): copiar los dos juntos y cambiar solo `THEME`. Python no trae segmentación de graphemes ni un ancho de terminal estable entre versiones (`unicodedata` cambia con cada una), así que el kit no los usa: `graphemes` junta lo que una terminal dibuja como un solo carácter y el ancho sale de la tabla compartida.
-
-Lo que cambia respecto de Node:
-
-- `create_output(stream)` además deja el stream en UTF-8 y, en la consola de Windows, prende las secuencias VT (libuv lo hace solo para Node).
-- `render_launcher(output, name, version, description)` devuelve un `Launcher(wordmark, lines)`; el brillo es un `with launcher_shimmer(output, launcher):` que dibuja desde un hilo mientras corre el bloque.
-- `start_spinner` devuelve un `Spinner` que dibuja desde un hilo: espera con `Event.wait(intervalo)` (corta enseguida), `stop()` es idempotente y hace `join()` antes de limpiar la línea. `run_step(output, label, work)` corre `work(spinner)` y marca con ✖ cualquier excepción, también Ctrl+C, antes de relanzarla.
-- `install_terminal_restore(output)` registra la limpieza con `atexit` y convierte SIGINT y SIGTERM en salidas 130 y 143; llamarla desde el hilo principal.
+Desde Python 3.9, sin dependencias externas. Conservá [kit.py](../scripts/terminal/kit.py) y [width-data.json](../scripts/terminal/width-data.json) juntos. Sumá los módulos de la [biblioteca de componentes](../../../tools/terminal-ui/README.md#qué-copiar). El kit mide con la tabla compartida para mantener la paridad de bytes. La [demo completa](../scripts/terminal/showcase.py) combina estos módulos con el lector del lanzador.
 
 ```python
 import sys
-from console.kit import create_output, install_terminal_restore, launcher_shimmer, render_launcher, render_table, run_step
+import kit
+from terminal_reports import LaunchBanner, Summary, report_ui
+from terminal_ui import Stack, Text
 
-ui = create_output(sys.stderr)  # la interfaz va a stderr; los datos, a stdout
-install_terminal_restore(ui)
-launcher = render_launcher(ui, "deploy", "2.4.0", "Publica la app y verifica que responda.")
-ui.write("\n".join(launcher.lines) + "\n")  # un solo salto: el brillo sube exactamente len(launcher.lines) filas
-with launcher_shimmer(ui, launcher):
-    config = load_config()
-ui.write("\n")
-run_step(ui, "Compilar", lambda spinner: build(config))
-print(render_table(create_output(sys.stdout), columns, rows))
+output = kit.create_output(sys.stderr)
+kit.install_terminal_restore(output)
+ui = report_ui(kit, output)
+header = LaunchBanner("deploy", "2.4.0", "Revisa la publicación.")
+result = Summary("Plan", Text("Destino de prueba"), framed=not output.is_agent)
+view = Stack(None if output.is_agent else header, result, gap=1)
+output.write(ui.text(view, output.layout_width) + "\n")
 ```
 
-- Un prompt que necesita la terminal (el broker de secretos de `interactive-cli-design`) llama a `spinner.stop()` antes de preguntar; `run_step` lo vuelve a llamar al final sin efecto.
+- `create_output(stream, theme=tema)` configura UTF-8 y activa VT en Windows. Registrá `install_terminal_restore` desde el hilo principal para recuperar el cursor y salir con 130 o 143 en caso de señal.
+- `run_step(output, label, work)` llama a `work(spinner)` y muestra el error antes de relanzarlo. El hilo de `start_spinner` espera con `Event.wait` y `stop()` lo detiene antes de limpiar la línea. Si un prompt necesita el teclado, llamá a `spinner.stop()` antes de preguntar. Se puede repetir.
+- Para el brillo de arranque, el adaptador preexistente usa `with launcher_shimmer(output, launcher)` con el `Launcher` devuelto por `render_launcher`. Para preguntas y progreso sobre un encabezado fijo, usá [LiveSession](launcher.md#6-usar-los-módulos-en-un-cli-de-python).
 
 ## 11. Antes y después
 
-Antes: se ve bien una vez, en una sola terminal.
+Antes, el ejemplo asignaba colores ANSI a los datos y rellenaba cada columna con espacios. A 40 columnas perdía la alineación. Un error dejaba el cursor oculto y el JSON incluía decoración.
+
+Esta versión se ejecuta desde la carpeta de los módulos. Lee resultados de ejemplo, informa el estado de los servicios y conserva `--json` y `--fail` para comprobar la separación de canales y la recuperación ante errores.
 
 ```js
-const steps = ['Leer manifiestos', 'Compilar', 'Publicar', 'Verificar'];
+import * as kit from './kit.mjs';
+import { createReportUI, LaunchBanner, Status, Summary, Table } from './terminal-reports.mjs';
+import { Counter, Feedback, Notice, Progress, Text } from './terminal-ui.mjs';
+
 const rows = [
   { service: 'api-gateway', version: '3.14.2', status: 'done', duration: '12s' },
   { service: 'billing-worker-eu-central', version: '2.8.0', status: 'changed', duration: '48s' },
@@ -1394,108 +1391,50 @@ const rows = [
   { service: 'search-indexer', version: '5.0.0-rc.1', status: 'warning', duration: '1m 03s' },
   { service: 'legacy-importer', version: '0.4.1', status: 'error', duration: '7s' },
 ];
-const dots = { done: 32, changed: 34, skipped: 90, warning: 33, error: 31 };
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-process.stdout.write('\x1b[?25l');
-console.log('\x1b[1;36m' + '='.repeat(64) + '\x1b[0m');
-for (const step of steps) {
-  for (let frame = 0; frame < 15; frame += 1) {
-    process.stdout.write(`\r${'|/-\\'[frame % 4]} ${step}`);
-    await sleep(100);
-  }
-  console.log(`\r\x1b[32m●\x1b[0m ${step}`);
-}
-for (const row of rows) {
-  console.log(
-    `\x1b[${dots[row.status]}m●\x1b[0m ${row.service.padEnd(30)}${row.version.padEnd(16)}${row.duration.padStart(16)}`,
-  );
-}
-if (process.argv.includes('--json')) console.log(JSON.stringify(rows));
-```
-
-Qué falla: escapes en un pipe y en `--json`, cursor oculto para siempre, tabla rota a 40 columnas, una demora inventada de 6 segundos y un estado que solo se distingue por color.
-
-Después: el kit de Node más este cuerpo.
-
-```js
-const TOOL_NAME = 'release-status';
-const TOOL_VERSION = '2.3.0';
-const TOOL_DESCRIPTION = 'Publica los servicios del monorepo y verifica cada despliegue.';
-const steps = ['Leer manifiestos', 'Compilar', 'Publicar', 'Verificar'];
-const rows = [
-  { service: 'api-gateway', version: '3.14.2', status: 'done', duration: '12s' },
-  { service: 'billing-worker-eu-central', version: '2.8.0', status: 'changed', duration: '48s' },
-  { service: 'notifications', version: '1.9.7', status: 'skipped', duration: '-' },
-  { service: 'search-indexer', version: '5.0.0-rc.1', status: 'warning', duration: '1m 03s' },
-  { service: 'legacy-importer', version: '0.4.1', status: 'error', duration: '7s' },
-];
-const columns = [
-  { title: 'Servicio', read: (row) => row.service },
-  { title: 'Versión', read: (row) => row.version },
-  // Bajo un agente, la palabra sola: el glifo es decorativo.
-  { title: 'Estado', read: (row) => (uiOutput.isAgent ? THEME.statuses[row.status].word : statusLabel(row.status)), colorOf: (row) => row.status },
-  { title: 'Duración', read: (row) => row.duration, alignRight: true },
-];
-const workMs = Number(process.env.WORK_MS ?? 1500);
-const doWork = () => new Promise((resolve) => setTimeout(resolve, workMs));
-
-async function runStep(step, stepIndex) {
-  const position = `[${stepIndex + 1}/${steps.length}]`;
-  if (uiOutput.isAgent) {
-    // Una línea por paso, sin spinner, glifos ni duración aparte.
-    try {
-      await doWork();
-      if (process.argv.includes('--fail') && stepIndex === 2) throw new Error('registry timeout');
-    } catch (error) {
-      uiOutput.stream.write(`${position} ${step}… error\n`);
-      throw error;
-    }
-    uiOutput.stream.write(`${position} ${step}… ok\n`);
-    return;
-  }
-  uiOutput.stream.write(`${paint(uiOutput, 'muted', position)} ${step}\n`);
-  const spinner = startSpinner(uiOutput, step);
-  try {
-    await doWork();
-    if (process.argv.includes('--fail') && stepIndex === 2) throw new Error('registry timeout');
-  } finally {
-    spinner.stop();
-  }
-  uiOutput.stream.write(`  ${paint(uiOutput, 'done', statusLabel('done'))} · ${spinner.elapsedText()}\n`);
-}
 
 async function main() {
   if (process.argv.includes('--json')) {
-    process.stdout.write(`${JSON.stringify(rows)}\n`);
+    process.stdout.write(JSON.stringify(rows) + '\n');
     return;
   }
-  const loadingConfiguration = doWork(); // la espera de arranque: leer la configuración
-  if (uiOutput.isAgent) {
-    await loadingConfiguration;
-  } else {
-    const launcher = renderLauncher(uiOutput, { name: TOOL_NAME, version: TOOL_VERSION, description: TOOL_DESCRIPTION });
-    uiOutput.stream.write(`\n${launcher.lines.join('\n')}\n`);
-    await withLauncherShimmer(uiOutput, launcher, loadingConfiguration);
-    uiOutput.stream.write('\n');
+  const output = kit.createOutput(process.stderr);
+  const data = kit.createOutput(process.stdout);
+  kit.installTerminalRestore(output);
+  const ui = createReportUI(kit, output);
+  const report = createReportUI(kit, data);
+  const write = node => output.stream.write(ui.text(node, output.layoutWidth) + '\n');
+  if (!output.isAgent) {
+    write(LaunchBanner('release-status', '2.3.0', 'Revisa el resultado de cada despliegue.'));
   }
-  for (const [stepIndex, step] of steps.entries()) await runStep(step, stepIndex);
-  uiOutput.stream.write('\n');
-  dataOutput.stream.write(`${renderTable(dataOutput, columns, rows)}\n`);
-  const summary = [`${rows.length} servicios, 1 con error`, 'Siguiente: pnpm release:notes'];
-  // Bajo un agente, el resultado y el próximo comando quedan, sin el recuadro.
-  if (uiOutput.isAgent) uiOutput.stream.write(`${summary.join('\n')}\n`);
-  else uiOutput.stream.write(`\n${renderBox(uiOutput, 'Listo', summary)}\n`);
+  const task = Progress('Revisar servicios', { counter: Counter(1, 1, { brackets: true }) });
+  const failed = await kit.runStep(output, ui.text(task), () => {
+    if (process.argv.includes('--fail')) throw new Error('El registro de despliegues no respondió.');
+    return rows.filter(row => row.status === 'error');
+  });
+  const table = Table([
+    { title: 'Servicio', read: row => row.service },
+    { title: 'Versión', read: row => row.version },
+    { title: 'Estado', read: row => Status(row.status, undefined, { compact: data.isAgent }), colorOf: row => row.status },
+    { title: 'Duración', read: row => row.duration, alignRight: true },
+  ], rows);
+  data.stream.write(report.text(table, data.layoutWidth) + '\n');
+  const summary = Summary('Resultado', [
+    Text(rows.length + ' servicios, ' + failed.length + ' con error'),
+    Notice('Siguiente paso: pnpm release:notes'),
+  ], { framed: !output.isAgent, margin: { top: output.canAnimate ? 1 : 0 } });
+  write(summary);
 }
 
-main().catch((error) => {
-  const message = uiOutput.isAgent ? `error: ${error.message}` : `${statusLabel('error')}: ${error.message}`;
-  uiOutput.stream.write(`${paint(uiOutput, 'error', message)}\n`);
+main().catch(error => {
+  const output = kit.createOutput(process.stderr);
+  const ui = createReportUI(kit, output);
+  const problem = output.isAgent ? Text(error.message) : Feedback(error.message);
+  output.stream.write(ui.text(problem, output.layoutWidth) + '\n');
   process.exitCode = 1;
 });
 ```
 
-Qué cambió: abre con el lanzador, que brilla mientras se lee la configuración (bajo un agente, no: una línea por paso, la palabra del estado sin glifo y el resumen sin recuadro). stdout solo lleva la tabla o el JSON; el lanzador, los pasos y el resumen van a stderr. El tiempo total es el del trabajo real, a 40 columnas la tabla se apila sin perder datos, y cada estado dice su nombre.
+`Table` resuelve el ancho de stdout. El lanzador, el progreso y el resumen van a stderr. Bajo un agente queda una línea por paso, las palabras de los estados y los datos del resumen. Consultá la [API de informes y progreso](../../../tools/terminal-ui/README.md#informes-y-progreso) para combinar celdas y variantes.
 
 ## 12. Verificar
 
