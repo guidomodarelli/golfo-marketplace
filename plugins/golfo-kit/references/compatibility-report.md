@@ -8,7 +8,7 @@
 ## A. Resumen ejecutivo
 
 - **Fecha de auditoría:** 2026-10-23 (generado 2026-10-23T21:00:00Z).
-- **Total de skills analizadas:** 66.
+- **Total de skills analizadas:** 67.
 - **Funcionalidades deshabilitadas:** 0.
 - **Adaptaciones implementadas:** 43; verificadas: 19.
 - **Problemas críticos pendientes:** ninguno.
@@ -39,7 +39,7 @@ Dependencias implícitas de navegador de measured-performance-optimization, prev
 
 | Estado | `claude_code` | `codex` | `hermes` |
 |---|---|---|---|
-| `compatible` | 4 | 0 | 0 |
+| `compatible` | 5 | 1 | 1 |
 | `adapted` | 0 | 1 | 1 |
 | `partial` | 0 | 0 | 0 |
 | `incompatible` | 0 | 0 | 0 |
@@ -110,6 +110,7 @@ Una funcionalidad `disabled` lista las alternativas investigadas y ninguna es vi
 | `react-render-performance-patterns` | `unverified` | `unverified` | `unverified` |
 | `refactor-modularize-code` | `unverified` | `unverified` | `unverified` |
 | `refactor-ssr-data-fetching` | `unverified` | `unverified` | `unverified` |
+| `repensar` | `compatible` | `compatible` | `compatible` |
 | `review-fix-loop` | `unverified` | `unverified` | `unverified` |
 | `review-maintainability` | `unverified` | `unverified` | `unverified` |
 | `review-performance` | `unverified` | `unverified` | `unverified` |
@@ -3325,6 +3326,73 @@ Pendiente de verificar:
 - Ejecutar la skill en Claude Code con un caso real.
 - Ejecutar la skill en Codex CLI con un caso real.
 - Ejecutar la skill en Hermes Agent con un caso real.
+
+### `repensar`
+
+**Identificación**
+
+- Nombre: Repensar desde cero; versión: 1.0.0; SKILL.md: `plugins/golfo-kit/skills/repensar/SKILL.md`.
+- Propósito: Reconsidera un enfoque desde el resultado buscado y decide qué conservar, sacar, cambiar o agregar.
+- Funcionalidades principales: separar objetivo, restricciones y supuestos; comparar un replanteo con opciones de menor costo; proponer una prueba reversible.
+- Agentes soportados declarados: no declara.
+
+**Dependencias**
+
+Sin dependencias específicas de agente detectadas por inspección.
+
+**Compatibilidad por agente**
+
+#### repensar / `claude_code`: `compatible`
+
+Pasaron los cuatro casos de comportamiento en Claude Code. La prueba separada de activación acertó tres pedidos y tres exclusiones.
+
+- Capacidades faltantes: ninguna.
+- Alternativas investigadas: ninguna.
+
+| Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
+|---|---|---|---|---|---|---|---|
+| `core-workflow` | sí | `enabled` | `native` | Instrucciones en español y respuesta en texto con el caso provisto. | — | El replanteo se resolvió en la sesión con el contexto disponible. | Pasaron los cuatro casos de comportamiento en Claude Code. La prueba separada de activación acertó tres pedidos y tres exclusiones.; prueba `repensar-claude-code` |
+
+#### repensar / `codex`: `compatible`
+
+Los cuatro casos pasaron en Codex. Sin la skill pasaron dos de tres casos de decisión y el control de ambigüedad.
+
+- Capacidades faltantes: ninguna.
+- Alternativas investigadas: ninguna.
+
+| Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
+|---|---|---|---|---|---|---|---|
+| `core-workflow` | sí | `enabled` | `native` | Instrucciones en español y respuesta en texto con el caso provisto. | — | El replanteo se resolvió en la sesión con el contexto disponible. | Los cuatro casos pasaron en Codex. Sin la skill pasaron dos de tres casos de decisión y el control de ambigüedad.; prueba `repensar-codex` |
+
+#### repensar / `hermes`: `compatible`
+
+Hermes recomendó conservar la ficha del coro, respetó la firma y planteó una prueba reversible con criterios para reconsiderar. Se probó el contenido inyectado, sin evaluar el descubrimiento automático.
+
+- Capacidades faltantes: ninguna.
+- Alternativas investigadas: ninguna.
+
+| Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
+|---|---|---|---|---|---|---|---|
+| `core-workflow` | sí | `enabled` | `native` | Instrucciones en español y respuesta en texto con el caso provisto. | — | El replanteo se resolvió en la sesión con el contexto disponible. | Hermes recomendó conservar la ficha del coro, respetó la firma y planteó una prueba reversible con criterios para reconsiderar. Se probó el contenido inyectado, sin evaluar el descubrimiento automático.; prueba `repensar-hermes` |
+
+**Implementación**
+
+- Adaptaciones: ninguna.
+- Archivos modificados: ninguno.
+- Fallback: ninguno.
+- Cambios de comportamiento respecto del original: ninguno.
+
+**Verificación**
+
+| Prueba | Agente | Tipo | Comando | Resultado | Evidencia |
+|---|---|---|---|---|---|
+| `repensar-codex` | `codex` | eval | `bash skill-eval-runner/run-evals.sh plugins/golfo-kit/skills/repensar --provider codex --baseline` | `passed` | Los cuatro casos pasaron en Codex. Sin la skill pasaron dos de tres casos de decisión y el control de ambigüedad. |
+| `repensar-claude-code` | `claude_code` | eval | `bash skill-eval-runner/run-evals.sh plugins/golfo-kit/skills/repensar --provider claude` | `passed` | Pasaron los cuatro casos de comportamiento en Claude Code. La prueba separada de activación acertó tres pedidos y tres exclusiones. |
+| `repensar-hermes` | `hermes` | real_run | `hermes chat -Q --query-file caso.txt (SKILL.md de plugins/golfo-kit/skills/repensar y el caso preserve, sin herramientas)` | `passed` | Hermes recomendó conservar la ficha del coro, respetó la firma y planteó una prueba reversible con criterios para reconsiderar. Se probó el contenido inyectado, sin evaluar el descubrimiento automático. |
+
+Pendiente de verificar:
+
+- —
 
 ### `review-fix-loop`
 

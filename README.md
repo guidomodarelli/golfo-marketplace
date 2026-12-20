@@ -53,7 +53,7 @@ Cada plugin tiene un ámbito: una plataforma o una tecnología. Una skill va al 
 
 | Plugin | Ámbito | Skills |
 |---|---|---|
-| `golfo-kit` | Núcleo para trabajar con agentes | skill-optimizer, be-ambitious, deepen-prompt, explain-in-layers, cross-agent-skill-portability, windows-git-bash-agent-gotchas |
+| `golfo-kit` | Núcleo para trabajar con agentes | skill-optimizer, be-ambitious, deepen-prompt, repensar, explain-in-layers, cross-agent-skill-portability, windows-git-bash-agent-gotchas |
 | `golfo-engineering` | Cualquier lenguaje, front, back o CLI | constants-refactor, refactor-modularize-code, simplify-code, systematic-debugging, async-operation-error-handling, error-observability-diagnostics, review-maintainability, review-performance, review-security, vivid-visual-output, undocumented-protocol-client, cross-language-parity |
 | `golfo-javascript` | Solo JavaScript y TypeScript, front o back | typed-errors-refactor, enforce-jsdoc-tsdoc, test-best-practices, mock-first-testing-design, golfo-lint-adoption, golfo-npm-package-release |
 | `golfo-testing` | Testing en cualquier lenguaje | test-planning, fix-tests-intelligently |

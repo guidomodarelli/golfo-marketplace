@@ -1,0 +1,4 @@
+interface:
+  display_name: "Repensar desde cero"
+  short_description: "Cuestioná el enfoque y elegí qué cambiar o conservar"
+  default_prompt: "Usá $repensar para proponer cómo resolverías esto desde cero y qué probarías primero."

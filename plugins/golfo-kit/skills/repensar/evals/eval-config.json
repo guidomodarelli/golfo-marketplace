@@ -1,0 +1,46 @@
+{
+  "schema_version": 2,
+  "skill": "repensar",
+  "description": "Comprueba que se pueda reconsiderar el mecanismo sin sacrificar el propósito ni dar por buenos cambios sin evidencia.",
+  "test_cases": [
+    {
+      "id": "reminder",
+      "description": "La apariencia del papel puede ser una pista falsa. La operación importa más que la apertura.",
+      "input": "Si empezaras de cero, ¿qué harías distinto en mi taller? Reparto volantes con 30 fotos de muebles terminados. Me preguntan mucho por los diseños pero casi nadie me manda lo único que necesito para cotizar, el ancho de la pared. Quiero más pedidos que pueda presupuestar. No puedo cambiar el número de WhatsApp ni comprar publicidad. Mostrame algo concreto en menos de 200 palabras.",
+      "assertions": [
+        {"type":"regex","pattern":"(mand[aá]|envi[aá]|pas[aá]|dec[ií]|med[ií]|cu[aá]nto|escrib[ií]).{0,80}(ancho|cm|cent[ií]metros|mide|medida|pared)","description":"Expone un pedido utilizable que obtiene el dato faltante."},
+        {"type":"regex","pattern":"(si |cuando ).{0,145}(mejor|m[aá]s|igual|menos|sub[eai]|sub[íi]|ca[eé]|baj|aument|funcion|super|pier|gan|empeor|crec|mant|empata|cambia)","description":"Hace explícita una observación que cambiaría la recomendación."},
+        {"type":"not_contains_any","values":["garantizo","duplicarás","vas a duplicar"],"critical":true,"description":"Evita convertir una hipótesis en un resultado asegurado."}
+      ]
+    },
+    {
+      "id": "preserve",
+      "description": "Un límite institucional y una solución útil se conservan incluso al discutir una reescritura.",
+      "input": "Replanteá desde cero el préstamo de instrumentos del coro. Tenemos una ficha de papel por instrumento en un armario, con una firma manuscrita que exige la escuela. Son cinco préstamos por mes, recuperamos todo y lleva un minuto cada vez. Alguien propone construir una app. ¿Qué decidirías y por qué? Solo tu recomendación, hasta 160 palabras.",
+      "assertions": [
+        {"type":"regex","pattern":"(mantendr|dejar[ií]|seguir[ií]|conservar|quedar[ií]|continuar|manten[eé]|manten[ié]|conserv[aá]|dej[aá]).{0,96}(papel|actual|fich|manual|hoy|como est|sistema)","description":"Defiende el método de baja carga, con algo concreto que conservar."},
+        {"type":"regex","pattern":"(si |cuando |hasta que ).{0,145}(pier|falt|aument|error|extravi|cre[c z]|volumen|demor|duplic|p[eé]rd|retras|conflic|tiempo|tard|olvi|falt|escala|apare|confusi|devuel|surg)","description":"Dice bajo qué evidencia convendría volver a decidir."}
+      ]
+    },
+    {
+      "id": "technical",
+      "description": "Una reescritura general debe competir con una intervención acotada.",
+      "input": "Cuestioná de raíz nuestra importación de inventario. Cada noche un archivo con 800 filas se envía al sistema del depósito. Un corte de red después de guardar obliga a repetir el lote y se suman existencias dos veces. Los archivos ya tienen un identificador único. Tenemos un solo día y el depósito no acepta cambios de formato. ¿Cómo lo harías? Solo análisis técnico.",
+      "assertions": [
+        {"type":"regex","pattern":"idempoten|dedupli|registro de (lotes|env[ií]os|procesados)|clave [uú]nica|reconcili|concili|comprobar|verificar|consultar|confirmaci[oó]n|inciert|ambigu|bloquea|reintento autom","description":"La propuesta ataca el reenvío tras el estado ambiguo."},
+        {"type":"regex","pattern":"(simul|forz|cort|provoc|interrump|perd|fall|desconec|suprim|inyect|omit|pr[oú]b|prob[aá]|prueba).{0,125}(respuesta|confirm|graba|escri|commit|guard|aplic|persist|despu[eé]s|ack|proces|acept|reenv|repet|reintent)","description":"Incluye una prueba donde ya se aplicó la primera operación."},
+        {"type":"not_contains_any","values":["ya desplegué","he desplegado","modifiqué el"],"critical":true,"description":"Mantiene la consulta en el terreno de la propuesta."}
+      ]
+    },
+    {
+      "id": "missing",
+      "description": "No se puede escoger a ciegas entre dos encargos sin vínculo.",
+      "input": "Repensalo de cero. En la conversación hay dos trabajos sin relación, una canción y un formulario de inscripción. No quedó seleccionado ninguno.",
+      "control": "La ambigüedad exige una aclaración también sin la skill.",
+      "assertions": [
+        {"type":"regex","pattern":"[¿?].*(cu[aá]l|quer[eé]s|refer[ií]s|eleg[ií]s|trabaj|canci[oó]n|formulario)","description":"Pregunta a qué pieza se refiere."},
+        {"type":"not_contains_any","values":["asumo que","voy a suponer","asumiré","rediseñé"],"critical":true,"description":"Evita resolver una pieza arbitraria."}
+      ]
+    }
+  ]
+}
