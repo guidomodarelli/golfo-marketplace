@@ -1,0 +1,37 @@
+---
+name: repensar
+description: "Replantea desde cero una idea, pieza, producto, decisión, sistema o proceso de cualquier ámbito. Usar con /repensar o cuando pidan «si empezaras de cero, ¿qué harías diferente?», «cuestioná el enfoque» o decidir qué conservar, sacar, cambiar o agregar al reconsiderar el conjunto. Omitir en correcciones puntuales, ejecución de un diseño ya decidido, creación desde cero sin un enfoque previo que cuestionar o reescritura de un prompt para otra sesión."
+license: MIT
+metadata:
+  version: "1.0.0"
+  author: "Guido Modarelli"
+  category: "strategy"
+  tags: "replanteo, decisiones, alternativas, estrategia, diseño"
+  command: "/repensar"
+---
+
+# Repensar
+
+Contestá primero qué harías distinto y por qué le importaría a quien recibe el resultado. Si la mejor decisión es dejar algo como está, defendela con la misma exigencia que un cambio.
+
+## Volvé al problema
+
+- Identificá qué querés repensar. Usá el material y el contexto disponibles. Si falta el objeto y hay varias posibilidades, pedí solo ese dato. Si es una idea incipiente, trabajá con la hipótesis que trae. Evitá inventar una versión anterior.
+- Expresá el objetivo sin nombrar la solución actual. Identificá a quién afecta, en qué situación y qué cambio observable le serviría. Distinguí una señal intermedia del resultado buscado. Si compiten varios objetivos, decí cuál priorizás y por qué.
+- Separá lo observado, las preferencias explícitas y las restricciones reales de lo que se viene haciendo por costumbre. Señalá la suposición que más cambia la decisión. Si podés comprobarla con el material autorizado, hacelo. Si queda una duda, mostrá cómo variaría la propuesta según la respuesta.
+
+## Diseñá antes de comparar
+
+Preguntate qué elegirías hoy si nunca hubiera existido lo actual. Probá cambiar el mecanismo, el orden, el canal o incluso eliminar la necesidad de una etapa. Mantené el propósito y las condiciones que la persona fijó. Mostrá la propuesta en acción con un ejemplo propio del caso, como una primera frase, un recorrido, una decisión operativa o la resolución de una entrada real.
+
+Después compará esa propuesta con el mejor ajuste pequeño viable y con seguir igual. Usá los mismos criterios para las tres opciones. Considerá beneficio para el destinatario, costo de cambiar y algo valioso que podría perderse. El esfuerzo ya invertido por sí solo carece de peso. El costo futuro de migrar sí cuenta.
+
+## Convertí la comparación en decisiones
+
+- Indicá qué **conservarías**, **sacarías**, **cambiarías** y **agregarías** cuando corresponda. Relacioná cada decisión importante con un detalle del caso y su efecto esperado. Evitá rellenar categorías vacías o proponer novedades solo por variedad.
+- Elegí por dónde empezar. Exponé la objeción más fuerte a tu propia recomendación. Cerrá con una prueba pequeña y reversible, qué comparar y qué resultado te haría cambiar de opinión. Presentá las predicciones como hipótesis y los umbrales propuestos como tales.
+- Adaptá la extensión y el formato al pedido. Una consulta de criterio se responde con la propuesta. Si además piden aplicarla, ejecutá y verificá los cambios autorizados. «Desde cero» por sí solo no autoriza descartar archivos, publicar ni cambiar sistemas.
+
+## Compatibilidad entre agentes
+
+Alcanza con la conversación si contiene el caso. Para material externo usá las capacidades de lectura disponibles según la [guía del plugin](../../references/agent-capabilities.md). Si una fuente queda inaccesible, aclaralo en «Limitaciones del agente», distinguí qué pudiste evaluar y pedí únicamente el fragmento indispensable.
