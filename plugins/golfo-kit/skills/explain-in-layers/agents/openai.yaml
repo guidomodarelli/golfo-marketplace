@@ -1,0 +1,4 @@
+interface:
+  display_name: "Explicar de menos a más"
+  short_description: "Recomendación, diagrama y detalle a demanda"
+  default_prompt: "Usá $explain-in-layers para convertir este material en una guía breve, con lo esencial a la vista y el detalle disponible."

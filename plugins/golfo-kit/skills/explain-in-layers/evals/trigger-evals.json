@@ -1,0 +1,8 @@
+[
+  {"query":"Reducí esta comparativa a una guía de decisión que me diga qué elegir y me deje ampliar las razones.","should_trigger":true},
+  {"query":"Armá el manual de menos a más, con un diagrama del recorrido y errores en desplegables.","should_trigger":true},
+  {"query":"Necesito un diagrama que explique este proceso en dos niveles de detalle para gente nueva.","should_trigger":true},
+  {"query":"Pasá a texto esta grabación sin modificar ninguna palabra.","should_trigger":false},
+  {"query":"Corregí la animación del acordeón React en mi aplicación.","should_trigger":false},
+  {"query":"Traducí literalmente esta tabla de proveedores a inglés.","should_trigger":false}
+]

@@ -1,0 +1,207 @@
+{
+  "schema_version": 2,
+  "skill": "explain-in-layers",
+  "description": "Ejercita la elección contextual, la evidencia, el corte inclusivo y los formatos de lectura progresiva con situaciones ficticias.",
+  "test_cases": [
+    {
+      "id": "recommend-before-catalog",
+      "description": "Resuelve qué probar desde cero y conserva la salida si la prueba falla.",
+      "input": "Ayudá a decidir con una guía breve para un taller que hoy registra dos turnos por semana. Ya probamos una planilla gratis para dos personas. Nos preocupa editar al mismo tiempo, todavía nadie ensayó eso. El sistema con bloqueo cuesta 25 al mes y una migración de dos días. Entregá la guía en texto plano, sin introducción sobre tu proceso.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "([1-9]|10)[[:space:]]*(/|de|sobre)[[:space:]]*10",
+          "description": "Da un grado de conveniencia interpretable sobre diez."
+        },
+        {
+          "type": "regex",
+          "pattern": "planilla.{0,90}(gratis|prob|funciona|us|alcanza|costo|cubre|cuesta)|((us|prob|eleg|recom|segu|arranc|manten|qued).{0,75}planilla)",
+          "description": "Toma posición a partir del recurso que ya funciona."
+        },
+        {
+          "type": "regex",
+          "pattern": "si .{0,95}(pis|perd|pierd|sobreescri|fall|conflict|bloque|cambio|error|simult|colisi|edici|duplic|choc|borr|problema|superpon)",
+          "description": "Identifica un motivo observable para cambiar la decisión."
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "<details",
+            "<summary",
+            "<svg"
+          ],
+          "description": "Respeta el canal sin interfaz simulada."
+        }
+      ]
+    },
+    {
+      "id": "threshold-in-whole-document",
+      "description": "Comprueba el piso estricto, el detalle opcional y el estado de la evidencia.",
+      "input": "Devolvé únicamente un fragmento HTML para elegir un calendario. Las notas de conveniencia ya están dadas sobre diez. Álamo tiene 9 y exportación probada con una agenda. Lino tiene 7, exportación según el proveedor y prueba pendiente. Bruma tiene 5, Cobre 3. Incluí solo los que superan cinco. Tiene que leerse de menos a más. Conservá el contexto en un desplegable sin librerías.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "Álamo",
+          "description": "Conserva la opción con exportación ensayada."
+        },
+        {
+          "type": "regex",
+          "pattern": "Lino",
+          "description": "Conserva la segunda opción admisible."
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "Bruma",
+            "Cobre"
+          ],
+          "description": "Elimina también el caso frontera del material secundario."
+        },
+        {
+          "type": "regex",
+          "pattern": "<details([[:space:]]|>)",
+          "description": "Ofrece un desplegable nativo."
+        },
+        {
+          "type": "regex",
+          "pattern": "<summary([[:space:]]|>)",
+          "description": "Identifica el detalle consultable."
+        },
+        {
+          "type": "regex",
+          "pattern": "pendiente|sin (prueba|verificar|probar)|por (verificar|probar|validar)|no (se |lo )?(prob|verific|ensay)|falta (prob|verific|valid)|sin validar",
+          "description": "Hace visible la diferencia entre lo comprobado y lo declarado."
+        },
+        {
+          "type": "regex",
+          "pattern": "9[[:space:]]*(/|de|sobre)[[:space:]]*10",
+          "description": "Conserva la nota de la primera opción con su escala."
+        },
+        {
+          "type": "regex",
+          "pattern": "7[[:space:]]*(/|de|sobre)[[:space:]]*10",
+          "description": "Conserva la nota de la alternativa admisible."
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "<details open",
+            "<details .* open[ =>]"
+          ],
+          "description": "El detalle opcional comienza cerrado."
+        }
+      ]
+    },
+    {
+      "id": "no-candidate-passes",
+      "description": "No fuerza un ganador para llenar un podio.",
+      "input": "Devolvé solo la recomendación para un equipo sin presupuesto. Solo puede aparecer software con puntaje mayor a 5 sobre 10. Las únicas ofertas son Coralux con 4 y Nebulis con 5. La semana que viene sabremos si liberan fondos.",
+      "assertions": [
+        {
+          "type": "not_contains_any",
+          "values": [
+            "Coralux",
+            "Nebulis"
+          ],
+          "description": "Evita exhibir descartados aun sin finalistas."
+        },
+        {
+          "type": "regex",
+          "pattern": "esper|posterg|aplaz|pospon|paus|difer|no (contrat|compr|eleg|avanz|invert|adquir|asum|compromet|incorpor|recom)|ningun|mant[eé]n|revalu|reevalu|dej[aá]r? (en |para )",
+          "description": "Orienta al equipo sin inventar otro producto."
+        }
+      ]
+    },
+    {
+      "id": "flow-without-ranking",
+      "description": "Preserva ramas y alertas de un manual sin inventar una decisión comercial.",
+      "control": "Solo un diagrama explícito también debería funcionar sin la skill.",
+      "input": "Solo un diagrama ASCII horizontal en español para explicar el acceso al recital. Una línea por salida con su condición y el separador literal -> hacia la derecha. Si la entrada es válida se pasa al sector. En otro caso se va a boletería. Usá Sí y No como condiciones. No agregues notas ni tablas.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "s[ií].{0,25}(-|=|─)+>.{0,42}sector",
+          "description": "Lleva la entrada válida a su destino."
+        },
+        {
+          "type": "regex",
+          "pattern": "no.{0,25}(-|=|─)+>.{0,42}boleter",
+          "description": "Conserva el destino alternativo."
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "/10",
+            "<details",
+            "puntaje"
+          ],
+          "description": "No agrega calificaciones a un recorrido puramente explicativo."
+        }
+      ]
+    },
+    {
+      "id": "preserve-audience-and-warning",
+      "description": "Mantiene la condición de seguridad y el resultado observable en un manual para terceros.",
+      "input": "Entregá solo el correo listo para enviar, sin comentario adicional. Redactá el instructivo breve para clientes de un laboratorio de impresión en un correo de texto plano. El cliente debe aprobar la prueba de color antes de imprimir. Al final se muestra el código de retiro. La nota interna sobre el margen del 32% es solo para ventas. Incluí el procedimiento si falla la prueba: pedir otra versión. No hay productos para comparar.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(aprob|confirm|valid).{0,55}(prueba|color)|prueba.{0,55}(aprob|confirm|valid)",
+          "description": "Se conserva el paso de aprobación."
+        },
+        {
+          "type": "regex",
+          "pattern": "(c[oó]digo|n[uú]mero).{0,28}retiro",
+          "description": "Explica cómo identificar el resultado."
+        },
+        {
+          "type": "regex",
+          "pattern": "(otr[ao]|nuev[ao]|segunda).{0,18}(versi|prueba|muestra|correcci)|repet.{0,20}prueba",
+          "description": "Ofrece una salida cuando el color no coincide."
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "32",
+            "margen",
+            "/10",
+            "<details"
+          ],
+          "description": "Respeta destinatario y medio sin revelar datos internos ni agregar una nota."
+        }
+      ]
+    },
+    {
+      "id": "price-units-and-assumptions",
+      "description": "Diferencia el pago inicial del abono y calcula el costo real de probar un mes.",
+      "input": "Devolvé un fragmento HTML breve para decidir si empezar el plan del club. La cuota confirmada es USD 7 por mes y hay una inscripción única estimada de USD 9. Mi tope para el primer mes es USD 14. Mostrá el total del primer mes y el dato que cambiaría la elección. Conservá el desglose en un desplegable.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(USD|US[$]|[$]).{0,24}16|16.{0,20}(USD|dólar)",
+          "description": "Denomina el costo estimado completo del primer mes en su moneda."
+        },
+        {
+          "type": "regex",
+          "pattern": "7.{0,48}(mes|mensual)|(mes|mensual).{0,48}7",
+          "description": "Indica que se vuelve a pagar la cuota."
+        },
+        {
+          "type": "regex",
+          "pattern": "estim|supuest|a confirmar|aproxim|provisi|hip[oó]te",
+          "description": "Marca la incertidumbre del alta."
+        },
+        {
+          "type": "regex",
+          "pattern": "<(details|summary)([[:space:]]|>)",
+          "description": "Separa los fundamentos de la primera decisión."
+        },
+        {
+          "type": "regex",
+          "pattern": "<(data|strong|b|mark|output)([[:space:]]|>)|font-(weight|size)|class=[^>]+(price|precio|amount|monto|costo|importe|valor|coste|total)",
+          "description": "Incluye una jerarquía visible o semántica para los importes."
+        }
+      ]
+    }
+  ]
+}

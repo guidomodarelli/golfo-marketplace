@@ -53,7 +53,7 @@ Cada plugin tiene un ámbito: una plataforma o una tecnología. Una skill va al 
 
 | Plugin | Ámbito | Skills |
 |---|---|---|
-| `golfo-kit` | Núcleo para trabajar con agentes | skill-optimizer, be-ambitious, deepen-prompt, cross-agent-skill-portability, windows-git-bash-agent-gotchas |
+| `golfo-kit` | Núcleo para trabajar con agentes | skill-optimizer, be-ambitious, deepen-prompt, explain-in-layers, cross-agent-skill-portability, windows-git-bash-agent-gotchas |
 | `golfo-engineering` | Cualquier lenguaje, front, back o CLI | constants-refactor, refactor-modularize-code, simplify-code, systematic-debugging, async-operation-error-handling, error-observability-diagnostics, review-maintainability, review-performance, review-security, vivid-visual-output, undocumented-protocol-client, cross-language-parity |
 | `golfo-javascript` | Solo JavaScript y TypeScript, front o back | typed-errors-refactor, enforce-jsdoc-tsdoc, test-best-practices, mock-first-testing-design, golfo-lint-adoption, golfo-npm-package-release |
 | `golfo-testing` | Testing en cualquier lenguaje | test-planning, fix-tests-intelligently |
@@ -385,6 +385,7 @@ Durante una tarea, corré solo lo que cubre el cambio y dejá la suite completa 
 | Hook de respuestas de PR de `golfo-github` (`plugins/golfo-github/hooks/**`) o los templates de `codex-comment-closeout` e `inline-thread-autofix` | `pnpm run test:pr-reply-hook` |
 | Lanzador o kit de terminal de `vivid-visual-output` (`plugins/golfo-engineering/skills/vivid-visual-output/scripts/launcher/**` o `scripts/terminal/**`) | `pnpm run test:vivid-launcher` |
 | Un archivo de `shared/`, `shared/shared-files.json`, un link entre skills o `metadata.plugin-dependencies` | `pnpm sync-shared-files --check`, `pnpm check-plugin-boundaries` y `bash scripts/run-bats.sh tests/sync-shared-files.bats tests/check-plugin-boundaries.bats` |
+| `explain-in-layers` y su ejemplo de decisión | `pnpm run test:explain-in-layers` con Chromium y las [evals de la skill](#-correr-evals-localmente) |
 | `user-manual` y [Heritage Spec](plugins/golfo-web/references/DESIGN.md): navegación, `scripts/check-*`, `build-manual.mjs` o `assets/` | `pnpm run test:user-manual` (con Playwright para la suite de navegador) y, si se tocó la paleta, `bash scripts/run-bats.sh plugins/golfo-web/skills/user-manual/tests/check-design-tokens.bats` |
 | `pr-flow-graph`: el modelo de flujo, `scripts/` o `assets/flow-graph-template.html` | `pnpm run test:pr-flow-graph` (con Playwright para la suite de navegador) |
 | Medidor de `ui-interaction-efficiency` (`scripts/interaction-recorder.js`) | `pnpm run test:ui-interaction-efficiency` (con Playwright) |
