@@ -8,7 +8,7 @@
 ## A. Resumen ejecutivo
 
 - **Fecha de auditoría:** 2026-10-23 (generado 2026-10-23T21:00:00Z).
-- **Total de skills analizadas:** 65.
+- **Total de skills analizadas:** 66.
 - **Funcionalidades deshabilitadas:** 0.
 - **Adaptaciones implementadas:** 43; verificadas: 19.
 - **Problemas críticos pendientes:** ninguno.
@@ -43,7 +43,7 @@ Dependencias implícitas de navegador de measured-performance-optimization, prev
 | `adapted` | 0 | 1 | 1 |
 | `partial` | 0 | 0 | 0 |
 | `incompatible` | 0 | 0 | 0 |
-| `unverified` | 61 | 64 | 64 |
+| `unverified` | 62 | 65 | 65 |
 
 ### Regla de derivación del estado
 
@@ -80,6 +80,7 @@ Una funcionalidad `disabled` lista las alternativas investigadas y ninguna es vi
 | `device-visual-bug-repro` | `unverified` | `unverified` | `unverified` |
 | `enforce-jsdoc-tsdoc` | `unverified` | `unverified` | `unverified` |
 | `error-observability-diagnostics` | `unverified` | `unverified` | `unverified` |
+| `explain-in-layers` | `unverified` | `unverified` | `unverified` |
 | `feature-branch-pr` | `unverified` | `unverified` | `unverified` |
 | `fix-in-ephemeral-clone` | `compatible` | `unverified` | `unverified` |
 | `fix-tests-intelligently` | `unverified` | `unverified` | `unverified` |
@@ -1153,6 +1154,71 @@ Pendiente de verificar:
 - Ejecutar la skill en Claude Code con un caso real.
 - Ejecutar la skill en Codex CLI con un caso real.
 - Ejecutar la skill en Hermes Agent con un caso real.
+
+### `explain-in-layers`
+
+**Identificación**
+
+- Nombre: Explicar de menos a más; versión: 1.0.0; SKILL.md: `plugins/golfo-kit/skills/explain-in-layers/SKILL.md`.
+- Propósito: Organiza manuales, diagramas y decisiones con detalle opcional.
+- Funcionalidades principales: recomendación contextual; jerarquía visual de precios y puntajes; explicación progresiva.
+- Agentes soportados declarados: no declara.
+
+**Dependencias**
+
+Sin dependencias específicas de agente detectadas por inspección.
+
+**Compatibilidad por agente**
+
+#### explain-in-layers / `claude_code`: `unverified`
+
+El contenido y el ejemplo HTML funcionan sin herramientas exclusivas del agente. Falta validar la instalación en este entorno.
+
+- Capacidades faltantes: ninguna.
+- Alternativas investigadas: ninguna.
+
+| Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
+|---|---|---|---|---|---|---|---|
+| `core-workflow` | sí | `unverified` | `native` | Instrucciones y ejemplo HTML autónomo. | — | Sin dependencias específicas. La evaluación aislada no certifica la instalación. | Inspección estática (prueba static-inspection).; prueba `static-inspection` |
+
+#### explain-in-layers / `codex`: `unverified`
+
+El contenido y el ejemplo HTML funcionan sin herramientas exclusivas del agente. Falta validar la instalación en este entorno.
+
+- Capacidades faltantes: ninguna.
+- Alternativas investigadas: ninguna.
+
+| Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
+|---|---|---|---|---|---|---|---|
+| `core-workflow` | sí | `unverified` | `native` | Instrucciones y ejemplo HTML autónomo. | — | Sin dependencias específicas. La evaluación aislada no certifica la instalación. | Inspección estática (prueba static-inspection).; prueba `static-inspection` |
+
+#### explain-in-layers / `hermes`: `unverified`
+
+El contenido y el ejemplo HTML funcionan sin herramientas exclusivas del agente. Falta validar la instalación en este entorno.
+
+- Capacidades faltantes: ninguna.
+- Alternativas investigadas: ninguna.
+
+| Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
+|---|---|---|---|---|---|---|---|
+| `core-workflow` | sí | `unverified` | `native` | Instrucciones y ejemplo HTML autónomo. | — | Sin dependencias específicas. La evaluación aislada no certifica la instalación. | Inspección estática (prueba static-inspection).; prueba `static-inspection` |
+
+**Implementación**
+
+- Adaptaciones: ninguna.
+- Archivos modificados: ninguno.
+- Fallback: ninguno.
+- Cambios de comportamiento respecto del original: ninguno.
+
+**Verificación**
+
+| Prueba | Agente | Tipo | Comando | Resultado | Evidencia |
+|---|---|---|---|---|---|
+| `static-inspection` | `any` | static | `grep -rE "AskUserQuestion\|request_user_input\|Monitor\|CronCreate\|TaskStop\|subagent\|mcp__\|claude -p\|codex exec\|apply_patch" plugins/golfo-kit/skills/explain-in-layers/SKILL.md plugins/golfo-kit/skills/explain-in-layers/assets` | `passed` | La guía y su ejemplo se leen sin comandos ni servicios específicos de un agente. |
+
+Pendiente de verificar:
+
+- Validar la activación de la skill instalada en Claude Code, Codex CLI y Hermes.
 
 ### `feature-branch-pr`
 

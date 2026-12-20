@@ -32,7 +32,7 @@ jobs:
           - shard: android
             suites: edit-android-demo-recording
           - shard: browser
-            suites: user-manual pr-flow-graph ui-interaction-efficiency demo-ux-slides
+            suites: explain-in-layers user-manual pr-flow-graph ui-interaction-efficiency demo-ux-slides
           - shard: emoji
             suites: vivid-emoji
           - shard: python39

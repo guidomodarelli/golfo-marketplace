@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Elegir cómo tomar turnos · Ejemplo ficticio</title>
+  <style>
+    /* En un documento existente, conservá su tipografía y sus variables de color. */
+    .choice {
+      --accent: var(--folio-blue, #3543bd);
+      --confirmed: var(--folio-green, #09634e);
+      --provisional: var(--folio-rust, #983921);
+      --rule: var(--border, #d6d5cf);
+      max-width: 44rem;
+      margin: auto;
+      padding: clamp(.75rem, 3vw, 2rem);
+      color: var(--primary, #192040);
+      background: var(--background, #faf9f5);
+      font: 1rem/1.55 var(--sans, system-ui, sans-serif);
+      overflow-wrap: anywhere;
+    }
+    .choice h1 { margin: .4em 0; font-size: clamp(1.75rem, 5vw, 2.75rem); line-height: 1.12; letter-spacing: -.035em; }
+    .choice small { font-weight: 600; color: var(--accent); }
+    .choice p { margin: .6rem 0; }
+    .choice .verdict { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; align-items: center; margin: 1.5rem 0; }
+    .choice .verdict > p { flex: 1 1 16rem; margin: 0; }
+    .choice .rating { display: inline-grid; min-width: 6.5rem; gap: .5rem; text-align: center; color: var(--accent); font-variant-numeric: tabular-nums; }
+    .choice .rating strong { font-size: 1.35rem; line-height: 1; }
+    .choice .rating b { font-size: 3.25rem; letter-spacing: -.05em; }
+    .choice meter { width: 100%; height: .6rem; display: block; appearance: none; transform: skew(-14deg); background: var(--rule); }
+    /* Diez cortes para esta escala. Con otra escala, ajustá la máscara o usá la barra continua. */
+    .choice meter[max="10"][min="0"] { mask: repeating-linear-gradient(to right, #000 0 8%, transparent 8% 10%); }
+    .choice meter::-webkit-meter-bar { border: none; border-radius: 0; background: var(--rule); }
+    .choice meter::-webkit-meter-optimum-value { background: var(--accent); }
+    .choice meter::-moz-meter-bar { background: var(--accent); }
+    .choice .evidence { display: block; font-weight: 650; color: var(--confirmed); }
+    .choice .terms { display: flex; flex-wrap: wrap; gap: 1rem 2rem; padding: 1rem 0; border-block: 1px solid var(--rule); }
+    .choice .terms > div { flex: 1 1 12rem; }
+    .choice dt { font-weight: 600; }
+    .choice dd { margin: .25rem 0 0; }
+    .choice .price { font-variant-numeric: tabular-nums; font-size: 1.35em; font-weight: 700; color: var(--confirmed); }
+    .choice .price span { font-size: .72em; }
+    .choice .estimate { color: var(--provisional); }
+    .choice .condition { border-inline-start: .2rem solid var(--accent); padding-inline-start: .9rem; }
+    .choice details { margin-top: 1.25rem; border-top: 1px solid var(--rule); }
+    .choice summary { padding: .8rem 0; color: var(--accent); font-weight: 600; cursor: pointer; }
+    .choice summary:focus-visible { outline: .15rem solid currentColor; outline-offset: .1rem; }
+    @media print {
+      .choice .terms, .choice .verdict { break-inside: avoid; }
+      .choice details::details-content { content-visibility: visible; }
+    }
+  </style>
+</head>
+<body>
+  <main class="choice">
+    <small>Ejemplo ficticio · Turnos del taller</small>
+    <h1>Seguí con la agenda compartida</h1>
+    <div class="verdict">
+      <div class="rating">
+        <strong><b>8</b>/10</strong>
+        <meter min="0" max="10" value="8" aria-hidden="true"></meter>
+      </div>
+      <p><span class="evidence">Probada por una persona</span>
+        Ya cubre los dos turnos semanales. Antes de invitar a otra persona, probá si detecta reservas simultáneas.</p>
+    </div>
+    <dl class="terms">
+      <div>
+        <dt>Abono actual</dt>
+        <dd><data class="price" value="0"><span>USD</span> 0</data> por mes</dd>
+      </div>
+      <div>
+        <dt>Configuración estimada</dt>
+        <dd><data class="price estimate" value="15"><span>USD</span> 15</data> por única vez</dd>
+      </div>
+    </dl>
+    <p class="condition"><strong>Cuándo cambiaría.</strong> Si se pierde un turno, usá un solo editor hasta encontrar una agenda que bloquee el horario.</p>
+    <details>
+      <summary>Cómo probarlo y de dónde sale el costo</summary>
+      <p>En una copia, reservá la misma hora desde dos dispositivos. Recargá y verificá que haya un solo turno confirmado y un aviso para la otra persona.</p>
+      <p>La agenda cubre la demanda y evita un abono. La prueba pendiente le resta dos puntos. El cálculo supone media hora de configuración a <data class="price estimate" value="30"><span>USD</span> 30</data> por hora.</p>
+    </details>
+  </main>
+</body>
+</html>
