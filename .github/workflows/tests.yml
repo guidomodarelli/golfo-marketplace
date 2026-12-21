@@ -73,6 +73,9 @@ jobs:
         run: |
           command -v ffmpeg >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }
           python3 plugins/golfo-android/skills/edit-android-demo-recording/scripts/ensure_tools.py --project "$HYPERFRAMES_TEST_PROJECT" --install
+      - name: Preparar zsh para los kits de terminal
+        if: matrix.shard == 'terminal'
+        run: command -v zsh >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q zsh; }
       - name: Preparar Chromium
         if: matrix.shard == 'browser'
         run: pnpm exec playwright-core install --with-deps chromium
@@ -84,6 +87,7 @@ jobs:
         run: |
           if [[ "$SHARD" == android ]]; then export HYPERFRAMES_TEST_PROJECT="$RUNNER_TEMP/hyperframes-project"; fi
           if [[ "$SHARD" == emoji ]]; then export EMOJI_PORTS_REQUIRED=bash,python; fi
+          if [[ "$SHARD" == terminal ]]; then export KIT_SHELLS_REQUIRED=bash,zsh,PowerShell; fi
           for suite in ${SUITES:?}; do
             echo "::group::test:$suite"
             pnpm run "test:$suite"
@@ -152,6 +156,12 @@ jobs:
         run: |
           python3 -m unittest discover -s plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests \
             -p test_audit.py -k real_prompt_session -k live_checklist_and_header -k menu_key_parity -k wide_header
+      - name: Kits de terminal de bash 3.2 y zsh en macOS
+        if: matrix.shard == 'cli-unicode'
+        env:
+          KIT_BASH: /bin/bash
+          KIT_SHELLS_REQUIRED: bash,zsh
+        run: node --test plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-kit-shell.test.mjs
       - name: Parity of the bash and Python emoji catalog and verifier with Node, on /bin/bash and python3
         env:
           FILTER: ${{ matrix.filter }}

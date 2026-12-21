@@ -336,6 +336,19 @@
       "tests": [
         "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/clipboard.test.mjs"
       ]
+    },
+    {
+      "name": "terminal/kit",
+      "files": [
+        "plugins/golfo-engineering/skills/vivid-visual-output/scripts/terminal/kit.mjs",
+        "plugins/golfo-engineering/skills/vivid-visual-output/scripts/terminal/kit.py",
+        "plugins/golfo-engineering/skills/vivid-visual-output/scripts/terminal/kit.sh",
+        "plugins/golfo-engineering/skills/vivid-visual-output/scripts/terminal/kit.ps1"
+      ],
+      "tests": [
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-kit-shell.test.mjs",
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-kit-parity.test.mjs"
+      ]
     }
   ]
 }
