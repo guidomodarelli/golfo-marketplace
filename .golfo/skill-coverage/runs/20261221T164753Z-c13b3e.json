@@ -1,0 +1,88 @@
+{
+  "baseline": {
+    "analyzer": "babel-tokens/1",
+    "branch": "feature/terminal-atajos-diagnosticos",
+    "commit": "9706e5b98752406ea09053bd5807f4dab6cb7577",
+    "fingerprint": "sha256:4a340389717b0e92fa4f9a10899d1462e994dbfac0db220f33f75aeda22d6815",
+    "uncommittedFiles": [
+      "shared/tools/terminal-ui/header-palette.mjs",
+      "shared/tools/terminal-ui/header_palette.py"
+    ],
+    "fileCount": 22,
+    "inputCount": 300
+  },
+  "evidence": [
+    {
+      "kind": "review",
+      "outcome": "pass",
+      "recordedAt": "2026-12-21T16:48:22.730Z",
+      "source": "attested",
+      "summary": "Revisé la edición completa y por color, entrada inválida, cancelación y guardado. Las flechas y Tab usan los componentes de la biblioteca, conservan el tema y caben entre 19 y 52 columnas útiles. Se mantiene la pregunta al cerrar el editor."
+    },
+    {
+      "command": "node --test --test-name-pattern='editor de paleta|Editor de colores' plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-parity.test.mjs",
+      "durationMs": 1111,
+      "exitCode": 0,
+      "kind": "test",
+      "outcome": "pass",
+      "outputSha256": "75c32f05365d1b4b81546cb34960d09cb666f8ff6e549895f990cf2e39d6ab77",
+      "recordedAt": "2026-12-21T16:48:23.916Z",
+      "source": "witnessed",
+      "summary": "exit code 0"
+    },
+    {
+      "kind": "browser",
+      "outcome": "pass",
+      "recordedAt": "2026-12-21T16:50:25.335Z",
+      "source": "attested",
+      "summary": "Recorrí las demos de Node y Python, edición de un tono, edición conjunta, error, cancelación y guardado con redimensionamiento. En 100 y 36 columnas verifiqué el color, fondo y peso de las flechas y Tab contra Enter y Esc, conservando el borrador de minutos.",
+      "tool": "Playwright, Chrome y xterm.js con pseudoterminal real"
+    }
+  ],
+  "limitations": [],
+  "mode": "incremental",
+  "pendingChecks": [],
+  "recordedAt": "2026-12-21T16:50:25.619Z",
+  "result": "verified",
+  "runId": "20261221T164753Z-c13b3e",
+  "scope": {
+    "decision": "incremental",
+    "reasons": [
+      "baseline commit 20c8a2512919 is no longer in history: compared by content fingerprints",
+      "2 relevant change(s) since the verified run"
+    ],
+    "relevantChangesAtBegin": [
+      {
+        "change": "modified",
+        "key": "shared/tools/terminal-ui/header_palette.py#*",
+        "reason": "visible or interactive code changed"
+      },
+      {
+        "change": "modified",
+        "key": "shared/tools/terminal-ui/header-palette.mjs#PaletteEditor",
+        "reason": "visible or interactive code changed"
+      }
+    ],
+    "suggestedScope": [
+      "shared/tools/terminal-ui/header_palette.py (whole file) — behavior of this code in every state of the unit that uses it",
+      "shared/tools/terminal-ui/header-palette.mjs › PaletteEditor — behavior of this code in every state of the unit that uses it"
+    ]
+  },
+  "skill": {
+    "definitionFiles": {
+      "SKILL.md": "3293ab8cea9b9bd3",
+      "references/feedback-channels.md": "aa0394882f505308",
+      "references/flow-catalog.md": "404b43c7dafd5dbf",
+      "references/sources.md": "1508d07e1a7625da",
+      "references/state-matrix.md": "6fc7a7e6c359c710",
+      "references/system-status.md": "00e82fb3ffea38c2",
+      "references/validation-feedback.md": "3e4fb5d227cacfbd"
+    },
+    "definitionHash": "sha256:6fe49b85f7111c1a6023a66d306bb94bdbb83b963e87b3f43ae4d53353517443",
+    "name": "ui-ux-flow-patterns",
+    "version": "1.7.0"
+  },
+  "schemaVersion": 1,
+  "startedAt": "2026-12-21T16:47:53.630Z",
+  "unitId": "terminal-header"
+}

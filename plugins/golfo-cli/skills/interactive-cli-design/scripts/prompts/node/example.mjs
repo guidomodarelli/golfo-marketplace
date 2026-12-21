@@ -113,13 +113,16 @@ function parseFlags(argv) {
   return { ...values, services };
 }
 
+/** El CLI informa estos errores de uso una vez restaurada la pantalla principal. */
+class TokenFileError extends Error {}
+
 function readToken(path) {
   try {
     return readFileSync(path, 'utf8').trim();
   } catch (readError) {
-    fail(`no pude leer --token-file ${path} (${readError.code ?? readError.message}).`);
+    throw new TokenFileError('no pude leer --token-file (' + (readError.code ?? 'revisá la ruta y los permisos') + ').',
+      { cause: readError });
   }
-  return '';
 }
 
 /** Comando para repetir la corrida sin preguntas: comillas simples en POSIX, dobles en Windows; nunca el secreto. */
@@ -216,7 +219,7 @@ async function main() {
     const tag = flags.tag ?? (await ask(() => session.select({ message: '¿Con qué etiqueta?', choices: TAGS, other: { placeholder: 'por ejemplo, 2.3.0-rc1', validate: validateTag }, flag: '--tag' })));
     const message = flags.message ?? (await ask(() => session.text({ message: 'Mensaje del release', placeholder: 'qué cambia, en una línea', validate: validateMessage, flag: '--message' })));
     const token = flags['token-file'] ? readToken(flags['token-file']) : await ask(() => session.secret({ message: 'Token de despliegue', validate: validateToken, flag: '--token-file' }));
-    if (validateToken(token)) fail(`el token de --token-file ${flags['token-file']} es demasiado corto.`);
+    if (validateToken(token)) throw new TokenFileError('el token de --token-file es demasiado corto.');
 
     if (environment === 'produccion' && flags.confirm !== services[0]) {
       await ask(() => session.typedConfirmation({ message: `Escribí «${services[0]}» para publicar en producción`, expected: services[0], flag: `--confirm ${services[0]}` }));
@@ -243,7 +246,7 @@ async function main() {
     process.stdout.write(`environment=${environment} services=${services.join(',')} tag=${tag} accent=${ACCENTS[accentIndex].name}\n`);
   } catch (caughtError) {
     session.close();
-    if (caughtError instanceof PromptUnavailableError) fail(caughtError.message);
+    if (caughtError instanceof PromptUnavailableError || caughtError instanceof TokenFileError) fail(caughtError.message);
     throw caughtError;
   }
   return undefined;
