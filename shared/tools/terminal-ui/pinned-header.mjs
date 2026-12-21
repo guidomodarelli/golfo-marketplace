@@ -15,9 +15,9 @@ import { CUSTOM_PALETTE, PALETTE_NAMES, PaletteEditor, paletteTheme, resolvePale
 import { isContinuousIntegration } from './terminal-env.mjs';
 import { DEFAULT_FONT, HEADER_FONTS, headerCanvas, LARGEST_SIZE } from './header-canvas.mjs';
 import { ChoiceNotice, FixedHeader, HeaderControls, HeaderMetadata, launcherUI, SaveWarning } from './launcher-ui.mjs';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LAUNCHER_EFFECTS, createAnimation, physicalRows, visibleWidth } from './effects.mjs';
 import { createPicker, HEADER_CONTROLS, HEADER_KEYS, modal } from './picker.mjs';
 
@@ -111,12 +111,34 @@ export function readSavedEffect(configFile, { effects = LAUNCHER_EFFECTS, onWarn
   return null;
 }
 
-/** Guarda el efecto con escritura atómica (temporal + rename): una corrida cortada no deja un JSON roto. */
-export function saveEffect(configFile, effectName, settings = {}) {
+/**
+ * Guarda el efecto con escritura atómica (temporal + rename): una corrida cortada no deja un JSON roto. Si el archivo es
+ * un enlace (por ejemplo, a un repositorio de dotfiles), escribe en el destino y el enlace sigue en pie.
+ */
+export function saveEffect(linkedFile, effectName, settings = {}) {
+  const configFile = writeTarget(linkedFile);
   mkdirSync(dirname(configFile), { recursive: true });
   const temporaryFile = `${configFile}.${process.pid}.tmp`;
   writeFileSync(temporaryFile, `${JSON.stringify({ ...preferences(configFile), ...settings, effect: effectName }, null, 2)}\n`, { mode: 0o600 });
   renameSync(temporaryFile, configFile);
+}
+
+/**
+ * El archivo donde escribir de verdad: si `configFile` es un enlace (por ejemplo, a un repositorio de dotfiles), su
+ * destino, aunque todavía no exista; así el rename de la escritura atómica no reemplaza el enlace por un archivo común.
+ */
+function writeTarget(configFile) {
+  try {
+    return realpathSync(configFile);
+  } catch (resolveError) {
+    if (resolveError.code !== 'ENOENT') throw resolveError;
+    try {
+      return resolve(dirname(configFile), readlinkSync(configFile));
+    } catch (readError) {
+      if (readError.code === 'ENOENT' || readError.code === 'EINVAL') return configFile;
+      throw readError;
+    }
+  }
 }
 
 /**

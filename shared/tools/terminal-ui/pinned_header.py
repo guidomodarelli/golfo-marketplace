@@ -273,7 +273,9 @@ def read_saved_effect(config_file: str, effects: Sequence[str] = LAUNCHER_EFFECT
 
 
 def save_effect(config_file: str, effect_name: str, **settings) -> None:
-    """Guarda el efecto con escritura atómica (temporal + rename): una corrida cortada no deja un JSON roto."""
+    """Guarda el efecto con escritura atómica (temporal + rename): una corrida cortada no deja un JSON roto. Si el
+    archivo es un enlace (por ejemplo, a un repositorio de dotfiles), escribe en el destino y el enlace sigue en pie."""
+    config_file = os.path.realpath(config_file)
     os.makedirs(os.path.dirname(config_file) or ".", exist_ok=True)
     temporary_file = f"{config_file}.{os.getpid()}.tmp"
     descriptor = os.open(temporary_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, PRIVATE_FILE_MODE)

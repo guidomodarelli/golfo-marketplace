@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
@@ -204,6 +204,34 @@ describe('efecto guardado', () => {
     saveEffect(configFile, 'ola');
     assert.equal(readSavedEffect(configFile), 'ola');
   });
+
+  // Un repositorio de dotfiles enlaza el archivo: guardar tiene que escribir en el destino sin reemplazar el enlace.
+  for (const [language, save] of [
+    ['Node', (configFile) => saveEffect(configFile, 'ola', { palette: 'hackerman' })],
+    ['Python', (configFile) => {
+      const launcherDirectory = fileURLToPath(new URL('../scripts/launcher', import.meta.url));
+      const script = 'import sys; sys.path.insert(0, sys.argv[1]); from pinned_header import save_effect; '
+        + 'save_effect(sys.argv[2], "ola", palette="hackerman")';
+      const run = spawnSync(process.env.LAUNCHER_PYTHON ?? 'python3', ['-c', script, launcherDirectory, configFile], { encoding: 'utf8' });
+      assert.equal(run.status, 0, run.stderr);
+    }],
+  ]) {
+    test(`${language} guarda a través de un enlace sin romperlo, también si el destino todavía no existe`, () => {
+      const directory = temporaryDirectory();
+      const repository = join(directory, 'dotfiles');
+      const linkDirectory = join(directory, 'config', 'me');
+      mkdirSync(repository, { recursive: true });
+      mkdirSync(linkDirectory, { recursive: true });
+      const target = join(repository, 'launcher.json');
+      const configFile = join(linkDirectory, 'launcher.json');
+      symlinkSync(target, configFile);
+      save(configFile);
+      writeFileSync(target, `${JSON.stringify({ ...JSON.parse(readFileSync(target, 'utf8')), mode: 'manual' })}\n`);
+      save(configFile);
+      assert.ok(lstatSync(configFile).isSymbolicLink());
+      assert.deepEqual(JSON.parse(readFileSync(target, 'utf8')), { palette: 'hackerman', mode: 'manual', effect: 'ola' });
+    });
+  }
 
   test('un archivo roto o con un efecto que no existe avisa y cae al del proyecto', () => {
     const configFile = join(temporaryDirectory(), 'launcher.json');
