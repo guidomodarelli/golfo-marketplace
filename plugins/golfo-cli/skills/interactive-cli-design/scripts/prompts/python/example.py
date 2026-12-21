@@ -1,35 +1,24 @@
 #!/usr/bin/env python3
-"""Ejemplo completo, igual a `node/example.mjs`: un CLI de publicación que pregunta lo que falta con
-`cli_prompts` y que, sin terminal, con `--no-input` o bajo un agente, sale con 2 nombrando los flags que faltan.
-
-Uso: python example.py [--environment ENTORNO] [--services a,b] [--tag ETIQUETA] [--message TEXTO]
-                       [--token-file RUTA] [--confirm SERVICIO] [-y] [--no-input]
+"""Ejemplo completo, igual a `node/example.mjs`: un CLI de publicación con una sola definición. De ella salen los
+flags, la ayuda, las preguntas, el comando equivalente y el JSON. Sin terminal, con `--no-input` o bajo un agente, sale
+con 2 y nombra lo que falta.
 
 F2 cambia el color de acento en cualquier momento: durante un paso y dentro de cada pregunta.
 `PROMPTS_DEMO_STEP_MS` fija cuánto dura cada paso simulado (los tests lo bajan).
 """
 
-import argparse
 import copy
 import os
-import re
 import sys
 import time
 
-from cli_prompts.terminal_controls import EquivalentCommand, Flag, Help
-from cli_prompts.terminal_ui import (Counter, Detail, Notice, Paragraph, Progress, Stack, Step, StepDetails,
-                                     TerminalUI, Text, prompt_ui)
-from cli_prompts import DEFAULT_THEME, Choice, Other, PromptSession, PromptUnavailableError, Shortcut, show_help
+from cli_prompts import DEFAULT_THEME, Choice, Shortcut, choice, define_cli, many, run_cli, secret, text, toggle
+from cli_prompts.terminal_ui import Counter, Detail, Notice, Progress, Stack, Step, StepDetails, TerminalUI, Text, prompt_ui
 
-TOOL_NAME = "prompts-demo"
-VERSION = "1.1.0"
-DESCRIPTION = "Publica servicios en el entorno elegido."
-TOOL = dict(tool_name=TOOL_NAME, short_name="demo", version=VERSION, description=DESCRIPTION)
-EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
 STEP_SECONDS = int(os.environ.get("PROMPTS_DEMO_STEP_MS", "1200")) / 1000
 TOTAL_STEPS = 3
 SPINNER_INTERVAL_SECONDS = 0.09
-TAG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]*$", re.IGNORECASE)
+MINIMUM_TOKEN_LENGTH = 4
 PRODUCTION_CONFIRMATION = "PROD!"
 ENVIRONMENTS = [
     Choice("desarrollo", "desarrollo", "local, sin datos reales", icon="💻"),
@@ -50,115 +39,53 @@ ACCENTS = [
 ]
 
 
-# ── Validación única: la usan los flags y los prompts ─────────────────────────────────────────────────────────
-def validate_environment(value):
-    valid = [choice.value for choice in ENVIRONMENTS]
-    return None if value in valid else f"Entorno desconocido «{value}». Válidos: {', '.join(valid)}."
-
-
-def validate_service(value):
-    valid = [choice.value for choice in SERVICES]
-    return None if value in valid else f"Servicio desconocido «{value}». Válidos: {', '.join(valid)}."
-
-
-def validate_tag(value):
-    return None if TAG_PATTERN.match(value) else "La etiqueta lleva letras, dígitos, punto, guion o guion bajo."
-
-
-def validate_message(value):
-    return None if value.strip() else "Escribí al menos una palabra."
-
-
-def validate_token(value):
-    return None if len(value) >= 4 else "El token tiene al menos 4 caracteres."
-
-
-def fail(message, code=EXIT_USAGE):
-    report = Stack(Notice(f"error: {message}", mark="✗"), Text("Corré python example.py --help", margin={"left": 2}))
-    sys.stderr.write(TerminalUI().text(report, 80) + "\n")
-    sys.exit(code)
-
-
-OPTIONS = [
-    ("environment", "entorno", "desarrollo, staging o produccion", None),
-    ("services", "a,b", "servicios a publicar, separados por coma (al menos uno)", None),
-    ("tag", "etiqueta", "latest, stable, beta u otra", None),
-    ("message", "texto", "mensaje del release", None),
-    ("token-file", "ruta", "archivo con el token de despliegue", None),
-    ("confirm", "servicio", "en producción, el primer servicio para confirmar sin preguntar", None),
-    ("yes", None, "publica sin la confirmación final", "y"),
-    ("no-input", None, "nunca pregunta. Sale con código 2 si falta algo", None),
-    ("help", None, "muestra esta ayuda", "h"),
-    ("version", None, "muestra la versión", None),
-]
-
-
-class ExampleParser(argparse.ArgumentParser):
-    """El mismo catálogo alimenta el parser y las filas de ayuda."""
-
-    def print_help(self, file=None):
-        options = [(Flag(name, argument=argument, short=short), description)
-                   for name, argument, description, short in OPTIONS]
-        footer = Stack(Paragraph("Sin flags pregunta todo. F2 cambia el acento en cualquier momento."),
-                       Paragraph("Salida: 0 bien, 1 falló o se canceló, 2 uso incorrecto o faltan datos, 130 Ctrl+C."), margin={"top": 1})
-        usage = Help("python3 example.py [opciones]", options, indent=2,
-                     intro=Text("Opciones:", tone="strong", margin={"top": 1}), footer=footer)
-        show_help(usage, output_stream=file, **TOOL)
-
-
-def parse_flags(argv):
-    parser = ExampleParser(prog="example.py", allow_abbrev=False)
-    for name, argument, description, short in OPTIONS:
-        if name == "help":
-            continue
-        flags = (["-" + short] if short else []) + ["--" + name]
-        if name == "version":
-            parser.add_argument(*flags, action="version", version=VERSION)
-        else:
-            parser.add_argument(*flags, action="store" if argument else "store_true", help=description)
-    args = parser.parse_args(argv)
-    args.services = [service.strip() for service in args.services.split(",") if service.strip()] if args.services is not None else None
-    problems = []
-    if args.environment is not None:
-        problems.append(validate_environment(args.environment))
-    if args.services is not None:
-        problems += [validate_service(service) for service in args.services]
-        problems.append(None if args.services else "--services necesita al menos uno.")
-    if args.tag is not None:
-        problems.append(validate_tag(args.tag))
-    if args.message is not None:
-        problems.append(validate_message(args.message))
-    first_problem = next((problem for problem in problems if problem), None)
-    if first_problem:
-        fail(first_problem)
-    return args
-
-
-class TokenFileError(ValueError):
-    """El CLI informa estos errores de uso una vez restaurada la pantalla principal."""
-
-
-def read_token(path):
-    try:
-        with open(path, encoding="utf-8") as token_file:
-            return token_file.read().strip()
-    except OSError as read_error:
-        raise TokenFileError(f"no pude leer --token-file ({read_error.strerror}).") from read_error
-
-
-def equivalent_command(environment, services, tag, message):
-    """Comando para repetir la corrida sin preguntas: comillas simples en POSIX, dobles en Windows; sin secreto."""
-    def quote(value):
-        if sys.platform == "win32":
-            return '"' + value.replace('"', '\\"') + '"'
-        return "'" + value.replace("'", "'\\''") + "'"
-    parts = ["python example.py", f"--environment {environment}", f"--services {','.join(services)}",
-             f"--tag {quote(tag)}", f"--message {quote(message)}", "--token-file <ruta>"]
+def ask_environment(session, _values):
+    """En producción el entorno elegido a mano se confirma antes de seguir."""
+    environment = session.select("¿A qué entorno publico?", ENVIRONMENTS, flag="--environment")
     if environment == "produccion":
-        parts.append(f"--confirm {services[0]}")
-    parts.append("--yes")
-    return EquivalentCommand(parts, nerd_font=sys.stderr.isatty() and os.environ.get("NERD_FONT") != "0",
-                             multiline=sys.platform != "win32" and sys.stderr.isatty(), indent=2, margin={"top": 1})
+        session.secret("🚨 Producción · Confirmación obligatoria",
+                       validate=lambda value: None if value == PRODUCTION_CONFIRMATION else "La confirmación no coincide.")
+    return environment
+
+
+def ask_service_name(session, values):
+    expected = values["services"][0]
+    session.typed_confirmation(f"Escribí «{expected}» para publicar en producción", expected, flag=f"--confirm {expected}")
+    return expected
+
+
+def ask_to_publish(session, values):
+    environment, services = values["environment"], values["services"]
+    label = next(candidate.shown_label for candidate in ENVIRONMENTS if candidate.value == environment)
+    return session.confirm(f"¿Publico {len(services)} servicios en {label} con la etiqueta {values['tag']}?",
+                           default=environment != "produccion", flag="--yes")
+
+
+def validate_token(value, _values):
+    return f"Es demasiado corto: lleva al menos {MINIMUM_TOKEN_LENGTH} caracteres." if len(value) < MINIMUM_TOKEN_LENGTH else None
+
+
+def validate_service_name(value, values):
+    services = values.get("services")
+    return f"Escribí el primer servicio, {services[0]}." if services and value != services[0] else None
+
+
+CLI = define_cli(
+    name="prompts-demo", version="1.2.0", description="Publica servicios en el entorno elegido.", command="python example.py",
+    effects="write", json=True,
+    examples=['python example.py --environment staging --services api,web --tag beta --message "Corrige el login" --token-file token.txt --yes'],
+    params={
+        "environment": choice(ENVIRONMENTS, argument="entorno", description="Entorno de destino", required=True, ask=ask_environment),
+        "services": many(SERVICES, description="Servicios a publicar", question="¿Qué servicios publico?", minimum=1, required=True),
+        "tag": choice(TAGS, argument="etiqueta", description="Etiqueta de las imágenes", question="¿Con qué etiqueta?", open=True,
+                      pattern="[A-Za-z0-9][A-Za-z0-9._-]*", hint="La etiqueta lleva letras, dígitos, punto, guion o guion bajo.",
+                      placeholder="por ejemplo, 2.3.0-rc1", required=True),
+        "message": text(description="Mensaje del release", placeholder="qué cambia, en una línea", required=True),
+        "token": secret(description="Archivo con el token de despliegue", question="Token de despliegue", required=True, validate=validate_token),
+        "confirm": text(argument="servicio", description="Primer servicio, para confirmar producción sin preguntar", required=True,
+                        when={"environment": "produccion"}, ask=ask_service_name, validate=validate_service_name),
+        "yes": toggle(short="y", description="Publica sin la confirmación final", confirms=True, ask=ask_to_publish),
+    })
 
 
 def run_step(session, index, title, details, *, before=0, after=0):
@@ -189,10 +116,7 @@ def run_step(session, index, title, details, *, before=0, after=0):
     session.print(result)
 
 
-def main(argv):
-    if not sys.stderr.isatty() and hasattr(sys.stderr, "reconfigure"):
-        sys.stderr.reconfigure(encoding="utf-8")  # por pipe, Windows usaría la página de códigos local
-    flags = parse_flags(argv)
+def main():
     accent = {"index": 0}
 
     def next_accent(session):
@@ -201,62 +125,20 @@ def main(argv):
         theme["colors"]["accent"] = ACCENTS[accent["index"]][1]
         session.set_theme(theme)
 
-    session = PromptSession(**TOOL, no_input=flags.no_input,
-                            shortcuts=[Shortcut(("f2",), next_accent, ("F2", "acento"))])
-    missing = [flag for flag, value in [("--environment", flags.environment), ("--services", flags.services),
-                                        ("--tag", flags.tag), ("--message", flags.message),
-                                        ("--token-file", flags.token_file)] if not value]
-    if not session.can_prompt and missing:
-        fail(f"faltan {', '.join(missing)} y no puedo preguntar ({session.blocker_description}).")
+    def prepare(session):
+        run_step(session, 1, "Leer manifiestos", ["apps/web/package.json", "apps/api/package.json"], after=1)
 
-    asked = []
-    with session:
-        try:
-            run_step(session, 1, "Leer manifiestos", ["apps/web/package.json", "apps/api/package.json"], after=1)
+    def publish(context):
+        environment, services, tag = (context.values[key] for key in ("environment", "services", "tag"))
+        run_step(context.session, 2, "Subir imágenes", [f"registry.local/{service}:{tag}" for service in services], before=1)
+        run_step(context.session, 3, "Publicar servicios", [f"{service} → réplicas sanas" for service in services])
+        name = ACCENTS[accent["index"]][0]
+        return {"text": f"environment={environment} services={','.join(services)} tag={tag} accent={name}",
+                "data": {"environment": environment, "services": services, "tag": tag, "accent": name}}
 
-            def ask(prompt):
-                asked.append(True)
-                return prompt()
-
-            environment = flags.environment or ask(lambda: session.select(
-                "¿A qué entorno publico?", ENVIRONMENTS, flag="--environment"))
-            if not flags.environment and environment == "produccion":
-                session.secret("🚨 Producción · Confirmación obligatoria",
-                               validate=lambda value: None if value == PRODUCTION_CONFIRMATION else "La confirmación no coincide.")
-            services = flags.services or ask(lambda: session.multiselect(
-                "¿Qué servicios publico?", SERVICES, minimum=1, flag="--services"))
-            tag = flags.tag or ask(lambda: session.select(
-                "¿Con qué etiqueta?", TAGS, other=Other(validate_tag, "por ejemplo, 2.3.0-rc1"), flag="--tag"))
-            message = flags.message or ask(lambda: session.text(
-                "Mensaje del release", placeholder="qué cambia, en una línea", validate=validate_message, flag="--message"))
-            token = read_token(flags.token_file) if flags.token_file else ask(lambda: session.secret(
-                "Token de despliegue", validate=validate_token, flag="--token-file"))
-            if validate_token(token):
-                raise TokenFileError("el token de --token-file es demasiado corto.")
-            if environment == "produccion" and flags.confirm != services[0]:
-                ask(lambda: session.typed_confirmation(
-                    f"Escribí «{services[0]}» para publicar en producción", services[0], flag=f"--confirm {services[0]}"))
-            if not flags.yes:
-                label = next(choice.shown_label for choice in ENVIRONMENTS if choice.value == environment)
-                accepted = ask(lambda: session.confirm(
-                    f"¿Publico {len(services)} servicios en {label} con la etiqueta {tag}?",
-                    default=environment != "produccion", flag="--yes"))
-                if not accepted:
-                    session.close()
-                    notice = Notice("Cancelado antes de publicar: no se cambió nada.", mark="↷")
-                    session.write(prompt_ui(session.painter).text(notice, session.columns) + "\n")
-                    return EXIT_FAILED
-            run_step(session, 2, "Subir imágenes", [f"registry.local/{service}:{tag}" for service in services], before=1)
-            run_step(session, 3, "Publicar servicios", [f"{service} → réplicas sanas" for service in services])
-        except (PromptUnavailableError, TokenFileError) as usage_error:
-            session.close()
-            fail(str(usage_error))
-    if asked:
-        repeat = equivalent_command(environment, services, tag, message)
-        session.write(TerminalUI().text(repeat, max(5, session.columns)) + "\n")
-    sys.stdout.write(f"environment={environment} services={','.join(services)} tag={tag} accent={ACCENTS[accent['index']][0]}\n")
-    return EXIT_OK
+    return run_cli(CLI, publish, prepare=prepare,
+                   session={"short_name": "demo", "shortcuts": [Shortcut(("f2",), next_accent, ("F2", "acento"))]})
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main())

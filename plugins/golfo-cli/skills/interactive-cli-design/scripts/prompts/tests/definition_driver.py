@@ -6,7 +6,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
 import cli_prompts
-from cli_prompts import command_line, definition as kit
+from cli_prompts import command_line, definition as kit, definition_help, terminal_ui
 
 VALIDATORS = {"firstService": lambda value, values: None if value in (values.get("services") or [])[:1] else "Escribí el primer servicio.",
               "atLeastMinimum": lambda value, values: "Es menor que el mínimo." if value < values["minimum"] else None}
@@ -32,6 +32,9 @@ def build(source):
 def run(request, definitions):
     if "distance" in request:
         return [command_line.edit_distance(*request["distance"][:2]), command_line.suggest(request["distance"][0], request["distance"][1:])]
+    if "help" in request:
+        definition = definitions[request["cli"]]
+        return terminal_ui.TerminalUI().text(definition_help.cli_help(definition, request["help"]), request["columns"])
     if "quote" in request:
         return [command_line.quote_argument(request["quote"], shell) for shell in command_line.SHELLS]
     if "wait" in request:
@@ -43,7 +46,9 @@ def run(request, definitions):
     scope = kit.scope_of(definition, parsed.command)
     values = command_line.with_defaults(scope, parsed.values)
     missing = command_line.missing_error(definition, values, parsed.command, "Sin terminal.")
+    report = missing or (command_line.UsageError(parsed.problems) if parsed.problems else None)
     return {
+        "report": terminal_ui.TerminalUI().text(definition_help.usage_report(definition, report, parsed.command), 80) if report else None,
         "command": parsed.command, "values": parsed.values, "given": parsed.given, "help": parsed.help, "version": parsed.version,
         "noInput": parsed.no_input, "json": parsed.json, "problems": parsed.problems, "complete": values,
         "missing": command_line.usage_document(missing) if missing else None,

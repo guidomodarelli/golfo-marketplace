@@ -262,6 +262,27 @@
         "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/definition_driver.py",
         "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/definition-cases.json"
       ]
+    },
+    {
+      "name": "prompts/definition-help",
+      "files": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/definition-help.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/python/cli_prompts/definition_help.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/definition-parity.test.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/definition_driver.py"
+      ]
+    },
+    {
+      "name": "prompts/run-cli",
+      "files": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/run-cli.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/python/cli_prompts/run_cli.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/run-cli.test.mjs"
+      ]
     }
   ]
 }

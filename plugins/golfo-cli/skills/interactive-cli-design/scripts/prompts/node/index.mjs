@@ -13,4 +13,6 @@ export { stripAnsi, normalizeForMatch, visibleWidth, truncateToWidth } from './t
 export { TimeField, TimePicker, TimePrompt, TimeSelection, parseTime, timeInput, timeLabel, timePattern } from './terminal-time.mjs';
 export { createKeyboard } from './keyboard.mjs';
 export { choice, defineCli, DefinitionError, describeCli, many, number, path, secret, text, time, toggle, waitNote } from './definition.mjs';
+export { cliHelp } from './definition-help.mjs';
+export { askParameter, CliError, runCli } from './run-cli.mjs';
 export { commandParts, missingError, parseCommandLine, quoteArgument, UsageError, usageDocument } from './command-line.mjs';

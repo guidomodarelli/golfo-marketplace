@@ -16,7 +16,7 @@ Para cuando el proyecto no tiene librería de prompts y no conviene sumar una, o
 
 | Carpeta | Qué hay |
 |---|---|
-| `scripts/prompts/node/` | `index.mjs` (lo que se importa), `prompts.mjs` (la sesión y los prompts), `keyboard.mjs` (modo crudo único), `keys.mjs` (teclas), `matching.mjs` (filtro), `legend.mjs`, `flow.mjs` (captura), `terminal-ui.mjs`, `terminal-controls.mjs`, `terminal-time.mjs`, `terminal-reports.mjs` y `terminal-text.mjs` ([componentes](../../../tools/terminal-ui/README.md)), `style.mjs` (capacidades y tema), `text.mjs` (ancho visible) y `example.mjs`. Incluye el encabezado, sus recursos JSON y `time-demo.mjs` |
+| `scripts/prompts/node/` | `index.mjs` (lo que se importa), `prompts.mjs` (la sesión y los prompts), `keyboard.mjs` (modo crudo único), `keys.mjs` (teclas), `matching.mjs` (filtro), `legend.mjs`, `flow.mjs` (captura), `definition.mjs`, `command-line.mjs`, `definition-help.mjs` y `run-cli.mjs` ([definición única](definition.md)), `terminal-ui.mjs`, `terminal-controls.mjs`, `terminal-time.mjs`, `terminal-reports.mjs` y `terminal-text.mjs` ([componentes](../../../tools/terminal-ui/README.md)), `style.mjs` (capacidades y tema), `text.mjs` (ancho visible) y `example.mjs`. Incluye el encabezado, sus recursos JSON y `time-demo.mjs` |
 | `scripts/prompts/python/` | El paquete `cli_prompts/` con los mismos módulos y los ejemplos `example.py` y `time_demo.py` |
 | `scripts/prompts/tests/` | Lógica pura (`logic.test.mjs`, `test_logic.py`) y escenarios en PTY real contra los dos ejemplos (`test_pty.py`, con `tools/cli-audit/pty_harness.py` del plugin) |
 

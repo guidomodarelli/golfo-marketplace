@@ -14,6 +14,8 @@ export const EXIT_CODES = Object.freeze({ 0: 'bien', 1: 'falló o se canceló', 
 /** Códigos de uso que produce el parser. El CLI suma los suyos en `errors`. */
 export const USAGE_ERRORS = Object.freeze(['unknown_flag', 'missing_command', 'unknown_command', 'unexpected_argument', 'missing_value', 'invalid_value',
   'repeated_flag', 'conflict', 'not_applicable', 'missing_flags', 'confirmation_required', 'secret_missing']);
+/** Códigos que pone `runCli` por su cuenta: una cancelación y un fallo sin prever. */
+export const RUN_ERRORS = Object.freeze(['cancelled', 'unexpected']);
 
 const FLAG_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const SHORT_NAME = /^[A-Za-z]$/;
@@ -284,6 +286,6 @@ export function describeCli(definition) {
     ...describeScope(definition, definition.params),
     commands: definition.commands.map(entry => ({ name: entry.name, description: entry.description,
       ...describeScope(entry, [...definition.params, ...entry.params]) })),
-    json: definition.json, exit_codes: definition.exitCodes, error_codes: [...USAGE_ERRORS, ...definition.errors],
+    json: definition.json, exit_codes: definition.exitCodes, error_codes: [...new Set([...USAGE_ERRORS, ...RUN_ERRORS, ...definition.errors])],
   };
 }

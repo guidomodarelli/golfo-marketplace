@@ -14,6 +14,8 @@ EXIT_CODES = {"0": "bien", "1": "falló o se canceló", "2": "uso incorrecto o f
 # Códigos de uso que produce el parser. El CLI suma los suyos en `errors`.
 USAGE_ERRORS = ("unknown_flag", "missing_command", "unknown_command", "unexpected_argument", "missing_value", "invalid_value",
                 "repeated_flag", "conflict", "not_applicable", "missing_flags", "confirmation_required", "secret_missing")
+# Códigos que pone `run_cli` por su cuenta: una cancelación y un fallo sin prever.
+RUN_ERRORS = ("cancelled", "unexpected")
 
 FLAG_NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 SHORT_NAME = re.compile(r"[A-Za-z]")
@@ -380,5 +382,5 @@ def describe_cli(definition):
         **_describe_scope(definition, definition.params),
         "commands": [{"name": entry.name, "description": entry.description,
                       **_describe_scope(entry, [*definition.params, *entry.params])} for entry in definition.commands],
-        "json": definition.json, "exit_codes": definition.exit_codes, "error_codes": [*USAGE_ERRORS, *definition.errors],
+        "json": definition.json, "exit_codes": definition.exit_codes, "error_codes": list(dict.fromkeys([*USAGE_ERRORS, *RUN_ERRORS, *definition.errors])),
     }
