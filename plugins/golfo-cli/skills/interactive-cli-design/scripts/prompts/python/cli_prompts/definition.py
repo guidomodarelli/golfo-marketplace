@@ -261,6 +261,9 @@ def _scope_problems(scope, inherited, label):
         if item.short in shorts:
             problems.append({"rule": "DEF003", "message": f"{label}-{item.short}: lo usan --{shorts[item.short]} y --{item.flag}."})
         shorts[item.short] = item.flag
+    for item in everything:
+        if item.kind == "toggle" and "no-" + item.flag in names:
+            problems.append({"rule": "DEF001", "message": f"{label}--{item.flag}: se apaga con --no-{item.flag}, que ya está en uso."})
     for group in scope.conflicts:
         unknown = [key for key in group if key not in by_key]
         if unknown or len(group) < 2:

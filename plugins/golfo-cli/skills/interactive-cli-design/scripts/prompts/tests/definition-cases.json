@@ -33,6 +33,17 @@
         "force": ["toggle", { "description": "Sin confirmar", "short": "f", "confirms": true }] } }
     }
   },
+  "related": {
+    "name": "relacionado", "version": "1.0.0", "description": "Datos que dependen de otros.",
+    "params": {
+      "output": ["text", { "description": "Destino", "default": "prod-dir", "when": { "env": "prod" } }],
+      "env": ["choice", ["prod", "dev"], { "description": "Entorno", "default": "prod" }],
+      "maximum": ["number", { "description": "Máximo", "validate": "atLeastMinimum" }],
+      "minimum": ["number", { "description": "Mínimo", "default": 10 }],
+      "cache": ["toggle", { "description": "Caché" }],
+      "reason": ["text", { "description": "Por qué no usa la caché", "when": { "cache": false } }]
+    }
+  },
   "invalid": {
     "name": "roto", "version": "", "description": "Roto", "effects": "explota", "waits": { "x": { "attempts": 0 }, "y": { "seconds": 1.5 } },
     "conflicts": [["uno", "nada"], ["uno", "dos"], ["uno"]],
@@ -44,6 +55,9 @@
       "tres": ["many", ["a,b", "none"], { "description": "Tres", "default": ["c"], "confirms": true }],
       "help": ["toggle", { "description": "Ayuda", "required": true, "default": "si", "when": { "help": true, "otro": 1 } }],
       "Mal__nombre": ["number", { "description": "Mal", "minimum": 3, "default": 1 }],
+      "cache": ["toggle", { "description": "Caché" }],
+      "noCache": ["toggle", { "description": "Sin caché" }],
+      "input": ["toggle", { "description": "Entrada" }],
       "vacio": ["choice", [], { "description": "Vacío" }]
     },
     "commands": { "Borrar": { "effects": "destroy" } }

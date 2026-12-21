@@ -179,6 +179,11 @@ function scopeProblems(scope, inherited, label) {
     if (shorts.has(item.short)) problems.push({ rule: 'DEF003', message: label + '-' + item.short + ': lo usan --' + shorts.get(item.short) + ' y --' + item.flag + '.' });
     shorts.set(item.short, item.flag);
   }
+  for (const item of all) {
+    if (item.kind === 'toggle' && names.has('no-' + item.flag)) {
+      problems.push({ rule: 'DEF001', message: label + '--' + item.flag + ': se apaga con --no-' + item.flag + ', que ya está en uso.' });
+    }
+  }
   for (const group of scope.conflicts) {
     const unknown = group.filter(key => !byKey.has(key));
     if (unknown.length || group.length < 2) problems.push({ rule: 'DEF010', message: label + 'conflicts necesita dos parámetros existentes' + (unknown.length ? ': ' + unknown.join(', ') : '') + '.' });
