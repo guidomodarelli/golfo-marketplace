@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
-"""Ejemplo completo para copiar: encabezado fijo animado, Ctrl+E para cambiar el efecto en cualquier momento
+"""Ejemplo completo para copiar: encabezado fijo animado, selectores de efectos, paletas y fuentes en cualquier momento
 (también mientras se responde una pregunta) y pasos con spinner que hacen scroll debajo. Las preguntas se dibujan con
 la misma sesión de teclado, sin `input()`. Versión de Python de `demo.mjs`, con el mismo recorrido y la misma salida.
 
 Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]
   --fast   pasos de 150 ms (para probarlo en una pseudoconsola)
-Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con Ctrl+E.
+Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guardan las preferencias del encabezado.
 """
 
 import os
 import signal
 import sys
-import shutil
 import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from console import ArgumentError, is_terminal, option_value, parse_arguments, prepare_output  # noqa: E402
 from launcher_ui import launcher_ui
-from live_session import LiveSession
+from terminal_env import is_agent_session, is_continuous_integration
+from live_session import LiveSession, print_page
 from terminal_ui import Answer, AppTitle, Detail, Feedback, Legend, Notice, Paragraph, ResultTitle, Stack, TerminalUI, Text
 from terminal_controls import Flag, Help, TextPrompt
 from effects import ESCAPE, LAUNCHER_EFFECTS, RESET, can_draw_wordmark, create_theme  # noqa: E402
@@ -27,7 +27,7 @@ from pinned_header import create_launcher, launcher_config_file  # noqa: E402
 
 # ── Constantes del proyecto (las del CLI que lo copia) ──────────────────────────────────────────────────────────
 TOOL_NAME = "release-status"
-TOOL_VERSION = "2.3.0"
+TOOL_VERSION = "2.4.0"
 TOOL_DESCRIPTION = "Publica los servicios del monorepo."
 PROJECT_LAUNCHER_EFFECT = "brillo"
 THEME = create_theme()  # reemplazar por los colores del proyecto
@@ -49,7 +49,7 @@ USAGE = Help("python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--
     (Flag("manual"), "arranca sin rotación (predeterminado)"),
     (Flag("fast"), "pasos de 150 ms (para probarlo en una pseudoconsola)"),
     (Flag("help", short="h"), "muestra esta ayuda"),
-], indent=2, footer=Paragraph("VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con Ctrl+E."))
+], indent=2, footer=Paragraph("VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guardan las preferencias del encabezado."))
 CONFIG_DIRECTORY_VARIABLE = "VIVID_LAUNCHER_CONFIG_DIR"
 STEP_MS = 2000
 FAST_STEP_MS = 150
@@ -87,7 +87,7 @@ def parse_options(argv):
     try:
         values = parse_arguments(argv, OPTIONS)
         if values.get("help"):
-            sys.stdout.write(PLAIN.text(USAGE, max(3, shutil.get_terminal_size().columns)) + "\n")
+            print_page(USAGE, name=TOOL_NAME, version=TOOL_VERSION, description=TOOL_DESCRIPTION, theme=THEME)
             sys.exit(0)
         if values.get("manual") and values.get("auto"):
             raise ArgumentError("Elegí --auto o --manual.")
@@ -163,10 +163,12 @@ class Demo:
         return self.session.ask(render, on_key)
 
     def main(self):
-        if (not is_terminal(stream) or not is_terminal(sys.stdin) or os.environ.get("NO_COLOR")
+        agent = is_agent_session(TOOL_NAME)
+        if (agent or is_continuous_integration(os.environ) or not is_terminal(stream)
+                or not is_terminal(sys.stdin) or os.environ.get("NO_COLOR")
                 or os.environ.get("TERM") == "dumb" or os.environ.get("FORCE_COLOR", "").lower() in ("0", "false")):
-            fallback = Stack(AppTitle(self.options["name"], TOOL_VERSION), Text(TOOL_DESCRIPTION),
-                             Notice("Sin terminal interactiva con color: el encabezado no se fija, no se anima ni escucha Ctrl+E."))
+            fallback = Stack(None if agent else AppTitle(self.options["name"], TOOL_VERSION), Text(TOOL_DESCRIPTION),
+                             Notice("El encabezado queda en texto plano. Los atajos requieren una terminal interactiva con color."))
             sys.stderr.write(PLAIN.text(fallback) + "\n")
             return EXIT_SUCCESS
         if not self.header.pin():

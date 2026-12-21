@@ -1,6 +1,6 @@
 /** Tema RGB del lanzador y composiciones puras del encabezado fijo. */
-import { ESCAPE, RESET, foreground } from './effects.mjs';
-import { Columns, createTerminalUI, Detail, Fit, Inline, keycap, Lines, Notice, Row, Shortcut, Stack, Text } from './terminal-ui.mjs';
+import { ESCAPE, RESET, foreground, gradientColor } from './effects.mjs';
+import { Columns, createTerminalUI, Detail, Fit, Inline, keycap, Lines, Metadata, Notice, Paragraph, Row, Shortcut, Stack, Text } from './terminal-ui.mjs';
 
 const FAVORITE_COLOR = [255, 205, 90];
 const SUCCESS_COLOR = [120, 210, 140];
@@ -20,11 +20,34 @@ export function launcherUI(theme, { measure } = {}) {
   });
 }
 
+/**
+ * Samples a gradient at even intervals for one line of the palette selector.
+ * @param {number[][]} gradient - Validated RGB stops.
+ * @param {number} count - Number of double-width samples.
+ * @returns {object} Terminal row.
+ */
+export function Swatches(gradient, count) {
+  return Inline(Array.from({ length: count }, (_, index) => {
+    const color = foreground(gradientColor(gradient, index / Math.max(1, count - 1)));
+    return Text('██', { tone: text => color + text + RESET });
+  }));
+}
+
+/** Keep legacy prompts without a version legible without inventing release metadata. */
+export function HeaderMetadata(version, description) {
+  return version ? Metadata(version, description) : Paragraph(description);
+}
+
 export function HeaderControls(actions, values, { mode, vertical, gap = 0, ...props } = {}) {
-  const cells = actions.map(([key, label], index) => Shortcut(key, mode
-    ? Detail([Text(label, { tone: 'muted' }), Text(values[index], { tone: 'muted' })]) : label));
-  if (mode) cells.push(Text(mode, { tone: 'strong' }));
-  return vertical ? Stack(cells, props) : Row(cells, { gap, ...props });
+  const labels = actions.map(([key, label]) => Shortcut(key, label));
+  if (vertical) return Stack(labels, props);
+  if (!mode) return Row(labels, { gap, ...props });
+  const status = Text(mode, { tone: 'strong' });
+  const detailed = actions.map(([key, label], index) =>
+    Shortcut(key, Detail([Text(label, { tone: 'muted' }), Text(values[index], { tone: 'muted' })])));
+  const compact = actions.map(([key], index) => Shortcut(key, values[index]));
+  return Fit([Inline([...detailed, status], { gap }), Inline([...compact, status], { gap: 1 }),
+    Row(labels, { gap })], props);
 }
 
 /** La fila del aviso sigue reservada cuando vence. El bloque vivo no cambia de posición. */

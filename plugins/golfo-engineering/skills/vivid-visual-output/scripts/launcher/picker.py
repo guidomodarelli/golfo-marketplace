@@ -1,16 +1,23 @@
 """Selector temporal del encabezado. Usa el mismo lector que la pregunta abierta."""
 
-from effects import visible_width
-from terminal_controls import menu_page
-from terminal_ui import (Button, Counter, Detail, EmptyState, Inline, Legend, Overlay, Panel,
-                         TerminalUI, Text, overlay_width)
+import json
+from pathlib import Path
 
-NAVIGATION = {
-    "\x1b[A": "up", "\x1bOA": "up", "\x1b[B": "down", "\x1bOB": "down",
-    "\x1b[5~": "pageUp", "\x1b[6~": "pageDown", "\x1b[H": "home", "\x1b[F": "end",
-    "\x1b": "escape", "\r": "enter", "\n": "enter", "\x7f": "backspace", "\b": "backspace",
-}
-HEADER_KEYS = [['Ctrl+E', 'efectos'], ['Ctrl+G', 'paletas']]
+if __package__:
+    from .header_palette import CUSTOM_PALETTE
+    from .effects import visible_width
+    from .terminal_controls import menu_page, navigation_key
+    from .terminal_ui import (Button, Counter, Detail, EmptyState, Inline, Legend, Overlay, Panel,
+                             TerminalUI, Text, overlay_width)
+else:
+    from header_palette import CUSTOM_PALETTE
+    from effects import visible_width
+    from terminal_controls import menu_page, navigation_key
+    from terminal_ui import (Button, Counter, Detail, EmptyState, Inline, Legend, Overlay, Panel,
+                             TerminalUI, Text, overlay_width)
+
+HEADER_CONTROLS = json.loads(Path(__file__).with_name("header-controls.json").read_text(encoding="utf-8"))
+HEADER_KEYS = [(action["key"], action["title"].lower()) for action in HEADER_CONTROLS["actions"]]
 PICKER_KEYS = (("↑/↓", "mover"), ("Enter", "elegir"), ("Esc", "volver"))
 
 
@@ -23,7 +30,9 @@ def key_rows(pairs, columns, chip, muted, *, margin=None):
 class Picker:
     """Conserva su filtro y foco separados de la pregunta de fondo."""
 
-    def __init__(self, title, options, selected):
+    def __init__(self, title, options, selected, editor=None):
+        self.editor = editor
+        self.keys = (*PICKER_KEYS, ("Tab", "personalizar")) if editor else PICKER_KEYS
         self.title = title
         self.options = self.matches = options
         self.index = options.index(selected)
@@ -31,11 +40,21 @@ class Picker:
         self.query = ""
 
     @property
+    def colors(self):
+        return (self.editor.colors_in_draft or self.editor.custom) if self.editor else None
+
+    @property
     def selected(self):
+        if self.editor and self.editor.draft is not None:
+            return CUSTOM_PALETTE
         return self.matches[self.index] if self.matches else None
 
     def input(self, sequence):
-        key = NAVIGATION.get(sequence, sequence)
+        if self.editor:
+            action = self.editor.input(sequence, self.selected)
+            if action:
+                return action
+        key = navigation_key(sequence)
         if key == "escape":
             return "cancel"
         if key == "enter":
@@ -60,13 +79,16 @@ class Picker:
         return "preview"
 
     def content(self, ui, columns, available):
+        if self.editor and self.editor.draft is not None:
+            return self.editor.content(columns - 1)
         position = Counter(self.index + 1 if self.matches else 0, len(self.matches), tone="accent")
         title = Inline(Text(self.title, tone="accent"), position, gap=1)
         heading = Detail(title, Text(self.query, tone="accent") if self.query else None, clip=True)
         page = menu_page(ui, max(1, columns - 1), available, heading=heading, cursor=self.index,
-                         items=[Button(name, index == self.index) for index, name in enumerate(self.matches)],
+                         items=[self.editor.option(name, index == self.index, columns - 1) if self.editor
+                                else Button(name, index == self.index) for index, name in enumerate(self.matches)],
                          empty=EmptyState("Sin resultados"), reserve=len(self.options),
-                         legend=Legend(PICKER_KEYS, layout="row", gap=1, margin={"top": 1}))
+                         legend=Legend(self.keys, layout="row", gap=1, margin={"top": int(available >= len(self.keys) + 3)}))
         self.page = page.size
         return page.content
 

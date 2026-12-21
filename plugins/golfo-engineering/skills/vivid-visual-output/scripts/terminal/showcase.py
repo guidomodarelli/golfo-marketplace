@@ -14,7 +14,6 @@ import os
 import re
 import signal
 import sys
-import shutil
 import time
 import traceback
 import unicodedata
@@ -26,11 +25,11 @@ sys.path.insert(0, os.path.join(HERE, "..", "launcher"))
 from effects import create_theme  # noqa: E402
 from keyboard import ENTER_KEYS, create_keyboard, is_printable_key  # noqa: E402
 import kit  # noqa: E402
-from live_session import ARROW_DOWN, ARROW_UP, LiveSession  # noqa: E402
+from live_session import ARROW_DOWN, ARROW_UP, LiveSession, print_page  # noqa: E402
 from terminal_controls import Checklist, FilterSelect, Flag, Help, IconLabel, InlineQuestion, PromptFooter  # noqa: E402
 from terminal_reports import Definitions, LaunchBanner, Status, Summary, Table, report_ui  # noqa: E402
 from terminal_ui import Answer, Detail, EmptyState, Feedback, Notice, ResultTitle, Stack, Step, TerminalUI, Text  # noqa: E402
-from pinned_header import create_pinned_header  # noqa: E402
+from pinned_header import create_pinned_header, launcher_config_file  # noqa: E402
 
 # ── Constantes del proyecto (las del CLI que lo copia) ──────────────────────────────────────────────────────────
 TOOL_NAME = "equipo"
@@ -122,7 +121,11 @@ class Showcase:
         self.keyboard = None
         self.restored = False
         if self.interactive:
-            self.header = create_pinned_header(TOOL_NAME, TOOL_VERSION, TOOL_DESCRIPTION, LAUNCHER_EFFECT, theme=LAUNCHER_THEME, stream=self.stream)
+            self.header = create_pinned_header(
+                TOOL_NAME, TOOL_VERSION, TOOL_DESCRIPTION, project_effect=LAUNCHER_EFFECT,
+                config_file=launcher_config_file(TOOL_NAME, os.environ.get("VIVID_LAUNCHER_CONFIG_DIR")),
+                theme=LAUNCHER_THEME, stream=self.stream,
+            )
             self.keyboard = create_keyboard(on_interrupt=self.interrupt)
             self.keyboard.intercept_key = self.header.handle_picker_key
             for shortcut in self.header.shortcuts:
@@ -340,7 +343,8 @@ def main(argv):
     for standard_stream in (sys.stdout, sys.stderr):
         standard_stream.reconfigure(encoding="utf-8", newline="\n")
     if "-h" in argv or "--help" in argv:
-        sys.stdout.write(PLAIN.text(USAGE, max(3, shutil.get_terminal_size().columns)) + "\n")
+        print_page(USAGE, name=TOOL_NAME, version=TOOL_VERSION, description=TOOL_DESCRIPTION,
+                   theme=LAUNCHER_THEME, agent=kit.is_agent_session())
         return EXIT_SUCCESS
     unknown = [argument for argument in argv if argument != "--fast"]
     if unknown:

@@ -318,7 +318,7 @@ de las devDependencies para el análisis por símbolos.
 `pnpm run test:pr-reply-hook` corre con `node --test` la suite del hook de respuestas de PR de
 `golfo-github`: ejecuta el hook como proceso, igual que Claude Code, contra los templates reales del plugin.
 La [biblioteca de terminal](shared/tools/terminal-ui/README.md) tiene dos suites. `pnpm run test:vivid-launcher`
-prueba el instalador, los ejemplos de la guía, el encabezado con Ctrl+E y Ctrl+G, la galería, la demo y los
+prueba el instalador, los ejemplos de la guía, el [encabezado fijo](shared/tools/cli-audit/README.md#contrato-del-encabezado-fijo), la galería, la demo y los
 informes. `pnpm run test:cli-prompts` cubre los prompts, la navegación y la ayuda. Ambas ejercitan Python y
 Node en pseudoterminal y comparan bytes. Los pares cuyos nombres o carpetas difieren se declaran en `parity.json`.
 

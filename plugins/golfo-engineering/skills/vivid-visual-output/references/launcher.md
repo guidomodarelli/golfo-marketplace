@@ -1,13 +1,13 @@
 # Lanzador: efectos, galería y encabezado fijo
 
-Cargar esta referencia al armar el primer lanzador de un proyecto, al cambiar su efecto o al sumar un encabezado fijo a un script largo. Lo básico del lanzador (el wordmark de 2 filas, la línea de meta, cuándo baja a una línea, el brillo de la espera de arranque y los kits de los cuatro lenguajes) vive en [terminal.md](terminal.md#2-anatomía-de-una-corrida); acá está lo que se suma encima.
+Usá este encabezado en cada corrida de terminal para personas. El [contrato compartido](../../../tools/cli-audit/README.md#contrato-del-encabezado-fijo) define los controles y la degradación por stream. Para las preguntas de `interactive-cli-design`, conservá el encabezado integrado en la sesión de prompts.
 
 ## Índice
 
 1. [Los scripts](#1-los-scripts)
 2. [Elegir el efecto: la galería](#2-elegir-el-efecto-la-galería)
 3. [Tamaño y ancho](#3-tamaño-y-ancho)
-4. [Encabezado fijo y Ctrl+E](#4-encabezado-fijo-y-ctrle)
+4. [Encabezado fijo y sus selectores](#4-encabezado-fijo-y-sus-selectores)
 5. [Usar los módulos en un CLI de Node](#5-usar-los-módulos-en-un-cli-de-node)
 6. [Usar los módulos en un CLI de Python](#6-usar-los-módulos-en-un-cli-de-python)
 7. [Otros lenguajes](#7-otros-lenguajes)
@@ -19,18 +19,20 @@ Cargar esta referencia al armar el primer lanzador de un proyecto, al cambiar su
 
 | Archivo | Para qué |
 |---|---|
-| `effects.mjs` | Wordmark en medios bloques, `fittingCanvas` (el tamaño que entra) y los siete efectos: `chispas`, `brasas`, `estrellas`, `aparicion`, `escaner`, `ola` y `brillo` (el de los kits). `createTheme` toma los colores del proyecto |
+| `effects.mjs` | Título en medios bloques, `fittingCanvas` para ajustar el tamaño, `LAUNCHER_EFFECTS` y `createTheme` para los colores del proyecto |
+| `header-motion.mjs` | Animaciones configuradas en `header-motion.json` |
+| `header-canvas.mjs` | Fuentes del título de `display-font.json` y escalado según el espacio disponible |
+| `header-palette.mjs` | Editor y degradados de `palettes.json` y `omarchy.json` |
 | `screensaver.mjs` | Adaptador opcional de [ttfx](https://github.com/omacom/ttfx). Descubre el catálogo local y devuelve cuadros, sin entregar el control de la terminal al proceso hijo |
 | `gallery.mjs` | La galería interactiva para elegir el efecto del proyecto. `gallery-views.mjs` contiene el menú, el reproductor y el resumen |
-| `terminal-ui.mjs`, `terminal-text.mjs`, `terminal-controls.mjs` y `terminal-reports.mjs` | [Biblioteca declarativa](../../../tools/terminal-ui/README.md). Los módulos de Python usan guion bajo y extensión `.py` |
-| `header-canvas.mjs` | Ajusta las letras de `display-font.json` a las dimensiones disponibles |
+| `terminal-ui.mjs`, `terminal-text.mjs`, `terminal-controls.mjs`, `terminal-page.mjs`, `terminal-env.mjs`, `header-controls.json` y `terminal-reports.mjs` | [Biblioteca declarativa](../../../tools/terminal-ui/README.md). Los módulos de Python usan guion bajo y extensión `.py` |
 | `launcher-ui.mjs` | Tema, leyenda, avisos y composición del encabezado |
-| `live-session.mjs` | `createLiveSession` o `LiveSession` para compartir lector, preguntas y pasos, incluido el redibujo al cambiar el tamaño |
+| `live-session.mjs` | `createLiveSession` o `LiveSession` comparten lector, preguntas y pasos. `printPage` o `print_page` sirve para una ayuda o un informe breve |
 | `keyboard.mjs` | Una sola sesión de teclado: modo crudo una vez, teclas completas aunque lleguen partidas, Ctrl+C al corte y atajos globales |
 | `picker.mjs` | Selector con filtro, vista previa y leyenda de atajos (en Python, `picker.py`) |
-| `display-font.json` | Fuente del encabezado fijo compartida por Node y Python |
-| `pinned-header.mjs` | El encabezado fijo arriba, animado toda la corrida, con Ctrl+E y Ctrl+G y la elección guardada |
-| `demo.mjs` | El ejemplo completo para copiar: encabezado fijo, una lista, una confirmación y pasos con spinner |
+| `display-font.json` | Fuentes del título compartidas por Node y Python |
+| `pinned-header.mjs` | El encabezado fijo arriba, animado toda la corrida, con Ctrl+E, Ctrl+P y Ctrl+F y la elección guardada |
+| `demo.mjs` | El ejemplo completo para copiar: encabezado fijo, una lista, una confirmación y pasos con spinner. |
 
 **Integración mínima para otro proyecto.** Desde la raíz de la skill, instalar una sola vez el conjunto del lenguaje. El instalador imprime JSON y admite `--dry-run`. Si devuelve 1 y lista `conflicts`, comparar esos archivos con la fuente antes de actualizar. No escribe sobre ellos.
 
@@ -41,7 +43,7 @@ python3 scripts/launcher/install-launcher.py python /ruta/proyecto/launcher
 
 Usar `createLauncher` o `create_launcher` con el lector del proyecto si acepta `addShortcuts` o `add_shortcuts`. Para un lector diferente, usar `createPinnedHeader` o `create_pinned_header` y adaptar `header.shortcuts` una sola vez. Para dibujar solo un efecto, `fittingCanvas` y `createAnimation` de `effects.mjs` (snake_case en Python) devuelven un lienzo y un objeto con `frame(ms)`. No requieren teclado.
 
-**Salvapantallas de Omarchy.** El degradado del texto debe ir de la esquina superior izquierda a la inferior derecha, independientemente del movimiento. Verificar que cambie el color en una misma fila y en una misma columna, también durante la animación. Con `ttfx` en PATH, la galería, Ctrl+E, el modo automático y `--launcher-effect` incorporan los efectos de `ttfx --help` (37 en 0.5.1). Sin el ejecutable se mantienen los siete propios. `omarchy.json` aporta las paletas independientemente del motor. Ejemplo directo desde la skill, `node scripts/launcher/demo.mjs --launcher-effect matrix --auto`. El adaptador entrega solo texto y colores SGR. Muestrea un ciclo de hasta 300 cuadros dentro de 12 MiB y 750 ms de generación, también para efectos que dependen del reloj. Si no obtiene un cuadro válido, conserva el nombre quieto.
+**Salvapantallas de Omarchy.** El degradado del texto debe ir de la esquina superior izquierda a la inferior derecha, independientemente del movimiento. Verificar que cambie el color en una misma fila y en una misma columna, también durante la animación. Con `ttfx` en PATH, la galería, Ctrl+E, el modo automático y `--launcher-effect` incorporan los efectos de `ttfx --help` (37 en 0.5.1). Sin `ttfx` siguen disponibles todos los efectos integrados de `LAUNCHER_EFFECTS`. `omarchy.json` aporta las paletas independientemente del motor. Ejemplo directo desde la skill, `node scripts/launcher/demo.mjs --launcher-effect matrix --auto`. El adaptador entrega solo texto y colores SGR. Muestrea un ciclo de hasta 300 cuadros dentro de 12 MiB y 750 ms de generación, también para efectos que dependen del reloj. Si no obtiene un cuadro válido, conserva el nombre quieto.
 
 ## 2. Elegir el efecto: la galería
 
@@ -60,25 +62,26 @@ La galería requiere entrada y salida interactivas con color. Sin TTY, con `NO_C
 
 ## 3. Tamaño y ancho
 
-- **El lanzador de arranque queda en 2 filas** (la regla «Dos filas, no más» de terminal.md): va arriba de los pasos y uno más grande los empuja fuera de la pantalla. Con un efecto de esta referencia, pasar `requestedSize: 1, compact: true` a `fittingCanvas`: `compact` saca las filas de margen de partículas, que si no suman 2 o 4 filas según el efecto.
-- **El encabezado fijo mide la ventana al abrir y al redimensionar.** Con espacio y glifos disponibles, usa el mosaico de seis puntos por celda de `display-font.json`. En los demás casos escala la máscara 5×7 hasta 180 columnas y un tercio del alto para el dibujo. Si falta espacio vuelve a la fuente compacta del lanzador. Si tampoco entra, usa el alias opcional `shortName` o `short_name` sin cambiar el comando ni su configuración. La misma máscara alimenta los efectos propios, la pausa y los de Omarchy. Probar nombres cortos y largos al achicar y agrandar con una pregunta activa.
+- **También en las salidas inmediatas**, `printPage` y `print_page` usan el encabezado fijo adaptable y lo liberan sin esperar a que se complete un cuadro de animación.
+- **El encabezado fijo mide la ventana al abrir y al redimensionar.** En la fuente original, con espacio y glifos disponibles, usa el mosaico de seis puntos por celda de `display-font.json`. En los demás casos escala la máscara 5×7 hasta 180 columnas y un tercio del alto para el dibujo. Si falta espacio vuelve a la fuente compacta del lanzador. Si tampoco entra, usa el alias opcional `shortName` o `short_name` sin cambiar el comando ni su configuración. La misma máscara alimenta los efectos propios, la pausa y los de Omarchy. Probar nombres cortos y largos al achicar y agrandar con una pregunta activa.
 - **Si el margen de partículas no entra**, `fittingCanvas` lo saca antes de bajar de tamaño; si ni el tamaño 1 entra, devuelve `null` y va la línea de texto del lanzador.
 - **Mismo lienzo para todos los efectos** (`uniformSize: true`, también en la galería): el encabezado fijo usa `compact: true` para reservar el espacio que indica el contrato de la leyenda. Conserva el margen horizontal común y la galería conserva también el vertical, así el wordmark no se mueve al cambiar de efecto, ni de alto ni de costado, y los pasos de abajo no saltan.
 
-## 4. Encabezado fijo y Ctrl+E
+## 4. Encabezado fijo y sus selectores
 
-- Ctrl+E abre efectos y Ctrl+G paletas. Enter guarda la elección en modo manual. Esc cancela sin persistir. El encabezado admite inicio automático con `automatic: true` o `automatic=True` (`--auto` en la demo). La rotación cada 12 segundos no modifica preferencias.
+- Ctrl+E abre efectos, Ctrl+P paletas y Ctrl+F fuentes. Enter guarda la elección en modo manual. Esc cancela sin persistir. El encabezado admite inicio automático con `automatic: true` o `automatic=True` (`--auto` en la demo). La rotación cada 12 segundos cambia el efecto y la paleta. Conserva la fuente y las preferencias guardadas.
+- **Estilo inicial y paleta personalizada.** Para `font`, `effect` y `palette`, seguí el [estilo del encabezado](../../../tools/terminal-ui/README.md#estilo-del-encabezado). En Ctrl+P, Tab permite editar los colores. Probá los tres selectores durante una edición y tras reiniciar la herramienta.
 - **Parpadeo.** El módulo omite filas idénticas, sobrescribe antes de limpiar el sobrante y agrupa cada actualización en una escritura sincronizada (DEC 2026). Probar también en terminales que ignoran esa secuencia. No envolver cada cuadro en otro borrado ni agregar otro temporizador.
 
-Para scripts largos, de varios pasos o con preguntas en el medio, donde el brillo de la espera de arranque se corta enseguida. El encabezado queda arriba, animado toda la corrida, y el resto de la salida hace scroll debajo (`ESC[top;bottomr`).
+El encabezado queda arriba toda la corrida y el contenido se desplaza debajo (`ESC[top;bottomr`). En una salida inmediata no agregues esperas para mostrarlo.
 
 - **Solo con TTY, color de 24 bits y animación posible.** `pin()` lo comprueba solo (`canPinHeader`: sin `NO_COLOR`, sin `TERM=dumb`, fuera de CI y con `getColorDepth()` de 24) y devuelve `false` si falta algo. Sin eso, el lanzador de siempre, en texto o en bloques quietos.
-- **Solo si hay lugar**: con menos de `MINIMUM_SCROLL_ROWS` (8) filas libres debajo, `pin()` devuelve `false` sin tocar la terminal, y el script sigue con el lanzador normal. El teclado arranca igual: es el único lector de las preguntas, y sin encabezado fijo Ctrl+E no hace nada. Igual queda atento al tamaño de la ventana y aparece solo en cuanto entra.
+- **Solo si hay lugar**: si faltan filas libres para el contenido (`MINIMUM_SCROLL_ROWS` por defecto, `minimumScrollRows` o `minimum_scroll_rows` para una vista que requiere más), `pin()` devuelve `false` sin tocar la terminal, y el script sigue con el lanzador normal. El teclado arranca igual: es el único lector de las preguntas, y los atajos del encabezado quedan inactivos mientras no se vea. Igual queda atento al tamaño de la ventana y aparece solo en cuanto entra.
 - **Corre en la pantalla alternativa**, como vim o htop (`ESC[?1049h`): la terminal no reacomoda ni manda al historial lo que el encabezado dibujó. Al soltarlo (`unpin()`) vuelve a la pantalla normal y deja ahí el encabezado quieto (si entra a lo ancho) y las líneas que se escribieron, para que el historial conserve la corrida. ConPTY de Windows no le pasa la pantalla alternativa a la terminal que lo aloja: ahí lo que evita el parpadeo es el redibujo de abajo.
 - **Sigue a la ventana mientras se redimensiona.** En cada cambio (Node escucha `resize`; Python mide el tamaño en el hilo de la animación) redibuja todo en una sola escritura sincronizada (`ESC[?2026h` … `ESC[?2026l`), sin borrar la pantalla entera (`ESC[2J` en ConPTY deja la pantalla en blanco en medio del arrastre): las filas del encabezado se sobrescriben y al final se borra lo que sobra. Redibuja el encabezado al tamaño más grande que entra, debajo las últimas líneas fijas y el bloque vivo. Mientras se arrastra el borde redibuja enseguida, cada `RESIZE_REDRAW_MS` (10 ms) como mucho, porque la terminal ya partió o unió las filas viejas, y una vez más cuando el tamaño queda quieto `RESIZE_SETTLE_MS` (70 ms). Las filas del encabezado van sin espacios al final, así la terminal tiene menos filas que partir al achicar.
 - **Si deja de entrar, queda en pausa, no se suelta.** Sin lugar, se dibujan solo las líneas y el bloque vivo, sin región de scroll; al volver a agrandar, el encabezado reaparece. Solo `unpin()` lo suelta para siempre.
 - **Lo de debajo se escribe con `print` y `live`**, para que el redibujo lo pueda reponer: `print(texto)` agrega líneas fijas (se guardan las últimas `TRANSCRIPT_MAXIMUM_LINES`, 1000) y `live(líneas)` reemplaza el bloque que cambia (la pregunta con su leyenda, el spinner), borrándolo por filas físicas aunque una línea larga ocupe dos. `live([])` lo vacía. `write(texto)` escribe crudo y no se repone: solo para secuencias de control.
-- **Orden y estilo obligatorios.** Aplicar el [contrato del encabezado fijo](../../../tools/cli-audit/README.md#contrato-del-encabezado-fijo). Conservar todas las secuencias de cada acción de `header.shortcuts`. Para Ctrl+E y Ctrl+G usar `createLauncher` o `create_launcher`. Si el lector es propio, pasar cada tecla tras Ctrl+C y antes de los atajos a `header.handlePickerKey(sequence)` o `header.handle_picker_key(sequence)`. Si devuelve verdadero, la lista consumió esa tecla. Los atajos del encabezado se anuncian solo arriba.
+- **Orden y estilo obligatorios.** Aplicar el [contrato del encabezado fijo](../../../tools/cli-audit/README.md#contrato-del-encabezado-fijo). Conservar todas las secuencias de cada acción de `header.shortcuts`. Para Ctrl+E, Ctrl+P y Ctrl+F usar `createLauncher` o `create_launcher`. Si el lector es propio, pasar cada tecla tras Ctrl+C y antes de los atajos a `header.handlePickerKey(sequence)` o `header.handle_picker_key(sequence)`. Si devuelve verdadero, la lista consumió esa tecla. Los atajos del encabezado se anuncian solo arriba.
 - **La elección se guarda** en la configuración del usuario (`%APPDATA%`, `~/Library/Application Support` o `$XDG_CONFIG_HOME`, en `<herramienta>/launcher.json`, con escritura atómica) y la próxima corrida arranca con ella. Orden para elegir el efecto de una corrida (`resolveEffect`): el flag `--launcher-effect`, después lo guardado y después el del proyecto. Un archivo roto avisa en una línea y sigue con el del proyecto.
 - **Cada selector anda en todo momento, también mientras se responde una pregunta**, porque el script usa una sola sesión de teclado: modo crudo una vez, un solo lector, y las preguntas dibujadas con ese mismo lector (`keyboard.mjs`). Nunca apagar el modo crudo para preguntar con `readline`: en Node sobre Windows, stdin deja de entregar teclas después (interactive-cli-design, plugin golfo-cli, `references/native-prompts.md` → «Teclas globales: una sola sesión de teclado»).
 - **Al terminar, en un error o con Ctrl+C**, `unpin()` deja el degradé quieto, devuelve el scroll normal y el cursor. Llamarlo desde el mismo `restoreTerminal` que apaga el teclado.
@@ -93,6 +96,7 @@ import { createKeyboard } from './keyboard.mjs';
 import { launcherUI } from './launcher-ui.mjs';
 import { createLiveSession } from './live-session.mjs';
 import { createLauncher, launcherConfigFile } from './pinned-header.mjs';
+import { isAgentSession } from './terminal-env.mjs';
 import { AppTitle, createTerminalUI, Notice } from './terminal-ui.mjs';
 
 const theme = createTheme({ gradientFrom: [255, 170, 90], gradientTo: [230, 80, 120] });
@@ -108,7 +112,9 @@ function restore() {
   header.unpin();
 }
 try {
-  if (process.stdin.isTTY && header.pin()) {
+  if (isAgentSession('deploy')) {
+    console.log('Revisión');
+  } else if (process.stdin.isTTY && header.pin()) {
     const session = createLiveSession({ header, keyboard, ui: launcherUI(theme), columns: () => process.stdout.columns || 80 });
     keyboard.start();
     session.print(Notice('Revisión'));
@@ -134,6 +140,7 @@ from keyboard import create_keyboard
 from launcher_ui import launcher_ui
 from live_session import LiveSession
 from pinned_header import create_launcher, launcher_config_file
+from terminal_env import is_agent_session
 from terminal_ui import AppTitle, Notice, TerminalUI
 
 def restore():
@@ -153,7 +160,9 @@ header = create_launcher(keyboard, "deploy", "2.4", "Revisa la publicación.", t
                          config_file=config, project_effect="brasas",
                          on_warning=lambda message: print(plain.text(Notice(message)), file=sys.stderr))
 try:
-    if sys.stdin.isatty() and header.pin():
+    if is_agent_session('deploy'):
+        print('Revisión')
+    elif sys.stdin.isatty() and header.pin():
         session = LiveSession(header, keyboard, launcher_ui(theme), lambda: shutil.get_terminal_size().columns)
         keyboard.start()
         session.print(Notice("Revisión"))
@@ -164,15 +173,15 @@ finally:
     restore()
 ```
 
-Si el proyecto admite `--launcher-effect`, pasá su valor a `requested` al crear el lanzador. Para elegir entre modos de entrada y responder sin encabezado, mirá `demo.mjs` y `demo.py`. Ambos usan `session.select`, `session.confirm`, `session.step` y `session.ask` para preguntas propias. Si el proyecto usa los prompts de `interactive-cli-design`, conectá el encabezado a la sesión de prompts que ya lee las teclas.
+Si el proyecto admite `--launcher-effect`, pasá su valor a `requested` al crear el lanzador. Para elegir entre modos de entrada y responder sin encabezado, mirá `demo.mjs` y `demo.py`. Ambos usan `session.select`, `session.confirm`, `session.step` y `session.ask` para preguntas propias.
 
 ## 7. Otros lenguajes
 
-Los kits de PowerShell y bash de terminal.md traen el brillo; para otro efecto ahí, portar solo el elegido desde `effects.mjs` (su `frame` y el lienzo de medios bloques) a la función de brillo del kit, con su mismo contrato de espera. En esos dos, el encabezado fijo y Ctrl+E no están: el efecto se cambia con el flag `--launcher-effect`.
+El mismo contrato rige para otros lenguajes. Los fragmentos de PowerShell y bash en `terminal.md` solo incluyen la presentación estática y el brillo de inicio. Integrá el encabezado fijo con el lector de la aplicación, siguiendo `pin`, `live`, `print`, los tres selectores y `unpin`. Comprobalo en la PTY del lenguaje elegido.
 
 ## 8. Verificar
 
 - `pnpm run test:vivid-launcher` corre los tests de tamaños, efectos, teclado, encabezado fijo y galería, y la paridad Node ↔ Python del encabezado (`tests/launcher-parity.test.mjs`: los mismos pasos tienen que escribir los mismos bytes; `LAUNCHER_PYTHON` elige el Python, la CI prueba el 3.9).
-- En PTY probar ambas teclas en listas y texto, con leyenda de una y dos filas. Abrir, filtrar, previsualizar y cancelar o aceptar. Verificar una fila antes de versión y recuperación del borrador aun tras redimensionar. Repetir con `--auto` y poco alto.
+- En PTY probar los tres atajos en listas y texto, con leyenda de una y tres filas. Abrir, filtrar, previsualizar y cancelar o aceptar. Verificar una fila antes de versión y recuperación del borrador aun tras redimensionar. Repetir con `--auto` y poco alto.
 - Achicar la ventana hasta que el encabezado no entre y volver a agrandarla, también arrastrando rápido el borde: el encabezado vuelve, sin restos de filas partidas, con las últimas líneas y la pregunta en su lugar.
-- Con `NO_COLOR`, un pipe o sin TTY: una línea de texto, sin escapes, sin animación ni Ctrl+E.
+- Con `NO_COLOR`, un pipe o sin TTY: una línea de texto, sin escapes, animación ni atajos del encabezado.

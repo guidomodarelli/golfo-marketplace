@@ -16,7 +16,6 @@ import json
 import os
 import signal
 import sys
-import shutil
 import threading
 import time
 import traceback
@@ -28,6 +27,7 @@ from console import ArgumentError, is_terminal, node_error_message, option_value
 from gallery_views import EffectMenu, GallerySummary, Player
 from launcher_ui import launcher_ui
 from terminal_controls import Flag, Help
+from terminal_page import print_page
 from terminal_ui import EmptyState, Feedback, Lines, Notice, Paragraph, Stack, TerminalUI
 from effects import EFFECTS, ESCAPE, FRAME_MS, LARGEST_SIZE, LAUNCHER_EFFECTS, RESET, can_draw_wordmark, create_animation, create_theme, fitting_canvas  # noqa: E402
 from effects import header_width as clamp_header_width  # noqa: E402
@@ -108,7 +108,7 @@ def parse_options(argv):
     try:
         values = parse_arguments(argv, OPTIONS)
         if values.get("help"):
-            sys.stdout.write(PLAIN.text(USAGE, max(3, shutil.get_terminal_size().columns)) + "\n")
+            print_page(USAGE, name="gallery", version=values["version"], description="Elegí el efecto del encabezado.")
             sys.stdout.flush()
             sys.exit(0)
         name = option_value(values, "name")

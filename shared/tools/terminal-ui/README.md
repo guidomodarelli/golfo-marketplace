@@ -12,6 +12,8 @@ Los módulos están junto a los prompts de `interactive-cli-design` y en `script
 | Preguntas, selectores, ayuda y paneles de detalle | Sumá `terminal-controls.mjs` | Sumá `terminal_controls.py` |
 | Tablas, carteles y resúmenes | Sumá `terminal-reports.mjs` e inyectá `kit.mjs` | Sumá `terminal_reports.py` e inyectá `kit.py` |
 
+En una herramienta usá la carpeta completa de prompts o el instalador del lanzador. Ambos incluyen el [encabezado fijo obligatorio](../cli-audit/README.md#contrato-del-encabezado-fijo), los módulos de teclado y los archivos JSON. Los ejemplos de componentes aislados de esta página muestran solo el árbol o su serialización.
+
 El kit de informes vive en `scripts/terminal/` de `vivid-visual-output`. Conservá `width-data.json` junto al kit. El instalador del lanzador incluye los componentes. Los ejemplos siguientes se ejecutan desde la carpeta de los módulos. Dentro del paquete de prompts de Python, anteponé `cli_prompts.` a los imports. Su `Shortcut` de teclado registra acciones. Para dibujar un atajo importá `Shortcut` de `cli_prompts.terminal_ui`.
 
 ## Una tecla, un atajo y una leyenda
@@ -130,3 +132,50 @@ output.stream.write(ui.text(view, output.layoutWidth) + '\n');
 - `AppTitle`, `Metadata` y `LaunchBanner` presentan el programa. `DangerBanner` identifica un entorno peligroso. `Notice`, `Detail`, `ResultTitle` y `Definitions` componen avisos y resultados. `Table` mide cada línea de la celda y se apila al faltar ancho. Un `Stack` como valor de una celda conserva los saltos y la alineación de las columnas vecinas. Pasá `stacked` para forzarlo. `palette` aplica la paleta del kit solo al informe que la recibe y sus hijos. Conserva las propiedades explícitas de `theme` que hereda de sus padres o declara la propia instancia.
 - `Spinner` toma un cuadro. `Progress` combina indicador, `Counter`, título, tiempo y nota. `Step` y `StepDetails` muestran un paso numerado. `Command` separa los argumentos ya escapados para poder copiar el comando.
 - El kit autónomo conserva `run_step` o `runStep` y sus temporizadores. El dibujo lo resuelve `Task` con `state`, `frame`, `elapsed` y `note`. En vistas propias pasá esos datos a la instancia. La sesión detiene el reloj, restaura el cursor y escribe en el canal correspondiente. Mantené JSON y datos para otros programas fuera del árbol visual.
+
+## Estilo del encabezado
+
+En el encabezado fijo podés combinar los tres ajustes. Cada menú permite escribir parte del nombre para filtrar y usar ↑/↓ para ver el resultado en el título. `Enter` guarda la elección en `launcher.json` para esa herramienta. `Esc` vuelve al estado anterior. Cambiar de estilo conserva la pregunta, el foco y cualquier valor en edición.
+
+| Atajo | Qué cambia | Para probar |
+|---|---|---|
+| `Ctrl+F` | Forma de las letras del título, sin cambiar la fuente del emulador | `original`, `arcade`, `serif`, `digital`, `deco` |
+| `Ctrl+E` | Movimiento del título | `brillo`, `sonar`, `espiral` y los efectos compatibles de `ttfx` si está disponible |
+| `Ctrl+P` | Degradado del título | `aurora`, `tokyo-night` o `proyecto` para recuperar los colores del tema |
+
+### Crear una paleta
+
+1. Abrí `Ctrl+P` y apretá `Tab` para editar la paleta resaltada. También podés pegar una lista que empiece con `#` en el buscador.
+2. Escribí o pegá entre 2 y 8 colores `#RGB` o `#RRGGBB` separados por espacios o comas. Probá con `#5cf #a78bfa #fb7185`.
+3. Para retocar un solo color, elegilo con ←/→ y escribí su reemplazo. `Tab` vuelve al conjunto. Un valor inválido queda en edición con una indicación de qué corregir.
+4. Confirmá con `Enter` o descartá con `Esc`. La última paleta propia queda disponible como `personalizada`, incluso después de elegir otra.
+
+### Definir el estilo inicial en código
+
+La sesión de prompts y el encabezado admiten `font`, `effect` y `palette`. Cada opción explícita tiene prioridad al abrir. Omitila para respetar la preferencia guardada. `palette` acepta un nombre como `aurora` o una lista de colores. Estos ejemplos se ejecutan junto a los módulos de prompts de cada lenguaje en una terminal interactiva.
+
+```js
+import { createPromptSession } from './index.mjs';
+
+const session = createPromptSession({
+  toolName: 'tiempo', version: '1.0.0', description: 'Confirmá el inicio.',
+  font: 'arcade', effect: 'espiral', palette: ['#5cf', '#0fd', '#fb7185'],
+});
+try {
+  const accepted = await session.confirm({ message: '¿Iniciar ahora?' });
+} finally {
+  session.close();
+}
+```
+
+```python
+from cli_prompts import PromptSession
+
+with PromptSession(
+    "tiempo", version="1.0.0", description="Confirmá el inicio.",
+    font="arcade", effect="espiral", palette=["#5cf", "#0fd", "#fb7185"],
+) as session:
+    accepted = session.confirm("¿Iniciar ahora?")
+```
+
+Los catálogos disponibles en el equipo se consultan en `HEADER_FONTS` de `header-canvas.mjs`, `PALETTE_NAMES` de `header-palette.mjs` y `LAUNCHER_EFFECTS` de `effects.mjs`. En Python, `header_canvas.py`, `header_palette.py` y `effects.py` exportan los mismos nombres.

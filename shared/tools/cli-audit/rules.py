@@ -1,6 +1,7 @@
 """Reglas públicas de cli-audit. Cada hallazgo conserva su ID y explica la reparación."""
 
 import json
+from pathlib import Path
 import re
 import unicodedata
 
@@ -69,6 +70,7 @@ RULES = {
     "CLI051": ("La columna pierde su posición", "Shift+←/→ mueve la columna, su foco, su filtro y su orden."),
     "CLI052": ("No se actualizan las columnas", "En V mové con ←/→, alterná con Espacio, aplicá con Enter y descartá con Esc."),
     "CLI053": ("Combinación de filtros incorrecta", "Filtrá por la identidad de la columna, antes de ordenar y paginar. Permití alternar Y/O y limpiar."),
+    "VIS038": ("La paleta no se puede personalizar", "En Ctrl+P mostrá Tab para editar colores HEX y conservá la pregunta al cancelar con Esc."),
     "VIS036": ("Leyenda extensa sin columnas", "Separá los atajos largos en columnas verticales alineadas por ancho disponible."),
     "VIS024": ("Falta el emoji de una opción", "Anteponé un emoji a cada etiqueta en la lista con color."),
     "VIS025": ("Las descripciones no están alineadas", "Medí las etiquetas con emoji en celdas visibles y alineá el inicio de las descripciones."),
@@ -79,13 +81,13 @@ RULES = {
     "VIS004": ("Pantalla alternativa sin restaurar", "Devolvé la pantalla original al salir con unpin() en finally."),
     "VIS005": ("Cuadro sin cerrar", "Emparejá cada apertura DEC 2026 con su cierre en la misma escritura."),
     "VIS006": ("Borrado antes de pintar", "Sobrescribí primero las filas del encabezado y borrá solo el sobrante con CSI K."),
-    "VIS007": ("Faltan controles del encabezado", "Mostrá Ctrl+E efectos y Ctrl+G paletas en la línea del encabezado."),
+    "VIS007": ("Faltan controles del encabezado", "Mostrá Ctrl+E efectos, Ctrl+P paletas y Ctrl+F fuentes en la línea del encabezado."),
     "VIS008": ("Encabezado sin movimiento comprobable", "Usá el módulo de encabezado fijo con cuadros sincronizados y activá truecolor para la prueba."),
     "VIS014": ("Orden del encabezado incorrecto", "En terminales anchas alineá los atajos junto al nombre. En las demás dejá una fila vacía antes de la leyenda. Reservá una fila antes de la versión."),
     "VIS015": ("Teclas sin el mismo estilo", "Usá el mismo color de texto, fondo, negrita y espacio a ambos lados en todas las teclas."),
-    "VIS019": ("Faltan combinaciones en la leyenda", "Incluí solo Ctrl+E y Ctrl+G según el contrato del encabezado fijo."),
-    "VIS021": ("El selector no muestra la vista previa o no vuelve", "Ctrl+E y Ctrl+G abren listas. ↑/↓ previsualizan y Esc restaura la selección sin contestar la pregunta."),
-    "VIS023": ("Efecto o paleta inicial inesperados", "Usá brillo y Tokyo Night. Si elegiste otro efecto, indicá --initial-effect."),
+    "VIS019": ("Faltan combinaciones en la leyenda", "Incluí solo Ctrl+E, Ctrl+P y Ctrl+F según el contrato del encabezado fijo."),
+    "VIS021": ("El selector no muestra la vista previa o no vuelve", "Ctrl+E, Ctrl+P y Ctrl+F abren listas. ↑/↓ previsualizan y Esc restaura la selección sin contestar la pregunta."),
+    "VIS023": ("Efecto, paleta o fuente inicial inesperados", "Verificá --initial-effect, --initial-palette y --initial-font."),
     "VIS022": ("El selector no se superpone como modal", "Mostrá la lista en un marco centrado debajo del encabezado, sobre la pregunta existente."),
     "VIS018": ("Modo inicial inesperado", "Iniciá en manual salvo elección automática explícita. Verificá --initial-mode."),
     "VIS017": ("Falta una tecla solicitada", "Comprobá el estado de la pregunta y las etiquetas indicadas con --key."),
@@ -179,7 +181,8 @@ def terminal(report, raw):
         report.check("VIS005", controls == [BEGIN, END] * (len(controls) // 2), "salida")
 
 
-HEADER_KEYS = ("Ctrl+E", "Ctrl+G")
+HEADER_CONTROLS = json.loads((Path(__file__).resolve().parents[1] / "terminal-ui" / "header-controls.json").read_text(encoding="utf-8"))
+HEADER_KEYS = tuple(action["key"] for action in HEADER_CONTROLS["actions"])
 PROMPT_KEY = re.compile(r"(?<!\S)(?:↑/↓|↑↓|↑|↓|Espacio|Enter|escribí|Esc|Backspace|s|n)(?=\s+(?:mover|marcar|confirmar|elegir|filtrar|limpiar|volver|borrar|vaciar|sí|no)\b)", re.I)
 METADATA = re.compile(r"^\s*v\d[\w.+-]*\s+·\s+\S")
 
@@ -224,7 +227,7 @@ def header_layout(report, current, settled=None):
         return
     row = matches[0][0]
     end = matches[-1][0]
-    wide = current.columns >= 132
+    wide = current.columns >= HEADER_CONTROLS["sideColumns"]
     if wide:
         expected = [list(HEADER_KEYS)]
         left = matches[0][1].start()
@@ -232,7 +235,7 @@ def header_layout(report, current, settled=None):
         report.check("VIS035", edge > 0 and 1 <= left - edge <= 6, "leyenda", row + 1)
         location = row == 1 and end < metadata - 1
     else:
-        expected = [list(HEADER_KEYS)] if current.columns >= 44 else [[key] for key in HEADER_KEYS]
+        expected = [list(HEADER_KEYS)] if current.columns >= HEADER_CONTROLS["horizontalColumns"] else [[key] for key in HEADER_KEYS]
         location = row >= 2 and stable[row - 2].strip() and not lines[row - 1].strip() and metadata == end + 2
     actual = [[name for (index, _), name in zip(matches, names) if index == number] for number in range(row, end + 1)]
     ordered = (metadata < len(lines) and metadata >= 2 and location and actual == expected

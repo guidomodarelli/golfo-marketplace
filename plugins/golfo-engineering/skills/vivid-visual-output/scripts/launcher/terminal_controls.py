@@ -14,6 +14,19 @@ else:
                              Shortcut, Stack, Text, Wrap, overlay_width)
 
 
+NAVIGATION = {
+    "\x1b[A": "up", "\x1bOA": "up", "\x1b[B": "down", "\x1bOB": "down",
+    "\x1b[C": "right", "\x1bOC": "right", "\x1b[D": "left", "\x1bOD": "left",
+    "\x1b[5~": "pageUp", "\x1b[6~": "pageDown", "\x1b[H": "home", "\x1b[F": "end",
+    "\x1b": "escape", "\r": "enter", "\n": "enter", "\x7f": "backspace", "\b": "backspace",
+}
+
+
+def navigation_key(sequence):
+    """Tanto las teclas ya normalizadas como las secuencias crudas del lanzador."""
+    return NAVIGATION.get(sequence, sequence)
+
+
 def Flag(name, *, short=None, argument=None, tone="accent", argument_tone="muted", gap=1, **props):
     """El nombre y el valor de la opción conservan sus roles en la tabla y en los ejemplos."""
     prefix = f"-{short}, " if short else ""

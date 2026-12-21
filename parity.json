@@ -37,6 +37,28 @@
       ]
     },
     {
+      "name": "terminal-env",
+      "files": [
+        "shared/tools/terminal-ui/terminal-env.mjs",
+        "shared/tools/terminal-ui/terminal_env.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/test_pty.py",
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-parity.test.mjs"
+      ]
+    },
+    {
+      "name": "terminal-page",
+      "files": [
+        "shared/tools/terminal-ui/terminal-page.mjs",
+        "shared/tools/terminal-ui/terminal_page.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/test_pty.py",
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-examples.test.mjs"
+      ]
+    },
+    {
       "name": "terminal-reports",
       "files": [
         "shared/tools/terminal-ui/terminal-reports.mjs",
@@ -120,8 +142,8 @@
     {
       "name": "launcher/pinned-header",
       "files": [
-        "plugins/golfo-engineering/skills/vivid-visual-output/scripts/launcher/pinned-header.mjs",
-        "plugins/golfo-engineering/skills/vivid-visual-output/scripts/launcher/pinned_header.py"
+        "shared/tools/terminal-ui/pinned-header.mjs",
+        "shared/tools/terminal-ui/pinned_header.py"
       ],
       "tests": [
         "plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-parity.test.mjs",
@@ -131,8 +153,30 @@
     {
       "name": "launcher/launcher-ui",
       "files": [
-        "plugins/golfo-engineering/skills/vivid-visual-output/scripts/launcher/launcher-ui.mjs",
-        "plugins/golfo-engineering/skills/vivid-visual-output/scripts/launcher/launcher_ui.py"
+        "shared/tools/terminal-ui/launcher-ui.mjs",
+        "shared/tools/terminal-ui/launcher_ui.py"
+      ],
+      "tests": [
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-parity.test.mjs",
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/ports/pinned-header-driver.py"
+      ]
+    },
+    {
+      "name": "launcher/header-palette",
+      "files": [
+        "shared/tools/terminal-ui/header-palette.mjs",
+        "shared/tools/terminal-ui/header_palette.py"
+      ],
+      "tests": [
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-parity.test.mjs",
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/ports/pinned-header-driver.py"
+      ]
+    },
+    {
+      "name": "launcher/header-motion",
+      "files": [
+        "shared/tools/terminal-ui/header-motion.mjs",
+        "shared/tools/terminal-ui/header_motion.py"
       ],
       "tests": [
         "plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-parity.test.mjs",
@@ -142,8 +186,8 @@
     {
       "name": "launcher/header-canvas",
       "files": [
-        "plugins/golfo-engineering/skills/vivid-visual-output/scripts/launcher/header-canvas.mjs",
-        "plugins/golfo-engineering/skills/vivid-visual-output/scripts/launcher/header_canvas.py"
+        "shared/tools/terminal-ui/header-canvas.mjs",
+        "shared/tools/terminal-ui/header_canvas.py"
       ],
       "tests": [
         "plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-parity.test.mjs",

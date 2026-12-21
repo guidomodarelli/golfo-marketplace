@@ -16,7 +16,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts", "launcher"))
 
 from effects import seeded_random  # noqa: E402
-from pinned_header import create_pinned_header  # noqa: E402
+from pinned_header import MINIMUM_SCROLL_ROWS, create_pinned_header  # noqa: E402
 
 
 class FakeTerminal:
@@ -45,8 +45,10 @@ def run(scenario):
     stream = FakeTerminal(scenario["columns"], scenario["rows"])
     stream.get_color_depth = lambda env: scenario.get("depth", 24)
     clock = [float(scenario.get("start", 1000))]
-    header = create_pinned_header(scenario["name"], "1.0.0", scenario.get("description", "Prueba."), scenario.get("effect", "brillo"),
-                                  short_name=scenario.get("shortName"), stream=stream, env={}, now=lambda: clock[0],
+    header = create_pinned_header(scenario["name"], scenario.get("version", "1.0.0"), scenario.get("description", "Prueba."), scenario.get("effect", "brillo"),
+                                  short_name=scenario.get("shortName"), font=scenario.get("font"), palette=scenario.get("palette"),
+                                  stream=stream, env=scenario.get("env", {}), now=lambda: clock[0],
+                                  minimum_scroll_rows=scenario.get("minimumScrollRows", MINIMUM_SCROLL_ROWS),
                                   random=seeded_random(scenario.get("seed", 7)))
     header._animate = lambda: None
     for step in scenario["steps"]:

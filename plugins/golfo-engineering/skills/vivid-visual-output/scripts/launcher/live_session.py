@@ -4,6 +4,7 @@ import threading
 import time
 
 from keyboard import ENTER_KEYS
+from terminal_page import print_page as print_page
 from terminal_controls import Confirmation, ConfirmLegend, IconLabel, Options, Prompt
 from terminal_ui import Answer, Inline, Legend, Question, SPINNER_FRAMES, Step
 

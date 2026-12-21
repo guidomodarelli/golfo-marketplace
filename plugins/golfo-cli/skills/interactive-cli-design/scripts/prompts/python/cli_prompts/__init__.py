@@ -14,6 +14,7 @@ from .prompts import (
     PromptTerminated,
     PromptUnavailableError,
     Shortcut,
+    show_help,
 )
 from .style import DEFAULT_THEME, Painter, agent_override_variable, detect_color_depth, is_agent_session, prompt_availability
 from .text import normalize_for_match, strip_ansi, truncate_to_width, visible_width
@@ -23,7 +24,7 @@ __all__ = [
     "LEGEND_PAIRS", "LEGEND_SEPARATOR", "layout_legend", "legend_pairs", "shortcut_columns",
     "MAXIMUM_VISIBLE_OPTIONS", "MINIMUM_VISIBLE_OPTIONS", "Choice", "choices_show_icons", "display_label", "rank_choices", "visible_window", "window_size",
     "DEFAULT_MESSAGES", "EXIT_INTERRUPTED", "EXIT_TERMINATED", "Other", "PromptSession", "PromptTerminated",
-    "PromptUnavailableError", "Shortcut",
+    "PromptUnavailableError", "Shortcut", "show_help",
     "DEFAULT_THEME", "Painter", "agent_override_variable", "detect_color_depth", "is_agent_session",
     "prompt_availability",
     "normalize_for_match", "strip_ansi", "truncate_to_width", "visible_width",

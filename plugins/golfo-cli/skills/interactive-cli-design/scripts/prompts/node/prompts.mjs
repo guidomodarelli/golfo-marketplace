@@ -13,8 +13,10 @@ import { capture, Navigate, navigation, pageSize, panel } from './flow.mjs';
  *
  * @module prompts
  */
+import { createPinnedHeader, launcherConfigFile } from './pinned-header.mjs';
+import { printPage } from './terminal-page.mjs';
 import { createKeyboard } from './keyboard.mjs';
-import { Answer, EmptyState, Feedback, Inline, Legend, Lines, Notice, Option, promptUI, Question, Stack, Text, Wrap } from './terminal-ui.mjs';
+import { Answer, EmptyState, Feedback, Inline, Legend, Lines, Notice, Option, Paragraph, promptUI, Question, Stack, Text, Wrap } from './terminal-ui.mjs';
 import { CommandPrompt, Confirmation, ConfirmButtons, ConfirmLegend, History, IconLabel, InputLabel, ListHeading,
   NumberedList, Prompt, selectionPage, TextPrompt } from './terminal-controls.mjs';
 import { legendPairs } from './legend.mjs';
@@ -30,6 +32,8 @@ const SHOW_CURSOR = `${ESCAPE}?25h`;
 const CLEAR_TO_END = `${ESCAPE}0J`;
 const moveUp = (lines) => (lines > 0 ? `${ESCAPE}${lines}A` : '');
 const DEFAULT_COLUMNS = 80;
+// A 46 columnas, un menú de captura con dos opciones, navegación y leyendas usa 13 filas y el cursor otra.
+const MINIMUM_PROMPT_ROWS = 14;
 const OTHER_VALUE = Symbol('other');
 const YES_ANSWERS = new Set(['s', 'si', 'sí', 'y', 'yes']);
 const NO_ANSWERS = new Set(['n', 'no']);
@@ -100,6 +104,8 @@ export class PromptUnavailableError extends Error {
  * @property {(options: { message: string, defaultValue?: boolean, flag?: string, transient?: boolean, destructive?: boolean }) => Promise<boolean>} confirm
  * @property {(options: SelectOptions) => Promise<string>} select
  * @property {(options: MultiselectOptions) => Promise<string[]>} multiselect
+ * @property {(component: object) => void} print Agrega una vista al historial del encabezado.
+ * @property {(component: object|null) => void} live Reemplaza la vista temporal de un paso.
  * @property {(options: TextOptions) => Promise<string>} text
  * @property {(options: TextOptions) => Promise<string>} secret
  * @property {(options: { message: string, expected: string, flag?: string }) => Promise<true>} typedConfirmation
@@ -139,13 +145,30 @@ export class PromptUnavailableError extends Error {
  */
 
 /**
+ * Prints a declarative help page on stdout with the same header as the command.
+ * @param {object} component - Help content without a second title.
+ * @param {object} options - Tool identity and optional output stream.
+ * @returns {void}
+ */
+export function showHelp(component, { toolName, version, description, shortName, effect, font, palette, output = process.stdout }) {
+  const ui = promptUI(createPainter(detectColorDepth(output, { toolName })));
+  printPage(component, { name: toolName, version, description, shortName, effect, font, palette, stream: output, ui });
+}
+
+/**
  * Crea la sesión de prompts y, si se puede preguntar, toma el teclado en modo crudo hasta `close()`.
  * @param {object} options
  * @param {string} options.toolName Nombre del CLI: decide `<TOOL>_AGENT`.
+ * @param {string} [options.version] Versión real del CLI para el encabezado.
+ * @param {string} [options.description] Descripción breve del comando.
+ * @param {string} [options.effect] Efecto inicial del título.
+ * @param {string} [options.font] Fuente del encabezado. Si se omite usa la preferencia guardada.
+ * @param {string|string[]} [options.palette] Nombre de paleta o lista de colores hexadecimales del título.
+ * @param {string} [options.shortName] Nombre que entra en terminales angostas.
  * @param {boolean} [options.noInput] Valor de `--no-input`.
  * @param {Shortcut[]} [options.shortcuts]
  * @param {{live: (lines: string[]) => void, print: (text: string) => void}} [options.surface] Superficie compartida con los modales del encabezado.
- * @param {(key: string) => boolean} [options.interceptKey] Consume teclas mientras se elige un efecto o una paleta.
+ * @param {(key: string) => boolean} [options.interceptKey] Consume teclas mientras se usa un selector del encabezado.
  * @param {object} [options.theme] Tema con la forma de `DEFAULT_THEME` (el carácter del proyecto).
  * @param {number} [options.reservedRows] Filas ocupadas arriba (un encabezado fijo), para la ventana.
  * @param {() => string | void} [options.onInterrupt] Antes de salir con 130 o 143: limpia y puede devolver el
@@ -159,6 +182,12 @@ export class PromptUnavailableError extends Error {
  */
 export function createPromptSession({
   toolName,
+  version,
+  description = toolName,
+  shortName,
+  effect,
+  font,
+  palette,
   noInput = false,
   shortcuts = [],
   interceptKey,
@@ -178,6 +207,17 @@ export function createPromptSession({
   const depth = detectColorDepth(output, { toolName, env });
   let painter = createPainter(depth, theme);
   const mode = !availability.allowed ? 'none' : painter.plain ? 'plain' : 'rich';
+  // Una superficie del llamador ya administra su encabezado y conserva su ciclo de vida.
+  const ownsHeader = !surface && !reservedRows && !interceptKey;
+  const header = mode === 'rich' && ownsHeader ? createPinnedHeader({
+    name: toolName, shortName, version, description, effect, font, palette, stream: output, env, minimumScrollRows: MINIMUM_PROMPT_ROWS,
+    configFile: launcherConfigFile(toolName, { env, overrideDirectory: env.VIVID_LAUNCHER_CONFIG_DIR }),
+  }) : null;
+  if (header) {
+    surface = header.handlePickerKey.surface;
+    interceptKey = header.handlePickerKey;
+    shortcuts = [...header.shortcuts, ...shortcuts];
+  }
   const state = { activePrompt: null, drawnLines: 0, closed: false, interrupting: false };
   const write = (text) => output.write(text);
   const columns = () => (output.isTTY && output.columns ? output.columns : DEFAULT_COLUMNS);
@@ -204,20 +244,32 @@ export function createPromptSession({
 
   const renderView = component => promptUI(painter).render(component, Math.max(4, columns() - 1));
   const renderLine = component => renderView(component).join('\n');
+  function print(component) {
+    const text = renderLine(component) + '\n';
+    if (surface) surface.print(text);
+    else write(text);
+  }
+  function live(component) {
+    if (component == null) return erasePrompt();
+    if (mode !== 'rich') return print(component);
+    const render = () => renderView(component);
+    if (surface) surface.live(render(), render);
+    else draw(render());
+  }
   const answeredLine = (message, answer) => renderLine(Answer(message, answer, painter));
   const available = () => Math.max(1, (output.rows || 24) - (surface?.rows ?? reservedRows) - 1);
   const commands = [...navigation.values()];
   const isCommand = value => state.navigable && commands.some(command => command.value === value);
+  function navigationLegend() {
+    if (!state.navigable) return null;
+    const actions = [...navigation].map(([key, entry]) => ['Ctrl+' + key.slice(-1).toUpperCase(), entry.label]);
+    return Legend(actions, { gap: 3, margin: { top: 1 } });
+  }
   function legend(legendState, before = 0) {
     const controls = legendState.kind === 'confirm'
       ? ConfirmLegend(legendState.defaultYes, { yes: messages.yes, no: messages.no, extra: legendShortcuts, gap: 3 })
       : Legend(legendPairs({ ...legendState, shortcuts: legendShortcuts }), { gap: 3 });
-    const groups = [controls];
-    if (state.navigable) {
-      const commands = [...navigation].map(([key, entry]) => ['Ctrl+' + key.slice(-1).toUpperCase(), entry.label]);
-      groups.push(Legend(commands, { gap: 3, margin: { top: 1 } }));
-    }
-    return Stack(groups, { margin: { top: before } });
+    return Stack([controls, navigationLegend()], { margin: { top: before } });
   }
 
   // ── Teclado ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -235,8 +287,12 @@ export function createPromptSession({
   const keyboard = mode === 'none' ? null : createKeyboard({ input, onKey: dispatchKey, onEnd: () => interrupt(EXIT_INTERRUPTED) });
 
   function restoreTerminal() {
-    keyboard?.stop();
-    if (mode === 'rich') write(SHOW_CURSOR);
+    try {
+      keyboard?.stop();
+    } finally {
+      header?.unpin();
+      if (mode === 'rich') write(SHOW_CURSOR);
+    }
   }
 
   function interrupt(code) {
@@ -668,6 +724,8 @@ export function createPromptSession({
       return columns();
     },
     capture: nextStep => capture(state, nextStep, text => surface ? surface.print(text) : write(text)),
+    print,
+    live,
     confirm,
     select,
     multiselect,
@@ -683,8 +741,17 @@ export function createPromptSession({
   };
 
   if (keyboard) {
-    keyboard.start();
-    if (mode === 'rich') write(HIDE_CURSOR);
+    try {
+      if (ownsHeader && !header?.pin()) {
+        const title = version ? toolName + ' v' + version : toolName;
+        print(Paragraph(description === toolName ? title : title + ' · ' + description, { tone: 'strong' }));
+      }
+      keyboard.start();
+      if (mode === 'rich') write(HIDE_CURSOR);
+    } catch (error) {
+      close();
+      throw error;
+    }
     process.on('SIGINT', onSigint);
     process.on('SIGTERM', onSigterm);
     if (process.platform === 'win32') process.on('SIGBREAK', onSigint);

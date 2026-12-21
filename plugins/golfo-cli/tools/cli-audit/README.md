@@ -11,22 +11,31 @@ Se ejecuta desde la raíz del plugin con Python 3.9 o superior. En Windows, la p
 
 ## Contrato del encabezado fijo
 
-En las tres plataformas registrar únicamente **Ctrl+E** (efectos, byte 05) y **Ctrl+G** (paletas, byte 07). Registrar las dos secuencias de `header.shortcuts` en el lector existente. Las letras sin Control siguen editando la entrada. Antes de ofrecer Command u Option documentar los bytes observados por terminal.
+**Fijalo siempre en cada interfaz de terminal para personas** al aplicar `interactive-cli-design` o `vivid-visual-output`, incluso para una sola pregunta, una ayuda, un informe, un comando breve o un cambio puntual. Mantené nombre, versión y descripción desde el primer dibujo hasta el cierre. Un solo encabezado por corrida, también al entrar a un subcomando. Usá el de la sesión existente.
+
+- En el kit de prompts, `createPromptSession` y `PromptSession` lo gestionan. Para la ayuda usá `showHelp` o `show_help`. En el lanzador usá `createLauncher` o `create_launcher`, `pin()` y `unpin()` en `finally`. Para una salida inmediata usá `printPage` o `print_page`.
+- Fijalo en el stream de la interfaz. La salida de datos permanece limpia. En una TTY con 24 bits, `pin()` reserva el espacio del contenido y vuelve a medir al redimensionar. Si no entra o el stream carece de las capacidades necesarias, usá la versión estática. Con `NO_COLOR`, `TERM=dumb`, CI o un pipe, texto plano sin escapes. Omitilo en modo agente, `--version`, `--json` y `--quiet`.
+- Conservá el teclado, el foco y el borrador al cambiar tamaño o abrir un selector del encabezado. Al salir o cancelar restaurá la región de desplazamiento, el cursor y el modo de teclado.
+
+En las tres plataformas registrar únicamente **Ctrl+E** (efectos, `0x05`), **Ctrl+P** (paletas, `0x10`) y **Ctrl+F** (fuentes del título, `0x06`). Registrar las tres secuencias de `header.shortcuts` en el lector existente. Las letras sin Control siguen editando la entrada. Antes de ofrecer Command u Option documentar los bytes observados por terminal.
+
+`header-controls.json` en [terminal-ui](../terminal-ui/header-controls.json) define los atajos y sus anchos. Probar el [estilo del encabezado](../terminal-ui/README.md#estilo-del-encabezado) en los tres menús con búsqueda y vista previa. Cambiar una opción debe conservar las otras dos. Cancelar la sesión descarta la vista previa.
 
 Fuera del encabezado, en macOS mostrar ⌃X en lugar de F1 para salir del índice de ayuda o volver al menú. El lector de prompts reconoce ambas como `f1`. Registrar esa acción solo donde corresponda. Para desplazarse sin Inicio, Fin, PgUp o PgDn, mantener disponibles ↑/↓ y el filtro cuando lo haya.
 
-`VIS007` y `VIS019` verifican las dos teclas, en ese orden. `VIS014` y `VIS035` comprueban dos filas por debajo de 44 columnas, una desde 44 y posición junto al nombre desde 132. Dejar una sola fila libre entre el bloque y la versión. Un aviso breve puede ocuparla sin desplazar el menú.
+`VIS007` y `VIS019` verifican las tres teclas, en ese orden. `VIS014` y `VIS035` comprueban tres filas por debajo de 54 columnas, una desde 54 y posición junto al nombre desde 132. Dejar una sola fila libre entre el bloque y la versión. Un aviso breve puede ocuparla sin desplazar el menú.
 
 ```text
- Ctrl+E  efectos · brillo    Ctrl+G  paletas · tokyo-night   manual
+ Ctrl+E  efectos · brillo    Ctrl+P  paletas · tokyo-night    Ctrl+F  fuentes · original   manual
 
-v2.3.0 · Publica los servicios del monorepo.
+v2.4.0 · Publica los servicios del monorepo.
 ```
 
 - `VIS015` compara el color, el fondo, la negrita y el espacio interior a cada lado de las teclas de ambas leyendas.
-- `VIS018` y `VIS023` comprueban los valores iniciales cuando se ven (80 a 131 columnas). Usar `--initial-mode auto`, `--initial-effect nombre` o `--initial-palette nombre` para elecciones explícitas.
+- `VIS018` y `VIS023` comprueban los valores iniciales cuando se ven (80 a 131 columnas). Usar `--initial-mode auto`, `--initial-effect nombre`, `--initial-palette nombre` o `--initial-font nombre` para elecciones explícitas.
 - `VIS021` y `VIS022` ejercitan cada selector y exigen márgenes laterales visibles. ↑/↓ previsualizan, Esc vuelve sin guardar, Enter aplica. Conservar pregunta, foco, filtro y borrador. Probar también un campo en edición y el regreso después de redimensionar.
-- Aplicar solo perfiles compatibles. Una CLI con otras convenciones puede usar `keys`, `pipe` o `json` sin adoptar los atajos del lanzador. Con `keys`, cada etiqueta solicitada debe aparecer (`VIS017`). Usar una captura si Ctrl+C o las teclas de navegación tienen efectos. Para contratos distintos, agregar un perfil o una prueba local reproducible con un caso válido y uno inválido. Documentar comando, entradas, códigos de salida y corrección en términos que otro modelo pueda usar sin esta conversación.
+- `VIS038` abre el editor con Ctrl+P y Tab, comprueba la edición de colores y cancela con Esc. Verificar también el guardado y la recuperación de la paleta personalizada en una configuración aislada.
+- Aplicar solo perfiles compatibles. Para la salida de datos usá `pipe` o `json` y verificá por separado el encabezado de la interfaz humana. Con `keys`, cada etiqueta solicitada debe aparecer (`VIS017`). Usar una captura si Ctrl+C o las teclas de navegación tienen efectos. Para contratos distintos, agregar un perfil o una prueba local reproducible con un caso válido y uno inválido. Documentar comando, entradas, códigos de salida y corrección en términos que otro modelo pueda usar sin esta conversación.
 
 El linter activa `GOLFO_LAUNCHER_READ_ONLY=1` en el proceso hijo para conservar las preferencias de los lanzadores compatibles. En otras implementaciones, usar una configuración temporal.
 
@@ -85,8 +94,8 @@ Sustituir la orden después de `--` por el punto de entrada real. El texto de ej
 
 ```bash
 PROMPTS_DEMO_AGENT=0 python3 tools/cli-audit/audit.py --json --profile checklist --step '¿A qué entorno' enter --at '¿Qué servicios' -- node skills/interactive-cli-design/scripts/prompts/node/example.mjs
-python3 tools/cli-audit/audit.py --json --profile launcher --at '¿En qué entorno' -- python3 skills/vivid-visual-output/scripts/launcher/demo.py --fast
-python3 tools/cli-audit/audit.py --json --profile keys --key Ctrl+E --key Ctrl+G --key '↑/↓' --key Enter --capture menu.ansi
+RELEASE_STATUS_AGENT=0 python3 tools/cli-audit/audit.py --json --profile launcher --at '¿En qué entorno' -- python3 skills/vivid-visual-output/scripts/launcher/demo.py --fast
+python3 tools/cli-audit/audit.py --json --profile keys --key Ctrl+E --key Ctrl+P --key Ctrl+F --key '↑/↓' --key Enter --capture menu.ansi
 python3 tools/cli-audit/audit.py --json --profile checklist --capture lista.ansi
 python3 tools/cli-audit/audit.py --json --profile table --capture tabla.txt
 python3 tools/cli-audit/audit.py --json --profile pipe --columns 40 -- mi-cli --help

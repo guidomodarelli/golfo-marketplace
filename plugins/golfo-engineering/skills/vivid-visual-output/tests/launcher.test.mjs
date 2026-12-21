@@ -10,6 +10,10 @@ import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { EFFECTS, LAUNCHER_EFFECTS, MAXIMUM_HEADER_COLUMNS, canDrawWordmark, createAnimation, fittingCanvas, physicalRows } from '../scripts/launcher/effects.mjs';
+import { stripAnsi } from '../scripts/launcher/terminal-text.mjs';
+import { MOTIONS } from '../scripts/launcher/header-motion.mjs';
+import { PALETTE_NAMES, normalizePalette, paletteTheme } from '../scripts/launcher/header-palette.mjs';
+import { HEADER_FONTS, headerCanvas } from '../scripts/launcher/header-canvas.mjs';
 import { createKeyboard, splitKeys } from '../scripts/launcher/keyboard.mjs';
 import { ROTATION_MS, MINIMUM_SCROLL_ROWS, RESIZE_REDRAW_MS, RESIZE_SETTLE_MS, canPinHeader, createPinnedHeader, launcherConfigFile, readSavedEffect, resolveEffect, saveEffect } from '../scripts/launcher/pinned-header.mjs';
 
@@ -43,6 +47,34 @@ describe('tamaño y ancho del wordmark', () => {
     const canvas = fittingCanvas('release-status', 'estrellas', { terminalColumns: 58 });
     assert.equal(canvas.size, 1);
     assert.ok(canvas.cellColumns <= 58);
+  });
+
+  test('las fuentes dibujan letras diferentes en una caja estable para cada ancho', () => {
+    assert.deepEqual(HEADER_FONTS.slice(0, 4), ['original', 'serif', 'digital', 'arcade']);
+    assert.ok(HEADER_FONTS.length >= 26);
+    for (const columns of [36, 54, 80, 140]) {
+      const bounds = new Set();
+      const titles = new Set();
+      for (const font of HEADER_FONTS) {
+        const canvas = headerCanvas('tiempo-9', 'brillo', { rows: 30, columns }, 4, font);
+        const title = createAnimation('quieto', canvas).frame(0).map(stripAnsi).join('\n');
+        assert.ok(canvas.cellColumns <= columns && title.trim());
+        bounds.add([canvas.cellRows, canvas.cellColumns].join('x'));
+        titles.add(title);
+      }
+      assert.equal(bounds.size, 1);
+      assert.equal(titles.size, HEADER_FONTS.length);
+    }
+  });
+
+  test('cada letra, número y signo se distingue del fondo en el tamaño más chico', () => {
+    for (const font of HEADER_FONTS) {
+      for (const letter of 'abcdefghijklmnopqrstuvwxyz0123456789-_.') {
+        const canvas = headerCanvas(letter, 'brillo', { columns: 80, rows: 20 }, 1, font);
+        const title = createAnimation('quieto', canvas).frame(0).map(stripAnsi).join('').trim();
+        assert.ok(title, font + ' omitió el carácter ' + letter);
+      }
+    }
   });
 
   test('compact deja el lanzador de arranque en 2 filas con cualquier efecto', () => {
@@ -94,6 +126,20 @@ describe('efectos', () => {
       assert.equal(shapes.size, 1, `${terminalColumns} columnas: ${[...shapes].join(', ')}`);
       assert.equal(wordmarkColumns.size, 1, `${terminalColumns} columnas: el wordmark empieza en columnas distintas`);
     }
+  });
+
+  test('cada patrón tiene movimiento propio y respeta los límites de la paleta', () => {
+    const titles = new Set();
+    for (const name of Object.keys(MOTIONS)) {
+      assert.ok(LAUNCHER_EFFECTS.includes(name));
+      const canvas = headerCanvas('tiempo', name, { columns: 90, rows: 32 }, 3, 'arcade');
+      const animation = createAnimation(name, canvas);
+      const frames = [0, 450, 1750].map(time => animation.frame(time).join('\n'));
+      assert.equal(new Set(frames).size, frames.length, name);
+      assert.doesNotMatch(frames.join(''), /undefined|NaN/);
+      titles.add(frames[1]);
+    }
+    assert.equal(titles.size, Object.keys(MOTIONS).length);
   });
 
   test('un efecto desconocido falla con un mensaje que lista los válidos', () => {
@@ -175,7 +221,7 @@ describe('efecto guardado', () => {
     saveEffect(configFile, 'ola');
     assert.equal(resolveEffect({ requested: 'escaner', configFile, projectEffect: 'brasas' }), 'escaner');
     assert.equal(resolveEffect({ configFile, projectEffect: 'brasas' }), 'ola');
-    assert.throws(() => resolveEffect({ requested: 'latido', configFile, projectEffect: 'brasas' }), /--launcher-effect/);
+    assert.throws(() => resolveEffect({ requested: 'inexistente', configFile, projectEffect: 'brasas' }), /--launcher-effect/);
   });
 });
 
@@ -188,6 +234,77 @@ describe('encabezado fijo', () => {
   }
   // env vacío: fuera de CI y con color, aunque los tests corran en la CI.
   const makeHeader = (stream, options = {}) => createPinnedHeader({ name: 'release-status', version: '1.0.0', description: 'Prueba.', effect: 'brillo', stream, env: {}, ...options });
+
+  test('las paletas tienen colores distinguibles y completan las tres fases de brasas', () => {
+    const gradients = new Set();
+    for (const name of PALETTE_NAMES.filter(name => name !== 'proyecto')) {
+      const { gradient, ember } = paletteTheme(name, null, {});
+      assert.equal(ember.length, 3, name);
+      for (const rgb of gradient) {
+        assert.equal(rgb.length, 3, name);
+        assert.ok(rgb.every(channel => Number.isInteger(channel) && channel >= 0 && channel <= 255));
+      }
+      gradients.add(JSON.stringify(gradient));
+    }
+    assert.equal(gradients.size, PALETTE_NAMES.length - 1);
+    assert.ok(gradients.size >= 100);
+  });
+
+  test('normaliza el color corto, conserva el orden y rechaza una paleta incompleta o mal formada', () => {
+    assert.deepEqual(normalizePalette(['#aBc', '123456']), ['#aabbcc', '#123456']);
+    assert.deepEqual(normalizePalette(Array(8).fill('#abc')), Array(8).fill('#aabbcc'));
+    for (const invalid of [[], ['#fff'], ['00aa', 'fad'], ['123', '#ggg'], ['abc', 1], Array(9).fill('#111')]) {
+      assert.throws(() => makeHeader(fakeTerminal(90, 30), { palette: invalid }), /colores hexadecimales/);
+    }
+  });
+
+  test('la configuración explícita gana y la vista previa nunca escribe antes de Enter', () => {
+    const configFile = join(temporaryDirectory(), 'launcher.json');
+    saveEffect(configFile, 'ola', { palette: 'nord', font: 'serif' });
+    const original = readFileSync(configFile, 'utf8');
+    const stream = fakeTerminal(96, 32);
+    const header = makeHeader(stream, { configFile, palette: 'aurora', font: 'deco' });
+    try {
+      assert.ok(header.pin());
+      assert.equal(header.paletteName, 'aurora');
+      assert.equal(header.fontName, 'deco');
+      header.shortcuts[1].action();
+      for (const key of '#123,#F90') header.handlePickerKey(key);
+      assert.equal(header.paletteName, 'personalizada');
+      assert.equal(readFileSync(configFile, 'utf8'), original);
+      header.handlePickerKey('\x1b');
+      assert.equal(header.paletteName, 'aurora');
+      assert.equal(readFileSync(configFile, 'utf8'), original);
+      header.shortcuts[1].action();
+      for (const key of '\t#123 #f90\r') header.handlePickerKey(key);
+      assert.deepEqual(JSON.parse(readFileSync(configFile, 'utf8')).customPalette, ['#112233', '#ff9900']);
+    } finally {
+      header.unpin();
+    }
+  });
+
+  test('una fuente retirada vuelve a original sin cambiar el efecto ni la paleta', () => {
+    const configFile = join(temporaryDirectory(), 'launcher.json');
+    for (const font of ['cursiva', 'imprenta', 'veloz', 'retro', 'futura', 'revista']) {
+      assert.ok(!HEADER_FONTS.includes(font));
+      saveEffect(configFile, 'espiral', { font, palette: 'personalizada', customPalette: ['#5cf', '#0fd'] });
+      const header = createPinnedHeader({ name: 'tiempo', version: '1.0.0', description: 'Elegí la hora.',
+        stream: fakeTerminal(96, 32), env: {}, configFile });
+      assert.equal(header.fontName, 'original');
+      assert.equal(header.effectName, 'espiral');
+      assert.equal(header.paletteName, 'personalizada');
+    }
+  });
+
+  test('las preferencias ilegibles vuelven a una paleta y fuente disponibles sin romper el título', () => {
+    const configFile = join(temporaryDirectory(), 'launcher.json');
+    saveEffect(configFile, 'ola', { palette: 'personalizada', customPalette: ['#aab', 'mal'], font: 'otra' });
+    const warnings = [];
+    const header = makeHeader(fakeTerminal(96, 32), { configFile, onWarning: message => warnings.push(message) });
+    assert.equal(header.paletteName, 'tokyo-night');
+    assert.equal(header.fontName, 'original');
+    assert.equal(warnings.length, 2);
+  });
 
   test('omite cuadros idénticos, sincroniza los cambios y rota sin guardar ni pisar el prompt', () => {
     const stream = fakeTerminal(100, 40);
@@ -261,7 +378,7 @@ describe('encabezado fijo', () => {
     const header = makeHeader(stream, { configFile, effects: LAUNCHER_EFFECTS.slice(0, 7) });
     header.pin();
     const rows = header.rows;
-    assert.deepEqual(header.shortcuts.map(({ keys }) => keys), [['\x05'], ['\x07']]);
+    assert.deepEqual(header.shortcuts.map(({ keys }) => keys), [['\x05'], ['\x10'], ['\x06']]);
     const nextAction = () => header.switchEffect(1);
     const previousAction = () => header.switchEffect(-1);
     nextAction();
@@ -299,7 +416,7 @@ describe('encabezado fijo', () => {
       const legend = rows.findIndex((row) => /Ctrl\+E/.test(row));
       assert.ok(legend > 0);
       assert.equal(rows[legend - 1], '');
-      const lastKeyRow = rows.findIndex((row) => row.includes('Ctrl+G'));
+      const lastKeyRow = rows.findIndex((row) => row.includes('Ctrl+F'));
       assert.ok(lastKeyRow === legend);
       assert.deepEqual(rows.slice(lastKeyRow + 1, lastKeyRow + 2), ['']);
       assert.ok(rows.includes('✦ chispas'));
@@ -499,7 +616,9 @@ describe('instalador del lanzador', () => {
           import { createLiveSession } from './live-session.mjs';
           import { createTerminalUI, Step } from './terminal-ui.mjs';
           const keyboard = createKeyboard({ onInterrupt() {} });
-          const header = createLauncher({ keyboard, name: 'demo', version: '1', description: 'Prueba' });
+          const header = createLauncher({ keyboard, name: 'demo', version: '1', description: 'Prueba',
+            effect: 'espiral', font: 'arcade', palette: ['#5cf', '#0fd', '#fb7185'] });
+          console.log(header.effectName, header.fontName, header.paletteName);
           const session = createLiveSession({ header, keyboard, ui: createTerminalUI(), columns: () => 55 });
           session.live(Step(1, 2, 'espera', { frame: 0 }));
           session.print(Step(1, 2, 'Listo', { plain: true }));
@@ -509,14 +628,15 @@ from keyboard import create_keyboard
 from live_session import LiveSession
 from terminal_ui import Step, TerminalUI
 keyboard = create_keyboard(on_interrupt=lambda: None)
-header = create_launcher(keyboard, 'demo', '1', 'Prueba')
+header = create_launcher(keyboard, 'demo', '1', 'Prueba', effect='espiral', font='arcade', palette=['#5cf', '#0fd', '#fb7185'])
+print(header.effect_name, header.font_name, header.palette_name)
 session = LiveSession(header, keyboard, TerminalUI(), lambda: 55)
 session.live(Step(1, 2, 'espera', frame=0))
 session.print(Step(1, 2, 'Listo', plain=True))
 header.unpin()`];
       const result = spawnSync(example[0], example.slice(1), { cwd: directory, encoding: 'utf8' });
       assert.equal(result.status, 0, result.stderr);
-      assert.equal(result.stdout.trim(), '[1/2] Listo… ok');
+      assert.equal(result.stdout.trim().replaceAll('\r\n', '\n'), 'espiral arcade personalizada\n[1/2] Listo… ok');
       const catalog = join(directory, 'omarchy.json');
       writeFileSync(catalog, 'personalizado');
       const conflict = install();

@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 /**
- * Ejemplo completo para copiar: encabezado fijo animado, Ctrl+E para cambiar el efecto en cualquier
+ * Ejemplo completo para copiar: encabezado fijo animado, selectores de efectos, paletas y fuentes en cualquier
  * momento (también mientras se responde una pregunta) y pasos con spinner que hacen scroll debajo. Las preguntas
  * se dibujan con la misma sesión de teclado, sin `readline`.
  *
  * Uso: node demo.mjs [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]
  *   --fast   pasos de 150 ms (para probarlo en una pseudoconsola)
- * Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con Ctrl+E.
+ * Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guardan las preferencias del encabezado.
  */
 
 import { Answer, AppTitle, createTerminalUI, Detail, Feedback, Legend, Notice, Paragraph, ResultTitle, Stack, Text } from './terminal-ui.mjs';
 import { Flag, Help, TextPrompt } from './terminal-controls.mjs';
 import { launcherUI } from './launcher-ui.mjs';
-import { createLiveSession } from './live-session.mjs';
+import { isAgentSession, isContinuousIntegration } from './terminal-env.mjs';
+import { createLiveSession, printPage } from './live-session.mjs';
 import { parseArgs } from 'node:util';
 import { ESCAPE, LAUNCHER_EFFECTS, RESET, canDrawWordmark, createTheme } from './effects.mjs';
 import { ENTER_KEYS, createKeyboard } from './keyboard.mjs';
@@ -20,7 +21,7 @@ import { createLauncher, launcherConfigFile } from './pinned-header.mjs';
 
 // ── Constantes del proyecto (las del CLI que lo copia) ──────────────────────────────────────────────────────
 const TOOL_NAME = 'release-status';
-const TOOL_VERSION = '2.3.0';
+const TOOL_VERSION = '2.4.0';
 const TOOL_DESCRIPTION = 'Publica los servicios del monorepo.';
 const PROJECT_LAUNCHER_EFFECT = 'brillo';
 const THEME = createTheme(); // reemplazar por los colores del proyecto
@@ -48,13 +49,13 @@ const USAGE = Help('node demo.mjs [--name <nombre>] [--launcher-effect <efecto>]
   [Flag('manual'), 'arranca sin rotación (predeterminado)'],
   [Flag('fast'), 'pasos de 150 ms (para probarlo en una pseudoconsola)'],
   [Flag('help', { short: 'h' }), 'muestra esta ayuda'],
-], { indent: 2, footer: Paragraph('VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guarda el efecto elegido con Ctrl+E.') });
+], { indent: 2, footer: Paragraph('VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guardan las preferencias del encabezado.') });
 
 function parseOptions() {
   try {
     const { values } = parseArgs({ options: { name: { type: 'string', default: TOOL_NAME }, 'launcher-effect': { type: 'string' }, auto: { type: 'boolean' }, manual: { type: 'boolean' }, fast: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
     if (values.help) {
-      process.stdout.write(plain.text(USAGE, Math.max(3, process.stdout.columns || 80)) + '\n');
+      printPage(USAGE, { name: TOOL_NAME, version: TOOL_VERSION, description: TOOL_DESCRIPTION, theme: THEME });
       process.exit(0);
     }
     if (values.manual && values.auto) throw new Error('Elegí --auto o --manual.');
@@ -115,10 +116,11 @@ function confirmProduction() {
 }
 
 async function main() {
-  if (!stream.isTTY || !process.stdin.isTTY || process.env.NO_COLOR || process.env.TERM === 'dumb'
+  const agent = isAgentSession(TOOL_NAME);
+  if (agent || isContinuousIntegration(process.env) || !stream.isTTY || !process.stdin.isTTY || process.env.NO_COLOR || process.env.TERM === 'dumb'
       || ['0', 'false'].includes(process.env.FORCE_COLOR?.toLowerCase())) {
-    const fallback = Stack([AppTitle(options.name, TOOL_VERSION), Text(TOOL_DESCRIPTION),
-      Notice('Sin terminal interactiva con color: el encabezado no se fija, no se anima ni escucha Ctrl+E.')]);
+    const fallback = Stack([agent ? null : AppTitle(options.name, TOOL_VERSION), Text(TOOL_DESCRIPTION),
+      Notice('El encabezado queda en texto plano. Los atajos requieren una terminal interactiva con color.')]);
     process.stderr.write(plain.text(fallback) + '\n');
     return 0;
   }

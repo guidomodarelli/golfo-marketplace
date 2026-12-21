@@ -13,15 +13,16 @@ import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { EquivalentCommand, Flag, Help } from './terminal-controls.mjs';
 import { Counter, createTerminalUI, Detail, Notice, Paragraph, Progress, promptUI, Stack, Step, StepDetails, Text } from './terminal-ui.mjs';
-import { createPainter, createPromptSession, DEFAULT_THEME, detectColorDepth, PromptUnavailableError } from './index.mjs';
+import { createPromptSession, DEFAULT_THEME, PromptUnavailableError, showHelp } from './index.mjs';
 
 const TOOL_NAME = 'prompts-demo';
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
+const DESCRIPTION = 'Publica servicios en el entorno elegido.';
+const TOOL = { toolName: TOOL_NAME, shortName: 'demo', version: VERSION, description: DESCRIPTION };
 const EXIT_OK = 0;
 const EXIT_FAILED = 1;
 const EXIT_USAGE = 2;
 const STEP_MS = Number(process.env.PROMPTS_DEMO_STEP_MS ?? 1200);
-const REPLACE_LINE = '\r\x1b[2K';
 const TOTAL_STEPS = 3;
 const SPINNER_INTERVAL_MS = 90;
 const TAG_PATTERN = /^[a-z0-9][a-z0-9._-]*$/i;
@@ -72,17 +73,14 @@ const OPTIONS = {
 };
 
 function help() {
-  const ui = promptUI(createPainter(detectColorDepth(process.stdout, { toolName: TOOL_NAME })));
   const options = Object.entries(OPTIONS).map(([name, { short, argument, description }]) =>
     [Flag(name, { short, argument }), description]);
-  const heading = Stack([Text(TOOL_NAME + ' ' + VERSION, { tone: 'strong' }),
-    Paragraph('Publica servicios (ejemplo de los prompts de interactive-cli-design).')]);
   const footer = Stack([Paragraph('Sin flags pregunta todo. F2 cambia el acento en cualquier momento.'),
     Paragraph('Salida: 0 bien, 1 falló o se canceló, 2 uso incorrecto o faltan datos, 130 Ctrl+C.')], { margin: { top: 1 } });
   const usage = Help('node example.mjs [opciones]', options, {
     intro: Text('Opciones:', { tone: 'strong', margin: { top: 1 } }), footer, indent: 2,
   });
-  return ui.text(Stack([heading, usage], { gap: 1 }), Math.min(80, Math.max(3, process.stdout.columns || 80)));
+  return showHelp(usage, TOOL);
 }
 
 function fail(message, code = EXIT_USAGE) {
@@ -151,8 +149,8 @@ async function runStep(session, index, title, details, { before = 0, after = 0 }
   }
   let frame = 0;
   const drawFrame = () => {
-    const spinning = Step(index, TOTAL_STEPS, title, { frame, elapsed: elapsed(), clip: true, margin: { top: frame ? 0 : before } });
-    process.stderr.write(REPLACE_LINE + draw(spinning));
+    const spinning = Step(index, TOTAL_STEPS, title, { frame, elapsed: elapsed(), clip: true, margin: { top: before } });
+    session.live(spinning);
     frame += 1;
   };
   drawFrame();
@@ -160,19 +158,20 @@ async function runStep(session, index, title, details, { before = 0, after = 0 }
   await new Promise(resolve => setTimeout(resolve, STEP_MS));
   clearInterval(timer);
   const result = Stack([Step(index, TOTAL_STEPS, title, { mark: '✓', elapsed: elapsed() }),
-    StepDetails(details, { margin: { left: 4 } })], { margin: { bottom: after } });
-  process.stderr.write(REPLACE_LINE + draw(result) + '\n');
+    StepDetails(details, { margin: { left: 4 } })], { margin: { top: before, bottom: after } });
+  session.live(null);
+  session.print(result);
 }
 
 async function main() {
   const flags = parseFlags(process.argv.slice(2));
-  if (flags.help) return void process.stdout.write(help() + '\n');
+  if (flags.help) return help();
   if (flags.version) return void process.stdout.write(createTerminalUI().text(Text(VERSION)) + '\n');
 
   let accentIndex = 0;
   const themeWithAccent = (index) => ({ ...DEFAULT_THEME, colors: { ...DEFAULT_THEME.colors, accent: ACCENTS[index].color } });
   const session = createPromptSession({
-    toolName: TOOL_NAME,
+    ...TOOL,
     noInput: flags['no-input'],
     shortcuts: [
       {

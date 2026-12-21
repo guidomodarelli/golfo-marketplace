@@ -16,11 +16,13 @@ Para cuando el proyecto no tiene librería de prompts y no conviene sumar una, o
 
 | Carpeta | Qué hay |
 |---|---|
-| `scripts/prompts/node/` | `index.mjs` (lo que se importa), `prompts.mjs` (la sesión y los prompts), `keyboard.mjs` (modo crudo único), `keys.mjs` (teclas), `matching.mjs` (filtro), `legend.mjs`, `flow.mjs` (captura), `terminal-ui.mjs`, `terminal-controls.mjs`, `terminal-reports.mjs` y `terminal-text.mjs` ([componentes](../../../tools/terminal-ui/README.md)), `style.mjs` (capacidades y tema), `text.mjs` (ancho visible) y `example.mjs` |
-| `scripts/prompts/python/` | El paquete `cli_prompts/` con los mismos módulos y `example.py` |
+| `scripts/prompts/node/` | `index.mjs` (lo que se importa), `prompts.mjs` (la sesión y los prompts), `keyboard.mjs` (modo crudo único), `keys.mjs` (teclas), `matching.mjs` (filtro), `legend.mjs`, `flow.mjs` (captura), `terminal-ui.mjs`, `terminal-controls.mjs`, `terminal-reports.mjs` y `terminal-text.mjs` ([componentes](../../../tools/terminal-ui/README.md)), `style.mjs` (capacidades y tema), `text.mjs` (ancho visible) y `example.mjs`. Incluye el encabezado y sus recursos JSON |
+| `scripts/prompts/python/` | El paquete `cli_prompts/` con los mismos módulos y el ejemplo `example.py` |
 | `scripts/prompts/tests/` | Lógica pura (`logic.test.mjs`, `test_logic.py`) y escenarios en PTY real contra los dos ejemplos (`test_pty.py`, con `tools/cli-audit/pty_harness.py` del plugin) |
 
 Copiar la carpeta del stack al proyecto (por ejemplo a `src/prompts/` o `tool/cli_prompts/`) sin cambiarle la estructura, y leer el ejemplo del mismo stack: es un CLI completo con flags, paridad, error de exit 2 con todos los flags que faltan, pasos con spinner, atajo F2 y comando equivalente. Para verlo andar: `node scripts/prompts/node/example.mjs` o `python scripts/prompts/python/example.py`.
+
+La sesión fija el encabezado en stderr y comparte un solo lector con sus tres selectores. Pasale el nombre, la versión real y una descripción. Para definir `font`, `effect` o `palette` y editar los colores con Ctrl+P y Tab, usá el [estilo del encabezado](../../../tools/terminal-ui/README.md#estilo-del-encabezado). Para `--help` en stdout pasá el árbol `Help` a `showHelp` o `show_help` con esos mismos datos. `session.print` agrega un componente al historial, `session.live` reemplaza el componente transitorio y `session.live(null)` o `session.live(None)` lo borra. Aplicá el [contrato del encabezado](../../../tools/cli-audit/README.md#contrato-del-encabezado-fijo).
 
 ### Uso en Node
 
@@ -30,7 +32,7 @@ import { createPromptSession, PromptUnavailableError } from './prompts/index.mjs
 const session = createPromptSession({
   toolName: 'release',                 // decide RELEASE_AGENT
   noInput: values['no-input'],
-  shortcuts: [{ keys: ['ctrl+e'], action: (current) => openEffects(current) }],
+  version: '2.4.0', description: 'Publica servicios en el entorno elegido.',
   onInterrupt: () => (createdIds.length ? `Cancelado. Quedó creado: ${createdIds.join(', ')}` : undefined),
 });
 if (!session.canPrompt && missingFlags.length) {
@@ -55,10 +57,10 @@ try {
 ### Uso en Python
 
 ```python
-from cli_prompts import Choice, Other, PromptSession, PromptUnavailableError, Shortcut
+from cli_prompts import Choice, Other, PromptSession, PromptUnavailableError
 
 session = PromptSession(tool_name="release", no_input=args.no_input,
-                        shortcuts=[Shortcut(("ctrl+e",), open_effects)])
+                        version="2.4.0", description="Publica servicios en el entorno elegido.")
 if not session.can_prompt and missing_flags:
     fail(f"faltan {', '.join(missing_flags)} y no puedo preguntar ({session.blocker_description}).")  # exit 2
 with session:  # Ctrl+C → 130, SIGTERM → 143, y la terminal restaurada en toda salida
@@ -116,7 +118,7 @@ Cada fila se copia tal cual dentro del `try`/`finally` (Node) o el `with session
 
 - **Tema:** pasar el `THEME` del carácter del proyecto (`theme` en la sesión), con la forma del kit de `vivid-visual-output`; los glifos se cambian en `theme.glyphs`. No redefinir colores en los módulos.
 - **Textos:** `messages` en la sesión reemplaza cualquier texto fijo (`DEFAULT_MESSAGES`), por ejemplo para otro idioma.
-- **Encabezado fijo arriba:** `reservedRows` / `reserved_rows` con sus filas, para que la ventana de opciones no lo pise.
+- **Encabezado existente.** Solo si el proyecto ya es dueño del encabezado, pasá su `surface`, sus `shortcuts` y su interceptor (`interceptKey` o `intercept_key`). El dueño lo abre y lo cierra. Usá `reservedRows` o `reserved_rows` únicamente para una reserva externa sin superficie. La sesión normal mide las filas por sí misma.
 - **Lo que no se toca:** la sesión única de teclado, el dibujo en stderr y el chequeo de `canPrompt`. Si un cambio los necesita, es una señal de que el CLI quiere otra cosa (una TUI de pantalla completa), no de que haya que romperlos.
 - **Tests:** copiar también `tests/` y apuntar `test_pty.py` al CLI del proyecto. Los escenarios en PTY son los casos `iii`, `lll`, `ooo`, `ppp`, `qqq` y `rrr` de [verification.md](verification.md#matriz).
 
@@ -202,7 +204,7 @@ Sin color (o donde no se puede redibujar) no se borran líneas: las opciones van
 
 ## Teclas globales: una sola sesión de teclado
 
-Usar los dos selectores del [contrato del encabezado fijo](../../../tools/cli-audit/README.md#contrato-del-encabezado-fijo), sin capturar letras sueltas. En el índice de ayuda y sus subpantallas, registrar `f1` y mostrar ⌃X en macOS. Con encabezado fijo, registrar todos los pares de `header.shortcuts` en el único lector. En Node, pasar sus secuencias a `shortcuts` de la sesión y `interceptKey: header.handlePickerKey` junto con `surface: header`. En Python, pasar `intercept_key=header.handle_picker_key, surface=header` para que los selectores de Ctrl+E y Ctrl+G conserven el filtro y el foco de la pregunta. En Python, adaptar cada diccionario con `Shortcut((*item["keys"], describe_key(item["keys"][0]).name), item["action"])`. El nombre normalizado también funciona con los códigos de `msvcrt` en Windows. Si ya se usa el lector del lanzador, seguir la demo de `vivid-visual-output` (plugin `golfo-engineering`, `references/launcher.md`), sin abrir otra sesión. Ctrl+E y Ctrl+G actúan arriba incluso dentro de un filtro. Verificar que una tecla partida entre lecturas conserve texto, selección y foco. Los prompts sobrescriben cada fila antes de borrar el sobrante para evitar parpadeos.
+Usar los tres selectores del [contrato del encabezado fijo](../../../tools/cli-audit/README.md#contrato-del-encabezado-fijo), sin capturar letras sueltas. En el índice de ayuda y sus subpantallas, registrar `f1` y mostrar ⌃X en macOS. La sesión ya conecta los tres selectores. **Solo al integrar un encabezado externo**, registrar todos los pares de `header.shortcuts` en el único lector. En Node, pasar sus secuencias a `shortcuts` de la sesión y `interceptKey: header.handlePickerKey` junto con `surface: header`. En Python, pasar `intercept_key=header.handle_picker_key, surface=header` para que los selectores de Ctrl+E, Ctrl+P y Ctrl+F conserven el filtro y el foco de la pregunta. En Python, adaptar cada diccionario con `Shortcut((*item["keys"], describe_key(item["keys"][0]).name), item["action"])`. El nombre normalizado también funciona con los códigos de `msvcrt` en Windows. Si ya se usa el lector del lanzador, seguir la demo de `vivid-visual-output` (plugin `golfo-engineering`, `references/launcher.md`), sin abrir otra sesión. Ctrl+E, Ctrl+P y Ctrl+F actúan arriba incluso dentro de un filtro. Verificar que una tecla partida entre lecturas conserve texto, selección y foco. Los prompts sobrescriben cada fila antes de borrar el sobrante para evitar parpadeos.
 
 Un atajo que vale en todo el script (Ctrl+E para abrir efectos, `?` para la ayuda) necesita que el teclado se lea siempre, también mientras corre un paso o se responde una pregunta:
 
@@ -210,7 +212,7 @@ Un atajo que vale en todo el script (Ctrl+E para abrir efectos, `?` para la ayud
 - **Un solo lector reparte las teclas:** Ctrl+C corta, los atajos van a su acción y el resto a la pregunta abierta; sin pregunta abierta se descartan.
 - **Las preguntas son estados que reciben teclas**, no llamadas a `input()` o a `readline`. Así el atajo anda en medio de una pregunta y la pregunta se redibuja después.
 - **El atajo no ensucia la pregunta:** si dibuja en otra zona, guarda y restaura el cursor (`ESC 7` / `ESC 8`).
-- **Se anuncia en la zona sobre la que actúa:** los atajos del encabezado (Ctrl+E y Ctrl+G), en su propia fila según el [contrato del encabezado fijo](../../../tools/cli-audit/README.md#contrato-del-encabezado-fijo) y nunca en la leyenda de las preguntas; otro atajo global (`?` ayuda, F2 acento sin encabezado), al final de la leyenda de cada pregunta.
+- **Se anuncia en la zona sobre la que actúa:** los atajos del encabezado (Ctrl+E, Ctrl+P y Ctrl+F), en su propia fila según el [contrato del encabezado fijo](../../../tools/cli-audit/README.md#contrato-del-encabezado-fijo) y nunca en la leyenda de las preguntas; otro atajo global (`?` ayuda, F2 acento sin encabezado), al final de la leyenda de cada pregunta.
 
 **Por qué no alternar modos (Node en Windows).** Apagar el modo crudo, preguntar con `readline` y volver a prenderlo deja a stdin sin entregar teclas después de la pregunta: `isRaw` y `readableFlowing` dicen que todo está bien, pero no llega ningún `data`. Reproducido en una ConPTY con Node 24 y un script mínimo: la tecla llega si el script nunca apagó el modo crudo, o si lo apagó pero leyó sin `readline`; con el ciclo completo no llega. Los módulos de Node siguen esta regla (`keyboard.mjs`) y juntan una secuencia partida entre dos lecturas (F2 llega como `O` + `Q`) antes de despacharla, con una espera corta para el Esc solo (`createKeyDecoder`); en Python, `keyboard.py` usa un solo hilo lector para toda la corrida.
 

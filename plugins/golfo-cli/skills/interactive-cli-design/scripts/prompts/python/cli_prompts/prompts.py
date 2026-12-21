@@ -24,9 +24,10 @@ from typing import Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from .flow import COMMANDS, NAVIGATION, Navigate, capture, page_size, panel
 from .keyboard import Keyboard
-from .keys import Key
+from .keys import Key, describe_key
+from .terminal_page import print_page
 from .legend import legend_pairs
-from .terminal_ui import (Answer, EmptyState, Feedback, Inline, Legend, Lines, Notice, Option, Question,
+from .terminal_ui import (Answer, EmptyState, Feedback, Inline, Legend, Lines, Notice, Option, Paragraph, Question,
                           Stack, Text, Wrap, prompt_ui)
 from .terminal_controls import (CommandPrompt, Confirmation, ConfirmButtons, ConfirmLegend, History, IconLabel, InputLabel,
                                 ListHeading, NumberedList, Prompt, TextPrompt, selection_page)
@@ -41,6 +42,8 @@ HIDE_CURSOR = f"{ESCAPE}?25l"
 SHOW_CURSOR = f"{ESCAPE}?25h"
 CLEAR_TO_END = f"{ESCAPE}0J"
 DEFAULT_COLUMNS = 80
+# A 46 columnas, un menú de captura con dos opciones, navegación y leyendas usa 13 filas y el cursor otra.
+MINIMUM_PROMPT_ROWS = 14
 KEY_WAIT_SECONDS = 0.05
 YES_ANSWERS = {"s", "si", "sí", "y", "yes"}
 NO_ANSWERS = {"n", "no"}
@@ -128,6 +131,15 @@ def _edit(current: str, key: Key) -> str:
     return current + key.text if key.text else current
 
 
+def show_help(component, *, tool_name, version, description, short_name=None, effect=None, font=None, palette=None, output_stream=None):
+    """Imprime la ayuda declarativa en stdout con el mismo encabezado que el comando."""
+    stream = output_stream or sys.stdout
+    enable_windows_virtual_terminal(stream)
+    ui = prompt_ui(Painter(detect_color_depth(stream, tool_name)))
+    print_page(component, name=tool_name, version=version, description=description,
+               short_name=short_name, effect=effect, font=font, palette=palette, stream=stream, ui=ui)
+
+
 class PromptSession:
     """Sesión de prompts. `mode`: `rich` (flechas y redibujo), `plain` (sin color: menú numerado y renglones que
     no se borran) o `none` (no se puede preguntar; `blocker` dice por qué)."""
@@ -135,7 +147,8 @@ class PromptSession:
     def __init__(self, tool_name: str, no_input: bool = False, shortcuts: Sequence[Shortcut] = (),
                  theme: Optional[Dict] = None, reserved_rows: int = 0,
                  on_interrupt: Optional[Callable[[], Optional[str]]] = None, messages: Optional[Dict] = None,
-                 input_stream=None, output_stream=None, environment=None, intercept_key: Optional[Callable[[str], bool]] = None, surface=None):
+                 input_stream=None, output_stream=None, environment=None, intercept_key: Optional[Callable[[str], bool]] = None, surface=None,
+                 *, version=None, description=None, short_name=None, effect=None, font=None, palette=None):
         if not tool_name:
             raise TypeError("PromptSession: falta tool_name, que decide la variable <TOOL>_AGENT")
         self.input_stream = input_stream or sys.stdin
@@ -150,6 +163,22 @@ class PromptSession:
         self._depth = detect_color_depth(self.output, tool_name, environment)
         self.painter = Painter(self._depth, theme or DEFAULT_THEME)
         self.mode = "none" if not self.can_prompt else ("plain" if self.painter.plain else "rich")
+        self._owns_header = surface is None and not reserved_rows and intercept_key is None
+        self._header = None
+        title = f"{tool_name} v{version}" if version else tool_name
+        self._fallback = Paragraph(f"{title} · {description}" if description else title, tone="strong")
+        if self.mode == "rich" and self._owns_header:
+            from .pinned_header import create_pinned_header, launcher_config_file
+
+            config_file = launcher_config_file(tool_name, environment.get("VIVID_LAUNCHER_CONFIG_DIR"), env=environment)
+            self._header = create_pinned_header(tool_name, version, description or tool_name, short_name=short_name,
+                                                stream=self.output, env=environment, effect=effect, font=font, palette=palette, config_file=config_file,
+                                                minimum_scroll_rows=MINIMUM_PROMPT_ROWS)
+            surface = self._header
+            intercept_key = self._header.handle_picker_key
+            controls = [Shortcut((*item["keys"], describe_key(item["keys"][0]).name), item["action"])
+                        for item in self._header.shortcuts]
+            shortcuts = [*controls, *shortcuts]
         self.navigable = False
         self.history = None
         self.pending_summary = ""
@@ -191,9 +220,15 @@ class PromptSession:
         if not self._keyboard or self._keyboard.active or self._closed:
             return
         enable_windows_virtual_terminal(self.output)
-        self._keyboard.start()
-        if self.mode == "rich":
-            self._write(HIDE_CURSOR)
+        try:
+            if self._owns_header and not (self._header and self._header.pin()):
+                self.print(self._fallback)
+            self._keyboard.start()
+            if self.mode == "rich":
+                self._write(HIDE_CURSOR)
+        except BaseException:
+            self.close()
+            raise
         if threading.current_thread() is threading.main_thread():
             self._install_handler(signal.SIGTERM, self._on_sigterm)
             if hasattr(signal, "SIGBREAK"):
@@ -204,10 +239,14 @@ class PromptSession:
         if self._closed:
             return
         self._closed = True
-        if self._keyboard:
-            self._keyboard.stop()
-        if self.mode == "rich":
-            self._write(SHOW_CURSOR)
+        try:
+            if self._keyboard:
+                self._keyboard.stop()
+        finally:
+            if self._header:
+                self._header.unpin()
+            if self.mode == "rich":
+                self._write(SHOW_CURSOR)
         for signal_number, handler in self._previous_handlers.items():
             signal.signal(signal_number, handler)
         self._previous_handlers = {}
@@ -314,6 +353,24 @@ class PromptSession:
     def _line(self, component):
         return "\n".join(self._render(component))
 
+    def print(self, component):
+        """Agrega una vista al historial del encabezado."""
+        with self._lock:
+            write = self._surface.print if self._surface is not None else self._write
+            write(self._line(component) + "\n")
+
+    def live(self, component):
+        """Reemplaza la vista temporal de un paso y la recompone al redimensionar."""
+        with self._lock:
+            if component is None:
+                self._erase()
+            elif self.mode != "rich":
+                self.print(component)
+            elif self._surface is not None:
+                self._surface.live(self._render(component), lambda: self._render(component))
+            else:
+                self._draw(self._render(component))
+
     def _answered(self, message: str, answer: str) -> str:
         return self._line(Answer(message, answer, self.painter))
 
@@ -324,6 +381,12 @@ class PromptSession:
         reserved = self._surface.rows if self._surface and self._surface.pinned else self.reserved_rows
         return max(1, (24 if math.isinf(self.rows) else self.rows) - reserved - 1)
 
+    def _navigation_legend(self):
+        if not self.navigable:
+            return None
+        commands = [("Ctrl+" + key[-1].upper(), entry[1]) for key, entry in NAVIGATION.items()]
+        return Legend(commands, gap=3, margin={"top": 1})
+
     def _legend(self, kind: str, *, before=0, **state):
         shortcuts = [shortcut.legend for shortcut in self.shortcuts if shortcut.legend]
         if kind == "confirm":
@@ -331,11 +394,7 @@ class PromptSession:
                                      extra=shortcuts, gap=3)
         else:
             controls = Legend(legend_pairs(kind, shortcuts=shortcuts, **state), gap=3)
-        groups = [controls]
-        if self.navigable:
-            commands = [("Ctrl+" + key[-1].upper(), entry[1]) for key, entry in NAVIGATION.items()]
-            groups.append(Legend(commands, gap=3, margin={"top": 1}))
-        return Stack(*groups, margin={"top": before})
+        return Stack(controls, self._navigation_legend(), margin={"top": before})
 
     # ── Teclado ───────────────────────────────────────────────────────────────────────────────────────────────
     def _dispatch(self, key: Key) -> None:

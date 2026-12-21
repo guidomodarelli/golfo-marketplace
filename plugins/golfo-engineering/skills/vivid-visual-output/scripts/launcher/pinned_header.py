@@ -1,5 +1,5 @@
 """Encabezado fijo: el lanzador queda arriba, animado durante toda la corrida, y el resto de la salida hace scroll
-debajo (región de scroll `ESC [ top ; bottom r`). Ctrl+E abre efectos y Ctrl+G paletas; la elección
+debajo (región de scroll `ESC [ top ; bottom r`). Ctrl+E abre efectos, Ctrl+P paletas y Ctrl+F fuentes; la elección
 queda en la configuración del usuario y la próxima corrida arranca con ella.
 
 Versión de Python de `pinned-header.mjs`, con el mismo contrato, las mismas secuencias y el mismo archivo de
@@ -8,7 +8,7 @@ de plataforma, sin efecto visible: Python no tiene evento `resize`, así que el 
 en cada cuadro y llama a `on_resize` si cambió; y como la animación corre en un hilo, toda la salida del script pasa
 por `header.write` mientras el encabezado está fijo, para que dos escrituras no se mezclen.
 
-Cuándo usarlo y qué no hacer: references/launcher.md («Encabezado fijo y Ctrl+E»).
+El lector pertenece a la sesión. El encabezado solo consume teclas mientras hay un selector abierto.
 """
 
 import json
@@ -20,12 +20,22 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from effects import DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LAUNCHER_EFFECTS, create_animation, physical_rows, visible_width
-from header_canvas import LARGEST_SIZE, header_canvas
-from console import is_terminal
-from launcher_ui import ChoiceNotice, FixedHeader, HeaderControls, SaveWarning, launcher_ui
-from terminal_ui import Metadata
-from picker import HEADER_KEYS, Picker, modal
+if __package__:
+    from .effects import DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LAUNCHER_EFFECTS, create_animation, physical_rows, visible_width
+    from .terminal_env import is_continuous_integration
+    from .header_palette import CUSTOM_PALETTE, PALETTE_NAMES, PaletteEditor, palette_theme, resolve_palette
+    from .header_canvas import DEFAULT_FONT, HEADER_FONTS, LARGEST_SIZE, header_canvas
+    from .console import is_terminal
+    from .launcher_ui import ChoiceNotice, FixedHeader, HeaderControls, HeaderMetadata, SaveWarning, launcher_ui
+    from .picker import HEADER_CONTROLS, HEADER_KEYS, Picker, modal
+else:
+    from effects import DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LAUNCHER_EFFECTS, create_animation, physical_rows, visible_width
+    from terminal_env import is_continuous_integration
+    from header_palette import CUSTOM_PALETTE, PALETTE_NAMES, PaletteEditor, palette_theme, resolve_palette
+    from header_canvas import DEFAULT_FONT, HEADER_FONTS, LARGEST_SIZE, header_canvas
+    from console import is_terminal
+    from launcher_ui import ChoiceNotice, FixedHeader, HeaderControls, HeaderMetadata, SaveWarning, launcher_ui
+    from picker import HEADER_CONTROLS, HEADER_KEYS, Picker, modal
 
 # Filas que tienen que quedar libres para los pasos; si no, no se fija el encabezado.
 MINIMUM_SCROLL_ROWS = 8
@@ -34,17 +44,12 @@ SWITCH_NOTICE_MS = 1800
 # Profundidad de color que pide el degradé del encabezado (color de 24 bits).
 REQUIRED_COLOR_DEPTH = 24
 ROTATION_MS = 12000
-PALETTES = json.loads(Path(__file__).with_name("omarchy.json").read_text(encoding="utf-8"))
-PALETTE_NAMES = ("proyecto", *PALETTES)
-INITIAL_PALETTE = PALETTE_NAMES.index("tokyo-night")
 # Ancho de la línea de meta cuando el stream no informa columnas.
 MAXIMUM_META_COLUMNS = 120
 MINIMUM_CONTROL_COLUMNS = 28
-SIDE_THRESHOLD = 132
-SIDE_WIDTH = 52
+SIDE_THRESHOLD = HEADER_CONTROLS["sideColumns"]
+SIDE_WIDTH = 56
 SIDE_GAP = 2
-FOUR_COLUMNS = 80
-TWO_COLUMNS = 44
 # Mientras se arrastra el borde, el encabezado se redibuja entero cada RESIZE_REDRAW_MS como mucho (la terminal ya
 # partió o unió las filas viejas y lo que quedó hay que reemplazarlo enseguida), y una vez más cuando el tamaño queda
 # quieto RESIZE_SETTLE_MS, por si el último cambio llegó en medio de un redibujo.
@@ -210,9 +215,9 @@ def can_pin_header(stream=None, env: Mapping[str, str] = os.environ) -> bool:
     """Si la terminal admite el encabezado fijo animado: TTY, color de 24 bits y animación permitida. Sin TTY, con
     `NO_COLOR`, `TERM=dumb`, en CI o con menos de 24 bits de color, False: va el lanzador de siempre."""
     terminal = _as_terminal(stream)
-    if not terminal.is_tty or env.get("NO_COLOR") or env.get("TERM") == "dumb" or env.get("CI"):
+    if not terminal.is_tty or env.get("NO_COLOR") or env.get("TERM") == "dumb" or is_continuous_integration(env):
         return False
-    return terminal.get_color_depth(env) >= REQUIRED_COLOR_DEPTH
+    return terminal.get_color_depth({key: value for key, value in env.items() if key != "CI"}) >= REQUIRED_COLOR_DEPTH
 
 
 def launcher_config_file(tool_name: str, override_directory: Optional[str] = None, platform: str = sys.platform,
@@ -296,9 +301,11 @@ class PinnedHeader:
                  theme: Optional[Mapping[str, object]] = None, effects: Sequence[str] = LAUNCHER_EFFECTS, stream=None,
                  env: Mapping[str, str] = os.environ, now: Callable[[], float] = lambda: time.time() * 1000,
                  random: Optional[Callable[[], float]] = None, automatic: Optional[bool] = None, short_name: Optional[str] = None,
-                 project_effect: str = "brillo", on_warning: Callable[[str], None] = lambda message: None):
+                 project_effect: str = "brillo", on_warning: Callable[[str], None] = lambda message: None,
+                 minimum_scroll_rows: int = MINIMUM_SCROLL_ROWS, font: Optional[str] = None, palette=None):
         self.name = name
         self.short_name = short_name
+        self._minimum_scroll_rows = max(MINIMUM_SCROLL_ROWS, minimum_scroll_rows)
         self.version = version
         self.description = description
         self.config_file = config_file
@@ -315,12 +322,20 @@ class PinnedHeader:
         if "effect" in saved and saved["effect"] not in self.effects:
             on_warning(f"Efecto no disponible en {config_file}: {saved['effect']}")
         self._automatic = saved.get("mode") == "auto" if automatic is None else automatic
-        self._palette = PALETTE_NAMES.index(saved["palette"]) if saved.get("palette") in PALETTE_NAMES else INITIAL_PALETTE
+        self._palette, self._custom = resolve_palette(palette, saved, on_warning)
+        self._font = font if font is not None else saved.get("font", DEFAULT_FONT)
+        if self._font not in HEADER_FONTS:
+            on_warning("Fuente no disponible. Se usa la original.")
+            self._font = DEFAULT_FONT
         self._next_rotation = 0.0
         self._remaining = ROTATION_MS
         self._metadata: List[str] = []
         self._previous: List[str] = []
-        self._effect_name = effect or (saved["effect"] if saved.get("effect") in self.effects else project_effect)
+        preferred = saved["effect"] if saved.get("effect") in self.effects else project_effect
+        self._effect_name = effect if effect is not None else preferred
+        if self._effect_name not in self.effects:
+            self._effect_name = project_effect if project_effect in self.effects else self.effects[0]
+            on_warning(f"Efecto no disponible. Se usa {self._effect_name}.")
         self._pinned = False
         self._animation = None
         self._settled = None
@@ -347,8 +362,8 @@ class PinnedHeader:
         self._thread: Optional[threading.Thread] = None
         self._picker = None
         self.shortcuts = [
-            {"keys": ("\x05",), "action": lambda key=None: self._open_picker(False)},
-            {"keys": ("\x07",), "action": lambda key=None: self._open_picker(True)},
+            {"keys": (action["sequence"],), "action": lambda key=None, action=action: self._open_picker(action)}
+            for action in HEADER_CONTROLS["actions"]
         ]
 
     # ── Pintura ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -361,20 +376,28 @@ class PinnedHeader:
         return self._effect_name
 
     @property
+    def palette_name(self):
+        return self._palette
+
+    @property
+    def font_name(self) -> str:
+        return self._font
+
+    @property
     def rows(self) -> int:
         return self._rows
 
     def _metadata_lines(self, columns: int) -> List[str]:
-        if columns < MINIMUM_CONTROL_COLUMNS:
+        if columns < MINIMUM_CONTROL_COLUMNS or not self.description:
             return []
-        return self._ui.render(Metadata(self.version, self.description), columns)
+        return self._ui.render(HeaderMetadata(self.version, self.description), columns)
 
     def _header_lines(self, frame: List[str]) -> List[str]:
         columns = self.stream.columns or MAXIMUM_META_COLUMNS
-        detailed = FOUR_COLUMNS <= columns < SIDE_THRESHOLD
+        detailed = HEADER_CONTROLS["detailColumns"] <= columns < SIDE_THRESHOLD
         mode = "auto" if self._automatic else "manual"
-        controls = HeaderControls(HEADER_KEYS, (self._effect_name, PALETTE_NAMES[self._palette]),
-                                  mode=mode if detailed else None, vertical=columns < TWO_COLUMNS, gap=3)
+        controls = HeaderControls(HEADER_KEYS, (self._effect_name, self._palette, self._font),
+                                  mode=mode if detailed else None, vertical=columns < HEADER_CONTROLS["horizontalColumns"], gap=3)
         notice = self._notice if self._notice and self.now() < self._notice["until"] else None
         header = FixedHeader(frame, controls, self._metadata, notice=notice["component"] if notice else None,
                              side=self._legend_column if columns >= SIDE_THRESHOLD else None, gap=1,
@@ -411,26 +434,27 @@ class PinnedHeader:
 
     def _restore_picker(self) -> None:
         self._picker = None
-        self._palette, self._effect_name, self._automatic, self._paused, self._remaining = self._original
+        self._palette, self._custom, self._font, self._effect_name, self._automatic, self._paused, self._remaining = self._original
         self._next_rotation = self.now() + self._remaining
 
-    def _open_picker(self, palette: bool) -> None:
+    def _open_picker(self, action) -> None:
         with self._lock:
             if not self._pinned or self._picker:
                 return
-            choices = PALETTE_NAMES if palette else self.effects
-            selected = choices[self._palette] if palette else self._effect_name
-            self._picker = Picker("Paletas" if palette else "Efectos", choices, selected)
-            self._picking_palette = palette
+            self._picker_kind = action["kind"]
+            editor = PaletteEditor(self.theme, self._custom) if self._picker_kind == "palette" else None
+            choices = (*PALETTE_NAMES, CUSTOM_PALETTE) if editor else (self.effects if self._picker_kind == "effect" else HEADER_FONTS)
+            selected = {"effect": self._effect_name, "palette": self._palette, "font": self._font}
+            self._picker = Picker(action["title"], choices, selected[self._picker_kind], editor)
             remaining = self._remaining if self._paused else max(0, self._next_rotation - self.now())
-            self._original = (self._palette, self._effect_name, self._automatic, self._paused, remaining)
+            self._original = (self._palette, self._custom, self._font, self._effect_name, self._automatic, self._paused, remaining)
             self._automatic = self._paused = False
             self._notice = None
             self._draw(self._animation.frame(self.now() - self._started_at))
             self._write_live("")
 
     def handle_picker_key(self, sequence: str) -> bool:
-        """Mientras se elige, la pregunta conserva su filtro y su foco. Solo Enter guarda un efecto."""
+        """Mientras se elige, la pregunta conserva su filtro y su foco. Solo Enter guarda la elección."""
         with self._lock:
             if not self._picker:
                 return False
@@ -438,16 +462,19 @@ class PinnedHeader:
             if action == "ignore":
                 return True
             if action == "preview" and self._picker.selected:
-                if self._picking_palette:
-                    self._palette = PALETTE_NAMES.index(self._picker.selected)
-                self._load(self._effect_name if self._picking_palette else self._picker.selected)
+                if self._picker_kind == "palette" and (self._picker.selected != CUSTOM_PALETTE or self._picker.colors):
+                    self._palette = self._picker.selected
+                    self._custom = self._picker.colors
+                if self._picker_kind == "font":
+                    self._font = self._picker.selected
+                self._load(self._picker.selected if self._picker_kind == "effect" else self._effect_name)
             elif action == "cancel":
                 self._restore_picker()
                 self._started_at = self.now()
                 self._load(self._effect_name)
             elif action == "confirm":
                 self._picker = None
-                self._remember_choice("palette" if self._picking_palette else "effect")
+                self._remember_choice(self._picker_kind)
             self._draw(self._settled.frame(0) if self._paused else self._animation.frame(self.now() - self._started_at))
             if self._picker:
                 self._write_live("")
@@ -521,9 +548,9 @@ class PinnedHeader:
         area = self.stream
         if (area.columns or 0) >= SIDE_THRESHOLD:
             area = SimpleNamespace(columns=area.columns - SIDE_WIDTH, rows=area.rows)
-        canvas = header_canvas(self.name, effect_name, area, requested_size)
+        canvas = header_canvas(self.name, effect_name, area, requested_size, self._font)
         if canvas is None and self.short_name:
-            canvas = header_canvas(self.short_name, effect_name, area, requested_size)
+            canvas = header_canvas(self.short_name, effect_name, area, requested_size, self._font)
         if canvas is None:
             return False
         # El borde del nombre no depende de los huecos de cada cuadro ni del ancho libre a la derecha.
@@ -536,10 +563,7 @@ class PinnedHeader:
         if effect_name != self._effect_name or self._animation is None:
             self._started_at = self.now()
         self._effect_name = effect_name
-        active_theme = self.theme
-        if self._palette:
-            gradient = [tuple(bytes.fromhex(color[1:])) for color in PALETTES[PALETTE_NAMES[self._palette]]]
-            active_theme = {**self.theme, "gradient": gradient, "ember": gradient[-3:]}
+        active_theme = palette_theme(self._palette, self._custom, self.theme)
         self._settled = create_animation("quieto", canvas, active_theme, self.random)
         # Al arrastrar, el degradado quieto evita iniciar ttfx para cada ancho intermedio.
         self._animation = self._settled if self._settle_pending else create_animation(effect_name, canvas, active_theme, self.random)
@@ -591,14 +615,15 @@ class PinnedHeader:
 
     def _remember_choice(self, kind: str) -> None:
         """Persiste el conjunto elegido al confirmar, nunca al recorrer una vista previa."""
-        palette = PALETTE_NAMES[self._palette]
+        palette = self._palette
         mode = "auto" if self._automatic else "manual"
-        next_name = {"effect": self._effect_name, "palette": palette, "mode": mode}[kind]
+        next_name = {"effect": self._effect_name, "palette": palette, "font": self._font, "mode": mode}[kind]
         until = self.now() + SWITCH_NOTICE_MS
         try:
             writable = self.config_file and self.env.get("GOLFO_LAUNCHER_READ_ONLY") != "1"
             if writable:
-                save_effect(self.config_file, self._effect_name, palette=palette, mode=mode)
+                colors = {"customPalette": self._custom} if self._custom else {}
+                save_effect(self.config_file, self._effect_name, palette=palette, font=self._font, mode=mode, **colors)
             description = EFFECTS[next_name].description if kind == "effect" else ""
             component = ChoiceNotice(next_name, description=description, saved=writable)
         except OSError as write_error:
@@ -615,7 +640,8 @@ class PinnedHeader:
             previous_rows = self._rows
             previous_palette = self._palette
             if advance_palette:
-                self._palette = (previous_palette + direction) % len(PALETTE_NAMES)
+                position = PALETTE_NAMES.index(previous_palette) if previous_palette in PALETTE_NAMES else -1
+                self._palette = PALETTE_NAMES[(position + direction) % len(PALETTE_NAMES)]
             if not self._load(next_name):
                 self._palette = previous_palette
                 return
@@ -635,7 +661,7 @@ class PinnedHeader:
         while size >= 1:
             if not self._load(self._effect_name, size):
                 return False
-            if (self.stream.rows or 0) - self._rows >= MINIMUM_SCROLL_ROWS:
+            if (self.stream.rows or 0) - self._rows >= self._minimum_scroll_rows:
                 self._size = self._loaded_size
                 return True
             size = min(size, self._loaded_size or size) - 1
@@ -793,7 +819,9 @@ def create_launcher(keyboard, name: str, version: str, description: str, project
                     requested: Optional[str] = None, on_warning: Callable[[str], None] = lambda message: None,
                     **options) -> PinnedHeader:
     """Resuelve el efecto y conecta el lector existente sin iniciarlo. Usar pin y unpin en try/finally."""
-    effect = resolve_effect("", project_effect, requested, options.get("effects", LAUNCHER_EFFECTS), on_warning) if requested else None
+    effect = options.pop("effect", None)
+    if requested:
+        effect = resolve_effect("", project_effect, requested, options.get("effects", LAUNCHER_EFFECTS), on_warning)
     header = create_pinned_header(name, version, description, effect, project_effect=project_effect, on_warning=on_warning, **options)
     keyboard.intercept_key = header.handle_picker_key
     for shortcut in header.shortcuts:

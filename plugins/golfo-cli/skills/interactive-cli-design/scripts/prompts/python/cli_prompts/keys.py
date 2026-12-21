@@ -5,9 +5,13 @@ incompleto vuelve en `rest` para la lectura siguiente. En Windows, `msvcrt.getwc
 especiales en dos partes (`\\xe0` o `\\x00` y un código): `windows_key` las traduce a los mismos nombres.
 """
 
+import json
+from pathlib import Path
 import re
 import sys
 from typing import List, NamedTuple, Tuple
+
+HEADER_CONTROLS = json.loads(Path(__file__).with_name("header-controls.json").read_text(encoding="utf-8"))
 
 KEY_SEQUENCES = {
     "up": ("\x1b[A", "\x1bOA"),
@@ -28,8 +32,7 @@ KEY_SEQUENCES = {
     "interrupt": ("\x03",),
     "clearLine": ("\x15",),
     "f1": ("\x1bOP", "\x1b[11~", "\x1b[[A"),
-    'ctrl+e': ('\x05',),
-    'ctrl+g': ('\x07',),
+    **{action["key"].lower(): (action["sequence"],) for action in HEADER_CONTROLS["actions"]},
     'ctrl+k': ('\x0b',),
     'ctrl+l': ('\x0c',),
     "f2": ("\x1bOQ", "\x1b[12~", "\x1b[[B"),
