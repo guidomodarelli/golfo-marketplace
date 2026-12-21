@@ -12,3 +12,5 @@ export { DEFAULT_THEME, createPainter, detectColorDepth, isAgentSession, agentOv
 export { stripAnsi, normalizeForMatch, visibleWidth, truncateToWidth } from './text.mjs';
 export { TimeField, TimePicker, TimePrompt, TimeSelection, parseTime, timeInput, timeLabel, timePattern } from './terminal-time.mjs';
 export { createKeyboard } from './keyboard.mjs';
+export { choice, defineCli, DefinitionError, describeCli, many, number, path, secret, text, time, toggle, waitNote } from './definition.mjs';
+export { commandParts, missingError, parseCommandLine, quoteArgument, UsageError, usageDocument } from './command-line.mjs';

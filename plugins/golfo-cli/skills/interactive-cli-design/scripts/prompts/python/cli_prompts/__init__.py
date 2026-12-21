@@ -1,6 +1,7 @@
 """Prompts interactivos para CLIs en Python 3.8+, sin dependencias. Copiar el paquete `cli_prompts/` al
 proyecto y usar `PromptSession`; el resto se exporta para tests y para armar widgets propios."""
 
+from .command_line import UsageError, command_parts, missing_error, parse_command_line, quote_argument, usage_document
 from .keys import KEY_SEQUENCES, Key, describe_key, split_keys, windows_key
 from .legend import LEGEND_PAIRS, LEGEND_SEPARATOR, layout_legend, legend_pairs, shortcut_columns
 from .matching import (MAXIMUM_VISIBLE_OPTIONS, MINIMUM_VISIBLE_OPTIONS, Choice, choices_show_icons, display_label,
@@ -19,8 +20,14 @@ from .prompts import (
 from .style import DEFAULT_THEME, Painter, agent_override_variable, detect_color_depth, is_agent_session, prompt_availability
 from .terminal_time import TimeField, TimePicker, TimePrompt, TimeSelection, parse_time, time_input, time_label, time_pattern
 from .text import normalize_for_match, strip_ansi, truncate_to_width, visible_width
+# Va al final: al cargarse, el módulo `text` ocuparía el nombre del constructor.
+from .definition import (DefinitionError, choice, define_cli, describe_cli, many, number, path, secret, text, time,
+                         toggle, wait_note)
 
 __all__ = [
+    "UsageError", "command_parts", "missing_error", "parse_command_line", "quote_argument", "usage_document",
+    "DefinitionError", "choice", "define_cli", "describe_cli", "many", "number", "path", "secret", "text", "time",
+    "toggle", "wait_note",
     "KEY_SEQUENCES", "Key", "describe_key", "split_keys", "windows_key",
     "LEGEND_PAIRS", "LEGEND_SEPARATOR", "layout_legend", "legend_pairs", "shortcut_columns",
     "MAXIMUM_VISIBLE_OPTIONS", "MINIMUM_VISIBLE_OPTIONS", "Choice", "choices_show_icons", "display_label", "rank_choices", "visible_window", "window_size",

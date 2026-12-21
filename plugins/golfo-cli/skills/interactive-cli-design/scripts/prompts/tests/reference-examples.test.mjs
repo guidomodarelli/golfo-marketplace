@@ -13,10 +13,10 @@ function project(context) {
   context.after(() => rmSync(directory, { recursive: true, force: true }));
   cpSync(new URL('../node/', import.meta.url), join(directory, 'prompts'), { recursive: true });
   cpSync(new URL('../python/cli_prompts/', import.meta.url), join(directory, 'cli_prompts'), { recursive: true });
-  return (guide, heading, { invoke = '', columns = 80, status = 0 } = {}) => {
+  return (guide, heading, { invoke = '', columns = 80, status = 0, only } = {}) => {
     const source = readFileSync(new URL('../../../references/' + guide + '.md', import.meta.url), 'utf8');
     const section = source.split(/^## /m).find(block => block.startsWith(heading + '\n') || block.startsWith(heading + '\r\n'));
-    const [, language, snippet] = section.match(/^```(js|python)\r?\n([\s\S]*?)^```/m);
+    const [, language, snippet] = section.match(only ? new RegExp('^```(' + only + ')\\r?\\n([\\s\\S]*?)^```', 'm') : /^```(js|python)\r?\n([\s\S]*?)^```/m);
     const file = join(directory, language === 'js' ? 'ejemplo.mjs' : 'ejemplo.py');
     writeFileSync(file, snippet + '\n' + invoke);
     const check = spawnSync(process.execPath, ['scripts/check-terminal-composition.mjs', file], { encoding: 'utf8' });
@@ -68,4 +68,12 @@ test('los argumentos faltantes conservan el mismo reintento en la salida plana y
   assert.equal(data.error.retry_command, 'tool --site BR --scope <release|prod> --status <status>');
   assert.equal(plain.error, 'tool: faltan --scope y --status para crear.\n  --scope   release | prod\n' +
     '  --status  ver: tool --site BR --list\nReintentá: ' + data.error.retry_command + '\n');
+});
+
+test('la definición documentada lee los flags y arma el reintento en ambos lenguajes', { skip: process.platform === 'win32' }, context => {
+  const run = project(context);
+  const node = run('definition', 'Ejemplo', { only: 'js' });
+  assert.equal(node.out, 'api web\npublicar --environment staging --services api,web --token-file <ruta> --yes\n' +
+    'publicar --environment staging --services api,web --token-file <ruta>\n');
+  assert.equal(run('definition', 'Ejemplo', { only: 'python' }).out, 'publicar --environment staging --services <api|web> --token-file <ruta>\n');
 });

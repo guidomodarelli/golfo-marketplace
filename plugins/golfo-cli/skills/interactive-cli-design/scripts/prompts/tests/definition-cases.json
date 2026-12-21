@@ -1,0 +1,65 @@
+{
+  "publish": {
+    "name": "publicar", "version": "2.1.0", "description": "Publica servicios.", "command": "node publicar.mjs", "json": true,
+    "effects": "write", "exitCodes": { "3": "sin permiso" }, "errors": ["permission_missing"],
+    "examples": ["node publicar.mjs --environment staging --services api --tag beta --yes"],
+    "waits": { "deploy": { "attempts": 4, "seconds": 120 }, "build": {} },
+    "conflicts": [["yes", "dryRun"]],
+    "params": {
+      "environment": ["choice", [{ "value": "desarrollo", "description": "local" }, "staging", "produccion"], { "description": "Entorno", "short": "e", "required": true }],
+      "services": ["many", ["api", "web", "worker"], { "description": "Servicios", "short": "s", "required": true, "minimum": 1 }],
+      "tag": ["choice", ["latest", "beta"], { "description": "Etiqueta", "open": true, "pattern": "[a-z0-9][a-z0-9._-]*", "hint": "Usá letras, dígitos, punto o guion.", "default": "latest" }],
+      "message": ["text", { "description": "Mensaje", "short": "m" }],
+      "replicas": ["number", { "description": "Réplicas", "short": "r", "minimum": -2, "maximum": 20 }],
+      "pause": ["time", { "minutes": 5, "seconds": 0 }, { "description": "Pausa" }],
+      "skip": ["many", ["tests", "docs"], { "description": "Omitir", "default": ["docs"] }],
+      "cache": ["toggle", { "description": "Usa la caché", "default": true }],
+      "token": ["secret", { "description": "Token", "required": true }],
+      "header": ["text", { "description": "Encabezado", "short": "H", "sensitive": true, "pattern": "[^\\n]+:.*" }],
+      "confirm": ["text", { "description": "Confirma producción", "required": true, "when": { "environment": "produccion" }, "validate": "firstService" }],
+      "dryRun": ["toggle", { "description": "Muestra el plan", "short": "n" }],
+      "yes": ["toggle", { "description": "No confirma", "short": "y", "confirms": true }]
+    }
+  },
+  "files": {
+    "name": "archivos", "version": "1.0.0", "description": "Copia y borra archivos.",
+    "params": { "verbose": ["toggle", { "description": "Más detalle", "short": "v" }] },
+    "commands": {
+      "copiar": { "description": "Copia un archivo.", "effects": "write", "params": {
+        "origen": ["path", { "description": "Origen", "positional": true, "required": true }],
+        "destino": ["path", { "description": "Destino", "positional": true, "required": true }] } },
+      "borrar": { "description": "Borra un archivo.", "effects": "destroy", "conflicts": [["force", "verbose"]], "params": {
+        "ruta": ["path", { "description": "Ruta", "positional": true, "required": true }],
+        "force": ["toggle", { "description": "Sin confirmar", "short": "f", "confirms": true }] } }
+    }
+  },
+  "related": {
+    "name": "relacionado", "version": "1.0.0", "description": "Datos que dependen de otros.",
+    "params": {
+      "output": ["text", { "description": "Destino", "default": "prod-dir", "when": { "env": "prod" } }],
+      "env": ["choice", ["prod", "dev"], { "description": "Entorno", "default": "prod" }],
+      "maximum": ["number", { "description": "Máximo", "validate": "atLeastMinimum" }],
+      "minimum": ["number", { "description": "Mínimo", "default": 10 }],
+      "cache": ["toggle", { "description": "Caché" }],
+      "reason": ["text", { "description": "Por qué no usa la caché", "when": { "cache": false } }]
+    }
+  },
+  "invalid": {
+    "name": "roto", "version": "", "description": "Roto", "effects": "explota", "waits": { "x": { "attempts": 0 }, "y": { "seconds": 1.5 } },
+    "conflicts": [["uno", "nada"], ["uno", "dos"], ["uno"]],
+    "params": {
+      "uno": ["text", { "description": "Uno", "short": "h", "required": true }],
+      "dos": ["choice", ["a", "a"], { "description": " ", "short": "xx", "required": true, "default": "z" }],
+      "apiKey": ["text", { "description": "Clave" }],
+      "token": ["secret", { "description": "Token", "default": "abc", "positional": true }],
+      "tres": ["many", ["a,b", "none"], { "description": "Tres", "default": ["c"], "confirms": true }],
+      "help": ["toggle", { "description": "Ayuda", "required": true, "default": "si", "when": { "help": true, "otro": 1 } }],
+      "Mal__nombre": ["number", { "description": "Mal", "minimum": 3, "default": 1 }],
+      "cache": ["toggle", { "description": "Caché" }],
+      "noCache": ["toggle", { "description": "Sin caché" }],
+      "input": ["toggle", { "description": "Entrada" }],
+      "vacio": ["choice", [], { "description": "Vacío" }]
+    },
+    "commands": { "Borrar": { "effects": "destroy" } }
+  }
+}
