@@ -3,7 +3,7 @@ name: interactive-cli-design
 description: "Diseña e implementa CLIs con encabezado fijo, flags y modo interactivo. Decide el modo según argumentos, TTY y CI, da paridad entre flags y preguntas, elige el control según el dato (confirm, radio, lista con búsqueda, multiselect, hora, input, secreto) y verifica exit codes, stdout/stderr, Ctrl+C, modo agente y --json en una pseudoconsola real. Usar siempre, sin pedido explícito (con `~/.work`, solo a pedido), al crear o modificar un CLI, subcomando, script con argumentos, wizard, instalador o menú que reciba o pregunte datos, en Node, Python, Go, Rust, bash, zsh o PowerShell, aunque el pedido solo diga agregar un flag, «que pregunte si falta un dato», «hacelo interactivo» o «que lo pueda usar un agente». Siempre carga vivid-visual-output, dueña de cómo se ve la salida (color, spinner, tablas): retocar solo eso no dispara esta skill. Tampoco en TUIs de pantalla completa, scripts sin entradas ni slash commands de agentes."
 license: MIT
 metadata:
-  version: "1.19.0"
+  version: "1.20.0"
   author: "Guido Modarelli"
   category: "developer-experience"
   tags: "cli, flags, interactive, prompts, wizard, tty, exit-codes, node, python, go, rust, shell"
@@ -197,6 +197,13 @@ En otro stack, aplicar el mismo contrato y leer la documentación actual de sus 
 ## Revisión antes de entregar
 
 Lo que más se pierde al implementar no es una regla rara sino una de las básicas, porque el código «anda» cuando se lo prueba a mano con flags. Antes de entregar, recorrer cada fila **que el cambio toca**, comprobarla ejecutando el CLI (no leyendo el código) y corregir lo que falle antes de seguir. La regla y el detalle viven en la sección citada; acá solo está cómo se ve que se cumplió.
+
+Empezá por las dos herramientas de [cli-audit](../../tools/cli-audit/README.md), desde la raíz del plugin. La primera lee el código de Node o Python. La segunda prueba el CLI desde su esquema y completa R1, R3, R6 y R10. Corregí lo que marquen y seguí a mano con las demás filas.
+
+```bash
+python3 tools/cli-audit/lint.py <archivos del CLI>
+python3 tools/cli-audit/audit.py --all -- <comando>
+```
 
 | # | Aplica si | Se comprueba con | Pasa si |
 |---|---|---|---|

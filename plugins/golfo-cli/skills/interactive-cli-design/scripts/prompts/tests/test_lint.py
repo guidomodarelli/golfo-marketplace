@@ -1,0 +1,132 @@
+"""El linter estático y los casos generados desde el esquema, con un CLI correcto y otro que rompe cada regla."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+PROMPTS = Path(__file__).resolve().parents[1]
+TOOLS = Path(__file__).resolve().parents[6] / "golfo-cli/tools/cli-audit"
+sys.path.insert(0, str(TOOLS))
+from pty_harness import PTY_UNAVAILABLE_REASON
+
+# Regla → (Node, Python) que la incumplen y su versión corregida.
+CASES = {
+    "LINT001": [
+        ("a.mjs", "const cli = defineCli({ params: { tag: text({}), extra: text({}) } });\nrun(({ values }) => values.tag + values.otra);",
+         "const cli = defineCli({ params: { tag: text({}), dryRun: toggle({}) } });\nrun(({ values: { tag, dryRun } }) => tag + dryRun + Object.values(tag));"),
+        ("a.py", "p.add_argument('--tag')\np.add_argument('--extra')\nargs = p.parse_args()\nprint(args.tag, args.otra)",
+         "p.add_argument('--tag')\np.add_argument('--dry-run')\nargs = p.parse_args()\nprint(args.tag, args.dry_run)")],
+    "LINT002": [
+        ("a.mjs", "function publish() {\n  if (failed) process.exit(1);\n}", "main().then(code => { process.exit(code); });\nif (isMain) { process.exit(await main()); }"),
+        ("a.py", "def publish():\n    sys.exit(1)", "def main():\n    return 1\nif __name__ == '__main__':\n    sys.exit(main())")],
+    "LINT003": [
+        ("a.mjs", "console.log(`[${step}/3] Publicando`);", "process.stderr.write(`[${step}/3] Publicando`);\nconsole.log(`${name}: ${total}`);"),
+        ("a.py", "print(f'✓ {name} publicado')", "print(f'✓ {name} publicado', file=sys.stderr)\nprint(f'{name}: {total}')")],
+    "LINT004": [
+        ("a.mjs", "log(`Reintento ${attempt} de 5`);", "log(`Reintento ${attempt} de ${MAXIMUM}`); // intento 2 de 5"),
+        ("a.py", "log('intento {} de 5'.format(attempt))", "log(f'intento {attempt} de {MAXIMUM}')  # intento 2 de 5")],
+    "LINT005": [
+        ("a.mjs", "program.option('--path <p>', 'ruta');\nimport 'commander';\nrmSync(target, { recursive: true });",
+         "program.option('--path <p>', 'ruta').option('--dry-run', 'plan');\nimport 'commander';\nrmSync(target, { recursive: true });"),
+        ("a.py", "p.add_argument('--path')\na = p.parse_args()\nshutil.rmtree(a.path)",
+         "p.add_argument('--path')\np.add_argument('--force')\na = p.parse_args()\nif a.force: shutil.rmtree(a.path)")],
+    "LINT006": [
+        ("a.mjs", "await session.select({ message: '¿Dónde?', choices });", "await session.select({ message: '¿Dónde?', choices, flag: '--environment' });"),
+        ("a.py", "name = input('¿Nombre? ')", "session.text('¿Nombre?', flag='--name')\nsession.select('¿Dónde?', choices, None, None, '--environment')")],
+}
+FAULTY_CLI = '''
+import json, sys
+flags = [{"flag": "--environment", "type": "choice", "required": True, "values": [{"value": "staging"}]}, {"flag": "--yes", "type": "toggle"}]
+if "--json" in sys.argv and "--help" in sys.argv: print(json.dumps({"name": "roto", "version": "1.0.0", "flags": flags}))
+elif "--help" in sys.argv: print("\\x1b[1muso\\x1b[0m: roto --environment <valor>")
+elif "--version" in sys.argv: print("otra")
+else: print("publicado")
+'''
+
+
+def run_tool(script, *arguments, env=None):
+    result = subprocess.run([sys.executable, TOOLS / script, "--json", *arguments], capture_output=True, encoding="utf-8", timeout=60,
+                            env={**os.environ, **(env or {})})
+    return result.returncode, result.stdout and json.loads(result.stdout), result.stderr
+
+
+class LintTest(unittest.TestCase):
+    def lint(self, name, source):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / name
+            path.write_text(source, encoding="utf-8")
+            status, report, error = run_tool("lint.py", path)
+            self.assertIn(status, (0, 1), error)
+            self.assertEqual(status, int(bool(report["findings"])))
+            return [(finding["rule"], finding["line"]) for finding in report["findings"]]
+
+    def test_each_rule_rejects_the_fault_and_accepts_the_fix(self):
+        for rule, samples in CASES.items():
+            for name, faulty, fixed in samples:
+                with self.subTest(rule=rule, file=name):
+                    self.assertEqual({found for found, _ in self.lint(name, faulty)}, {rule})
+                    self.assertEqual(self.lint(name, fixed), [])
+
+    def test_an_exception_needs_a_reason(self):
+        fault = "console.log('✓ listo');"
+        self.assertEqual(self.lint("a.mjs", "// cli-lint: permitir LINT003 el aviso es el resultado\n" + fault), [])
+        self.assertEqual(self.lint("a.mjs", "// cli-lint: permitir LINT003\n" + fault), [("LINT000", 1), ("LINT003", 2)])
+        self.assertEqual(self.lint("a.py", "print('✓ listo')  # cli-lint: permitir LINT003 el aviso es el resultado"), [])
+
+    def test_reads_regular_expressions_templates_and_comments_without_losing_the_line(self):
+        source = "const quote = /[`'\"/]/g;\nconst text = `a ${list.map(item => `{${item}}`).join('')}\n`;\n/* console.log('✓')\n */\nconsole.log('✓ listo');"
+        self.assertEqual(self.lint("a.mjs", source), [("LINT003", 6)])
+
+    def test_relates_files_and_reports_what_it_cannot_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "cli.mjs").write_text("export const cli = defineCli({ params: { tag: text({}) } });", encoding="utf-8")
+            self.assertEqual(run_tool("lint.py", root)[0], 1)
+            (root / "run.mjs").write_text("export const run = ({ tag }) => tag;", encoding="utf-8")
+            (root / "deploy.sh").write_text("echo", encoding="utf-8")
+            status, report, _ = run_tool("lint.py", root)
+            self.assertEqual((status, report["unchecked"]), (0, [str(root / "deploy.sh")]))
+            (root / "roto.py").write_text("def (", encoding="utf-8")
+            self.assertEqual(run_tool("lint.py", root)[0], 2)
+            self.assertEqual(run_tool("lint.py", root / "no-existe")[0], 2)
+
+    def test_the_examples_comply(self):
+        for example in (PROMPTS / "node/example.mjs", PROMPTS / "python/example.py"):
+            status, report, error = run_tool("lint.py", example)
+            self.assertEqual(status, 0, report or error)
+
+
+@unittest.skipIf(PTY_UNAVAILABLE_REASON, PTY_UNAVAILABLE_REASON or "")
+class ContractTest(unittest.TestCase):
+    def audit(self, *command):
+        with tempfile.TemporaryDirectory() as directory:
+            return run_tool("audit.py", "--all", "--", *command, env={"VIVID_LAUNCHER_CONFIG_DIR": directory})
+
+    def test_both_examples_pass_and_fill_the_review(self):
+        for command in (["node", PROMPTS / "node/example.mjs"], [sys.executable, PROMPTS / "python/example.py"]):
+            with self.subTest(command=str(command[1])):
+                status, report, error = self.audit(*command)
+                self.assertEqual(status, 0, error or report["findings"])
+                self.assertEqual([row["row"] for row in report["review"] if row["status"] == "passed"], ["R1", "R3", "R6", "R10"])
+                self.assertTrue({"CLI009", "CLI063", "CLI064", "CLI065", "CLI066", "CLI067"} <= set(report["passed"]))
+
+    def test_a_cli_that_ignores_its_schema_fails_each_case(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "roto.py"
+            path.write_text(FAULTY_CLI, encoding="utf-8")
+            status, report, error = self.audit(sys.executable, path)
+            self.assertEqual(status, 1, error)
+            self.assertTrue({"CLI010", "CLI057", "CLI058", "CLI059", "CLI060", "CLI061", "CLI062"} <= {item["rule"] for item in report["findings"]})
+            self.assertEqual([row["row"] for row in report["review"] if row["status"] == "failed"], ["R1", "R3", "R6"])
+            path.write_text("print('sin esquema')", encoding="utf-8")
+            status, _, error = self.audit(sys.executable, path)
+            self.assertEqual(status, 2)
+            self.assertIn("--help --json", error)
+
+
+if __name__ == "__main__":
+    unittest.main()

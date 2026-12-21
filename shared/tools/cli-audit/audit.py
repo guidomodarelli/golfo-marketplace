@@ -11,11 +11,12 @@ from pathlib import Path
 
 from tables import fixed_table
 from choices import choices
+from contract import BUILDER_TITLE, audit_contract, inspect_builder, review
 from controls import CONTROL_PROFILES, inspect_control
 from pty_harness import KEYS, PTY_UNAVAILABLE_REASON, PtyProcess, ScreenEmulator, strip_ansi
 from rules import BEGIN, BOX, HEADER_CONTROLS, RULES, Report, checklist, custom_keys, focused, launcher, machine, plain, preserved_marks, terminal, toggled
 
-INTERACTIVE_PROFILES = ("checklist", "launcher", "prompt256", "no-color", "keys", "choices", "menu", "rating", *CONTROL_PROFILES)
+INTERACTIVE_PROFILES = ("checklist", "launcher", "prompt256", "no-color", "keys", "choices", "menu", "rating", "builder", *CONTROL_PROFILES)
 PROFILES = (*INTERACTIVE_PROFILES, "table", "pipe", "json", "ci", "dumb", "agent")
 SETTLE = 0.18
 ANIMATION_SAMPLE = 0.45
@@ -188,6 +189,10 @@ def interactive(report, options, env):
             custom_keys(report, ScreenEmulator(process.rows, process.columns).feed(process.raw), options.key)
         elif options.profile == "no-color":
             plain(report, process.raw, options.columns, "NO_COLOR")
+        elif options.profile == "builder":
+            inspect_builder(process, report.check, timeout=options.timeout)  # sale con Esc y entrega el comando
+            terminal(report, process.raw)
+            return
         menu = options.profile == "menu"
         exit_key = "ctrl_c"
         if menu:
@@ -207,6 +212,9 @@ def interactive(report, options, env):
 
 def execute(report, options):
     env = dict(os.environ, COLUMNS=str(options.columns), LINES=str(options.rows), GOLFO_LAUNCHER_READ_ONLY="1")
+    if options.all:
+        audit_contract(report, options, env)
+        return
     if options.profile in INTERACTIVE_PROFILES:
         env.update(TERM="xterm-256color", COLORTERM="truecolor")
         for variable in ("NO_COLOR", "FORCE_COLOR", "CI"):
@@ -245,6 +253,7 @@ def execute(report, options):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", choices=PROFILES)
+    parser.add_argument("--all", action="store_true", help="generar las pruebas desde el esquema de --help --json")
     parser.add_argument("--rules", action="store_true", help="listar las reglas disponibles")
     parser.add_argument("--capture", type=Path, help="leer una captura UTF-8 sin ejecutar un proceso")
     parser.add_argument("--accent", help="color del foco en choices o menu, como #5EC4B6")
@@ -270,15 +279,19 @@ def main():
         return 0
     if options.command[:1] == ["--"]:
         options.command = options.command[1:]
-    if not options.profile or bool(options.command) == bool(options.capture):
-        parser.error("indicá --profile y una sola fuente, --capture archivo o -- comando")
+    if options.all and (options.profile or options.capture or not options.command):
+        parser.error("--all va solo con -- comando")
+    if options.profile == "builder" and not options.at:
+        options.at = BUILDER_TITLE
+    if not options.all and not options.profile or bool(options.command) == bool(options.capture):
+        parser.error("indicá --all o --profile y una sola fuente, --capture archivo o -- comando")
     if not (1 <= options.columns <= 1000 and 1 <= options.rows <= 500 and 0 < options.timeout <= 120):
         parser.error("usá 1–1000 columnas, 1–500 filas y un plazo de hasta 120 segundos")
     if options.accent is not None:
         if options.profile not in ("choices", "menu") or not re.fullmatch(r"#[0-9a-fA-F]{6}", options.accent):
             parser.error("--accent requiere choices o menu y un valor #RRGGBB")
         options.accent = tuple(bytes.fromhex(options.accent[1:]))
-    if options.capture and options.profile in (*CONTROL_PROFILES, "prompt256"):
+    if options.capture and options.profile in (*CONTROL_PROFILES, "prompt256", "builder"):
         parser.error(f"{options.profile} requiere una terminal real")
     if options.profile == "placeholder" and not options.hint:
         parser.error("placeholder requiere --hint")
@@ -292,7 +305,7 @@ def main():
         parser.error("indicá --at con la pregunta esperada")
     if any(key not in KEYS or not prompt for prompt, key in options.step):
         parser.error("cada paso necesita texto y una tecla de " + ", ".join(KEYS))
-    report = Report(options.profile)
+    report = Report(options.profile or "all")
     try:
         if options.capture:
             raw = options.capture.read_bytes().decode("utf-8")
@@ -320,12 +333,16 @@ def main():
         print(json.dumps({"error": f"No pude ejecutar la verificación: {error}"}), file=sys.stderr)
         return 2
     result = report.result()
+    if options.all:
+        result["review"] = review(report)
     if options.json:
         print(json.dumps(result, ensure_ascii=False))
     else:
         for item in report.findings:
             row = f" fila {item['row']}" if item["row"] else ""
             print(f"{item['rule']} [{item['step']}{row}] {item['message']}. {item['fix']}")
+        for item in result.get("review", ()):
+            print({"passed": "✓", "failed": "✗", "unchecked": "·"}[item["status"]], item["row"], item["detail"])
         print(f"{len(result['passed'])} reglas aprobadas · {len(report.findings)} hallazgos · {len(result['unchecked'])} sin evaluar")
     return int(bool(report.findings))
 

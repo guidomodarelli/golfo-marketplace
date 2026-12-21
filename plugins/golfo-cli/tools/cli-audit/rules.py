@@ -97,6 +97,17 @@ RULES = {
     "VIS017": ("Falta una tecla solicitada", "Comprobá el estado de la pregunta y las etiquetas indicadas con --key."),
     "VIS010": ("El menú interactivo no distingue el foco con color", "Aplicá el acento al foco en terminales con color y conservá el puntero."),
     "VIS011": ("La pausa interrumpió la pregunta", "Dejá los atajos en el único lector y conservá la pregunta en el bloque vivo."),
+    "CLI057": ("La ayuda no nombra todos los flags", "Generá la ayuda y el esquema desde la misma definición."),
+    "CLI058": ("La versión no coincide con el esquema", "Imprimí la versión de la definición en stdout y salí con 0."),
+    "CLI059": ("Un flag desconocido no se rechaza", "Salí con 2 antes de cualquier efecto, con stdout vacío y el flag en el error."),
+    "CLI060": ("El error no nombra todos los flags que faltan", "Juntá los faltantes en un solo mensaje, con cada flag, y salí con 2."),
+    "CLI061": ("Un valor inválido no se explica", "Salí con 2 y nombrá el flag y sus valores válidos. No preguntes."),
+    "CLI062": ("No pregunta lo que falta", "En una terminal humana, abrí la primera pregunta en lugar de fallar o seguir sin el dato."),
+    "CLI063": ("El armador no suma el flag elegido", "Al marcar un flag, sumalo al contador y al comando que se ve."),
+    "CLI064": ("Deshacer no recupera el comando anterior", "Guardá el comando antes de cada cambio y restauralo con U."),
+    "CLI065": ("La búsqueda de la ayuda no filtra", "Mostrá solo los flags que coinciden y recuperá la lista completa al limpiar."),
+    "CLI066": ("La ayuda no entrega el comando", "Al salir, escribí el comando armado en stdout y salí con 0, sin ejecutarlo."),
+    "CLI067": ("El esquema de la ayuda está incompleto", "Devolvé name, version y flags, cada uno con flag y type, en --help --json."),
 }
 
 BOX = re.compile(r"^\s*(?:[❯>›→]\s*)?(\[[ xX✓]\]|[☑☐☒□■●○◉◯])\s+")
