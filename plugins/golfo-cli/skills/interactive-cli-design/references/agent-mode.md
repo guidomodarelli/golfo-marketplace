@@ -164,6 +164,6 @@ En el punto de entrada, junto a `interrupt_only_once` ([native-prompts.md](nativ
 ## Que se pueda descubrir
 
 - **Ayuda.** Al final del `--help`, una sección «Uso desde agentes y scripts»: un ejemplo completo sin preguntas, la forma del JSON, la lista de `error.code`, los exit codes y la variable `<TOOL>_AGENT`.
-- **`--help --json`**, opcional para CLIs con muchos flags: el esquema de los flags (nombre, tipo, valores, en qué acción es obligatorio, si es secreto). Alcanza con la ayuda en texto si es completa.
+- **`--help --json`**, incluido en todo CLI hecho con `defineCli` y necesario para `cli-audit --all`: el esquema de los flags (nombre, tipo, valores, en qué acción es obligatorio, si es secreto).
 - **El comando equivalente** que imprime el modo interactivo es el puente: una persona arma la corrida con el wizard y se la pasa a un agente.
 - **En el `README` o el `AGENTS.md`** del proyecto que tiene el CLI, una sección corta de cómo usarlo desde un agente: comando de ejemplo, `--json` y exit codes.

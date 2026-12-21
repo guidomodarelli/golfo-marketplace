@@ -43,6 +43,7 @@ def ask_environment(session, _values):
     """En producción el entorno elegido a mano se confirma antes de seguir."""
     environment = session.select("¿A qué entorno publico?", ENVIRONMENTS, flag="--environment")
     if environment == "produccion":
+        # cli-lint: permitir LINT006 sin terminal, producción se confirma con --confirm
         session.secret("🚨 Producción · Confirmación obligatoria",
                        validate=lambda value: None if value == PRODUCTION_CONFIRMATION else "La confirmación no coincide.")
     return environment
@@ -80,7 +81,9 @@ CLI = define_cli(
         "tag": choice(TAGS, icon="🏷️", argument="etiqueta", description="Etiqueta de las imágenes", question="¿Con qué etiqueta?", open=True,
                       pattern="[A-Za-z0-9][A-Za-z0-9._-]*", hint="La etiqueta lleva letras, dígitos, punto, guion o guion bajo.",
                       placeholder="por ejemplo, 2.3.0-rc1", required=True),
+        # cli-lint: permitir LINT001 la publicación es simulada y no usa el mensaje
         "message": text(icon="💬", description="Mensaje del release", placeholder="qué cambia, en una línea", required=True),
+        # cli-lint: permitir LINT001 la publicación es simulada y no usa la credencial
         "token": secret(icon="🔑", description="Archivo con el token de despliegue", question="Token de despliegue", required=True, validate=validate_token),
         "confirm": text(icon="🔒", argument="servicio", description="Primer servicio, para confirmar producción sin preguntar", required=True,
                         when={"environment": "produccion"}, ask=ask_service_name, validate=validate_service_name),

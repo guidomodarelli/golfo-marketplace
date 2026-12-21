@@ -1,6 +1,31 @@
 # Linter de CLIs existentes
 
-Se ejecuta desde la raíz del plugin con Python 3.9 o superior. En Windows, la pseudoconsola requiere `pywinpty`. El mismo comando sirve para una implementación en cualquier lenguaje. No lee su código.
+Se ejecuta desde la raíz del plugin con Python 3.9 o superior. En Windows, la pseudoconsola requiere `pywinpty`. El mismo comando sirve para una implementación en cualquier lenguaje.
+
+| Momento | Herramienta | Qué hace |
+|---|---|---|
+| Al escribir, en el editor o antes de commitear | `lint.py` | Lee el código de Node o Python sin ejecutarlo |
+| Con el CLI andando | `audit.py --all` | Genera las pruebas desde el esquema de `--help --json` |
+| Por cada pantalla | `audit.py --profile` | Prueba foco, teclado, cursor y redibujo |
+
+## Antes de ejecutar: `lint.py`
+
+```bash
+python3 tools/cli-audit/lint.py src/cli.mjs src/run.mjs   # los archivos de un mismo CLI, juntos
+python3 tools/cli-audit/lint.py --json src/cli
+```
+
+Encuentra flags leídos sin declarar o declarados sin uso, salidas del proceso fuera del punto de entrada, avisos en stdout, topes de reintento escritos a mano, borrados sin confirmar ni ensayar y preguntas sin su flag. `--rules` lista las reglas. Devuelve 0, 1 o 2 con el mismo significado que `audit.py`. Es un análisis de texto y sintaxis: `unchecked` nombra los archivos que no sabe leer, como los de bash.
+
+Si una regla no corresponde, dejá la excepción con su motivo en la línea anterior: `// cli-lint: permitir LINT003 el aviso es el resultado`. Sin motivo no vale. Para correrlo antes de cada commit, llamalo desde el hook con las carpetas del CLI.
+
+## Desde el esquema: `audit.py --all`
+
+```bash
+python3 tools/cli-audit/audit.py --all -- mi-cli
+```
+
+Lee `--help --json` y prueba, por cada subcomando, la ayuda, la versión, un flag desconocido, los faltantes, un valor inválido por flag, el modo agente, la primera pregunta con Ctrl+C y el armador de comandos. Completa las filas R1, R3, R6 y R10 de «Revisión antes de entregar» y dice con qué comprobar las demás. Cada invocación lleva un error de uso, pide la ayuda o se cancela en la primera pregunta. Un CLI que actúa antes de validar puede ejecutar algo: usá datos de prueba. Ya trae el esquema un CLI hecho con `defineCli`. En otro stack, exportá el mismo documento.
 
 ## Protocolo para agentes
 
@@ -41,7 +66,7 @@ El linter activa `GOLFO_LAUNCHER_READ_ONLY=1` en el proceso hijo para conservar 
 
 ## Ayuda y componentes reutilizables
 
-Para personas, `--help` en una terminal interactiva con color abre un índice filtrable de comandos, flags, valores, subopciones y atajos con detalles, ejemplos y retorno que conserva la búsqueda. No ejecuta la operación. F1 sale. Con un pipe, CI, sin color o sin entrada, imprimir ayuda plana y salir. Para agentes, `--help --agent` o `--help --json` devuelve el mismo índice estructurado sin preguntar. No mezclar la interfaz con stdout de máquina.
+Para personas, `--help` en una terminal interactiva con color abre un índice filtrable de comandos, flags, valores, subopciones y atajos con detalles, ejemplos y retorno que conserva la búsqueda. No ejecuta la operación. F1 sale. Con un pipe, CI, sin color o sin entrada, imprimir ayuda plana y salir. Para agentes, `--help --json` devuelve el mismo índice estructurado sin preguntar. No hace falta un flag `--agent`: el modo agente se detecta solo. No mezclar la interfaz con stdout de máquina.
 
 Si una leyenda de un control tiene seis o más acciones, repartir en dos, tres o cuatro columnas según el ancho, con teclas y acciones alineadas en vertical. La leyenda del encabezado fijo tiene su propio diseño, definido arriba.
 
@@ -111,6 +136,7 @@ python3 tools/cli-audit/audit.py --json --profile agent --exit 2 -- mi-cli
 | `checklist` | Indicadores ◯ y ◉, puntero, guía, color, contador y alternancia real con Espacio, restauración y movimiento. Probar también una lista con filtro. |
 | `launcher` | Controles, selectores, separación y redibujo del encabezado. |
 | `keys` | Compara todas las apariciones de las etiquetas dadas con `--key` sin enviar teclas. |
+| `builder` | El armador de `--help`: buscar, sumar un interruptor, deshacer y entregar el comando sin ejecutarlo. Sale solo con Esc. |
 | `prompt256` | La pregunta sigue visible en terminal de 256 colores. |
 | `no-color` | Pregunta visible y sin ANSI con NO_COLOR. |
 | `agent`, `ci`, `dumb` | Ejecución con PTY, salida plana, plazo y código de salida esperado. |

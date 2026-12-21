@@ -41,6 +41,7 @@ const ACCENTS = [
 async function askEnvironment(session) {
   const environment = await session.select({ message: '¿A qué entorno publico?', choices: ENVIRONMENTS, flag: '--environment' });
   if (environment === 'produccion') {
+    // cli-lint: permitir LINT006 sin terminal, producción se confirma con --confirm
     await session.secret({ message: '🚨 Producción · Confirmación obligatoria',
       validate: value => value === PRODUCTION_CONFIRMATION ? undefined : 'La confirmación no coincide.' });
   }
@@ -69,6 +70,7 @@ const cli = defineCli({
       pattern: '[A-Za-z0-9][A-Za-z0-9._-]*', hint: 'La etiqueta lleva letras, dígitos, punto, guion o guion bajo.',
       placeholder: 'por ejemplo, 2.3.0-rc1', required: true }),
     message: text({ icon: '💬', description: 'Mensaje del release', placeholder: 'qué cambia, en una línea', required: true }),
+    // cli-lint: permitir LINT001 la publicación es simulada y no usa la credencial
     token: secret({ icon: '🔑', description: 'Archivo con el token de despliegue', question: 'Token de despliegue', required: true,
       validate: value => value.length < MINIMUM_TOKEN_LENGTH ? `Es demasiado corto: lleva al menos ${MINIMUM_TOKEN_LENGTH} caracteres.` : undefined }),
     confirm: text({ icon: '🔒', argument: 'servicio', description: 'Primer servicio, para confirmar producción sin preguntar', required: true,
