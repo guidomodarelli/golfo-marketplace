@@ -5,6 +5,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import * as kit from '../node/definition.mjs';
+import { cliHelp, usageReport } from '../node/definition-help.mjs';
+import { createTerminalUI } from '../node/terminal-ui.mjs';
 import { commandParts, editDistance, missingError, parseCommandLine, quoteArgument, SHELLS, suggest, UsageError, usageDocument, withDefaults } from '../node/command-line.mjs';
 
 const sources = JSON.parse(readFileSync(new URL('definition-cases.json', import.meta.url), 'utf8'));
@@ -31,13 +33,15 @@ function run(request) {
   if (request.distance) return [editDistance(request.distance[0], request.distance[1]), suggest(request.distance[0], request.distance.slice(1)) ?? null];
   if (request.quote !== undefined) return SHELLS.map(shell => quoteArgument(request.quote, shell));
   const definition = definitions[request.cli];
+  if (request.help !== undefined) return createTerminalUI().text(cliHelp(definition, request.help), request.columns);
   if (request.wait) return kit.waitNote(definition, ...request.wait);
   if (!request.argv) return kit.describeCli(definition);
   const { problems, ...parsed } = parse(request.argv, definition);
   const scope = kit.scopeOf(definition, parsed.command);
   const values = withDefaults(scope, parsed.values);
   const missing = missingError(definition, values, parsed.command, 'Sin terminal.');
-  return { ...parsed, problems, complete: values, missing: missing && usageDocument(missing),
+  const report = missing || (problems.length ? new UsageError(problems) : null);
+  return { report: report && createTerminalUI().text(usageReport(definition, report, parsed.command), 80), ...parsed, problems, complete: values, missing: missing && usageDocument(missing),
     usage: problems.length ? usageDocument(new UsageError(problems)) : null,
     parts: SHELLS.map(shell => commandParts(definition, values, { command: parsed.command, shell })) };
 }
@@ -138,6 +142,9 @@ test('Node y Python dan los mismos bytes en la definición, los errores y los co
   const cases = [{ cli: 'publish' }, { cli: 'files' }, { cli: 'publish', wait: ['deploy', 1] }, { cli: 'publish', wait: ['deploy', 3] }, { cli: 'publish', wait: ['build', 2] }];
   for (const quote of HOSTILE.concat('')) cases.push({ quote });
   for (const distance of [['enviroment', 'environment', 'services'], ['ab', 'ba'], ['', 'a'], ['Tga', 'tag'], ['e', 'a', 'e'], ['🧪x', 'x'], ['s', 'services'], ['se', 'services', 'serial']]) cases.push({ distance });
+  for (const columns of [30, 40, 80, 120]) {
+    for (const [cli, help] of [['publish', null], ['files', null], ['files', 'copiar'], ['files', 'borrar']]) cases.push({ cli, help, columns });
+  }
   let seed = 90125;
   const next = limit => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % limit;
   for (let index = 0; index < 4000; index += 1) {

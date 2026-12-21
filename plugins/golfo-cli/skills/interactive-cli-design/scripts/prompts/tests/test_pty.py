@@ -61,16 +61,16 @@ class PtyScenarios:
                 self.addCleanup(process.close)
                 self.assertEqual(process.wait(), 0)
                 self.assertIn("--token-file <ruta>", process.visible)
-                self.assertIn("archivo con el token de despliegue", process.visible)
+                self.assertIn("Archivo con el token de despliegue", process.visible)
                 self.assertIn("-h, --help", process.visible)
                 if color:
                     self.assertIn("Ctrl+E", process.visible)
                     self.assertIn("Ctrl+P", process.visible)
                     self.assertIn("Ctrl+F", process.visible)
-                    self.assertIn("--tag <etiqueta>         latest, stable, beta u otra", process.visible)
+                    self.assertIn("--tag <etiqueta>         Etiqueta de las imágenes.", process.visible)
                 else:
                     self.assertNotIn("\x1b", process.raw)
-                    self.assertIn("--tag <etiqueta>\n  latest, stable, beta u otra", process.visible.replace("\r", ""))
+                    self.assertIn("--tag <etiqueta>\n  Etiqueta de las imágenes.", process.visible.replace("\r", ""))
                     self.assertTrue(all(len(line.rstrip()) <= columns for line in process.visible.splitlines()))
 
     def test_token_file_diagnostics_remain_visible_after_restoring_the_terminal(self):
@@ -273,8 +273,63 @@ class PtyScenarios:
         process = self.start(columns=200, CLAUDECODE="1")
         self.assertEqual(process.wait(), 2)
         screen = process.screen()
-        self.assertIn("faltan --environment, --services, --tag, --message, --token-file", screen)
+        self.assertIn("Faltan --environment, --services, --tag, --message, --token-file y --yes.", screen)
         self.assertIn("corre bajo un agente", screen)
+
+
+DEFINED_NODE = """
+import { defineCli, number, path, runCli, time, toggle } from './node/index.mjs';
+const cli = defineCli({ name: 'prompts-demo', version: '1.0.0', description: 'Borra archivos.', effects: 'destroy', params: {
+  retries: number({ description: 'Reintentos', required: true, minimum: 1, maximum: 5 }),
+  pause: time({ minutes: 2, seconds: 5 }, { description: 'Pausa', required: true }),
+  folder: path({ description: 'Carpeta', required: true }),
+  force: toggle({ description: 'Sin confirmar', question: '¿Borro la carpeta?', confirms: true }) } });
+process.exitCode = await runCli(cli, { run: ({ values }) => ({ text: [values.retries + 1, values.pause.minutes, values.folder].join('|') }) });
+"""
+DEFINED_PYTHON = """
+import sys
+sys.path.insert(0, 'python')
+from cli_prompts import define_cli, number, path, run_cli, time, toggle
+cli = define_cli(name='prompts-demo', version='1.0.0', description='Borra archivos.', effects='destroy', params={
+    'retries': number(description='Reintentos', required=True, minimum=1, maximum=5),
+    'pause': time({'minutes': 2, 'seconds': 5}, description='Pausa', required=True),
+    'folder': path(description='Carpeta', required=True),
+    'force': toggle(description='Sin confirmar', question='¿Borro la carpeta?', confirms=True)})
+sys.exit(run_cli(cli, lambda context: {'text': '|'.join(map(str, [context.values['retries'] + 1, context.values['pause']['minutes'], context.values['folder']]))}))
+"""
+
+
+@unittest.skipIf(PTY_UNAVAILABLE_REASON, PTY_UNAVAILABLE_REASON or "")
+class DefinedCliScenarios(unittest.TestCase):
+    """Cada tipo de parámetro abre su control y comparte la validación con el flag."""
+
+    def test_each_kind_opens_its_control_and_a_destructive_run_defaults_to_no(self):
+        for command in (["node", "--input-type=module", "-e", DEFINED_NODE], [sys.executable, "-c", DEFINED_PYTHON]):
+            for answer, status in (("enter", 1), ("s", 0)):
+                with self.subTest(program=command[0], answer=answer):
+                    process = PtyProcess(command, env=environment(), cwd=PROMPTS_DIRECTORY, rows=30, columns=100)
+                    self.addCleanup(process.close)
+                    process.expect("Reintentos")
+                    process.type_text("9")
+                    process.send("enter")
+                    process.expect("El máximo es 5.")
+                    process.send("backspace")
+                    process.type_text("3")
+                    process.send("enter")
+                    process.expect("Pausa")
+                    process.send("enter")
+                    process.expect("Carpeta")
+                    process.type_text("a b")
+                    process.send("enter")
+                    process.expect("¿Borro la carpeta?")
+                    process.send(answer)
+                    self.assertEqual(process.wait(), status, process.visible[-1500:])
+                    if status:
+                        self.assertIn("Cancelado: no se cambió nada.", process.visible)
+                    else:
+                        self.assertIn("4|2|a b", process.visible)
+                        self.assertIn("--pause 2:05", process.visible)
+                        self.assertIn("--force", process.visible)
 
 
 TIME_DEMOS = (["node", "node/time-demo.mjs"], [sys.executable, "python/time_demo.py"])

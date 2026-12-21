@@ -7,8 +7,9 @@ En Node y Python, `defineCli` o `define_cli` recibe los parámetros, sus reglas 
 1. [Ejemplo](#ejemplo)
 2. [Parámetros](#parámetros)
 3. [Reglas entre parámetros](#reglas-entre-parámetros)
-4. [Errores de la definición](#errores-de-la-definición)
-5. [Otros lenguajes](#otros-lenguajes)
+4. [Correr el CLI](#correr-el-cli)
+5. [Errores de la definición](#errores-de-la-definición)
+6. [Otros lenguajes](#otros-lenguajes)
 
 ## Ejemplo
 
@@ -74,6 +75,27 @@ Todos llevan `description` y admiten `short`, `required`, `default`, `argument`,
 - `waits: { deploy: { attempts: 4, seconds: 120 } }` guarda los límites de cada espera. Usalos en el reintento y mostralos con `waitNote(cli, 'deploy', intento)`. Si no hay límite, omitilo.
 - `commands` tiene la misma forma por subcomando, con su propia `description`. Hereda los parámetros generales.
 - `exitCodes` y `errors` suman los códigos propios. `json: true` habilita `--json`.
+
+## Correr el CLI
+
+`runCli` o `run_cli` resuelve la corrida entera y devuelve el código de salida. Atiende `--help`, `--version`, `--no-input` y `--json`, informa los errores de uso, pregunta lo que falta con el control de cada tipo, lee los secretos de su archivo y termina con el comando equivalente. El ejemplo completo es `example.mjs` o `example.py`.
+
+```js
+process.exitCode = await runCli(cli, {
+  async run({ session, values, command }) {
+    await publish(values);
+    return { text: 'publicado', data: { services: values.services } };
+  },
+});
+```
+
+- `run` recibe los valores ya validados. Los secretos llegan leídos. Devuelve `text` para stdout, o `data` y `warnings` para `--json`.
+- `prepare(session)` corre antes de preguntar. Usalo para lecturas, nunca para efectos.
+- `session` lleva las opciones de la sesión de prompts, como `shortcuts` u `onInterrupt`.
+- Lanzá `CliError(código, mensaje, { exitCode, done, resumeCommand })` ante un fallo previsto. Otro error sale con su traza.
+- La pregunta usa `question`, o `description` si falta. Puede ser una función de los valores ya elegidos. Con `ask(session, values)` reemplazás el control y devolvés el valor.
+- Un interruptor con `confirms` se pregunta como confirmación. Responder que no termina con 1 sin llamar a `run`. Con `effects: 'destroy'`, Enter elige «no».
+- No llames a `process.exit` ni a `sys.exit` dentro de `run`: saltea la restauración de la terminal.
 
 ## Errores de la definición
 

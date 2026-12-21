@@ -168,6 +168,6 @@ En Windows no hay una forma de citar que sirva igual en `cmd.exe` y en PowerShel
 ## Trampas
 
 - **`argv.length === 0`** distingue la invocación sin argumentos, que abre el wizard completo.
-- **`--help` junto a un flag desconocido:** con `strict: true` gana el error. Es aceptable, porque el usuario igual recibe a qué flag apuntar.
+- **`--help` junto a un flag desconocido:** con `strict: true` gana el error, pero la ayuda tiene que salir con 0. Buscá `-h` y `--help` antes de `--` y mostrá la ayuda sin parsear el resto. [`runCli`](definition.md#correr-el-cli) ya lo hace.
 - **Sin dependencias:** los módulos de `scripts/prompts/node/` dan flechas, filtro, ventana, secreto y respaldo numerado sin ninguna dependencia ([native-prompts.md](native-prompts.md#uso-en-node)): copiarlos en vez de bajar a `readline`, que no tiene flechas. Si igual se usa `readline`, `rl.question` escribe en la `output` que se le pase: pasarle `process.stderr`.
 - **`setRawMode(false)` + `readline` + `setRawMode(true)` en Windows:** después de la pregunta stdin no entrega más teclas, aunque `isRaw` diga `true`. Si el CLI tiene teclas propias en modo crudo (un menú propio, un atajo global), las preguntas no usan `readline`: se leen con el mismo lector, sin salir del modo crudo, que es lo que hace `createPromptSession` de los módulos ([native-prompts.md](native-prompts.md#teclas-globales-una-sola-sesión-de-teclado)).
