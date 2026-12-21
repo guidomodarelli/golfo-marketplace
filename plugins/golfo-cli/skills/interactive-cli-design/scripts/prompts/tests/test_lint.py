@@ -43,8 +43,8 @@ NEGATED_CLI = '''
 import sys
 sys.path.insert(0, {package!r})
 from cli_prompts import define_cli, run_cli, toggle
-run_cli(define_cli(name="compilar", version="1.0.0", description="Compila.", params={{"cache": toggle(default=True, description="Usa la caché")}}),
-        lambda context: None)
+sys.exit(run_cli(define_cli(name="compilar", version="1.0.0", description="Compila.", params={{"cache": toggle(default=True, description="Usa la caché")}}),
+        lambda context: None))
 '''
 FAULTY_CLI = '''
 import json, sys
