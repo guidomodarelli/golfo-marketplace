@@ -68,7 +68,7 @@ function parseOptions() {
       },
     });
     if (values.help) {
-      printPage(USAGE, { name: 'gallery', version: values.version, description: 'Elegí el efecto del encabezado.' });
+      printPage(USAGE, { name: 'gallery', version: values.version, description: 'Elegí el efecto del encabezado.', fixedHeader: true });
       process.exit(0);
     }
     if (!values.name) throw new Error('Falta --name: el nombre del script que va a mostrar el lanzador.');

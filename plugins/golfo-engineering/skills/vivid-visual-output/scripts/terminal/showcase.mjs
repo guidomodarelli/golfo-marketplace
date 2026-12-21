@@ -72,7 +72,7 @@ const FAST_STEP_MS = 150;
 const argv = process.argv.slice(2);
 if (argv.includes('-h') || argv.includes('--help')) {
   printPage(USAGE, { name: TOOL_NAME, version: TOOL_VERSION, description: TOOL_DESCRIPTION,
-    theme: LAUNCHER_THEME, agent: kit.isAgentSession() });
+    theme: LAUNCHER_THEME, agent: kit.isAgentSession(), fixedHeader: true });
   process.exit(0);
 }
 const unknownOption = argv.find((argument) => argument !== '--fast');

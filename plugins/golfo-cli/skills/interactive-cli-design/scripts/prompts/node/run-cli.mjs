@@ -102,7 +102,9 @@ export async function runCli(definition, { run, prepare, argv = process.argv.sli
   }
 
   const scope = scopeOf(definition, command);
-  const session = createPromptSession({ ...tool, noInput: parsed.noInput });
+  // El encabezado se fija si va a preguntar. Con todo resuelto por flags alcanza con un renglón.
+  const fixedHeader = missingParameters(scope, withDefaults(scope, parsed.values)).length > 0;
+  const session = createPromptSession({ fixedHeader, ...tool, noInput: parsed.noInput });
   const missing = !session.canPrompt && missingError(definition, withDefaults(scope, parsed.values), command, 'No puedo preguntar: ' + session.blockerDescription + '.');
   if (missing) {
     session.close();

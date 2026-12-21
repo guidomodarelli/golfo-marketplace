@@ -3,7 +3,7 @@ name: interactive-cli-design
 description: "Diseña e implementa CLIs con encabezado fijo, flags y modo interactivo. Decide el modo según argumentos, TTY y CI, da paridad entre flags y preguntas, elige el control según el dato (confirm, radio, lista con búsqueda, multiselect, hora, input, secreto) y verifica exit codes, stdout/stderr, Ctrl+C, modo agente y --json en una pseudoconsola real. Usar siempre, sin pedido explícito (con `~/.work`, solo a pedido), al crear o modificar un CLI, subcomando, script con argumentos, wizard, instalador o menú que reciba o pregunte datos, en Node, Python, Go, Rust, bash, zsh o PowerShell, aunque el pedido solo diga agregar un flag, «que pregunte si falta un dato», «hacelo interactivo» o «que lo pueda usar un agente». Siempre carga vivid-visual-output, dueña de cómo se ve la salida (color, spinner, tablas): retocar solo eso no dispara esta skill. Tampoco en TUIs de pantalla completa, scripts sin entradas ni slash commands de agentes."
 license: MIT
 metadata:
-  version: "1.20.0"
+  version: "1.21.0"
   author: "Guido Modarelli"
   category: "developer-experience"
   tags: "cli, flags, interactive, prompts, wizard, tty, exit-codes, node, python, go, rust, shell"
@@ -21,7 +21,7 @@ Primer paso, antes de leer cualquier referencia: aplicar el gate de [`references
 
 ## Flujo
 
-**Usá siempre un único [encabezado fijo](../../tools/cli-audit/README.md#contrato-del-encabezado-fijo)** en toda interfaz de terminal, incluso si solo agregás un flag o una pregunta. Integralo desde el inicio de la corrida hasta el cierre. Las [sesiones del kit](references/native-prompts.md#módulos-listos) lo gestionan automáticamente. Para personalizarlo, consultá el [estilo del encabezado](../../tools/terminal-ui/README.md#estilo-del-encabezado).
+**Usá un único [encabezado fijo](../../tools/cli-audit/README.md#contrato-del-encabezado-fijo)** cuando el comando pregunta, abre un menú o muestra su ayuda. Si todo llega por flags o solo imprime un informe, alcanza con un renglón de presentación. Las [sesiones del kit](references/native-prompts.md#módulos-listos) lo gestionan automáticamente. Para personalizarlo, consultá el [estilo del encabezado](../../tools/terminal-ui/README.md#estilo-del-encabezado).
 
 Para crear o modificar controles de terminal, seguí la [regla de composición](scripts/prompts/AGENTS.md) y usá la [API declarativa de la biblioteca](../../tools/terminal-ui/README.md). Usá los controles del kit también en las ayudas, los menús numerados y los ejemplos. La sesión mantiene el foco y los datos. La vista declara propiedades, incluidos tema y márgenes por instancia.
 
@@ -149,7 +149,7 @@ run(valores)            → actúa
 
 ## Contrato de salida
 
-- **Encabezado fijo obligatorio.** Aplicá el [contrato compartido](../../tools/cli-audit/README.md#contrato-del-encabezado-fijo) también a `--help` y a los comandos breves. Reutilizá el encabezado al pasar del menú al subcomando. En otras terminales conservá la degradación prevista para cada stream.
+- **Encabezado según la corrida.** El [contrato compartido](../../tools/cli-audit/README.md#contrato-del-encabezado-fijo) lo fija en las preguntas y en `--help`, y pide un renglón en los comandos breves. Reutilizá el encabezado al pasar del menú al subcomando. En otras terminales conservá la degradación prevista para cada stream.
 - **stdout lleva datos. stderr, todo lo demás:** prompts, progreso, avisos y errores. Varias librerías dibujan en stdout por default, y ahí `tool | jq` se rompe. Cada referencia dice si hay que cambiarlo y cómo.
 - **Códigos de salida**, documentados en la ayuda: `0` bien, `1` falló, `2` uso incorrecto (también datos faltantes sin terminal), `130` cancelado. Una falla propia del dominio puede tener su código si un script necesita distinguirla.
 - **Cancelar.** Ctrl+C sale con 130, deja el cursor visible y dice que no se cambió nada. Cada librería avisa distinto, y un aviso sin chequear sigue el wizard con basura: revisar cada prompt. Desde el segundo Ctrl+C, ignorarlo: si no, corta el aviso o muestra un traceback mientras se cierra. Un wrapper de shell que delega en otro programa no se corta con el primero: lo deja manejar al hijo y solo espera su exit code. `SIGTERM`, que es como corta un agente, hace la misma limpieza y sale con 143. En Windows, Ctrl+Break llega como `SIGBREAK` y se trata como Ctrl+C.

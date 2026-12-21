@@ -88,7 +88,7 @@ def parse_options(argv):
     try:
         values = parse_arguments(argv, OPTIONS)
         if values.get("help"):
-            print_page(USAGE, name=TOOL_NAME, version=TOOL_VERSION, description=TOOL_DESCRIPTION, theme=THEME)
+            print_page(USAGE, name=TOOL_NAME, version=TOOL_VERSION, description=TOOL_DESCRIPTION, theme=THEME, fixed_header=True)
             sys.exit(0)
         if values.get("manual") and values.get("auto"):
             raise ArgumentError("Elegí --auto o --manual.")

@@ -108,7 +108,7 @@ def parse_options(argv):
     try:
         values = parse_arguments(argv, OPTIONS)
         if values.get("help"):
-            print_page(USAGE, name="gallery", version=values["version"], description="Elegí el efecto del encabezado.")
+            print_page(USAGE, name="gallery", version=values["version"], description="Elegí el efecto del encabezado.", fixed_header=True)
             sys.stdout.flush()
             sys.exit(0)
         name = option_value(values, "name")

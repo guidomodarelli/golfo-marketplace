@@ -367,6 +367,10 @@ export function AppTitle(name, version, props = {}) {
   return Inline([Text(name, { tone: 'strong' }), Text('v' + version, { tone: 'muted' })], { gap: 1, ...props });
 }
 
+/** Presentación de una salida breve en un solo renglón: nombre, versión y qué hace. */
+export const BriefTitle = (name, version, description, props) =>
+  Detail([version ? AppTitle(name, version) : Text(name, { tone: 'strong' }), description ? Text(description, { tone: 'muted' }) : null], props);
+
 export function CountLabel(count, singular, plural, props) {
   return Counter(count + ' ' + (count === 1 ? singular : plural), undefined, props);
 }

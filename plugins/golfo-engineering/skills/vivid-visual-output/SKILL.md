@@ -1,9 +1,9 @@
 ---
 name: vivid-visual-output
-description: "Usar siempre (con `~/.work`, solo a pedido) al escribir o cambiar código cuya salida mira una persona, aunque el pedido solo hable de la lógica: pantallas, páginas y reportes HTML, rediseños de UI, componentes de React, Vue u otro framework (una tarjeta, una tabla, un formulario), scripts y CLI con salida en terminal, instaladores, wizards, menús, reportes y tareas largas. En terminal exige encabezado fijo y usa controles declarativos, incluido el selector de tiempo. En todo componente o pantalla, cargarla junto con ui-ux-flow-patterns: esa decide qué muestra cada estado; esta, cómo se ve. Cubre degradación de color (NO_COLOR, CI, pipes), ancho, spinner, cursor, design tokens, temas, mobile, contraste AA y prefers-reduced-motion. Solo aplica cuando la tarea escribe código: no para responder preguntas ni explicar, y no en backend, migraciones, librerías o tests, ni al sumar una salida que consume otro programa (JSON para jq, datos por pipe, logs estructurados), aunque sea en un CLI."
+description: "Usar siempre (con `~/.work`, solo a pedido) al escribir o cambiar código cuya salida mira una persona, aunque el pedido solo hable de la lógica: pantallas, páginas y reportes HTML, rediseños de UI, componentes de React, Vue u otro framework (una tarjeta, una tabla, un formulario), scripts y CLI con salida en terminal, instaladores, wizards, menús, reportes y tareas largas. En terminal pide encabezado fijo en sesiones y usa controles declarativos, incluido el selector de tiempo. En todo componente o pantalla, cargarla junto con ui-ux-flow-patterns: esa decide qué muestra cada estado; esta, cómo se ve. Cubre degradación de color (NO_COLOR, CI, pipes), ancho, spinner, cursor, design tokens, temas, mobile, contraste AA y prefers-reduced-motion. Solo aplica cuando la tarea escribe código: no para responder preguntas ni explicar, y no en backend, migraciones, librerías o tests, ni al sumar una salida que consume otro programa (JSON para jq, datos por pipe, logs estructurados), aunque sea en un CLI."
 license: MIT
 metadata:
-  version: "1.19.0"
+  version: "1.20.0"
   author: "Guido Modarelli"
   category: "developer-experience"
   tags: "terminal, cli, ansi, color, spinner, table, ui, design-tokens, dark-mode, reduced-motion"
@@ -23,7 +23,7 @@ Primer paso, antes de leer cualquier referencia: aplicar el gate de [`references
 
 ## Flujo
 
-**Toda salida de terminal para personas lleva un único [encabezado fijo](../../tools/cli-audit/README.md#contrato-del-encabezado-fijo)** desde el inicio hasta la salida, incluso en comandos breves, ayuda, informes y cambios puntuales. Si ya lo gestiona `interactive-cli-design`, reutilizalo. Para una ayuda o un informe inmediato en Node o Python, usá `printPage` o `print_page` de [la sesión del lanzador](references/launcher.md#1-los-scripts). La página se ocupa de fijarlo y liberarlo sin abrir el teclado. Para personalizarlo, consultá el [estilo del encabezado](../../tools/terminal-ui/README.md#estilo-del-encabezado).
+**Toda salida de terminal para personas dice qué herramienta es.** Las sesiones con preguntas, los menús, las tareas con pasos y la ayuda llevan un único [encabezado fijo](../../tools/cli-audit/README.md#contrato-del-encabezado-fijo) hasta la salida. Un informe o un comando breve lleva un solo renglón con nombre, versión y descripción, sin tomar la pantalla. Si ya lo gestiona `interactive-cli-design`, reutilizalo. En Node o Python, `printPage` y `print_page` de [la sesión del lanzador](references/launcher.md#1-los-scripts) escriben ese renglón, y con `fixedHeader: true` o `fixed_header=True` fijan el encabezado de una ayuda sin abrir el teclado. Para personalizarlo, consultá el [estilo del encabezado](../../tools/terminal-ui/README.md#estilo-del-encabezado).
 
 Para crear o modificar controles de terminal, seguí la [regla de composición](scripts/launcher/AGENTS.md) y usá la [API declarativa de la biblioteca](../../tools/terminal-ui/README.md). En Node y Python aplicala también al encabezado, la galería, las ayudas, el progreso y los informes. Pasá tema y márgenes por instancia. La sesión conserva el teclado y el reloj.
 

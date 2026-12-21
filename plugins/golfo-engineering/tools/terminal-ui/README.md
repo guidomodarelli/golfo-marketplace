@@ -13,7 +13,7 @@ Los módulos están junto a los prompts de `interactive-cli-design` y en `script
 | [Tiempo](#selector-de-tiempo) | Sumá `terminal-time.mjs` y `time-units.json` | Sumá `terminal_time.py` y `time-units.json` |
 | Tablas, carteles y resúmenes | Sumá `terminal-reports.mjs` e inyectá `kit.mjs` | Sumá `terminal_reports.py` e inyectá `kit.py` |
 
-En una herramienta usá la carpeta completa de prompts o el instalador del lanzador. Ambos incluyen el [encabezado fijo obligatorio](../cli-audit/README.md#contrato-del-encabezado-fijo), los módulos de teclado y los archivos JSON. Los ejemplos de componentes aislados de esta página muestran solo el árbol o su serialización.
+En una herramienta usá la carpeta completa de prompts o el instalador del lanzador. Ambos incluyen el [encabezado de la herramienta](../cli-audit/README.md#contrato-del-encabezado-fijo), los módulos de teclado y los archivos JSON. Los ejemplos de componentes aislados de esta página muestran solo el árbol o su serialización.
 
 El kit de informes vive en `scripts/terminal/` de `vivid-visual-output`. Conservá `width-data.json` junto al kit. El instalador del lanzador incluye los componentes. Los ejemplos siguientes se ejecutan desde la carpeta de los módulos. Dentro del paquete de prompts de Python, anteponé `cli_prompts.` a los imports. Su `Shortcut` de teclado registra acciones. Para dibujar un atajo importá `Shortcut` de `cli_prompts.terminal_ui`.
 

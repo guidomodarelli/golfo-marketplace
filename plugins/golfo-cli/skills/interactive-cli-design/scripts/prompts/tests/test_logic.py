@@ -136,6 +136,27 @@ class WindowTest(unittest.TestCase):
 
 class KeysTest(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "Configuración de TTY POSIX")
+    def test_keyboard_reads_interrupt_as_a_key_when_the_signal_is_ignored(self):
+        import queue
+        import signal
+        import termios
+        from cli_prompts.keyboard import Keyboard
+        master, slave = os.openpty()
+        self.addCleanup(os.close, master)
+        previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+        self.addCleanup(signal.signal, signal.SIGINT, previous)
+        received = queue.Queue()
+        with os.fdopen(slave, "r") as stream:
+            keyboard = Keyboard(received.put, input_stream=stream)
+            keyboard.start()
+            try:
+                self.assertFalse(termios.tcgetattr(slave)[3] & termios.ISIG)
+                os.write(master, b"\x03")
+                self.assertEqual(received.get(timeout=2).name, "interrupt")
+            finally:
+                keyboard.stop()
+
+    @unittest.skipIf(sys.platform == "win32", "Configuración de TTY POSIX")
     def test_keyboard_keeps_pending_frames_on_interrupt_and_restores_terminal(self):
         import termios
         from cli_prompts.keyboard import Keyboard

@@ -48,6 +48,18 @@
       ]
     },
     {
+      "name": "terminal-keyboard",
+      "files": [
+        "shared/tools/terminal-ui/terminal-keyboard.mjs",
+        "shared/tools/terminal-ui/terminal_keyboard.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/logic.test.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/test_logic.py",
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-parity.test.mjs"
+      ]
+    },
+    {
       "name": "terminal-page",
       "files": [
         "shared/tools/terminal-ui/terminal-page.mjs",

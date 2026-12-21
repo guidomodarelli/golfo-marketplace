@@ -1,34 +1,16 @@
 /**
- * Una sola sesión de teclado para toda la corrida: modo crudo una vez, un solo lector que arma teclas completas
- * aunque lleguen partidas entre lecturas, y un despachador que manda Ctrl+C al corte, los atajos globales (Ctrl+E, Ctrl+P y Ctrl+F) a su
- * acción y el resto a la pregunta abierta. Es el patrón de interactive-cli-design (plugin golfo-cli),
- * `references/native-prompts.md` → «Teclas globales: una sola sesión de teclado»; acá ya resuelto.
- *
- * Por qué no alternar modos: en Node sobre Windows (ConPTY), apagar el modo crudo, preguntar con `readline` y
- * volver a prenderlo deja a stdin sin entregar teclas. Las preguntas se dibujan con este mismo lector.
+ * Despachador del teclado del lanzador: manda Ctrl+C al corte, los atajos globales (Ctrl+E, Ctrl+P y Ctrl+F) a su
+ * acción y el resto a la pregunta abierta. La lectura vive en `terminal-keyboard.mjs`.
  */
+
+import { createSequenceReader, splitSequences } from './terminal-keyboard.mjs';
 
 export const INTERRUPT_KEY = '\x03';
 export const ENTER_KEYS = Object.freeze(['\r', '\n']);
-/** Cuánto se espera el resto de una secuencia antes de tomarla como un Esc solo. */
-export const ESCAPE_TIMEOUT_MS = 50;
-
-// Una tecla completa: F2 de la consola Linux, CSI (`ESC [ 12 ~`), SS3 (`ESC O Q`), Alt+tecla o un carácter.
-const COMPLETE_KEY = /^(?:\x1b\[\[[A-E]|\x1b\[[0-9;]*[A-Za-z~]|\x1bO[0-9;]*[A-Za-z]|\x1b[^[O]|[^\x1b])/u;
-
-/**
- * Separa las teclas completas del principio de `input`. Devuelve `{ keys, rest }`: `rest` es el principio de una
- * secuencia que todavía no llegó entera (o vacío).
- */
+/** Separa las teclas completas de `input`. `rest` es el principio de una que todavía no llegó entera. */
 export function splitKeys(input) {
-  const keys = [];
-  let rest = input;
-  let key;
-  while ((key = rest.match(COMPLETE_KEY)?.[0])) {
-    keys.push(key);
-    rest = rest.slice(key.length);
-  }
-  return { keys, rest };
+  const { sequences, rest } = splitSequences(input);
+  return { keys: sequences, rest };
 }
 
 /** true si la tecla es texto que se puede escribir (no una secuencia ni un control). */
@@ -38,13 +20,10 @@ export const isPrintableKey = (key) => key.length >= 1 && !key.startsWith('\x1b'
  * Crea la sesión de teclado. `onInterrupt` corre con Ctrl+C (en modo crudo no llega SIGINT). Los atajos se
  * registran con `addShortcuts(keys, action)` y la pregunta abierta con `setActivePrompt({ onKey })`.
  */
-export function createKeyboard({ input = process.stdin, onInterrupt, escapeTimeoutMs = ESCAPE_TIMEOUT_MS } = {}) {
+export function createKeyboard({ input, onInterrupt, escapeTimeoutMs } = {}) {
   const shortcuts = new Map();
   let activePrompt = null;
   let interceptKey;
-  let pendingInput = '';
-  let escapeTimer = null;
-  let listening = false;
 
   function dispatchKey(key) {
     if (key === INTERRUPT_KEY) {
@@ -60,25 +39,12 @@ export function createKeyboard({ input = process.stdin, onInterrupt, escapeTimeo
     activePrompt?.onKey(key);
   }
 
-  function flushPendingInput() {
-    const rest = pendingInput;
-    pendingInput = '';
-    if (rest) dispatchKey(rest); // Esc solo, o una secuencia que nunca se completó
-  }
-
-  /** Entrega un bloque leído de la terminal. Público para los tests y para quien ya lee stdin por su cuenta. */
-  function feed(chunk) {
-    clearTimeout(escapeTimer);
-    const { keys, rest } = splitKeys(pendingInput + String(chunk));
-    pendingInput = rest;
-    for (const key of keys) dispatchKey(key);
-    if (pendingInput) escapeTimer = setTimeout(flushPendingInput, escapeTimeoutMs);
-  }
-
+  const reader = createSequenceReader({ input, onSequence: dispatchKey, escapeTimeoutMs });
   return {
-    feed,
+    /** Entrega un bloque ya leído. Para las pruebas y para quien lee stdin por su cuenta. */
+    feed: reader.feed,
     get listening() {
-      return listening;
+      return reader.active;
     },
     addShortcuts(keys, action) {
       for (const key of keys) shortcuts.set(key, action);
@@ -88,24 +54,8 @@ export function createKeyboard({ input = process.stdin, onInterrupt, escapeTimeo
       activePrompt = prompt;
     },
     /** Modo crudo una sola vez. Sin TTY no hace nada y devuelve false. */
-    start() {
-      if (listening) return true;
-      if (!input.isTTY) return false;
-      input.setRawMode(true);
-      input.setEncoding('utf8');
-      input.on('data', feed);
-      input.resume();
-      listening = true;
-      return true;
-    },
+    start: reader.start,
     /** Sale del modo crudo: al terminar o en el corte. */
-    stop() {
-      clearTimeout(escapeTimer);
-      if (!listening) return;
-      listening = false;
-      input.off('data', feed);
-      input.setRawMode(false);
-      input.pause();
-    },
+    stop: reader.stop,
   };
 }

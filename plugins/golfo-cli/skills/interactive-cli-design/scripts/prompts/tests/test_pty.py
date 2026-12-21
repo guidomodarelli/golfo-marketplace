@@ -76,7 +76,7 @@ class PtyScenarios:
                     self.assertIn("--tag <etiqueta>\n  Etiqueta de las imágenes.", process.visible.replace("\r", ""))
                     self.assertTrue(all(len(line.rstrip()) <= columns for line in process.visible.splitlines()))
 
-    def test_token_file_diagnostics_remain_visible_after_restoring_the_terminal(self):
+    def test_token_file_diagnostics_remain_visible_without_questions(self):
         with tempfile.TemporaryDirectory() as directory:
             token_file = Path(directory) / "token"
             flags = ["--environment", "staging", "--services", "api", "--tag", "beta",
@@ -89,13 +89,11 @@ class PtyScenarios:
                                          cwd=PROMPTS_DIRECTORY, rows=32, columns=100)
                     self.addCleanup(process.close)
                     self.assertEqual(process.wait(), 2)
-                    # ConPTY puede consumir la secuencia de salida de la pantalla alternativa.
-                    _, restored, transcript = process.raw.rpartition("\x1b[?1049l")
+                    # Con todo resuelto por flags no pregunta: un renglón de presentación, sin tomar la pantalla.
                     if sys.platform != "win32":
-                        self.assertIn("\x1b[?1049h", process.raw)
-                        self.assertTrue(restored)
-                    self.assertIn(diagnostic, transcript)
-                    self.assertIn("--help", transcript)
+                        self.assertNotIn("\x1b[?1049h", process.raw)
+                    self.assertIn(diagnostic, process.visible)
+                    self.assertIn("--help", process.visible)
                     self.assertEqual(process.visible.count(diagnostic), 1)
                     self.assertNotIn("r9V", process.raw)
                     self.assertNotIn("Subir imágenes", process.visible)
@@ -505,10 +503,18 @@ class TimeScenarios(unittest.TestCase):
                 self.assertIn("horas de 0 a 23", run("--start", "24:00", status=2).stderr)
 
     @unittest.skipIf(PTY_UNAVAILABLE_REASON, PTY_UNAVAILABLE_REASON or "")
-    def test_brief_time_output_pins_the_header_and_keeps_machine_output_plain(self):
+    def test_help_pins_the_header_and_a_report_uses_one_line(self):
         flags = ["--start", "2:15", "--pause", "15:30"]
         for command in TIME_DEMOS:
-            for arguments, content in [(["--help"], "--start <h:m>"), ([*flags, "--no-input"], "Inicio 2:15")]:
+            with self.subTest(command=command, output="informe"):
+                process = self.start(command, *flags, "--no-input")
+                self.assertEqual(process.wait(), 0)
+                self.assertIn("tiempo v1.0.0 · ", process.visible)
+                self.assertIn("Inicio 2:15", process.visible)
+                self.assertNotIn("Ctrl+E", process.visible)
+                if sys.platform != "win32":
+                    self.assertNotIn("\x1b[?1049h", process.raw)
+            for arguments, content in [(["--help"], "--start <h:m>")]:
                 with self.subTest(command=command, arguments=arguments):
                     process = self.start(command, *arguments)
                     self.assertEqual(process.wait(), 0)

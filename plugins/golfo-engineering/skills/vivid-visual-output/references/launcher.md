@@ -1,6 +1,6 @@
 # Lanzador: efectos, galería y encabezado fijo
 
-Usá este encabezado en cada corrida de terminal para personas. El [contrato compartido](../../../tools/cli-audit/README.md#contrato-del-encabezado-fijo) define los controles y la degradación por stream. Para las preguntas de `interactive-cli-design`, conservá el encabezado integrado en la sesión de prompts.
+Usá este encabezado en sesiones, tareas con pasos y ayudas. Los informes y comandos breves llevan un renglón. El [contrato compartido](../../../tools/cli-audit/README.md#contrato-del-encabezado-fijo) define los controles y la degradación por stream. Para las preguntas de `interactive-cli-design`, conservá el encabezado integrado en la sesión de prompts.
 
 ## Índice
 
@@ -25,7 +25,7 @@ Usá este encabezado en cada corrida de terminal para personas. El [contrato com
 | `header-palette.mjs` | Editor y degradados de `palettes.json` y `omarchy.json` |
 | `screensaver.mjs` | Adaptador opcional de [ttfx](https://github.com/omacom/ttfx). Descubre el catálogo local y devuelve cuadros, sin entregar el control de la terminal al proceso hijo |
 | `gallery.mjs` | La galería interactiva para elegir el efecto del proyecto. `gallery-views.mjs` contiene el menú, el reproductor y el resumen |
-| `terminal-ui.mjs`, `terminal-text.mjs`, `terminal-controls.mjs`, `terminal-time.mjs`, `time-units.json`, `terminal-page.mjs`, `terminal-env.mjs`, `header-controls.json` y `terminal-reports.mjs` | [Biblioteca declarativa](../../../tools/terminal-ui/README.md). Los módulos de Python usan guion bajo y extensión `.py` |
+| `terminal-ui.mjs`, `terminal-text.mjs`, `terminal-controls.mjs`, `terminal-time.mjs`, `time-units.json`, `terminal-page.mjs`, `terminal-env.mjs`, `terminal-keyboard.mjs`, `header-controls.json` y `terminal-reports.mjs` | [Biblioteca declarativa](../../../tools/terminal-ui/README.md). Los módulos de Python usan guion bajo y extensión `.py` |
 | `launcher-ui.mjs` | Tema, leyenda, avisos y composición del encabezado |
 | `live-session.mjs` | `createLiveSession` o `LiveSession` comparten lector, preguntas y pasos. `printPage` o `print_page` sirve para una ayuda o un informe breve |
 | `keyboard.mjs` | Una sola sesión de teclado: modo crudo una vez, teclas completas aunque lleguen partidas, Ctrl+C al corte y atajos globales |
@@ -62,7 +62,7 @@ La galería requiere entrada y salida interactivas con color. Sin TTY, con `NO_C
 
 ## 3. Tamaño y ancho
 
-- **También en las salidas inmediatas**, `printPage` y `print_page` usan el encabezado fijo adaptable y lo liberan sin esperar a que se complete un cuadro de animación.
+- **En las salidas inmediatas**, `printPage` y `print_page` escriben un renglón de presentación y el contenido. En una ayuda, `fixedHeader: true` o `fixed_header=True` usan el encabezado fijo adaptable y lo liberan sin esperar a que se complete un cuadro de animación.
 - **El encabezado fijo mide la ventana al abrir y al redimensionar.** En la fuente original, con espacio y glifos disponibles, usa el mosaico de seis puntos por celda de `display-font.json`. En los demás casos escala la máscara 5×7 hasta 180 columnas y un tercio del alto para el dibujo. Si falta espacio vuelve a la fuente compacta del lanzador. Si tampoco entra, usa el alias opcional `shortName` o `short_name` sin cambiar el comando ni su configuración. La misma máscara alimenta los efectos propios, la pausa y los de Omarchy. Probar nombres cortos y largos al achicar y agrandar con una pregunta activa.
 - **Si el margen de partículas no entra**, `fittingCanvas` lo saca antes de bajar de tamaño; si ni el tamaño 1 entra, devuelve `null` y va la línea de texto del lanzador.
 - **Mismo lienzo para todos los efectos** (`uniformSize: true`, también en la galería): el encabezado fijo usa `compact: true` para reservar el espacio que indica el contrato de la leyenda. Conserva el margen horizontal común y la galería conserva también el vertical, así el wordmark no se mueve al cambiar de efecto, ni de alto ni de costado, y los pasos de abajo no saltan.

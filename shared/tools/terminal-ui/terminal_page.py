@@ -1,18 +1,19 @@
-"""Presenta una salida inmediata con el mismo encabezado fijo que una sesión de preguntas."""
+"""Salida inmediata para personas: un renglón de presentación o, en una ayuda, el encabezado fijo."""
 
 import os
 import sys
 
 if __package__:
     from .terminal_env import is_agent_session
-    from .terminal_ui import AppTitle, Paragraph, Stack, TerminalUI
+    from .terminal_ui import AppTitle, BriefTitle, Paragraph, Stack, TerminalUI
 else:
     from terminal_env import is_agent_session
-    from terminal_ui import AppTitle, Paragraph, Stack, TerminalUI
+    from terminal_ui import AppTitle, BriefTitle, Paragraph, Stack, TerminalUI
 
 
-def print_page(component, *, name, version, description, stream=None, ui=None, agent=None, **options):
-    """Muestra ayuda o un informe corto y deja una copia quieta en el historial."""
+def print_page(component, *, name, version, description, stream=None, ui=None, agent=None, fixed_header=False, **options):
+    """Imprime un informe o una ayuda. Un informe lleva nombre, versión y descripción en un renglón, sin tomar la pantalla.
+    Con `fixed_header`, el encabezado de una sesión, y deja una copia quieta en el historial."""
     stream = stream or sys.stdout
     ui = ui or TerminalUI()
     agent = is_agent_session(name) if agent is None else agent
@@ -20,6 +21,9 @@ def print_page(component, *, name, version, description, stream=None, ui=None, a
         width = min(80, os.get_terminal_size(stream.fileno()).columns or 80)
     except (OSError, ValueError, AttributeError):
         width = 80
+    if not fixed_header and not agent:
+        stream.write(ui.text(Stack(BriefTitle(name, version, description), component, gap=1), width) + "\n")
+        return
     header = None
     if not agent and stream.isatty():
         if __package__:

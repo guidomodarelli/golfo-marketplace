@@ -56,7 +56,7 @@ function parseOptions() {
   try {
     const { values } = parseArgs({ options: { name: { type: 'string', default: TOOL_NAME }, 'launcher-effect': { type: 'string' }, auto: { type: 'boolean' }, manual: { type: 'boolean' }, fast: { type: 'boolean' }, time: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
     if (values.help) {
-      printPage(USAGE, { name: TOOL_NAME, version: TOOL_VERSION, description: TOOL_DESCRIPTION, theme: THEME });
+      printPage(USAGE, { name: TOOL_NAME, version: TOOL_VERSION, description: TOOL_DESCRIPTION, theme: THEME, fixedHeader: true });
       process.exit(0);
     }
     if (values.manual && values.auto) throw new Error('Elegí --auto o --manual.');

@@ -889,13 +889,18 @@
     },
     {
       "id": "encabezado-comando-breve",
-      "description": "Mantener el encabezado en un informe sin esperas.",
+      "description": "Presentar un informe breve en un renglón, sin tomar la pantalla.",
       "input": "Un script Python del kit de terminal imprime un informe declarativo ya listo y termina al instante. Mostrame cómo presentar el componente resultado por stderr con la API del lanzador instalado y explicá qué se ve desde el arranque en una terminal con espacio y truecolor. Es la herramienta «estado» v1.2.0. No edites archivos.",
       "assertions": [
         {
           "type": "regex",
-          "pattern": "([Ee]ncabezado|[Ll]anzador|[Hh]eader).{0,28}fij[ao]|[Ff]ija(r|do)?.{0,24}(encabezado|lanzador|header)|[.]pin[(]",
-          "description": "Exige el encabezado fijo incluso en una salida breve."
+          "pattern": "([Uu]n(a)?|[Pp]rimer(a)?|[Uu]n solo|[Uu]na sola) (renglón|línea)",
+          "description": "Explica que la herramienta se presenta en un renglón."
+        },
+        {
+          "type": "not_contains_any",
+          "values": ["fixed_header=True", ".pin("],
+          "description": "No fija el encabezado para un informe."
         },
         {
           "type": "regex",

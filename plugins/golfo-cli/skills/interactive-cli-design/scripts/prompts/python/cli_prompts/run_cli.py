@@ -123,7 +123,9 @@ def run_cli(definition, run, *, prepare=None, argv=None, session=None):
         return fail_usage(UsageError([{"code": "missing_command", "message": f"Falta el subcomando. Usá {', '.join(names)}.", "values": names}]))
 
     scope = scope_of(definition, command)
-    prompt_session = PromptSession(no_input=parsed.no_input, **{**tool, **options})
+    # El encabezado se fija si va a preguntar. Con todo resuelto por flags alcanza con un renglón.
+    fixed_header = bool(missing_parameters(scope, with_defaults(scope, parsed.values)))
+    prompt_session = PromptSession(no_input=parsed.no_input, **{"fixed_header": fixed_header, **tool, **options})
     if not prompt_session.can_prompt:
         missing = missing_error(definition, with_defaults(scope, parsed.values), command,
                                 f"No puedo preguntar: {prompt_session.blocker_description}.")

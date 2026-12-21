@@ -140,7 +140,7 @@ def show_help(component, *, tool_name, version, description, short_name=None, ef
     enable_windows_virtual_terminal(stream)
     ui = prompt_ui(Painter(detect_color_depth(stream, tool_name)))
     print_page(component, name=tool_name, version=version, description=description,
-               short_name=short_name, effect=effect, font=font, palette=palette, stream=stream, ui=ui)
+               short_name=short_name, effect=effect, font=font, palette=palette, stream=stream, ui=ui, fixed_header=True)
 
 
 class PromptSession:
@@ -151,7 +151,7 @@ class PromptSession:
                  theme: Optional[Dict] = None, reserved_rows: int = 0,
                  on_interrupt: Optional[Callable[[], Optional[str]]] = None, messages: Optional[Dict] = None,
                  input_stream=None, output_stream=None, environment=None, intercept_key: Optional[Callable[[str], bool]] = None, surface=None,
-                 *, version=None, description=None, short_name=None, effect=None, font=None, palette=None):
+                 *, version=None, description=None, short_name=None, effect=None, font=None, palette=None, fixed_header=True):
         if not tool_name:
             raise TypeError("PromptSession: falta tool_name, que decide la variable <TOOL>_AGENT")
         self.input_stream = input_stream or sys.stdin
@@ -170,7 +170,7 @@ class PromptSession:
         self._header = None
         title = f"{tool_name} v{version}" if version else tool_name
         self._fallback = Paragraph(f"{title} · {description}" if description else title, tone="strong")
-        if self.mode == "rich" and self._owns_header:
+        if self.mode == "rich" and self._owns_header and fixed_header:
             from .pinned_header import create_pinned_header, launcher_config_file
 
             config_file = launcher_config_file(tool_name, environment.get("VIVID_LAUNCHER_CONFIG_DIR"), env=environment)

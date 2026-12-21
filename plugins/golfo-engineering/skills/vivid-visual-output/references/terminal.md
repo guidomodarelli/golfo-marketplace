@@ -85,8 +85,8 @@ api-gateway     3.14.2   ✓ hecho
 ╰────────────────────────────╯
 ```
 
-- **Encabezado fijo en cada corrida para personas.** Aplicá el [contrato del encabezado fijo](../../../tools/cli-audit/README.md#contrato-del-encabezado-fijo) también en una ayuda, una sola pregunta o una operación inmediata. Montalo antes del primer paso y liberalo en `finally`. Reutilizá la misma sesión para la navegación, los selectores y el progreso.
-- [Integración y modos de presentación](launcher.md). En informes y ayudas inmediatos, `printPage` y `print_page` fijan el mismo encabezado adaptable, imprimen el contenido y devuelven una copia al historial al salir. Para una sesión usá `createLauncher` o `create_launcher`. Con el kit de prompts la sesión ya lo gestiona. El selector de [horas, minutos y segundos](../../../tools/terminal-ui/README.md#selector-de-tiempo) usa el mismo teclado.
+- **Encabezado fijo en sesiones, tareas con pasos y ayudas.** Aplicá el [contrato del encabezado fijo](../../../tools/cli-audit/README.md#contrato-del-encabezado-fijo) también en una sola pregunta. Un informe o una operación inmediata lleva un renglón. Montalo antes del primer paso y liberalo en `finally`. Reutilizá la misma sesión para la navegación, los selectores y el progreso.
+- [Integración y modos de presentación](launcher.md). En un informe, `printPage` y `print_page` escriben un renglón de presentación y el contenido. En una ayuda, con `fixedHeader: true` o `fixed_header=True`, fijan el encabezado adaptable y devuelven una copia al historial al salir. Para una sesión usá `createLauncher` o `create_launcher`. Con el kit de prompts la sesión ya lo gestiona. El selector de [horas, minutos y segundos](../../../tools/terminal-ui/README.md#selector-de-tiempo) usa el mismo teclado.
 - **Presentación estática cuando no se pueda fijar.** Con color, el nombre puede ocupar dos filas de bloques con degradé, seguido por la versión y la descripción. Si no entra, usá el nombre en una línea. En texto plano conservá nombre, versión y descripción. Respetá las excepciones para datos y agentes del contrato.
 - Los adaptadores preexistentes de brillo de arranque (`withLauncherShimmer`, `Wait-WithLauncherShimmer`, `run_with_launcher_shimmer` y `launcher_shimmer`) se reservan para código que ya los use. Nunca superpongas dos animaciones ni agregues una espera decorativa. En bash y PowerShell integrá el [encabezado fijo](launcher.md#7-otros-lenguajes) con el lector del programa.
 - El producto de la herramienta (tabla, lista, JSON) va a stdout. Lanzador, pasos, spinner, resumen y errores van a stderr.
@@ -141,7 +141,7 @@ Patrones medidos en una CLI real y verificados en una pseudoconsola. Cada uno ti
 |---|---|---|
 | **Aire** | Un renglón en blanco antes del lanzador, de cada sección, del plan, del resumen, del error y del bloque de comando; nunca dos seguidos | Sin renglones extra |
 | **Aire tras la última respuesta** | Un renglón en blanco entre la última respuesta (la confirmación `¿Creo el recurso? [S/n]`, ya resumida) y el primer paso: sin él, el primer spinner queda pegado a la pregunta y parece parte de ella | Sin renglones extra |
-| **Lanzador** | [Encabezado fijo](launcher.md) durante toda la corrida, con versión, descripción y los atajos del lanzador | `nombre v2.3.0` y la descripción en texto plano (nada bajo un agente) |
+| **Lanzador** | [Encabezado fijo](launcher.md) en sesiones, tareas y ayudas, con versión, descripción y los atajos del lanzador. Un renglón en informes | `nombre v2.3.0` y la descripción en texto plano (nada bajo un agente) |
 | **Sección** | `── Título ──────` con regla atenuada de 44 columnas como máximo y el título en el acento | Solo el título |
 | **Datos de un plan** | Etiqueta atenuada con `:` y valor en el primer plano; el comando, con el color de comando | `Etiqueta: valor` |
 | **Paso** | Un renglón por paso: spinner, `[1/3]` atenuado, título, barra de progreso `━━━───` (16 celdas, solo con total conocido) y `7s / 120s`; al terminar, ese renglón se reemplaza por `✔ [1/3] título 1.2s`, o por `✖ [1/3] título` si falló. Un resultado esperado (código «no encontrado») cuenta como hecho | Título, `  + hecho · 2s` y latido cada 20 s; el agente solo ve el título |
@@ -1497,7 +1497,7 @@ Cada perfil (truecolor, 256, 16, `NO_COLOR=1`, agente) es un entorno explícito 
 | Recuadro con una URL más ancha que la terminal | La URL va entera y sola en su renglón |
 | `tool > archivo` con stderr en una terminal de 40 columnas | La interfaz se dibuja a 40 |
 | `NO_COLOR=1` con opciones con emoji | Solo la palabra |
-| Encabezado fijo en una pregunta y una ayuda | La PTY conserva el contenido en el historial y el cursor al salir. En la pregunta pasa el perfil `launcher`. |
+| Encabezado fijo en una pregunta y una ayuda, un renglón en un informe | El informe no usa la pantalla alternativa. La PTY conserva el contenido en el historial y el cursor al salir. En la pregunta pasa el perfil `launcher`. |
 | Adaptador estático a 80, a 40 y sin color, y con un nombre con `ñ` | A 80, wordmark de 2 filas y la línea de meta; a 40 o con `ñ`, el nombre en una línea; sin color, `nombre vX.Y.Z` y la descripción sin escapes |
 | Brillo en una terminal de 3 filas (menos que el lanzador) | Ningún cuadro: el wordmark queda como se escribió y la línea de meta sigue ahí |
 | Brillo a 40 columnas con una URL de 60 caracteres en la descripción | Ningún cuadro: la línea de meta ocupa dos renglones en pantalla y el redibujo no la pisa |
