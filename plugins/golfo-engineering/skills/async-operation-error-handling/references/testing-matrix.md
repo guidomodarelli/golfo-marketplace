@@ -9,7 +9,8 @@ Los tests deben demostrar comportamiento observable por boundary. Adaptar nombre
 | 4xx con texto timeout | classifier | prevalece rechazo/autorización sobre heurística de mensaje |
 | Rate limit | API/client/UI | razón rate-limit, espera/retry según contrato, feedback accionable |
 | Timeout sin certeza | service/client | estado indeterminado o unresolved; no repetir mutación confirmada |
-| DTO middleend no utilizable / mismatch upstream observado | route/client/adapter | validar DTO middleend; mapear mismatch upstream sin revalidarlo, fallback controlado, no éxito inventado ni raw response |
+| DTO público no utilizable | API/BFF y cliente | el BFF impide que el DTO inválido llegue al cliente, aunque este también lo compruebe |
+| Inconsistencia del proveedor observada por el adapter | adapter | tratarla sin revalidar la respuesta, con un fallo controlado que preserve el progreso y evite exponer datos internos |
 | Todos chunks aceptados | orchestrator | runs completos y orden/identidad preservados |
 | Algunos chunks rechazados | orchestrator/API | accepted runs + contadores + razón; chunks aceptados no se repiten |
 | Preflight + partial | client/UI | combinación sin duplicados y feedback parcial |

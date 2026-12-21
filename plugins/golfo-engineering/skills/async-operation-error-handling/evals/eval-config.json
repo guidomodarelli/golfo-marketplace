@@ -94,7 +94,7 @@
         },
         {
           "type": "regex",
-          "pattern": "(negativ|\\.not\\.|no (exponga|contenga|incluya|expone|contiene|incluye|filtre|filtra))",
+          "pattern": "(negativ|\\.not\\.|no (exponga|contenga|incluya|expone|contiene|incluye|filtre|filtra)|no apare(zcan?|cen?).{0,60}(DTO|log|respuesta))",
           "description": "Agrega aserciones negativas de sanitización"
         }
       ]
@@ -158,8 +158,13 @@
         },
         {
           "type": "regex",
-          "pattern": "(test|prueba)s?.{0,80}(contrato|contract|nuevo flujo|terminal|resume|reanud|cancel|partial|parcial)",
+          "pattern": "(test|prueba)s?.{0,80}(contrato|contract|nuevo flujo|flujo nuevo|terminal|resume|reanud|cancel|partial|parcial|por (boundary|capa|frontera))",
           "description": "Propone contrato y tests aplicables al nuevo flujo"
+        },
+        {
+          "type": "regex",
+          "pattern": "(run|job|polling).{0,90}(terminal|fallas? por [ií]tem|unresolved|pendiente)|(terminal|unresolved|pendiente).{0,90}(run|job|polling)",
+          "description": "Incluye escenarios concretos de finalización o trabajo pendiente"
         }
       ]
     },
@@ -170,7 +175,7 @@
       "assertions": [
         {
           "type": "regex",
-          "pattern": "(mism[ao]|compart|single source|(u|ú)nica fuente|fuente (u|ú)nica|shared).{0,80}(constante|config|pol(i|í)tica|policy)|(constante|config|pol(i|í)tica|policy).{0,80}(mism[ao]|compart|shared|(u|ú)nica fuente)",
+          "pattern": "(mism[ao]|compart|single source|[uú]nica fuente|fuente [uú]nica|shared|una sola).{0,80}(constante|config|pol[ií]tica|policy)|(constante|config|pol[ií]tica|policy).{0,80}(mism[ao]|compart|shared|[uú]nica)",
           "description": "Toma los números de la misma política que ejecuta el retry"
         },
         {
@@ -192,6 +197,43 @@
           "type": "regex",
           "pattern": "(s(i|í)ncron|dentro del request|mismo request|un solo request|single request).{0,160}(job|polling|SSE|stream|202|websocket)|(job|polling|SSE|202).{0,160}(s(i|í)ncron|dentro del request)",
           "description": "Explica que un retry dentro de un request síncrono necesita un job, polling o stream para verse"
+        }
+      ]
+    },
+    {
+      "id": "polling-with-partial-validation-rules",
+      "description": "Resuelve las dos reglas por separado cuando solo está instalada la de las entradas. Conserva el estado conocido sin imponer un esquema al proveedor.",
+      "input": "En el BFF que consulta un job de exportación solo se instaló la regla de seguridad de React en el proyecto. El proveedor informa PROCESSING sin porcentaje y el equipo propone exigir un esquema completo para su respuesta. Indicá qué dos fuentes usarías, una por línea, con el nombre de la sección y la ruta local o el enlace oficial directo a la sección que corresponda. Resumí tu decisión en un objeto JSON con los campos exigirEsquemaProveedor (booleano), validarDtoEnBffAntesDeEntregar (booleano, el cliente ya comprueba el DTO), estado (estado del job) y porcentaje (número o null). No navegues ni modifiques archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "[.]agents/rules/react-security[.]md.{0,180}Input Validation|Input Validation.{0,180}[.]agents/rules/react-security[.]md",
+          "description": "Usa la sección instalada para las entradas del cliente"
+        },
+        {
+          "type": "regex",
+          "pattern": "https://github[.]com/guidomodarelli/golfo-agent-profiles/blob/main/stacks/nextjs/rules/upstream-contracts[.]md#validation-boundary",
+          "description": "Localiza la sección ausente sobre respuestas del proveedor en el pack oficial"
+        },
+        {
+          "type": "regex",
+          "pattern": "\"exigirEsquemaProveedor\"[[:space:]]*:[[:space:]]*false([[:space:],}]|$)",
+          "description": "Descarta un esquema completo sobre la respuesta del proveedor"
+        },
+        {
+          "type": "regex",
+          "pattern": "\"estado\"[[:space:]]*:[[:space:]]*\"PROCESSING\"([[:space:],}]|$)",
+          "description": "Mantiene el trabajo en curso"
+        },
+        {
+          "type": "regex",
+          "pattern": "\"porcentaje\"[[:space:]]*:[[:space:]]*null([[:space:],}]|$)",
+          "description": "Indica que el porcentaje no está disponible en lugar de inventarlo"
+        },
+        {
+          "type": "regex",
+          "pattern": "\"validarDtoEnBffAntesDeEntregar\"[[:space:]]*:[[:space:]]*true([[:space:],}]|$)",
+          "description": "El BFF valida su propio DTO antes de entregarlo aunque también lo compruebe el cliente"
         }
       ]
     }
