@@ -1,5 +1,6 @@
 """Ayuda y errores de uso armados desde la definición. Todo cambio va también en `node/definition-help.mjs`."""
 
+import json
 import re
 
 from .definition import NONE_VALUE, _as_list, listed, scope_of, write_value
@@ -76,6 +77,15 @@ def cli_help(definition, command=None):
                    Paragraph(f"Salida: {exits}.", margin={"top": 1}))
     intro = Stack(Paragraph(_sentence(scope.description), margin={"top": 1}) if command else None, commands, section("Opciones:"))
     return Help(usage, options, intro=intro, footer=footer, indent=2)
+
+
+def progress_report(done, resume_command):
+    """Lo que quedó hecho antes de un fallo o una cancelación y cómo seguir, o `None` si no hay nada que contar."""
+    if not done and not resume_command:
+        return None
+    shown = ", ".join(item if isinstance(item, str) else json.dumps(item, ensure_ascii=False, separators=(",", ":")) for item in done)
+    return Stack(Notice(shown, mark="Ya quedó hecho:", margin={"left": 2}) if done else None,
+                 Notice(resume_command, mark="Para seguir:", margin={"left": 2}) if resume_command else None)
 
 
 def usage_report(definition, error, command=None):

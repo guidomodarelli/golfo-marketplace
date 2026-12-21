@@ -64,6 +64,16 @@ export function cliHelp(definition, command = null) {
   return Help(usage, options, { intro: Stack([command ? Paragraph(sentence(scope.description), { margin: { top: 1 } }) : null, commands, section('Opciones:')]), footer, indent: 2 });
 }
 
+/** Lo que quedó hecho antes de un fallo o una cancelación y cómo seguir, o `null` si no hay nada que contar. */
+export function progressReport(done, resumeCommand) {
+  if (!done.length && !resumeCommand) return null;
+  const margin = { left: 2 };
+  return Stack([
+    done.length ? Notice(done.map(item => typeof item === 'string' ? item : JSON.stringify(item)).join(', '), { mark: 'Ya quedó hecho:', margin }) : null,
+    resumeCommand ? Notice(resumeCommand, { mark: 'Para seguir:', margin }) : null,
+  ]);
+}
+
 /** Todos los problemas de una corrida, con lo que hace falta para corregirlos en un intento. */
 export function usageReport(definition, error, command = null) {
   const missing = error.missing?.map(item => [item.flag, item.values?.join(' | ') ?? item.description]);

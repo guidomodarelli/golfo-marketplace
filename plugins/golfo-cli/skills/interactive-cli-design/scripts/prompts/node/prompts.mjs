@@ -59,6 +59,8 @@ export const DEFAULT_MESSAGES = Object.freeze({
   numbersInRange: (total) => `Usá números entre 1 y ${total}, separados por coma.`,
   numberPrompt: (total) => `Número [1-${total}]: `,
   numbersPrompt: 'Números separados por coma (vacío: ninguna): ',
+  numbersPromptKeep: 'Números separados por coma (vacío: como está; 0: ninguna): ',
+  currentMark: '(elegida)',
   otherPrompt: 'Valor',
   defaultMark: '(por defecto)',
   typedMismatch: (expected) => `No coincide: escribí «${expected}».`,
@@ -553,20 +555,23 @@ export function createPromptSession({
       icon: '📝', description: messages.otherDescription }] : [];
     const listed = [...choices, ...otherChoice];
     const labelOf = labelerFor(choices);
+    const current = multiple ? choices.map(choice => choice.value).filter(value => defaultValue.includes(value)) : [];
     const items = listed.map(choice => ({
       label: labelOf(choice), description: choice.description, before: Number(choice === commands[0]),
-      mark: !multiple && defaultValue !== undefined && choice.value === defaultValue ? messages.defaultMark : '',
+      mark: multiple ? (current.includes(choice.value) ? messages.currentMark : '')
+        : defaultValue !== undefined && choice.value === defaultValue ? messages.defaultMark : '',
     }));
     write(renderLine(Stack([Text(message), NumberedList(items, { indent: 2 })])) + '\n');
     const isNumber = (part) => /^[0-9]+$/.test(part) && Number(part) >= 1 && Number(part) <= listed.length;
     if (multiple) {
       for (;;) {
-        const parts = (await readLine(messages.numbersPrompt)).split(',').map((part) => part.trim()).filter(Boolean);
-        if (!parts.every(isNumber)) {
+        const parts = (await readLine(current.length ? messages.numbersPromptKeep : messages.numbersPrompt)).split(',').map((part) => part.trim()).filter(Boolean);
+        const clears = current.length > 0 && parts.length === 1 && parts[0] === '0';
+        if (!clears && !parts.every(isNumber)) {
           write(renderLine(Notice(messages.numbersInRange(listed.length), { tone: 'plain' })) + '\n');
           continue;
         }
-        const picked = new Set(parts.map((part) => listed[Number(part) - 1].value));
+        const picked = new Set(clears ? [] : parts.length ? parts.map((part) => listed[Number(part) - 1].value) : current);
         if (picked.size < minimum) {
           write(renderLine(Notice(messages.markAtLeast(minimum), { tone: 'plain' })) + '\n');
           continue;
@@ -827,11 +832,12 @@ export function createPromptSession({
       close();
       throw error;
     }
-    process.on('SIGINT', onSigint);
-    process.on('SIGTERM', onSigterm);
-    if (process.platform === 'win32') process.on('SIGBREAK', onSigint);
     process.on('exit', onExit);
     output.on?.('resize', redraw);
   }
+  // Sin preguntas también se cancela con aviso, 130 y 143.
+  process.on('SIGINT', onSigint);
+  process.on('SIGTERM', onSigterm);
+  if (process.platform === 'win32') process.on('SIGBREAK', onSigint);
   return session;
 }

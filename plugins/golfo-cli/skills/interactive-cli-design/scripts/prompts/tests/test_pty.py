@@ -443,6 +443,100 @@ class DefinedCliScenarios(unittest.TestCase):
                         self.assertIn("--force", process.visible)
 
 
+VALIDATED_NODE = """
+import { choice, defineCli, runCli } from './node/index.mjs';
+const cli = defineCli({ name: 'prompts-demo', version: '1.0.0', description: 'Elige.', params: {
+  target: choice(['bloqueado', 'libre'], { description: 'Destino', required: true, validate: value => value === 'bloqueado' ? 'Ese destino no se puede usar.' : undefined }) } });
+process.exitCode = await runCli(cli, { run: ({ values }) => ({ text: 'usado=' + values.target }) });
+"""
+VALIDATED_PYTHON = """
+import sys
+sys.path.insert(0, 'python')
+from cli_prompts import choice, define_cli, run_cli
+cli = define_cli(name='prompts-demo', version='1.0.0', description='Elige.', params={
+    'target': choice(['bloqueado', 'libre'], description='Destino', required=True, validate=lambda value, values: 'Ese destino no se puede usar.' if value == 'bloqueado' else None)})
+sys.exit(run_cli(cli, lambda context: {'text': 'usado=' + context.values['target']}))
+"""
+
+
+@unittest.skipIf(PTY_UNAVAILABLE_REASON, PTY_UNAVAILABLE_REASON or "")
+class ValidatedSelectionScenarios(unittest.TestCase):
+    def test_a_rejected_selection_explains_why_and_asks_again(self):
+        for command in (["node", "--input-type=module", "-e", VALIDATED_NODE], [sys.executable, "-c", VALIDATED_PYTHON]):
+            with self.subTest(program=command[0]):
+                process = PtyProcess(command, env=environment(), cwd=PROMPTS_DIRECTORY, rows=30, columns=100)
+                self.addCleanup(process.close)
+                process.expect("Destino")
+                process.send("enter")
+                process.expect("Ese destino no se puede usar.")
+                process.send("down")
+                process.send("enter")
+                self.assertEqual(process.wait(), 0, process.visible[-1500:])
+                self.assertIn("usado=libre", process.visible)
+                self.assertNotIn("usado=bloqueado", process.visible)
+
+
+MARKED_NODE = """
+import { createPromptSession } from './node/index.mjs';
+const session = createPromptSession({ toolName: 'prompts-demo' });
+const values = await session.multiselect({ message: 'Servicios', choices: ['api', 'web', 'worker'].map(value => ({ value })), defaultValue: ['worker', 'api'] });
+session.close();
+console.log('elegidos=[' + values.join('|') + ']');
+"""
+MARKED_PYTHON = """
+import sys
+sys.path.insert(0, 'python')
+from cli_prompts import Choice, PromptSession
+with PromptSession('prompts-demo') as session:
+    values = session.multiselect('Servicios', [Choice('api'), Choice('web'), Choice('worker')], default=['worker', 'api'])
+print('elegidos=[' + '|'.join(values) + ']')
+"""
+FLAGLESS_NODE = """
+import { defineCli, runCli } from './node/index.mjs';
+const cli = defineCli({ name: 'servicio', version: '1.0.0', description: 'Maneja el servicio.', commands: { estado: { description: 'Muestra el estado.' } } });
+process.exitCode = await runCli(cli, { argv: ['estado', '--help'], run: () => ({ text: 'corrió' }) });
+"""
+FLAGLESS_PYTHON = """
+import sys
+sys.path.insert(0, 'python')
+from cli_prompts import define_cli, run_cli
+cli = define_cli(name='servicio', version='1.0.0', description='Maneja el servicio.', commands={'estado': {'description': 'Muestra el estado.'}})
+sys.exit(run_cli(cli, lambda context: {'text': 'corrió'}, argv=['estado', '--help']))
+"""
+
+
+@unittest.skipIf(PTY_UNAVAILABLE_REASON, PTY_UNAVAILABLE_REASON or "")
+class InlineProgramScenarios(unittest.TestCase):
+    def start(self, command, **overrides):
+        process = PtyProcess(command, env=environment(**overrides), cwd=PROMPTS_DIRECTORY, rows=30, columns=100)
+        self.addCleanup(process.close)
+        return process
+
+    def test_the_numbered_multiselect_shows_and_keeps_the_current_selection(self):
+        for command in (["node", "--input-type=module", "-e", MARKED_NODE], [sys.executable, "-c", MARKED_PYTHON]):
+            for typed, result in (("", "[api|worker]"), ("0", "[]"), ("2", "[web]")):
+                with self.subTest(program=command[0], typed=typed):
+                    process = self.start(command, NO_COLOR="1")
+                    process.expect("vacío: como está; 0: ninguna")
+                    self.assertEqual(process.screen().count("(elegida)"), 2)
+                    process.type_text(typed)
+                    process.send("enter")
+                    self.assertEqual(process.wait(), 0, process.visible[-1500:])
+                    self.assertIn("elegidos=" + result, process.visible)
+
+    def test_a_command_without_flags_can_be_saved_and_shown(self):
+        for command in (["node", "--input-type=module", "-e", FLAGLESS_NODE], [sys.executable, "-c", FLAGLESS_PYTHON]):
+            with self.subTest(program=command[0]), tempfile.TemporaryDirectory() as directory:
+                process = self.start(command, VIVID_LAUNCHER_CONFIG_DIR=directory)
+                process.expect("Armá tu comando")
+                process.type_text("m")
+                process.expect("Guardar como script")
+                process.send("enter")
+                self.assertEqual(process.wait(), 0, process.visible[-1500:])
+                self.assertIn("servicio estado", process.visible)
+                self.assertNotIn("corrió", process.visible)
+
+
 TIME_DEMOS = (["node", "node/time-demo.mjs"], [sys.executable, "python/time_demo.py"])
 
 
