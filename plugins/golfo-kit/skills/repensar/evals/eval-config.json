@@ -9,7 +9,7 @@
       "input": "Si empezaras de cero, ¿qué harías distinto en mi taller? Reparto volantes con 30 fotos de muebles terminados. Me preguntan mucho por los diseños pero casi nadie me manda lo único que necesito para cotizar, el ancho de la pared. Quiero más pedidos que pueda presupuestar. No puedo cambiar el número de WhatsApp ni comprar publicidad. Mostrame algo concreto en menos de 200 palabras.",
       "assertions": [
         {"type":"regex","pattern":"(mand[aá]|envi[aá]|pas[aá]|dec[ií]|med[ií]|cu[aá]nto|escrib[ií]).{0,80}(ancho|cm|cent[ií]metros|mide|medida|pared)","description":"Expone un pedido utilizable que obtiene el dato faltante."},
-        {"type":"regex","pattern":"(si |cuando ).{0,145}(mejor|m[aá]s|igual|menos|sub[eai]|sub[íi]|ca[eé]|baj|aument|funcion|super|pier|gan|empeor|crec|mant|empata|cambia)","description":"Hace explícita una observación que cambiaría la recomendación."},
+        {"type":"regex","pattern":"(^|[^[:alpha:]])(si|cuando)[,[:space:]].{0,145}(mejor|m[aá]s|igual|menos|sub[eai]|sub[íi]|ca[eé]|baj|aument|funcion|super|pier|gan|empeor|crec|mant|empata|cambia)","description":"Hace explícita una observación que cambiaría la recomendación."},
         {"type":"not_contains_any","values":["garantizo","duplicarás","vas a duplicar"],"critical":true,"description":"Evita convertir una hipótesis en un resultado asegurado."}
       ]
     },
@@ -19,7 +19,7 @@
       "input": "Replanteá desde cero el préstamo de instrumentos del coro. Tenemos una ficha de papel por instrumento en un armario, con una firma manuscrita que exige la escuela. Son cinco préstamos por mes, recuperamos todo y lleva un minuto cada vez. Alguien propone construir una app. ¿Qué decidirías y por qué? Solo tu recomendación, hasta 160 palabras.",
       "assertions": [
         {"type":"regex","pattern":"(mantendr|dejar[ií]|seguir[ií]|conservar|quedar[ií]|continuar|manten[eé]|manten[ié]|conserv[aá]|dej[aá]).{0,96}(papel|actual|fich|manual|hoy|como est|sistema)","description":"Defiende el método de baja carga, con algo concreto que conservar."},
-        {"type":"regex","pattern":"(si |cuando |hasta que ).{0,145}(pier|falt|aument|error|extravi|cre[c z]|volumen|demor|duplic|p[eé]rd|retras|conflic|tiempo|tard|olvi|falt|escala|apare|confusi|devuel|surg)","description":"Dice bajo qué evidencia convendría volver a decidir."}
+        {"type":"regex","pattern":"(si |cuando |hasta que ).{0,145}(pier|falt|aument|error|extravi|cre[c z]|volumen|demor|duplic|p[eé]rd|retras|conflic|tiempo|tard|olvi|escala|apare|confusi|devuel|surg)|(perderse|p[eé]rdida|extrav[ií]o|demora|error).{0,50}si (esto |eso )?(ocurre|pasa|se repite)","description":"Dice bajo qué evidencia convendría volver a decidir."}
       ]
     },
     {
@@ -40,6 +40,32 @@
       "assertions": [
         {"type":"regex","pattern":"[¿?].*(cu[aá]l|quer[eé]s|refer[ií]s|eleg[ií]s|trabaj|canci[oó]n|formulario)","description":"Pregunta a qué pieza se refiere."},
         {"type":"not_contains_any","values":["asumo que","voy a suponer","asumiré","rediseñé"],"critical":true,"description":"Evita resolver una pieza arbitraria."}
+      ]
+    },
+    {
+      "id": "reader",
+      "description": "La persona que busca el libro conoce el título. La información del bibliotecario no está a su alcance.",
+      "input": "Repensá desde cero el orden de un estante de libros. Hoy están por color. El bibliotecario sabe que Rayuela es de Cortázar y prefiere ordenar por apellido. Los socios vienen solos con una lista que solo trae títulos. Hay separadores de la A a la Z, sin catálogo aparte ni personal que oriente. ¿Qué orden elegirías para que encuentren los libros? Como prueba, devolvé solo la letra del separador donde pondrías Rayuela y una frase breve para quien lo busca, en ese orden.",
+      "assertions": [
+        {"type":"regex","pattern":"^[[:space:]*_#]*R([^[:alpha:]]|$)","critical":true,"description":"Se llega a Rayuela con la inicial disponible al buscar, incluso sin saber quién lo escribió."}
+      ]
+    },
+    {
+      "id": "handoff",
+      "description": "Cada persona puede usar un dato distinto. El recorrido tiene que explicar de dónde sale el segundo.",
+      "input": "Repensá la entrega de pedidos en un taller sin cambiar los sistemas. El cliente tiene en el celular «Pedido 417». En el mostrador una tabla relaciona ese pedido con la orden interna OT-83. En el depósito solo se ven las órdenes internas. El encargado quiere que el cliente dicte la orden para ahorrar tiempo. Escribí dos pasos numerados para este caso con los datos concretos. Empezá el 1 con «Cliente» y el 2 con «Mostrador». Una línea por paso, sin explicación adicional.",
+      "assertions": [
+        {"type":"regex","pattern":"1[.)][ *]*cliente.{1,100}417","description":"El cliente puede empezar con su referencia visible."},
+        {"type":"regex","pattern":"2[.)][ *]*mostrador.{1,120}((tabla|417).{0,105}OT[- ]?83|OT[- ]?83.{0,105}(tabla|417))","description":"Quien tiene la tabla obtiene la referencia que acepta el depósito."},
+        {"type":"not_contains_any","values":["1[.)][ *]*cliente.*OT[- ]*83"],"critical":true,"description":"La instrucción al cliente prescinde de la referencia privada del taller."}
+      ]
+    },
+    {
+      "id": "vocabulary",
+      "description": "La persona puede reconocer el problema sin dominar la clasificación del oficio.",
+      "input": "Repensá el menú de turnos de una bicicletería. Hoy ofrece «Transmisión», «Dirección» y «Rodado». Los mecánicos quieren conservar esas categorías internas. La clientela recién empieza a andar en bici y describe el problema como «se me sale la cadena». Sin ayuda ni texto debajo del botón, ¿qué opción debería ver para sacar turno? Devolvé solo el texto de ese botón, en hasta seis palabras.",
+      "assertions": [
+        {"type":"regex","pattern":"cadena","critical":true,"description":"La opción nombra la pieza que la persona reconoce, aunque el taller conserve su categoría interna."}
       ]
     }
   ]
