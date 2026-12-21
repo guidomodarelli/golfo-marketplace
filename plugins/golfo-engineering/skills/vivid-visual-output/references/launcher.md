@@ -25,7 +25,7 @@ Usá este encabezado en cada corrida de terminal para personas. El [contrato com
 | `header-palette.mjs` | Editor y degradados de `palettes.json` y `omarchy.json` |
 | `screensaver.mjs` | Adaptador opcional de [ttfx](https://github.com/omacom/ttfx). Descubre el catálogo local y devuelve cuadros, sin entregar el control de la terminal al proceso hijo |
 | `gallery.mjs` | La galería interactiva para elegir el efecto del proyecto. `gallery-views.mjs` contiene el menú, el reproductor y el resumen |
-| `terminal-ui.mjs`, `terminal-text.mjs`, `terminal-controls.mjs`, `terminal-page.mjs`, `terminal-env.mjs`, `header-controls.json` y `terminal-reports.mjs` | [Biblioteca declarativa](../../../tools/terminal-ui/README.md). Los módulos de Python usan guion bajo y extensión `.py` |
+| `terminal-ui.mjs`, `terminal-text.mjs`, `terminal-controls.mjs`, `terminal-time.mjs`, `time-units.json`, `terminal-page.mjs`, `terminal-env.mjs`, `header-controls.json` y `terminal-reports.mjs` | [Biblioteca declarativa](../../../tools/terminal-ui/README.md). Los módulos de Python usan guion bajo y extensión `.py` |
 | `header-canvas.mjs` | Ajusta las letras de `display-font.json` a las dimensiones disponibles |
 | `launcher-ui.mjs` | Tema, leyenda, avisos y composición del encabezado |
 | `live-session.mjs` | `createLiveSession` o `LiveSession` comparten lector, preguntas y pasos. `printPage` o `print_page` sirve para una ayuda o un informe breve |
@@ -33,7 +33,7 @@ Usá este encabezado en cada corrida de terminal para personas. El [contrato com
 | `picker.mjs` | Selector con filtro, vista previa y leyenda de atajos (en Python, `picker.py`) |
 | `display-font.json` | Fuentes del título compartidas por Node y Python |
 | `pinned-header.mjs` | El encabezado fijo arriba, animado toda la corrida, con Ctrl+E, Ctrl+P y Ctrl+F y la elección guardada |
-| `demo.mjs` | El ejemplo completo para copiar: encabezado fijo, una lista, una confirmación y pasos con spinner. |
+| `demo.mjs` | El ejemplo completo para copiar: encabezado fijo, una lista, una confirmación y pasos con spinner. Con `--time` muestra el [selector de tiempo](../../../tools/terminal-ui/README.md#selector-de-tiempo) |
 
 **Integración mínima para otro proyecto.** Desde la raíz de la skill, instalar una sola vez el conjunto del lenguaje. El instalador imprime JSON y admite `--dry-run`. Si devuelve 1 y lista `conflicts`, comparar esos archivos con la fuente antes de actualizar. No escribe sobre ellos.
 
@@ -174,7 +174,7 @@ finally:
     restore()
 ```
 
-Si el proyecto admite `--launcher-effect`, pasá su valor a `requested` al crear el lanzador. Para elegir entre modos de entrada y responder sin encabezado, mirá `demo.mjs` y `demo.py`. Ambos usan `session.select`, `session.confirm`, `session.step` y `session.ask` para preguntas propias.
+Si el proyecto admite `--launcher-effect`, pasá su valor a `requested` al crear el lanzador. Para elegir entre modos de entrada y responder sin encabezado, mirá `demo.mjs` y `demo.py`. Ambos usan `session.select`, `session.confirm`, `session.step` y `session.ask` para preguntas propias. Para probar `session.time` ejecutá `node scripts/launcher/demo.mjs --time` o `python3 scripts/launcher/demo.py --time` desde la carpeta de la skill.
 
 ## 7. Otros lenguajes
 

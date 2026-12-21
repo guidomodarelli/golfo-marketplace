@@ -6,6 +6,7 @@ import time
 from keyboard import ENTER_KEYS
 from terminal_page import print_page as print_page
 from terminal_controls import Confirmation, ConfirmLegend, IconLabel, Options, Prompt
+from terminal_time import TimePrompt, TimeSelection, time_label
 from terminal_ui import Answer, Inline, Legend, Question, SPINNER_FRAMES, Step
 
 ARROW_UP = "\x1b[A"
@@ -89,6 +90,17 @@ class LiveSession:
                 finish(choice["value"], Answer(question, choice["label"], **(answer_props or {})))
 
         return self.ask(render, on_key)
+
+    def time(self, message, *, initial, answer_props=None, **props):
+        """El mismo selector declarativo que usa PromptSession, con el teclado del lanzador."""
+        selection = TimeSelection(initial)
+
+        def on_key(key, finish):
+            value = selection.input(key)
+            if value is not None:
+                finish(value, Answer(message, time_label(value), **(answer_props or {})))
+
+        return self.ask(lambda: TimePrompt(message, selection, **props), on_key)
 
     def confirm(self, question, *, answer_props=None, **props):
         def render():

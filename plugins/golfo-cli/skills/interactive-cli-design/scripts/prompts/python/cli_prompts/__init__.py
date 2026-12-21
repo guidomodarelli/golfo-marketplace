@@ -17,6 +17,7 @@ from .prompts import (
     show_help,
 )
 from .style import DEFAULT_THEME, Painter, agent_override_variable, detect_color_depth, is_agent_session, prompt_availability
+from .terminal_time import TimeField, TimePicker, TimePrompt, TimeSelection, parse_time, time_input, time_label, time_pattern
 from .text import normalize_for_match, strip_ansi, truncate_to_width, visible_width
 
 __all__ = [
@@ -27,5 +28,6 @@ __all__ = [
     "PromptUnavailableError", "Shortcut", "show_help",
     "DEFAULT_THEME", "Painter", "agent_override_variable", "detect_color_depth", "is_agent_session",
     "prompt_availability",
+    "TimeField", "TimePicker", "TimePrompt", "TimeSelection", "parse_time", "time_input", "time_label", "time_pattern",
     "normalize_for_match", "strip_ansi", "truncate_to_width", "visible_width",
 ]

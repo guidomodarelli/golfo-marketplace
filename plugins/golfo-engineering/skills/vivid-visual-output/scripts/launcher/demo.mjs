@@ -4,7 +4,7 @@
  * momento (también mientras se responde una pregunta) y pasos con spinner que hacen scroll debajo. Las preguntas
  * se dibujan con la misma sesión de teclado, sin `readline`.
  *
- * Uso: node demo.mjs [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]
+ * Uso: node demo.mjs [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast] [--time]
  *   --fast   pasos de 150 ms (para probarlo en una pseudoconsola)
  * Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guardan las preferencias del encabezado.
  */
@@ -42,18 +42,19 @@ function report(problem, warning = false) {
   process.stderr.write(plain.text(component) + '\n');
 }
 
-const USAGE = Help('node demo.mjs [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]', [
+const USAGE = Help('node demo.mjs [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast] [--time]', [
   [Flag('name', { argument: 'nombre' }), 'nombre del encabezado (por defecto ' + TOOL_NAME + ')'],
   [Flag('launcher-effect', { argument: 'efecto' }), 'efecto del encabezado: ' + LAUNCHER_EFFECTS.join(', ')],
   [Flag('auto'), 'rota efectos y paletas'],
   [Flag('manual'), 'arranca sin rotación (predeterminado)'],
+  [Flag('time'), 'prueba los selectores de hora y pausa'],
   [Flag('fast'), 'pasos de 150 ms (para probarlo en una pseudoconsola)'],
   [Flag('help', { short: 'h' }), 'muestra esta ayuda'],
 ], { indent: 2, footer: Paragraph('VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guardan las preferencias del encabezado.') });
 
 function parseOptions() {
   try {
-    const { values } = parseArgs({ options: { name: { type: 'string', default: TOOL_NAME }, 'launcher-effect': { type: 'string' }, auto: { type: 'boolean' }, manual: { type: 'boolean' }, fast: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+    const { values } = parseArgs({ options: { name: { type: 'string', default: TOOL_NAME }, 'launcher-effect': { type: 'string' }, auto: { type: 'boolean' }, manual: { type: 'boolean' }, fast: { type: 'boolean' }, time: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
     if (values.help) {
       printPage(USAGE, { name: TOOL_NAME, version: TOOL_VERSION, description: TOOL_DESCRIPTION, theme: THEME });
       process.exit(0);
@@ -68,11 +69,12 @@ function parseOptions() {
 }
 
 const options = parseOptions();
+const description = options.time ? 'Elegí la hora de inicio y la duración de la pausa.' : TOOL_DESCRIPTION;
 const configFile = launcherConfigFile(options.name, { overrideDirectory: process.env.VIVID_LAUNCHER_CONFIG_DIR });
 const keyboard = createKeyboard({ onInterrupt: interrupt });
 let header;
 try {
-  header = createLauncher({ keyboard, name: options.name, version: TOOL_VERSION, description: TOOL_DESCRIPTION,
+  header = createLauncher({ keyboard, name: options.name, version: TOOL_VERSION, description,
     theme: THEME, automatic: options.manual ? false : options.auto, stream, requested: options['launcher-effect'], configFile, projectEffect: PROJECT_LAUNCHER_EFFECT, onWarning: message => report(message, true) });
 } catch (effectError) {
   report(effectError.message);
@@ -119,7 +121,7 @@ async function main() {
   const agent = isAgentSession(TOOL_NAME);
   if (agent || isContinuousIntegration(process.env) || !stream.isTTY || !process.stdin.isTTY || process.env.NO_COLOR || process.env.TERM === 'dumb'
       || ['0', 'false'].includes(process.env.FORCE_COLOR?.toLowerCase())) {
-    const fallback = Stack([agent ? null : AppTitle(options.name, TOOL_VERSION), Text(TOOL_DESCRIPTION),
+    const fallback = Stack([agent ? null : AppTitle(options.name, TOOL_VERSION), Text(description),
       Notice('El encabezado queda en texto plano. Los atajos requieren una terminal interactiva con color.')]);
     process.stderr.write(plain.text(fallback) + '\n');
     return 0;
@@ -127,6 +129,12 @@ async function main() {
   if (!header.pin()) session.print(Notice('(ventana de ' + stream.rows + ' filas: el encabezado no se fija)',
     { margin: { top: 1, bottom: 1 } }));
   keyboard.start();
+  if (options.time) {
+    await session.time({ message: 'Hora de inicio', initial: { hours: 2, minutes: 15 }, answerProps: ANSWER_PROPS });
+    await session.time({ message: 'Duración de la pausa', initial: { minutes: 15, seconds: 30 }, answerProps: ANSWER_PROPS });
+    restoreTerminal();
+    return 0;
+  }
   const stepMs = options.fast ? 150 : 2000;
   const environment = await session.select('¿En qué entorno publico?', ENVIRONMENTS, { answerProps: ANSWER_PROPS });
   if (environment === 'prod') await confirmProduction();

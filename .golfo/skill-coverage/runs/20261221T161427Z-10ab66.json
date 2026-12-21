@@ -1,0 +1,105 @@
+{
+  "baseline": {
+    "analyzer": "babel-tokens/1",
+    "branch": "feature/terminal-selector-tiempo",
+    "commit": "20c8a251291978242318afeb89c085446badb14a",
+    "fingerprint": "sha256:64e6b8b00e0a4f1d3f94547ff35cb6dec754bdbdbe25059767de37d01af102be",
+    "uncommittedFiles": [
+      "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/effects.mjs",
+      "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/header-canvas.mjs",
+      "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/header-motion.mjs",
+      "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/header-palette.mjs",
+      "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/index.mjs",
+      "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/keys.mjs",
+      "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/launcher-ui.mjs",
+      "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/picker.mjs",
+      "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/pinned-header.mjs",
+      "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/prompts.mjs",
+      "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/screensaver.mjs",
+      "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/style.mjs",
+      "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/terminal-controls.mjs",
+      "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/terminal-env.mjs",
+      "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/terminal-page.mjs",
+      "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/terminal-time.mjs",
+      "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/time-demo.mjs",
+      "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/python/time_demo.py",
+      "shared/tools/terminal-ui/terminal-controls.mjs",
+      "shared/tools/terminal-ui/terminal-time.mjs",
+      "shared/tools/terminal-ui/terminal_time.py"
+    ],
+    "fileCount": 29,
+    "inputCount": 561
+  },
+  "evidence": [
+    {
+      "kind": "review",
+      "outcome": "pass",
+      "recordedAt": "2026-12-21T16:14:27.352Z",
+      "source": "attested",
+      "summary": "Revisé el foco, el formato, el borrador y la confirmación en terminal con una y dos unidades. La validación queda junto al campo, Esc recupera el valor y las vistas previas y el editor de paletas respetan la edición de la hora. El flujo es local, sin carga remota ni permisos."
+    },
+    {
+      "command": "pnpm run test:vivid-launcher",
+      "durationMs": 24780,
+      "exitCode": 0,
+      "kind": "test",
+      "outcome": "pass",
+      "outputSha256": "45c18e6cfe1b38dfe6a005e4f55cb5a432822ea3f4ee69493c0a236fae79c16f",
+      "recordedAt": "2026-12-21T16:16:35.437Z",
+      "source": "witnessed",
+      "summary": "exit code 0"
+    },
+    {
+      "command": "pnpm run test:cli-prompts",
+      "durationMs": 170444,
+      "exitCode": 0,
+      "kind": "test",
+      "outcome": "pass",
+      "outputSha256": "7eb2ad21e64053efb33b6bb217d6371a0255d77bc478ae71b13e8556321e85ea",
+      "recordedAt": "2026-12-21T16:19:25.963Z",
+      "source": "witnessed",
+      "summary": "exit code 0"
+    },
+    {
+      "kind": "browser",
+      "outcome": "pass",
+      "recordedAt": "2026-12-21T16:23:27.041Z",
+      "source": "attested",
+      "summary": "Recorrí la demo de Node y Python en una PTY con Chrome y xterm.js. Verifiqué flechas, edición, error de rango, cancelación y retorno desde los tres menús con el borrador activo. Al pasar de 100 a 54 columnas conservó la edición. Confirmé el resultado y la preferencia guardada.",
+      "tool": "Playwright, Chrome y xterm.js con pseudoterminal real"
+    }
+  ],
+  "limitations": [],
+  "mode": "full",
+  "pendingChecks": [],
+  "recordedAt": "2026-12-21T16:23:27.343Z",
+  "result": "verified",
+  "runId": "20261221T161427Z-10ab66",
+  "scope": {
+    "decision": "full",
+    "reasons": [
+      "no previous coverage: the whole unit is analyzed"
+    ],
+    "relevantChangesAtBegin": [],
+    "suggestedScope": [
+      "whole unit terminal-time: state matrix of every region (loading, empty, data, error, partial, no permission), feedback channel per event, copy and browser walk-through"
+    ]
+  },
+  "skill": {
+    "definitionFiles": {
+      "SKILL.md": "3293ab8cea9b9bd3",
+      "references/feedback-channels.md": "aa0394882f505308",
+      "references/flow-catalog.md": "404b43c7dafd5dbf",
+      "references/sources.md": "1508d07e1a7625da",
+      "references/state-matrix.md": "6fc7a7e6c359c710",
+      "references/system-status.md": "00e82fb3ffea38c2",
+      "references/validation-feedback.md": "3e4fb5d227cacfbd"
+    },
+    "definitionHash": "sha256:6fe49b85f7111c1a6023a66d306bb94bdbb83b963e87b3f43ae4d53353517443",
+    "name": "ui-ux-flow-patterns",
+    "version": "1.7.0"
+  },
+  "schemaVersion": 1,
+  "startedAt": "2026-12-21T16:14:27.263Z",
+  "unitId": "terminal-time"
+}

@@ -42,12 +42,13 @@ function project(context) {
   };
 }
 
-test('los ejemplos instalados de panel, confirmación, informe y lanzador producen el mismo resultado', context => {
+test('los ejemplos instalados de panel, confirmación, informe, tiempo y lanzador producen el mismo resultado', context => {
   const run = project(context);
   for (const [document, index, pattern] of [
     [library, 0, /Plan.*\n.*│ +│.*\n.*\[Enter\] \/ \[Esc\] cerrar/],
     [library, 1, /\[n\] \/ \[Enter\] no\n\n<s> \/ <Enter> sí/],
     [library, 2, /Servicio +Estado\napi +✔ hecho/],
+    [library, 3, /^\[ 2 h \] \[ 15 m \]\n$/],
     [launcher, 0, /^deploy v2\.4\n$/],
     [terminal, 0, /Revisa la publicación\.[\s\S]+Destino de prueba/],
   ]) {

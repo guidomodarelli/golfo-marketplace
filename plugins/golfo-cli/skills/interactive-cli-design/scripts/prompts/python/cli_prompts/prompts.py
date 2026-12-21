@@ -26,6 +26,7 @@ from .flow import COMMANDS, NAVIGATION, Navigate, capture, page_size, panel
 from .keyboard import Keyboard
 from .keys import Key, describe_key
 from .terminal_page import print_page
+from .terminal_time import TimePrompt, TimeSelection, parse_time, time_input, time_label, time_pattern
 from .legend import legend_pairs
 from .terminal_ui import (Answer, EmptyState, Feedback, Inline, Legend, Lines, Notice, Option, Paragraph, Question,
                           Stack, Text, Wrap, prompt_ui)
@@ -512,6 +513,39 @@ class PromptSession:
             if not problem:
                 return value
             self.write(self._line(Feedback(problem, self.painter)) + "\n")
+
+    # ── Tiempo ───────────────────────────────────────────────────────────────────────────────────────────────
+    def time(self, message: str, *, initial: Dict[str, int], flag=None, **props) -> Dict[str, int]:
+        """Las claves de initial determinan los campos visibles y la forma del resultado."""
+        self._ensure_can_prompt(message, flag)
+        selection = TimeSelection(initial)
+        if self.mode == "plain":
+            default = time_input(initial)
+            label = self._line(InputLabel(message, placeholder=time_pattern(initial), default=default))
+            while True:
+                typed = self._read_line(label)
+                try:
+                    value = parse_time(typed or default, initial)
+                except ValueError as error:
+                    self.print(Feedback(str(error), self.painter))
+                    continue
+                self.write(self._answered(message, time_label(value)) + "\n")
+                return value
+
+        session = self
+        shortcuts = [shortcut.legend for shortcut in self.shortcuts if shortcut.legend]
+
+        class TimeController:
+            def render(self):
+                return session._render(TimePrompt(message, selection, painter=session.painter, extra=shortcuts,
+                                                  navigation=session._navigation_legend(), **props))
+
+            def handle_key(self, key):
+                value = selection.input(key.text or key.name)
+                if value is not None:
+                    return Outcome(value, session._answered(message, time_label(value)))
+
+        return self._run_rich(TimeController())
 
     # ── Confirm ───────────────────────────────────────────────────────────────────────────────────────────────
     def confirm(self, message: str, default: Optional[bool] = None, flag: Optional[str] = None, *, destructive=False, transient=False) -> bool:

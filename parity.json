@@ -59,6 +59,27 @@
       ]
     },
     {
+      "name": "terminal-time",
+      "files": [
+        "shared/tools/terminal-ui/terminal-time.mjs",
+        "shared/tools/terminal-ui/terminal_time.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/time-parity.test.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/time_driver.py"
+      ]
+    },
+    {
+      "name": "prompts/time-demo",
+      "files": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/time-demo.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/python/time_demo.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/test_pty.py"
+      ]
+    },
+    {
       "name": "terminal-reports",
       "files": [
         "shared/tools/terminal-ui/terminal-reports.mjs",

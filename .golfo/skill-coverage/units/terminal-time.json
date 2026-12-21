@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "terminal-time",
+  "kind": "ui-flow",
+  "hierarchy": {
+    "module": "terminal-ui",
+    "page": null,
+    "section": null,
+    "subflow": "Elegir o editar la hora y la duración en la terminal"
+  },
+  "entries": [
+    {
+      "path": "shared/tools/terminal-ui/terminal-time.mjs",
+      "symbol": "*"
+    },
+    {
+      "path": "shared/tools/terminal-ui/terminal_time.py",
+      "symbol": "*"
+    },
+    {
+      "path": "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/time-demo.mjs",
+      "symbol": "*"
+    },
+    {
+      "path": "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/python/time_demo.py",
+      "symbol": "*"
+    }
+  ],
+  "origin": "manual"
+}

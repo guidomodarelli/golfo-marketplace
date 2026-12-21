@@ -915,6 +915,58 @@
       ]
     },
     {
+      "id": "selector-tiempo",
+      "description": "Reutilizar el control y el teclado de LiveSession.",
+      "input": "Uso el lanzador de Python. En una LiveSession abierta necesito preguntar la hora de inicio (2 horas y 15 minutos) y la pausa (15 minutos y 30 segundos). Mostrame también cómo reutilizar la misma fila de campos entre corchetes en una vista de resumen sin teclado. Explicá cómo editar, aplicar y cancelar un valor sin perder los atajos del lanzador. Sin editar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "[.]time[(]",
+          "description": "Usa la pregunta de la sesión."
+        },
+        {
+          "type": "regex",
+          "pattern": "initial",
+          "description": "Declara las unidades desde su valor inicial."
+        },
+        {
+          "type": "regex",
+          "pattern": "hours",
+          "description": "Incluye horas."
+        },
+        {
+          "type": "regex",
+          "pattern": "minutes",
+          "description": "Incluye minutos."
+        },
+        {
+          "type": "regex",
+          "pattern": "seconds",
+          "description": "Incluye segundos."
+        },
+        {
+          "type": "regex",
+          "pattern": "Enter",
+          "description": "Explica la aplicación del valor editado."
+        },
+        {
+          "type": "regex",
+          "pattern": "Esc",
+          "description": "Indica cómo descartar un borrador."
+        },
+        {
+          "type": "regex",
+          "pattern": "TimePicker",
+          "description": "Compone la vista previa reutilizable."
+        },
+        {
+          "type": "regex",
+          "pattern": "Ctrl\\+E",
+          "description": "Distingue la edición del selector de efectos."
+        }
+      ]
+    },
+    {
       "id": "personalizar-encabezado",
       "description": "Configurar el estilo del título y personalizar los colores sin perder la pregunta.",
       "input": "Uso el encabezado fijo del lanzador de Python. Quiero empezar con las letras arcade, movimiento espiral y los colores #5cf, #0fd y #fb7185. Mostrame cómo declararlo y qué teclas uso para probar otras fuentes y efectos, editar mis colores, guardar o cancelar durante una pregunta. Sin editar archivos.",

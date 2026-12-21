@@ -74,6 +74,7 @@ Son reglas para quien diseña o edita una CLI. Elegí los controles pertinentes 
 | `phrase`, `production` | En acciones delicadas, confirmación exacta. Cada elección interactiva de producción exige **PROD!** en un campo enmascarado, sin recortar espacios ni cambiar mayúsculas. Ante error, vaciar la entrada y permitir reintento. Es una confirmación de intención adicional a la autenticación y los permisos. El linter prueba únicamente el rechazo de una entrada incorrecta. Probar la aceptación exacta en una simulación aislada. |
 | `segment` | Pocas alternativas exclusivas en una fila. ←/→ mueven el único segmento resaltado, Enter confirma. |
 | `number`, `range`, `rating` | Para cantidades, − y + con límites. Para una escala continua, barra y porcentaje sincronizados. Para puntuar, cinco estrellas llenas o vacías, ←/→ de a una y Enter confirma N/5. Los ejemplos usan 1–99, 0–100 de a cinco y 1–5 respectivamente. |
+| `time` | [Selector de tiempo](../terminal-ui/README.md#selector-de-tiempo). `VIS037` verifica corchetes, unidades y teclas. `CLI054` prueba las flechas. `CLI055` y `CLI056` prueban edición, aplicación, rango y descarte. La prueba se interrumpe con Ctrl+C sin confirmar la pregunta completa. |
 | `calendar` | Grilla mensual. M abre meses, A abre años. Flechas mueven el foco, Enter baja de año a mes y a día. Inicio va a hoy, PgUp/PgDn cambian de página. Probar fin de mes y años bisiestos. |
 | `color` | Paleta variada (18 iniciales en la demo), muestra, nombre y columna #RRGGBB alineada. Mostrar posición/total, PgUp/PgDn y filtro. + agrega un RGB con nombre, vista previa y persistencia. Esc vuelve sin escribir. |
 | `order` | Mover una fila conserva el foco sobre el mismo elemento. El movimiento inverso recupera la secuencia previa. |
@@ -95,6 +96,8 @@ Sustituir la orden después de `--` por el punto de entrada real. El texto de ej
 ```bash
 PROMPTS_DEMO_AGENT=0 python3 tools/cli-audit/audit.py --json --profile checklist --step '¿A qué entorno' enter --at '¿Qué servicios' -- node skills/interactive-cli-design/scripts/prompts/node/example.mjs
 RELEASE_STATUS_AGENT=0 python3 tools/cli-audit/audit.py --json --profile launcher --at '¿En qué entorno' -- python3 skills/vivid-visual-output/scripts/launcher/demo.py --fast
+RELEASE_STATUS_AGENT=0 python3 tools/cli-audit/audit.py --json --profile time --at 'Hora de inicio' -- python3 skills/vivid-visual-output/scripts/launcher/demo.py --time
+TIEMPO_AGENT=0 python3 tools/cli-audit/audit.py --json --profile time --at 'Hora de inicio' -- node skills/interactive-cli-design/scripts/prompts/node/time-demo.mjs
 python3 tools/cli-audit/audit.py --json --profile keys --key Ctrl+E --key Ctrl+P --key Ctrl+F --key '↑/↓' --key Enter --capture menu.ansi
 python3 tools/cli-audit/audit.py --json --profile checklist --capture lista.ansi
 python3 tools/cli-audit/audit.py --json --profile table --capture tabla.txt

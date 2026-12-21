@@ -319,7 +319,8 @@ de las devDependencies para el análisis por símbolos.
 `golfo-github`: ejecuta el hook como proceso, igual que Claude Code, contra los templates reales del plugin.
 La [biblioteca de terminal](shared/tools/terminal-ui/README.md) tiene dos suites. `pnpm run test:vivid-launcher`
 prueba el instalador, los ejemplos de la guía, el [encabezado fijo](shared/tools/cli-audit/README.md#contrato-del-encabezado-fijo), la galería, la demo y los
-informes. `pnpm run test:cli-prompts` cubre los prompts, la navegación y la ayuda. Ambas ejercitan Python y
+informes. Probá el [selector de tiempo](shared/tools/terminal-ui/README.md#selector-de-tiempo) con `pnpm demo:time`.
+`pnpm run test:cli-prompts` cubre los prompts, la navegación y la ayuda. Ambas ejercitan Python y
 Node en pseudoterminal y comparan bytes. Los pares cuyos nombres o carpetas difieren se declaran en `parity.json`.
 
 Al cambiar una vista, `pnpm run check-terminal-composition` revisa los árboles sintácticos de ambos lenguajes.

@@ -1,5 +1,6 @@
 /** Un solo lector y una sola superficie para las preguntas y los pasos del lanzador. */
 import { setTimeout as wait } from 'node:timers/promises';
+import { TimePrompt, TimeSelection, timeLabel } from './terminal-time.mjs';
 export { printPage } from './terminal-page.mjs';
 import { ENTER_KEYS } from './keyboard.mjs';
 import { Confirmation, ConfirmLegend, IconLabel, Options, Prompt } from './terminal-controls.mjs';
@@ -60,6 +61,18 @@ export function createLiveSession({ header, keyboard, ui, columns }) {
     });
   }
 
+  /** El mismo selector declarativo que usa PromptSession, con el teclado del lanzador. */
+  function time({ message, initial, answerProps, ...props }) {
+    const selection = new TimeSelection(initial);
+    return ask({
+      render: () => TimePrompt(message, selection, props),
+      onKey(key, finish) {
+        const value = selection.input(key);
+        if (value) finish(value, Answer(message, timeLabel(value), null, answerProps));
+      },
+    });
+  }
+
   function confirm(question, { answerProps, ...props } = {}) {
     return ask({
       render() {
@@ -92,5 +105,5 @@ export function createLiveSession({ header, keyboard, ui, columns }) {
     print(Step(index, total, title, { elapsed: elapsed() }));
   }
 
-  return { live, print, ask, select, confirm, step };
+  return { live, print, ask, select, time, confirm, step };
 }
