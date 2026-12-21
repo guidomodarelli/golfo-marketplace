@@ -6,8 +6,10 @@
  */
 import { readFileSync } from 'node:fs';
 import { commandParts, crossProblems, missingError, missingParameters, parseCommandLine, UsageError, usageDocument, withDefaults } from './command-line.mjs';
-import { describeCli, readValue, scopeOf, valueProblem } from './definition.mjs';
+import { describeCli, scopeOf, valueProblem } from './definition.mjs';
 import { cliHelp, usageReport } from './definition-help.mjs';
+import { canOpenHelp, openHelp } from './interactive-help.mjs';
+import { askParameter } from './parameter-prompts.mjs';
 import { createPromptSession, PromptUnavailableError, showHelp } from './prompts.mjs';
 import { EquivalentCommand } from './terminal-controls.mjs';
 import { isAgentSession } from './terminal-env.mjs';
@@ -28,26 +30,6 @@ export class CliError extends Error {
 }
 
 class CancelledError extends Error {}
-
-const resolved = (value, values) => typeof value === 'function' ? value(values) : value;
-
-/** Pregunta un dato con el control que corresponde a su tipo y la misma validación que el flag. */
-export async function askParameter(session, item, values, { destructive = false } = {}) {
-  if (item.ask) return item.ask(session, values);
-  const flag = '--' + item.flag;
-  const message = resolved(item.question, values) ?? item.description;
-  const { placeholder } = item;
-  const validate = typed => readValue(item, typed, values).problem;
-  const choices = item.options?.map(option => ({ label: option.value, ...option }));
-  if (item.kind === 'choice') {
-    return session.select({ message, choices, flag, ...(item.open ? { other: { placeholder, validate } } : {}) });
-  }
-  if (item.kind === 'many') return session.multiselect({ message, choices, minimum: item.minimum ?? 0, flag });
-  if (item.kind === 'time') return session.time({ message, initial: item.initial, flag });
-  if (item.kind === 'secret') return session.secret({ message, validate: typed => valueProblem(item, typed, values), flag });
-  if (item.kind === 'toggle') return session.confirm({ message, destructive, flag });
-  return readValue(item, await session.text({ message, placeholder, validate, flag }), values).value;
-}
 
 function readSecret(item, path, values) {
   const flag = '--' + item.flag;
@@ -105,6 +87,7 @@ export async function runCli(definition, { run, prepare, argv = process.argv.sli
   }
   if (parsed.help) {
     if (json) process.stdout.write(JSON.stringify(describeCli(definition), null, 2) + '\n');
+    else if (canOpenHelp(definition, parsed)) await openHelp(definition, { command, tool });
     else showHelp(cliHelp(definition, command), tool);
     return EXIT_OK;
   }

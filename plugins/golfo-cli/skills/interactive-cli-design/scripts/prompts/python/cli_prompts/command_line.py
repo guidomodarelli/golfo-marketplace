@@ -262,9 +262,15 @@ def cross_problems(scope, values, given, used=None):
 
 def is_excluded(scope, item, values):
     """Un parámetro queda afuera si ya se eligió otro con el que no puede convivir."""
+    return excluded_by(scope, item, values) is not None
+
+
+def excluded_by(scope, item, values):
+    """La clave del parámetro elegido que excluye a este, o `None`."""
     params = {candidate.key: candidate for candidate in scope.params}
     others = [key for group in scope.conflicts if item.key in group for key in group if key != item.key]
-    return any(values.get(key) not in (None, False) and values[key] != params[key].default for key in others)
+    return next((key for key in others if values.get(key) is not None and values[key] is not False
+                 and values[key] != params[key].default), None)
 
 
 def missing_parameters(scope, values):
@@ -289,12 +295,13 @@ def quote_argument(value, shell=None):
     return '"' + re.sub(r"(\\+)\Z", r"\1\1", escaped) + '"'
 
 
-def command_parts(definition, values, *, command=None, shell=None, placeholders=False):
-    """El comando primero y después un elemento por flag, ya citado. Un secreto preguntado queda como `<ruta>`."""
+def command_parts(definition, values, *, command=None, shell=None, placeholders=False, only=None):
+    """El comando primero y después un elemento por flag, ya citado. Un secreto preguntado queda como `<ruta>`.
+    Con `only` salen solo esas claves, aunque los demás valores decidan qué corresponde."""
     parts = [definition.command + (" " + command if command else "")]
     scope = scope_of(definition, command)
     for item in scope.params:
-        if not applies(item, values):
+        if not applies(item, values) or only is not None and item.key not in only:
             continue
         value, label = values.get(item.key), "--" + item.flag
         can_complete = placeholders and not is_excluded(scope, item, values)
@@ -341,3 +348,44 @@ def usage_document(error):
         key: value for key, value in first.items() if key not in ("code", "message")}
     retry = {"missing": error.missing, "retry_command": error.retry_command} if error.missing else {}
     return {"ok": False, "error": {"code": error.code, "message": first["message"], **details, **retry}, "done": [], "resume_command": None}
+
+
+def split_command(line, shell=None):
+    """Separa un comando pegado como lo haría el shell, sin expandir variables ni ejecutar nada."""
+    shell = shell or ("windows" if sys.platform == "win32" else "posix")
+    is_posix = shell == "posix"
+    words, word, quote, index = [], None, "", 0
+    while index < len(line):
+        character = line[index]
+        following = line[index + 1] if index + 1 < len(line) else None
+        if quote == "'":
+            if character != "'":
+                word += character
+            elif not is_posix and following == "'":
+                word += following
+                index += 1
+            else:
+                quote = ""
+        elif character == "\\" and following is not None and (
+                following == '"' or is_posix and (not quote or following in "\\$`\n")):
+            index += 1
+            if following != "\n":
+                word = (word or "") + following
+        elif shell == "powershell" and not quote and character == "`" and following == "\n":
+            index += 1
+        elif character == '"':
+            quote = "" if quote else '"'
+            word = word or ""
+        elif character == "'" and not quote:
+            quote = "'"
+            word = word or ""
+        elif not quote and character in " \t\r\n":
+            if word is not None:
+                words.append(word)
+            word = None
+        else:
+            word = (word or "") + character
+        index += 1
+    if quote:
+        raise UsageError([{"code": "invalid_value", "message": "Falta cerrar una comilla."}])
+    return words if word is None else [*words, word]

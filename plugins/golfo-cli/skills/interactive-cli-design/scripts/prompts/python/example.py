@@ -75,16 +75,16 @@ CLI = define_cli(
     effects="write", json=True,
     examples=['python example.py --environment staging --services api,web --tag beta --message "Corrige el login" --token-file token.txt --yes'],
     params={
-        "environment": choice(ENVIRONMENTS, argument="entorno", description="Entorno de destino", required=True, ask=ask_environment),
-        "services": many(SERVICES, description="Servicios a publicar", question="¿Qué servicios publico?", minimum=1, required=True),
-        "tag": choice(TAGS, argument="etiqueta", description="Etiqueta de las imágenes", question="¿Con qué etiqueta?", open=True,
+        "environment": choice(ENVIRONMENTS, icon="🌎", argument="entorno", description="Entorno de destino", required=True, ask=ask_environment),
+        "services": many(SERVICES, icon="📦", description="Servicios a publicar", question="¿Qué servicios publico?", minimum=1, required=True),
+        "tag": choice(TAGS, icon="🏷️", argument="etiqueta", description="Etiqueta de las imágenes", question="¿Con qué etiqueta?", open=True,
                       pattern="[A-Za-z0-9][A-Za-z0-9._-]*", hint="La etiqueta lleva letras, dígitos, punto, guion o guion bajo.",
                       placeholder="por ejemplo, 2.3.0-rc1", required=True),
-        "message": text(description="Mensaje del release", placeholder="qué cambia, en una línea", required=True),
-        "token": secret(description="Archivo con el token de despliegue", question="Token de despliegue", required=True, validate=validate_token),
-        "confirm": text(argument="servicio", description="Primer servicio, para confirmar producción sin preguntar", required=True,
+        "message": text(icon="💬", description="Mensaje del release", placeholder="qué cambia, en una línea", required=True),
+        "token": secret(icon="🔑", description="Archivo con el token de despliegue", question="Token de despliegue", required=True, validate=validate_token),
+        "confirm": text(icon="🔒", argument="servicio", description="Primer servicio, para confirmar producción sin preguntar", required=True,
                         when={"environment": "produccion"}, ask=ask_service_name, validate=validate_service_name),
-        "yes": toggle(short="y", description="Publica sin la confirmación final", confirms=True, ask=ask_to_publish),
+        "yes": toggle(icon="✅", short="y", description="Publica sin la confirmación final", confirms=True, ask=ask_to_publish),
     })
 
 

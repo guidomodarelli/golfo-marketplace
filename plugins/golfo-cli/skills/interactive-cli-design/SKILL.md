@@ -3,7 +3,7 @@ name: interactive-cli-design
 description: "Diseña e implementa CLIs con encabezado fijo, flags y modo interactivo. Decide el modo según argumentos, TTY y CI, da paridad entre flags y preguntas, elige el control según el dato (confirm, radio, lista con búsqueda, multiselect, hora, input, secreto) y verifica exit codes, stdout/stderr, Ctrl+C, modo agente y --json en una pseudoconsola real. Usar siempre, sin pedido explícito (con `~/.work`, solo a pedido), al crear o modificar un CLI, subcomando, script con argumentos, wizard, instalador o menú que reciba o pregunte datos, en Node, Python, Go, Rust, bash, zsh o PowerShell, aunque el pedido solo diga agregar un flag, «que pregunte si falta un dato», «hacelo interactivo» o «que lo pueda usar un agente». Siempre carga vivid-visual-output, dueña de cómo se ve la salida (color, spinner, tablas): retocar solo eso no dispara esta skill. Tampoco en TUIs de pantalla completa, scripts sin entradas ni slash commands de agentes."
 license: MIT
 metadata:
-  version: "1.18.0"
+  version: "1.19.0"
   author: "Guido Modarelli"
   category: "developer-experience"
   tags: "cli, flags, interactive, prompts, wizard, tty, exit-codes, node, python, go, rust, shell"
@@ -41,7 +41,7 @@ Evaluar en orden. Gana la primera fila que aplica.
 
 | # | Situación | Comportamiento | Exit |
 |---|---|---|---|
-| 1 | `--help`, `-h` o `--version` | La ayuda puede navegarse en una terminal humana. En cualquier otro modo y para la versión, imprime en stdout sin preguntar. Nunca ejecuta acciones | 0 |
+| 1 | `--help`, `-h` o `--version` | En una terminal humana, la ayuda deja [armar el comando](references/definition.md#ayuda-que-arma-el-comando) y lo entrega sin correrlo. En cualquier otro modo y para la versión, imprime en stdout sin preguntar. Nunca ejecuta acciones | 0 |
 | 2 | Flag desconocido o valor inválido | Error en stderr con el flag y los valores válidos. stdout vacío. No cae a preguntar, aunque haya terminal: el usuario dio un dato explícito y hay que decirle que está mal | 2 |
 | 3 | Exige un subcomando y no se pasó ninguno | Con terminal, menú de subcomandos, y se sigue evaluando desde la fila 4 con el elegido. Sin terminal, ayuda breve en stderr | 2 sin terminal |
 | 4 | No falta nada obligatorio | Corre directo, sin prompts | 0 o 1 |

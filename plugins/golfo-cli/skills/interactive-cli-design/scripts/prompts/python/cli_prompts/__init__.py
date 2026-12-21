@@ -20,15 +20,20 @@ from .style import DEFAULT_THEME, Painter, agent_override_variable, detect_color
 from .terminal_time import TimeField, TimePicker, TimePrompt, TimeSelection, parse_time, time_input, time_label, time_pattern
 from .text import normalize_for_match, strip_ansi, truncate_to_width, visible_width
 # Al final: `text` y `time` son los constructores de la definición, no el submódulo `text`.
-from .command_line import UsageError, command_parts, missing_error, parse_command_line, quote_argument, usage_document
+from .command_line import UsageError, command_parts, missing_error, parse_command_line, quote_argument, split_command, usage_document
 from .definition import (DefinitionError, choice, define_cli, describe_cli, many, number, path, secret, text, time,
                          toggle, wait_note)
 from .definition_help import cli_help
-from .run_cli import CliError, ask_parameter, run_cli
+from .clipboard import copy_text
+from .command_builder import CommandBuilder
+from .interactive_help import open_help
+from .parameter_prompts import ask_parameter
+from .run_cli import CliError, run_cli
 
 __all__ = [
     "CliError", "ask_parameter", "cli_help", "run_cli",
-    "UsageError", "command_parts", "missing_error", "parse_command_line", "quote_argument", "usage_document",
+    "UsageError", "command_parts", "missing_error", "parse_command_line", "quote_argument", "split_command", "usage_document",
+    "CommandBuilder", "copy_text", "open_help",
     "DefinitionError", "choice", "define_cli", "describe_cli", "many", "number", "path", "secret", "text", "time",
     "toggle", "wait_note",
     "KEY_SEQUENCES", "Key", "describe_key", "split_keys", "windows_key",

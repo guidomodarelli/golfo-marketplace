@@ -37,6 +37,7 @@ const DEFAULT_COLUMNS = 80;
 const MINIMUM_PROMPT_ROWS = 14;
 const OTHER_VALUE = Symbol('other');
 const YES_ANSWERS = new Set(['s', 'si', 'sí', 'y', 'yes']);
+const BACK_PAIR = ['Esc', 'volver'];
 const NO_ANSWERS = new Set(['n', 'no']);
 const SECRET_SUMMARY = '••••••';
 
@@ -106,6 +107,8 @@ export class PromptUnavailableError extends Error {
  * @property {(options: SelectOptions) => Promise<string>} select
  * @property {(options: MultiselectOptions) => Promise<string[]>} multiselect
  * @property {(options: { message: string, initial: import('./terminal-time.mjs').TimeValue, flag?: string }) => Promise<import('./terminal-time.mjs').TimeValue>} time
+ * @property {(step: () => Promise<unknown>) => Promise<unknown>} nested Preguntas auxiliares: Esc vuelve y no queda resumen.
+ * @property {(options: { message: string, view: (frame: object) => object, handleKey: (key: object) => unknown }) => Promise<unknown>} custom
  * @property {(component: object) => void} print Agrega una vista al historial del encabezado.
  * @property {(component: object|null) => void} live Reemplaza la vista temporal de un paso.
  * @property {(options: TextOptions) => Promise<string>} text
@@ -132,6 +135,7 @@ export class PromptUnavailableError extends Error {
  * @typedef {object} MultiselectOptions
  * @property {string} message
  * @property {import('./matching.mjs').Choice[]} choices
+ * @property {string[]} [defaultValue] Marcas iniciales.
  * @property {number} [minimum] Marcas mínimas para confirmar (0: vacío vale).
  * @property {string} [flag]
  */
@@ -142,6 +146,7 @@ export class PromptUnavailableError extends Error {
  * @property {string} message
  * @property {string} [placeholder]
  * @property {string} [defaultValue] Lo que vale Enter con el campo vacío.
+ * @property {string} [initialValue] Texto que ya está escrito al abrir.
  * @property {(value: string) => string | undefined} [validate] Devuelve el error, o nada si vale.
  * @property {string} [flag]
  */
@@ -220,7 +225,7 @@ export function createPromptSession({
     interceptKey = header.handlePickerKey;
     shortcuts = [...header.shortcuts, ...shortcuts];
   }
-  const state = { activePrompt: null, drawnLines: 0, closed: false, interrupting: false };
+  const state = { nested: false, activePrompt: null, drawnLines: 0, closed: false, interrupting: false };
   const write = (text) => output.write(text);
   const columns = () => (output.isTTY && output.columns ? output.columns : DEFAULT_COLUMNS);
   const legendShortcuts = shortcuts.filter((shortcut) => shortcut.legend).map((shortcut) => shortcut.legend);
@@ -268,9 +273,12 @@ export function createPromptSession({
     return Legend(actions, { gap: 3, margin: { top: 1 } });
   }
   function legend(legendState, before = 0) {
+    const back = state.nested && legendState.canLeave !== false ? [BACK_PAIR] : [];
+    const shown = [...back, ...legendShortcuts];
+    const pairs = legendPairs({ ...legendState, shortcuts: [] }).filter(([key]) => !back.length || key !== BACK_PAIR[0]);
     const controls = legendState.kind === 'confirm'
-      ? ConfirmLegend(legendState.defaultYes, { yes: messages.yes, no: messages.no, extra: legendShortcuts, gap: 3 })
-      : Legend(legendPairs({ ...legendState, shortcuts: legendShortcuts }), { gap: 3 });
+      ? ConfirmLegend(legendState.defaultYes, { yes: messages.yes, no: messages.no, extra: shown, gap: 3 })
+      : Legend([...pairs, ...shown], { gap: 3 });
     return Stack([controls, navigationLegend()], { margin: { top: before } });
   }
 
@@ -335,7 +343,7 @@ export function createPromptSession({
   }
 
   /** Pregunta con redibujo: `render()` da las líneas y `handleKey` devuelve `{ value, summary }` al terminar. */
-  function runRich({ render: renderPrompt, handleKey, activeOverlay = () => null }) {
+  function runRich({ render: renderPrompt, handleKey, activeOverlay = () => null, canLeave = () => false }) {
     // La misma región contiene las respuestas vigentes y la pregunta, incluso tras un resize.
     function render() {
       const background = renderView(History(state.history ?? [], Lines(renderPrompt()), available()));
@@ -351,10 +359,12 @@ export function createPromptSession({
             erasePrompt();
             return reject(new Navigate(navigation.get(key.name).value));
           }
-          const outcome = handleKey(key);
+          const isLeaving = state.nested && key.name === 'escape' && canLeave();
+          const outcome = isLeaving ? { value: undefined } : handleKey(key);
           if (!outcome) return draw(render());
           state.activePrompt = null;
-          if (state.history) {
+          if (state.nested) erasePrompt();
+          else if (state.history) {
             state.pendingSummary = outcome.summary;
             erasePrompt();
           } else if (!outcome.summary) erasePrompt();
@@ -429,8 +439,9 @@ export function createPromptSession({
     }
     return runRich({
       render: () => renderView(TimePrompt(message, selection, {
-        ...props, painter, extra: legendShortcuts, navigation: navigationLegend(),
+        ...props, painter, extra: state.nested ? [BACK_PAIR, ...legendShortcuts] : legendShortcuts, navigation: navigationLegend(),
       })),
+      canLeave: () => selection.draft === null,
       handleKey(key) {
         const value = selection.input(key.text || key.name);
         if (value) return { value, summary: summary(value) };
@@ -460,6 +471,7 @@ export function createPromptSession({
         Question(message, painter), ConfirmButtons(defaultValue, { yes: answerText(true), no: answerText(false) }),
         legend({ kind: 'confirm', defaultYes: defaultValue }, 1),
         { error: error ? Feedback(error, painter, { margin: { left: 2 } }) : null })),
+      canLeave: () => true,
       handleKey: (key) => {
         if (key.name === 'left' || key.name === 'right') {
           defaultValue = key.name === 'left';
@@ -484,7 +496,7 @@ export function createPromptSession({
     return key.text ? current + key.text : current;
   }
 
-  async function askText({ message, placeholder, defaultValue, validate = () => undefined, flag, local = false }, { masked = false } = {}) {
+  async function askText({ message, placeholder, defaultValue, initialValue = '', validate = () => undefined, flag, local = false }, { masked = false } = {}) {
     ensureCanPrompt(message, flag);
     const summaryOf = (value) => (masked ? SECRET_SUMMARY : value);
     if (mode === 'plain') {
@@ -493,10 +505,12 @@ export function createPromptSession({
       write(`${answeredLine(message, summaryOf(value))}\n`);
       return value;
     }
-    let value = '';
+    let value = initialValue;
     let error = '';
+    const canLeave = () => value === '' || value === initialValue;
     return runRich({
-      render: () => renderView(TextPrompt(message, value, legend({ kind: 'text', value }), {
+      canLeave,
+      render: () => renderView(TextPrompt(message, value, legend({ kind: 'text', value, canLeave: canLeave() }), {
         painter, placeholder: placeholder || (masked ? '' : defaultValue), masked, problem: error,
         hint: local && value ? placeholder : '', indent: 2,
       })),
@@ -578,7 +592,7 @@ export function createPromptSession({
     }
   }
 
-  function richList({ message, choices, defaultValue, other, multiple, minimum, details, transient }) {
+  function richList({ message, choices, defaultValue, other, multiple, minimum, details, transient, initialText = null }) {
     const otherChoice = other ? { value: OTHER_VALUE, label: messages.otherLabel, icon: '📝', description: messages.otherDescription } : null;
     const footerCount = state.navigable && !multiple ? commands.length : 0;
     const listed = [...choices];
@@ -589,11 +603,11 @@ export function createPromptSession({
       detail: null, offset: 0,
       query: '',
       cursor: Math.max(0, listed.findIndex((choice) => choice.value === defaultValue)),
-      marked: new Set(),
+      marked: new Set(multiple ? defaultValue : []),
       pageSize: MINIMUM_VISIBLE_OPTIONS,
       beforeSearch: 0,
       error: '',
-      otherText: null, // texto de «Otro…» mientras se escribe
+      otherText: initialText, // texto de «Otro…» mientras se escribe
     };
     const boundary = listed.length - footerCount;
     const shownIndexes = () => {
@@ -610,7 +624,7 @@ export function createPromptSession({
 
     function render() {
       if (view.otherText !== null) {
-        return renderView(TextPrompt(message, view.otherText, legend({ kind: 'other', value: view.otherText }),
+        return renderView(TextPrompt(message, view.otherText, legend({ kind: 'other', value: view.otherText, canLeave: false }),
           { painter, placeholder: other.placeholder, problem: view.error, indent: 2 }));
       }
       const page = listPage({ listed, labels, shown: shownIndexes(), multiple, footerCount, other, message, ...view });
@@ -687,7 +701,8 @@ export function createPromptSession({
       return undefined;
     }
 
-    return runRich({ render, handleKey, activeOverlay: () => view.detail ? overlay : null });
+    const canLeave = () => !view.query && !view.detail && view.otherText === null;
+    return runRich({ render, handleKey, canLeave, activeOverlay: () => view.detail ? overlay : null });
   }
 
   function validateChoices(message, choices) {
@@ -709,7 +724,7 @@ export function createPromptSession({
     return selectionPage(promptUI(painter), columns() - 1, available(), {
       heading: ListHeading(message, { painter, query, marked: multiple ? messages.marked(marked.size) : null }),
       items, cursor, navigation, empty, minimum: MINIMUM_VISIBLE_OPTIONS, indent: 2,
-      legend: legend({ kind: multiple ? 'multiselect' : 'select', query }, 1),
+      legend: legend({ kind: multiple ? 'multiselect' : 'select', query, canLeave: !query }, 1),
       error: error ? Feedback(error, painter, { margin: { left: 2 } }) : null,
     });
   }
@@ -724,11 +739,11 @@ export function createPromptSession({
     return listPage({ message, listed, shown: listed.map((_, index) => index), multiple, footerCount, other }).fits;
   }
 
-  async function select({ message, choices, defaultValue, other, flag, details, transient }) {
+  async function select({ message, choices, defaultValue, other, flag, details, transient, initialText }) {
     ensureCanPrompt(message, flag);
     validateChoices(message, choices);
     const options = { message, choices: state.navigable ? [...choices, ...commands] : choices,
-      defaultValue, other, multiple: false, minimum: 0, details, transient };
+      defaultValue, other, multiple: false, minimum: 0, details, transient, initialText };
     for (;;) {
       const value = await (arrowMenuFits(options) ? richList(options) : plainList(options));
       if (isCommand(value)) throw new Navigate(value);
@@ -737,11 +752,35 @@ export function createPromptSession({
     }
   }
 
-  async function multiselect({ message, choices, minimum = 0, flag }) {
+  async function multiselect({ message, choices, minimum = 0, defaultValue = [], flag }) {
     ensureCanPrompt(message, flag);
     validateChoices(message, choices);
-    const options = { message, choices, multiple: true, minimum };
+    const options = { message, choices, defaultValue, multiple: true, minimum };
     return arrowMenuFits(options) ? richList(options) : plainList(options);
+  }
+
+  /** Preguntas auxiliares de una vista: no dejan resumen y Esc devuelve `undefined` sin cambiar nada. */
+  async function nested(step) {
+    const previous = state.nested;
+    state.nested = true;
+    try {
+      return await step();
+    } finally {
+      state.nested = previous;
+    }
+  }
+
+  /** Vista propia con el mismo teclado, encabezado y redibujo. Termina cuando `handleKey` devuelve un valor. */
+  async function custom({ message, view, handleKey }) {
+    ensureCanPrompt(message);
+    if (mode !== 'rich') throw new Error(`PromptSession: «${message}» necesita una terminal con color y flechas`);
+    return runRich({
+      render: () => renderView(view({ ui: promptUI(painter), columns: Math.max(4, columns() - 1), rows: available(), painter, shortcuts: legendShortcuts })),
+      handleKey: key => {
+        const value = handleKey(key);
+        return value === undefined ? undefined : { value, summary: '' };
+      },
+    });
   }
 
   /** @type {PromptSession} */
@@ -763,6 +802,8 @@ export function createPromptSession({
     confirm,
     select,
     multiselect,
+    nested,
+    custom,
     text,
     secret,
     typedConfirmation,

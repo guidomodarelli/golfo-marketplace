@@ -8,10 +8,11 @@ from types import SimpleNamespace
 
 from .command_line import (UsageError, command_parts, cross_problems, missing_error, missing_parameters,
                            parse_command_line, usage_document, with_defaults)
-from .definition import describe_cli, read_value, scope_of, value_problem
+from .definition import describe_cli, scope_of, value_problem
 from .definition_help import cli_help, usage_report
-from .matching import Choice
-from .prompts import Other, PromptSession, PromptUnavailableError, show_help
+from .interactive_help import can_open_help, open_help
+from .parameter_prompts import ask_parameter
+from .prompts import PromptSession, PromptUnavailableError, show_help
 from .terminal_controls import EquivalentCommand
 from .terminal_env import is_agent_session
 from .terminal_ui import Notice, TerminalUI, Text, prompt_ui
@@ -31,31 +32,6 @@ class CliError(Exception):
 
 class _Cancelled(Exception):
     pass
-
-
-def ask_parameter(session, item, values, *, destructive=False):
-    """Pregunta un dato con el control que corresponde a su tipo y la misma validación que el flag."""
-    if item.ask:
-        return item.ask(session, values)
-    flag, placeholder = "--" + item.flag, item.placeholder or ""
-    message = (item.question(values) if callable(item.question) else item.question) or item.description
-
-    def validate(typed):
-        return read_value(item, typed, values)[1]
-
-    choices = [Choice(option["value"], option.get("label"), option.get("description") or "", option.get("icon") or "")
-               for option in item.options or []]
-    if item.kind == "choice":
-        return session.select(message, choices, other=Other(validate, placeholder) if item.open else None, flag=flag)
-    if item.kind == "many":
-        return session.multiselect(message, choices, minimum=item.minimum or 0, flag=flag)
-    if item.kind == "time":
-        return session.time(message, initial=item.initial, flag=flag)
-    if item.kind == "secret":
-        return session.secret(message, validate=lambda typed: value_problem(item, typed, values), flag=flag)
-    if item.kind == "toggle":
-        return session.confirm(message, destructive=destructive, flag=flag)
-    return read_value(item, session.text(message, placeholder=placeholder, validate=validate, flag=flag), values)[0]
 
 
 def _read_secret(item, path, values):
@@ -132,6 +108,8 @@ def run_cli(definition, run, *, prepare=None, argv=None, session=None):
     if parsed.help:
         if as_json:
             _write_document(describe_cli(definition), indent=2)
+        elif can_open_help(definition, no_input=parsed.no_input):
+            open_help(definition, command=command, tool=tool)
         else:
             show_help(cli_help(definition, command), **tool)
         return EXIT_OK

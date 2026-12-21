@@ -7,21 +7,10 @@ import { fileURLToPath } from 'node:url';
 import * as kit from '../node/definition.mjs';
 import { cliHelp, usageReport } from '../node/definition-help.mjs';
 import { createTerminalUI } from '../node/terminal-ui.mjs';
+import { build } from './definition-builders.mjs';
 import { commandParts, editDistance, missingError, parseCommandLine, quoteArgument, SHELLS, suggest, UsageError, usageDocument, withDefaults } from '../node/command-line.mjs';
 
 const sources = JSON.parse(readFileSync(new URL('definition-cases.json', import.meta.url), 'utf8'));
-const validators = { firstService: (value, values) => value === values.services?.[0] ? undefined : 'Escribí el primer servicio.' };
-
-function buildParameters(params = {}) {
-  return Object.fromEntries(Object.entries(params).map(([key, [kind, ...rest]]) => {
-    const props = { ...rest.at(-1) };
-    if (props.validate) props.validate = validators[props.validate];
-    return [key, kit[kind](...rest.slice(0, -1), props)];
-  }));
-}
-
-const build = source => kit.defineCli({ ...source, params: buildParameters(source.params),
-  commands: Object.fromEntries(Object.entries(source.commands ?? {}).map(([name, entry]) => [name, { ...entry, params: buildParameters(entry.params) }])) });
 const publish = build(sources.publish);
 const files = build(sources.files);
 const definitions = { publish, files };

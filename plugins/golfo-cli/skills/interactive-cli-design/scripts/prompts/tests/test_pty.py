@@ -5,6 +5,7 @@ validación, secreto, confirmación escribiendo el nombre, Ctrl+C (130), SIGTERM
 numerado y modo agente. Correr con `python -m unittest discover -s tests -p "test_*.py"` desde `scripts/prompts`.
 """
 
+import base64
 import json
 import os
 import subprocess
@@ -57,9 +58,11 @@ class PtyScenarios:
         for columns, color in [(40, False), (90, True)]:
             with self.subTest(columns=columns):
                 env = environment(COLUMNS=str(columns), **({} if color else {"NO_COLOR": "1"}))
-                process = PtyProcess([*self.command, "--help"], env=env, cwd=PROMPTS_DIRECTORY, rows=80, columns=columns)
+                process = PtyProcess([*self.command, "--help", *(["--no-input"] if color else [])], env=env,
+                                     cwd=PROMPTS_DIRECTORY, rows=80, columns=columns)
                 self.addCleanup(process.close)
                 self.assertEqual(process.wait(), 0)
+                self.assertNotIn("Armá tu comando", process.visible)
                 self.assertIn("--token-file <ruta>", process.visible)
                 self.assertIn("Archivo con el token de despliegue", process.visible)
                 self.assertIn("-h, --help", process.visible)
@@ -275,6 +278,114 @@ class PtyScenarios:
         screen = process.screen()
         self.assertIn("Faltan --environment, --services, --tag, --message, --token-file y --yes.", screen)
         self.assertIn("corre bajo un agente", screen)
+
+
+@unittest.skipIf(PTY_UNAVAILABLE_REASON, PTY_UNAVAILABLE_REASON or "")
+class HelpScenarios(unittest.TestCase):
+    """La ayuda arma el comando con los controles reales, lo guarda y nunca lo ejecuta."""
+
+    def open_help(self, command, directory, *arguments, **overrides):
+        env = environment(VIVID_LAUNCHER_CONFIG_DIR=str(directory), SSH_TTY="/dev/pts/9", **overrides)
+        absolute = [command[0], os.path.join(PROMPTS_DIRECTORY, command[1])]
+        process = PtyProcess([*absolute, *arguments, "--help"], env=env, cwd=str(directory), rows=36, columns=110)
+        self.addCleanup(process.close)
+        process.expect("Armá tu comando")
+        return process
+
+    def test_builds_copies_and_saves_a_command_without_running_it(self):
+        for name, command in IMPLEMENTATIONS.items():
+            with self.subTest(program=name), tempfile.TemporaryDirectory() as directory:
+                (Path(directory) / "token").write_text(SECRET, encoding="utf-8")
+                process = self.open_help(command, directory, "--no-existe")
+                process.expect("faltan 5")
+                process.send("space")  # el entorno abre su lista
+                process.expect("Esc  volver")
+                process.send("escape")  # volver sin elegir no cambia nada
+                process.expect("0 flags · faltan 5")
+                process.send("enter")
+                process.expect("copia de producción")
+                process.send("down", "enter")
+                process.expect("1 flag · faltan 4")
+                process.send("down", "enter")
+                process.expect("API pública")
+                process.send("space", "down", "space", "enter")
+                process.expect("--services api,web")
+                process.send("down", "enter")
+                process.expect("la de siempre")
+                process.send("enter")
+                process.expect("--tag latest")
+                process.send("down", "enter")
+                process.expect("Mensaje del release")
+                process.type_text("it's ok")
+                process.send("enter")
+                process.expect("4 flags · falta 1")
+                process.type_text("/token")
+                process.expect("1/7")
+                process.send("enter", "enter")
+                process.expect("ruta del archivo")
+                process.type_text("no-existe")
+                process.send("enter")
+                process.expect("Acá va la ruta, no el secreto.")
+                process.send("escape")
+                process.type_text("token")
+                process.send("enter")
+                process.expect("5 flags")
+                process.send("escape")
+                process.type_text("c")
+                process.expect("Enviado al portapapeles de la terminal")
+                process.type_text("m")
+                process.expect("Guardar como script")
+                process.type_text("script")
+                process.send("enter")
+                process.expect("¿Para qué shell?")
+                process.type_text("bash")
+                process.send("enter")
+                process.expect("¿Dónde lo guardo?")
+                process.type_text("publicar.sh")
+                process.send("enter")
+                process.expect("Guardado en publicar.sh.")
+                process.type_text("m")
+                process.expect("Guardar como plantilla")
+                process.type_text("como plantilla")
+                process.send("enter")
+                process.expect("Nombre de la plantilla")
+                process.type_text("beta")
+                process.send("enter")
+                process.expect("Plantilla «beta» guardada.")
+                process.send("escape")
+                self.assertEqual(process.wait(), 0, process.visible[-1500:])
+
+                expected = ["--environment staging", "--services api,web", "--tag latest", "--message 'it'\\''s ok'", "--token-file token"]
+                self.assertIn(" ".join(expected), process.visible)
+                self.assertNotIn("Leer manifiestos", process.visible)
+                self.assertNotIn(SECRET, process.raw)
+                copied = base64.b64decode(process.raw.split("\x1b]52;c;")[1].split("\x07")[0]).decode("utf-8")
+                self.assertTrue(copied.endswith(" ".join(expected)), copied)
+                script = Path(directory) / "publicar.sh"
+                self.assertIn(" \\\n  ".join(expected), script.read_text(encoding="utf-8"))
+                if sys.platform != "win32":
+                    self.assertTrue(os.access(script, os.X_OK))
+                    self.assertEqual(subprocess.run(["bash", "-n", str(script)], check=False).returncode, 0)
+                self.assertIn("--services api,web", json.loads((Path(directory) / "templates.json").read_text(encoding="utf-8"))["beta"])
+
+    def test_reopens_a_template_and_reports_a_broken_file(self):
+        for name, command in IMPLEMENTATIONS.items():
+            with self.subTest(program=name), tempfile.TemporaryDirectory() as directory:
+                templates = Path(directory) / "templates.json"
+                templates.write_text("{roto", encoding="utf-8")
+                process = self.open_help(command, directory)
+                for expected in ("no es un JSON válido", "--environment staging --yes"):
+                    process.type_text("m")
+                    process.expect("Abrir una plantilla")
+                    process.type_text("abrir")
+                    process.send("enter")
+                    if expected.startswith("--"):
+                        process.expect("¿Qué plantilla abro?")
+                        process.send("enter")
+                    process.expect(expected)
+                    templates.write_text(json.dumps({"beta": "demo --environment staging --yes"}), encoding="utf-8")
+                process.send("ctrl_c")
+                self.assertEqual(process.wait(), 130)
 
 
 DEFINED_NODE = """

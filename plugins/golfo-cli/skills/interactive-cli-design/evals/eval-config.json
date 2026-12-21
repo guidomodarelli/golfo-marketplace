@@ -1746,6 +1746,38 @@
           "description": "Declara colores propios como una lista."
         }
       ]
+    },
+    {
+      "id": "ayuda-arma-comando",
+      "description": "La ayuda interactiva sale de la definición y entrega el comando sin ejecutarlo.",
+      "input": "Mi CLI de Node publica servicios con --environment, --services, --token y --dry-run. Quiero que en la ayuda se puedan ir eligiendo los flags con sus valores y al final me dé el comando armado, y poder guardarlo como script. ¿Cómo lo hago, qué pasa con el token y qué sale si corro tool --help | less? Mostrame el código. Sin editar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "defineCli",
+          "description": "Usa la definición en lugar de programar otra vista."
+        },
+        {
+          "type": "regex",
+          "pattern": "runCli|openHelp",
+          "description": "Usa la ayuda incluida."
+        },
+        {
+          "type": "regex",
+          "pattern": "token-file",
+          "description": "El token va por la ruta de un archivo."
+        },
+        {
+          "type": "regex",
+          "pattern": "([Nn]o|[Nn]unca|sin)[^.]{0,40}(ejecut|corr)",
+          "description": "Aclara que la ayuda no ejecuta el comando."
+        },
+        {
+          "type": "regex",
+          "pattern": "texto|estátic|tabla",
+          "description": "Por pipe sale la ayuda en texto."
+        }
+      ]
     }
   ]
 }
