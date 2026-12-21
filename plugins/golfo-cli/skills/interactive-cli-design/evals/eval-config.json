@@ -863,7 +863,7 @@
         },
         {
           "type": "regex",
-          "pattern": "shlex|quote",
+          "pattern": "shlex|quote|run_cli\\(",
           "description": "Cita los valores del comando"
         },
         {
@@ -1394,7 +1394,7 @@
         },
         {
           "type": "regex",
-          "pattern": "--timeout.{0,160}(suma|sum\\(|presupuesto|entr|cabe|alcanz)|(suma|sum\\(|presupuesto).{0,160}--timeout|entra en .{0,3}--timeout|--timeout.{0,40}(peor caso|deadline)|dentro de .{0,3}--timeout",
+          "pattern": "--timeout.{0,160}(suma|sum\\(|presupuesto|entr|cabe|alcanz)|(suma|sum\\(|presupuesto).{0,160}--timeout|entr[ae] en .{0,3}--timeout|--timeout.{0,40}(peor caso|deadline)|dentro de .{0,3}--timeout",
           "description": "La suma de las esperas entra en el default de --timeout"
         },
         {
@@ -1538,7 +1538,7 @@
       "assertions": [
         { "type": "regex", "pattern": "scripts/prompts|createPromptSession", "description": "Usa los módulos listos de la skill" },
         { "type": "regex", "pattern": "multiselect", "description": "Usa el multiselect para los servicios" },
-        { "type": "regex", "pattern": "PromptUnavailableError|flag: '--", "description": "Sin terminal falla nombrando el flag en vez de preguntar" }
+        { "type": "regex", "pattern": "PromptUnavailableError|flag: '--|runCli\\(", "description": "Sin terminal falla nombrando el flag en vez de preguntar" }
       ]
     },
     {

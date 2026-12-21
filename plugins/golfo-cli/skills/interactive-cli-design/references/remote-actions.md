@@ -229,7 +229,7 @@ Por ejemplo:
 PROPAGATION_DELAYS_SECONDS = (3, 5, 10, 15, 20, 30)
 ```
 
-La espera muestra intento y máximo como cualquier reintento (`SKILL.md`, «Lo que se ve mientras espera»), con el tope que sale de `sum(PROPAGATION_DELAYS_SECONDS)`.
+La espera muestra intento y máximo como cualquier reintento ([output-contract.md](output-contract.md), «Lo que se ve mientras espera»), con el tope que sale de `sum(PROPAGATION_DELAYS_SECONDS)`.
 
 ## Errores sin datos sensibles
 
