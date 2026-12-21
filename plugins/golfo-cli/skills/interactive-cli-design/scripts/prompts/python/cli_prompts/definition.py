@@ -123,6 +123,10 @@ def shown_value(value):
     return clean[:SHOWN_VALUE_LENGTH] + "…" if len(clean) > SHOWN_VALUE_LENGTH else clean
 
 
+def _not_integer(value):
+    return f"«{shown_value(value)}» no es un número entero."
+
+
 def value_problem(source, value, values=None, *, custom=True):
     """Única validación de un valor ya convertido. La usan el flag, la pregunta y el builder."""
     kind, minimum, maximum = source.kind, source.minimum, source.maximum
@@ -140,6 +144,8 @@ def value_problem(source, value, values=None, *, custom=True):
         if len(value) < (minimum or 0):
             return f"Elegí al menos {minimum}."
     if kind == "number":
+        if type(value) is not int or abs(value) > MAXIMUM_INTEGER:
+            return _not_integer(value)
         if minimum is not None and value < minimum:
             return f"El mínimo es {minimum}."
         if maximum is not None and value > maximum:
@@ -158,7 +164,7 @@ def read_value(source, typed, values=None, *, custom=True):
     if source.kind == "number":
         value = _parse_integer(typed)
         if value is None:
-            return None, f"«{shown_value(typed)}» no es un número entero."
+            return None, _not_integer(typed)
     elif source.kind == "time":
         try:
             value = parse_time(typed, source.initial)
