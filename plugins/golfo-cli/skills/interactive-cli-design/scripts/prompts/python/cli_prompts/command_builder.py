@@ -88,7 +88,7 @@ class CommandBuilder:
     def rows(self):
         items = ([COMMAND_ROW] if self.definition.commands else []) + self.scope.params
         words = normalize_for_match(self.query).split()
-        return [item for item in items if all(word in normalize_for_match(f"{item.flag} {item.description}") for word in words)]
+        return [item for item in items if all(word in normalize_for_match(f"{shown_flag(item)} {item.description}") for word in words)]
 
     @property
     def focused(self):
