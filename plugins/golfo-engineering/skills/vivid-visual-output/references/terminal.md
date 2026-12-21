@@ -292,6 +292,8 @@ Para PowerShell 7 y Windows PowerShell 5.1. Windows PowerShell lee como ANSI un 
 
 Los datos van con `Write-Output`, para que sigan funcionando en un pipeline de PowerShell. La decoración va a `[Console]::Error`: `Write-Host` termina en el stdout del proceso cuando la salida se redirige.
 
+Un script con pasos abre con `Write-Launcher`, aunque todo venga por flags y no pregunte nada. El renglón único queda para informes y comandos que terminan al instante.
+
 Copiá [kit.ps1](../scripts/terminal/kit.ps1) junto al script y cargalo al principio. `-Invocation $MyInvocation` le dice cómo se llamó a tu script, y con eso decide si puede pintar stdout. Renombrá `AgentOverrideVariable` y reemplazá `$script:Theme` por el carácter del proyecto **después** de cargarlo, así el kit se actualiza sin perder tus cambios.
 
 ```powershell
@@ -322,6 +324,8 @@ Invoke-WithConsole {
 Sin arrays ni separación implícita de palabras, que es donde bash y zsh se diferencian. Las tablas las arma `awk`: `printf '%-10s'` cuenta bytes en bash, así que `ñ` desalinea.
 
 El kit mide caracteres, no celdas: con texto de doble ancho (CJK, emoji) las columnas se desalinean. Si el proyecto muestra ese texto, medirlo en un lenguaje que conozca el ancho, como en los kits de Node o PowerShell.
+
+Un script con pasos abre con `render_launcher`, aunque todo venga por flags y no pregunte nada. El renglón único queda para informes y comandos que terminan al instante.
 
 Copiá [kit.sh](../scripts/terminal/kit.sh) junto al script y cargalo al principio, en el nivel superior y no dentro de una función: instala los `trap` que restauran la terminal. Pasá la variable de agente de tu herramienta en `TOOL_AGENT` antes de cargarlo, y redefiní `color_code` y los colores del proyecto **después**, así el kit se actualiza sin perder tus cambios.
 
