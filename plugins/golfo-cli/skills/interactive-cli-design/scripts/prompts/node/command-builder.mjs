@@ -88,7 +88,7 @@ export class CommandBuilder {
     const items = [...(this.definition.commands.length ? [COMMAND_ROW] : []), ...this.scope.params];
     const words = normalizeForMatch(this.query).split(' ').filter(Boolean);
     return items.filter(item => {
-      const content = normalizeForMatch(item.flag + ' ' + item.description);
+      const content = normalizeForMatch(shownFlag(item) + ' ' + item.description);
       return words.every(word => content.includes(word));
     });
   }
