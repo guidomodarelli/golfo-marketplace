@@ -60,7 +60,10 @@ No inventar una jerarquía de clases, `Result` ni retry automático. Reusar guar
 
 ## Regla canónica de payloads
 
-Leer y aplicar `~/.agents/rules/payload-validation-boundaries.md`. Esa rule es fuente única: prohíbe revalidar payloads backend/upstream, permite narrowing estructural mínimo para control flow y exige validar inputs y DTOs públicos del middleend. No duplicar ni contradecir sus detalles aquí.
+Aplicar ambas secciones desde el repositorio del proyecto. Si falta un archivo o la sección indicada, consultar solo la sección faltante en el enlace oficial de `golfo-agent-profiles`.
+
+- `.agents/rules/react-security.md` · [Input Validation](https://github.com/guidomodarelli/golfo-agent-profiles/blob/main/stacks/react/rules/react-security.md#input-validation). El BFF valida la entrada del cliente una sola vez al recibirla y su propio DTO público antes de entregarlo.
+- `.agents/rules/upstream-contracts.md` · [Validation boundary](https://github.com/guidomodarelli/golfo-agent-profiles/blob/main/stacks/nextjs/rules/upstream-contracts.md#validation-boundary) para consumir las respuestas del proveedor sin revalidarlas. En el polling, usar solo el discriminante necesario para decidir cómo continuar.
 
 ## Contrato estable
 
@@ -110,7 +113,7 @@ Un error parcial debe distinguir “no sabemos si inició” de “inició y ten
 
 ## Polling, terminalidad y cancelación
 
-Consumir cada respuesta backend/upstream según el contrato del adapter sin validarla ni revalidarla como input. Para el DTO público emitido por el middleend, aplicar validación de contrato en el client/consumer antes de usarlo. Definir explícitamente:
+Consumir cada respuesta del proveedor según el contrato del adapter. El BFF debe validar el DTO de estado antes de enviarlo, incluso si el cliente también lo comprueba antes de usarlo. Definir explícitamente los siguientes puntos.
 
 - estados de progreso y si el avance es medible (contadores, etapas): sin avance informado por el upstream, el contrato no deriva porcentajes ni tiempos restantes;
 - estados terminales, incluidos terminal con fallas por item;
