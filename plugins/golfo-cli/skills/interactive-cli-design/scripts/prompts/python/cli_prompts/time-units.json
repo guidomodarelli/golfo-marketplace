@@ -1,0 +1,5 @@
+{
+  "hours":   { "symbol": "h", "label": "horas",    "maximum": 23 },
+  "minutes": { "symbol": "m", "label": "minutos",  "maximum": 59 },
+  "seconds": { "symbol": "s", "label": "segundos", "maximum": 59 }
+}

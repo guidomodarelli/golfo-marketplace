@@ -10,4 +10,5 @@ export { choicesShowIcons, displayLabel, rankChoices, visibleWindow, windowSize,
 export { LEGEND_PAIRS, LEGEND_SEPARATOR, legendPairs, layoutLegend, shortcutColumns } from './legend.mjs';
 export { DEFAULT_THEME, createPainter, detectColorDepth, isAgentSession, agentOverrideVariable, promptAvailability } from './style.mjs';
 export { stripAnsi, normalizeForMatch, visibleWidth, truncateToWidth } from './text.mjs';
+export { TimeField, TimePicker, TimePrompt, TimeSelection, parseTime, timeInput, timeLabel, timePattern } from './terminal-time.mjs';
 export { createKeyboard } from './keyboard.mjs';

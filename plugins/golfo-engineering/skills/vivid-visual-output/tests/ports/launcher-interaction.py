@@ -60,6 +60,30 @@ def demo(process):
     assert "✔ Listo" in process.visible
 
 
+def time_picker(process):
+    process.expect("[ 2 h ] [ 15 m ]")
+    assert "Elegí la hora de inicio y la duración de la pausa." in process.screen()
+    process.send("right", "E", "4", "\x05")
+    process.expect("Efectos")
+    process.send("escape", pause=0.25)
+    process.send("\x06", "down")
+    process.expect("Fuentes")
+    process.send("escape", pause=0.25)
+    assert "[ 2 h ] [ 4▏ m ]" in process.screen()
+    process.send("\x10", "nord", "enter")
+    process.expect("guardado")
+    process.send("5", "enter")
+    assert "[ 2 h ] [ 45 m ]" in process.screen()
+    process.send("enter")
+    process.expect("[ 15 m ] [ 30 s ]")
+    process.send("down", "right", "e", "60", "enter")
+    process.expect("Ingresá segundos de 0 a 59.")
+    process.send("backspace", "backspace", "5", "enter", "enter")
+    assert process.wait() == 0
+    assert "Hora de inicio › 2 h 45 m" in process.visible
+    assert "Duración de la pausa › 14 m 5 s" in process.visible
+
+
 def main(runtime, name, mode):
     with tempfile.TemporaryDirectory() as temporary:
         directory = Path(temporary)
@@ -73,6 +97,8 @@ def main(runtime, name, mode):
             env["NO_COLOR"] = "1"
         is_demo = name.endswith("demo." + suffix)
         flags = ["--name", "demo", "--fast"] if is_demo else ["--name", "demo", "--output", str(directory / "selection.json")]
+        if mode == "time":
+            flags.append("--time")
         if mode.startswith("help"):
             flags = ["--help"]
             if mode == "help-agent":
@@ -98,7 +124,9 @@ def main(runtime, name, mode):
                 assert "terminal interactiva" in process.visible
                 assert not (directory / "selection.json").exists()
             else:
-                if is_demo:
+                if mode == "time":
+                    time_picker(process)
+                elif is_demo:
                     demo(process)
                 else:
                     gallery(process, directory)

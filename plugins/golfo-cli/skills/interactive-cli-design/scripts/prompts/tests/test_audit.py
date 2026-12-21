@@ -20,7 +20,7 @@ class AuditTest(unittest.TestCase):
         config = tempfile.TemporaryDirectory()
         self.addCleanup(config.cleanup)
         result = subprocess.run([sys.executable, ROOT / plugin / AUDIT, "--json", *args],
-                                env=dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=config.name, RELEASE_STATUS_AGENT="0", PROMPTS_DEMO_AGENT="0", PROMPTS_DEMO_STEP_MS="100"),
+                                env=dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=config.name, RELEASE_STATUS_AGENT="0", PROMPTS_DEMO_AGENT="0", TIEMPO_AGENT="0", PROMPTS_DEMO_STEP_MS="100"),
                                 timeout=18, capture_output=True, encoding="utf-8")
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         self.assertTrue(result.stdout, result.stderr)
@@ -65,11 +65,14 @@ class AuditTest(unittest.TestCase):
             self.assertIn("VIS015", [item["rule"] for item in report["findings"]])
 
     @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
-    def test_default_prompt_header(self):
-        for program, script in [("node", "node/example.mjs"), (sys.executable, "python/example.py")]:
+    def test_time_picker_and_default_prompt_header(self):
+        for program, script in [("node", "node/time-demo.mjs"), (sys.executable, "python/time_demo.py")]:
             command = [program, PROMPTS / script]
-            header = self.run_audit("--profile", "launcher", "--at", "¿A qué entorno", "--", *command)
+            header = self.run_audit("--profile", "launcher", "--at", "Hora de inicio", "--", *command)
             self.assertTrue({"VIS007", "VIS014", "VIS021", "VIS022", "VIS038"} <= set(header["passed"]))
+            for arguments, question in [([], "Hora de inicio"), (["--start", "2:15"], "Duración de la pausa")]:
+                report = self.run_audit("--profile", "time", "--at", question, "--", *command, *arguments)
+                self.assertTrue({"VIS037", "CLI054", "CLI055", "CLI056"} <= set(report["passed"]))
 
     @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
     def test_header_audit_rejects_an_inert_palette_editor(self):
@@ -85,6 +88,20 @@ except KeyboardInterrupt:
         report = self.run_audit("--profile", "launcher", "--at", "Hora de inicio", "--",
                                 sys.executable, "-c", program, status=1)
         self.assertIn("VIS038", [item["rule"] for item in report["findings"]])
+
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_time_audit_rejects_incorrect_spacing_and_inert_arrows(self):
+        for fields, rule in [("[2H] [15M]", "VIS037"), ("[ 24 h ] [ 15 m ]", "VIS037"),
+                             ("[ 2 h ] [ 15 m ]", "CLI054")]:
+            script = f"""import time
+print("Inicio\\n{fields}\\n↑/↓ horas  ←/→ unidad  E editar  Enter confirmar", flush=True)
+try:
+    time.sleep(10)
+except KeyboardInterrupt:
+    raise SystemExit(130)
+"""
+            report = self.run_audit("--profile", "time", "--at", "Inicio", "--", sys.executable, "-c", script, status=1)
+            self.assertIn(rule, [item["rule"] for item in report["findings"]])
 
     @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
     def test_picker_notice_preserves_height_and_metadata(self):

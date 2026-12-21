@@ -15,6 +15,7 @@ import { capture, Navigate, navigation, pageSize, panel } from './flow.mjs';
  */
 import { createPinnedHeader, launcherConfigFile } from './pinned-header.mjs';
 import { printPage } from './terminal-page.mjs';
+import { parseTime, TimePrompt, TimeSelection, timeInput, timeLabel, timePattern } from './terminal-time.mjs';
 import { createKeyboard } from './keyboard.mjs';
 import { Answer, EmptyState, Feedback, Inline, Legend, Lines, Notice, Option, Paragraph, promptUI, Question, Stack, Text, Wrap } from './terminal-ui.mjs';
 import { CommandPrompt, Confirmation, ConfirmButtons, ConfirmLegend, History, IconLabel, InputLabel, ListHeading,
@@ -104,6 +105,7 @@ export class PromptUnavailableError extends Error {
  * @property {(options: { message: string, defaultValue?: boolean, flag?: string, transient?: boolean, destructive?: boolean }) => Promise<boolean>} confirm
  * @property {(options: SelectOptions) => Promise<string>} select
  * @property {(options: MultiselectOptions) => Promise<string[]>} multiselect
+ * @property {(options: { message: string, initial: import('./terminal-time.mjs').TimeValue, flag?: string }) => Promise<import('./terminal-time.mjs').TimeValue>} time
  * @property {(component: object) => void} print Agrega una vista al historial del encabezado.
  * @property {(component: object|null) => void} live Reemplaza la vista temporal de un paso.
  * @property {(options: TextOptions) => Promise<string>} text
@@ -403,6 +405,37 @@ export function createPromptSession({
       if (!problem) return value;
       write(`${renderLine(Feedback(problem, painter))}\n`);
     }
+  }
+
+  /** Las claves de initial determinan los campos visibles y la forma del resultado. */
+  async function time({ message, initial, flag, ...props }) {
+    ensureCanPrompt(message, flag);
+    const selection = new TimeSelection(initial);
+    const summary = value => answeredLine(message, timeLabel(value));
+    if (mode === 'plain') {
+      const defaultValue = timeInput(initial);
+      const label = renderLine(InputLabel(message, { placeholder: timePattern(initial), defaultValue }));
+      for (;;) {
+        const typed = await readLine(label);
+        try {
+          const value = parseTime(typed || defaultValue, initial);
+          write(summary(value) + '\n');
+          return value;
+        } catch (error) {
+          if (!(error instanceof RangeError)) throw error;
+          print(Feedback(error.message, painter));
+        }
+      }
+    }
+    return runRich({
+      render: () => renderView(TimePrompt(message, selection, {
+        ...props, painter, extra: legendShortcuts, navigation: navigationLegend(),
+      })),
+      handleKey(key) {
+        const value = selection.input(key.text || key.name);
+        if (value) return { value, summary: summary(value) };
+      },
+    });
   }
 
   // ── Confirm ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -726,6 +759,7 @@ export function createPromptSession({
     capture: nextStep => capture(state, nextStep, text => surface ? surface.print(text) : write(text)),
     print,
     live,
+    time,
     confirm,
     select,
     multiselect,

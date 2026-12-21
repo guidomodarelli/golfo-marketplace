@@ -1,14 +1,18 @@
 """Pruebas de los controles de la galería sobre pantallas reales y sin servicios externos."""
+import json
+from pathlib import Path
 import re
 
 from choices import width
 from pty_harness import ScreenEmulator, strip_ansi
 
-CONTROL_PROFILES = ("placeholder", "secret", "digits", "integer", "validation", "segment", "number", "range", "color", "order",
+CONTROL_PROFILES = ("time", "placeholder", "secret", "digits", "integer", "validation", "segment", "number", "range", "color", "order",
                     "radio", "switches", "table-demo", "table-pages", "table-layout", "tree", "states", "summary", "progress",
                     "confirm", "phrase", "search", "other", "calendar", "production")
 TEST_SECRET = "prueba-947"
 EMPTY = "▏"
+TIME_UNITS = json.loads((Path(__file__).resolve().parents[1] / "terminal-ui" / "time-units.json").read_text(encoding="utf-8"))
+TIME_LIMITS = {unit["symbol"]: unit["maximum"] for unit in TIME_UNITS.values()}
 
 
 def snapshot(process):
@@ -63,6 +67,65 @@ def confirmation_legend(text, focused):
             and set(re.findall(r"\bEnter +(sí|no)\b", text)) == {focused})
 
 
+def time_fields(text):
+    """La fila puede partirse entre unidades completas. Rechaza otra separación o unidades mezcladas."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    rows = []
+    for line in lines:
+        if not line.startswith("["):
+            break
+        rows.append(line)
+    row = " ".join(rows)
+    fields = re.findall(r"\[ (0|[1-9][0-9]?) ([hms]) \]", row)
+    if not fields or row != " ".join(f"[ {number} {symbol} ]" for number, symbol in fields):
+        return {}
+    if "".join(symbol for _, symbol in fields) not in "".join(TIME_LIMITS):
+        return {}
+    if any(int(number) > TIME_LIMITS[symbol] for number, symbol in fields):
+        return {}
+    return {symbol: int(number) for number, symbol in fields}
+
+
+def inspect_time(report, text, send):
+    """Prueba cada unidad sin enviar el Enter que cerraría la pregunta completa."""
+    fields = time_fields(text)
+    actions = ["↑/↓", "E", "Enter"] + (["←/→"] if len(fields) > 1 else [])
+    valid = fields and all(re.search(r"(?<!\S)" + re.escape(key) + r"(?=\s|$)", text) for key in actions)
+    report.check("VIS037", valid, "inicio")
+    if not valid:
+        return
+    for index, (unit, value) in enumerate(fields.items()):
+        if index:
+            send("right")
+        adjusted = time_fields(send("up"))
+        returned = time_fields(send("down"))
+        expected = (value + 1) % (TIME_LIMITS[unit] + 1)
+        moves = adjusted == {**fields, unit: expected} and returned == fields
+        report.check("CLI054", moves, unit)
+        if not moves:
+            return
+    for _ in range(len(fields) - 1):
+        send("left")
+    first = next(iter(fields))
+    if EMPTY not in send("E"):
+        report.check("CLI055", False, "E")
+        return
+    invalid = str(TIME_LIMITS[first] + 1)
+    if invalid + EMPTY not in send(invalid):
+        report.check("CLI055", False, "edición")
+        return
+    rejected = send("enter")
+    correctable = invalid + EMPTY in rejected and f"0 a {TIME_LIMITS[first]}" in rejected
+    restored = correctable and time_fields(send("escape")) == fields
+    report.check("CLI056", restored, "Esc")
+    if not restored:
+        return
+    target = 1 if fields[first] != 1 else 2
+    editing = EMPTY in send("e") and str(target) + EMPTY in send(str(target))
+    applied = editing and time_fields(send("enter")) == {**fields, first: target}
+    report.check("CLI055", applied, "Enter")
+
+
 def inspect_control(report, process, options, settle):
     """Las rutas que confirman se ejecutan solo contra simulaciones elegidas por el llamador."""
     profile = options.profile
@@ -77,7 +140,9 @@ def inspect_control(report, process, options, settle):
     initial = view()
     text = "\n".join(initial)
     offset = len(process.raw)
-    if profile == "placeholder":
+    if profile == "time":
+        inspect_time(report, text, send)
+    elif profile == "placeholder":
         report.check("CLI024", options.hint in text and options.hint not in send("x")
                      and options.hint in send("backspace"), profile)
     elif profile == "validation":

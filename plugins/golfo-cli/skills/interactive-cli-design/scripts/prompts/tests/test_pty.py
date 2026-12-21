@@ -5,7 +5,9 @@ validación, secreto, confirmación escribiendo el nombre, Ctrl+C (130), SIGTERM
 numerado y modo agente. Correr con `python -m unittest discover -s tests -p "test_*.py"` desde `scripts/prompts`.
 """
 
+import json
 import os
+import subprocess
 import tempfile
 import shutil
 import sys
@@ -14,7 +16,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../../tools/cli-audit"))
-from pty_harness import PTY_UNAVAILABLE_REASON, PtyProcess  # noqa: E402
+from pty_harness import PTY_UNAVAILABLE_REASON, PtyProcess, ScreenEmulator  # noqa: E402
 
 PROMPTS_DIRECTORY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STEP_MS = "700"
@@ -251,7 +253,20 @@ class PtyScenarios:
         self.assertIn("corre bajo un agente", screen)
 
 
-class HeaderScenarios(unittest.TestCase):
+TIME_DEMOS = (["node", "node/time-demo.mjs"], [sys.executable, "python/time_demo.py"])
+
+
+class TimeScenarios(unittest.TestCase):
+    """Las mismas preguntas en ambas sesiones, con flags, teclado y entrada plana."""
+
+    def start(self, command, *arguments, **overrides):
+        config = tempfile.TemporaryDirectory()
+        self.addCleanup(config.cleanup)
+        env = environment(VIVID_LAUNCHER_CONFIG_DIR=config.name, **overrides)
+        process = PtyProcess([*command, *arguments], env=env, cwd=PROMPTS_DIRECTORY, rows=32, columns=92)
+        self.addCleanup(process.close)
+        return process
+
     @unittest.skipIf(PTY_UNAVAILABLE_REASON, PTY_UNAVAILABLE_REASON or "")
     def test_documented_header_options_are_applied_before_the_first_question(self):
         """Ejecuta los ejemplos publicados en ambas distribuciones, con preferencias previas distintas."""
@@ -266,7 +281,7 @@ class HeaderScenarios(unittest.TestCase):
                 process = PtyProcess([*command, snippet], env=environment(VIVID_LAUNCHER_CONFIG_DIR=directory),
                                      cwd=str(Path(PROMPTS_DIRECTORY) / folder), rows=32, columns=100)
                 try:
-                    process.expect("¿Iniciar ahora?")
+                    process.expect("[ 2 h ] [ 15 m ]")
                     for label in ("arcade", "espiral", "personalizada"):
                         self.assertIn(label, process.screen())
                     process.send("enter")
@@ -274,6 +289,161 @@ class HeaderScenarios(unittest.TestCase):
                     self.assertEqual(preferences.read_text(encoding="utf-8"), original)
                 finally:
                     process.close()
+
+    def test_time_flags_preserve_the_result_and_do_not_open_a_prompt(self):
+        def run(*flags, status=0):
+            result = subprocess.run([*command, *flags], env=environment(), cwd=PROMPTS_DIRECTORY,
+                                    capture_output=True, encoding="utf-8", timeout=6)
+            self.assertEqual(result.returncode, status, result.stderr)
+            self.assertNotIn("\x1b", result.stdout + result.stderr)
+            return result
+
+        for command in TIME_DEMOS:
+            with self.subTest(command=command):
+                result = run("--start", "2:05", "--pause", "15:30", "--json")
+                self.assertEqual(result.stderr, "")
+                self.assertEqual(json.loads(result.stdout), {"start": {"hours": 2, "minutes": 5},
+                                                            "pause": {"minutes": 15, "seconds": 30}})
+                self.assertEqual(run("--version").stdout.strip(), "1.0.0")
+                self.assertIn("--pause <m:s>", run("-h").stdout)
+                missing = run("--no-input", status=2)
+                self.assertEqual(missing.stdout, "")
+                self.assertIn("--start y --pause", missing.stderr)
+                invalid = run("--pause", "3:60", "--json", status=2)
+                self.assertIn("--pause", json.loads(invalid.stdout)["error"]["message"])
+                self.assertEqual(invalid.stderr, "")
+                self.assertIn("horas de 0 a 23", run("--start", "24:00", status=2).stderr)
+
+    @unittest.skipIf(PTY_UNAVAILABLE_REASON, PTY_UNAVAILABLE_REASON or "")
+    def test_brief_time_output_pins_the_header_and_keeps_machine_output_plain(self):
+        flags = ["--start", "2:15", "--pause", "15:30"]
+        for command in TIME_DEMOS:
+            for arguments, content in [(["--help"], "--start <h:m>"), ([*flags, "--no-input"], "Inicio 2:15")]:
+                with self.subTest(command=command, arguments=arguments):
+                    process = self.start(command, *arguments)
+                    self.assertEqual(process.wait(), 0)
+                    self.assertIn(content, process.visible)
+                    self.assertIn("Ctrl+E", process.visible)
+                    self.assertIn("Ctrl+P", process.visible)
+                    self.assertIn("Ctrl+F", process.visible)
+                    self.assertGreater(process.raw.rfind("\x1b[?25h"), process.raw.rfind("\x1b[?25l"))
+                    if sys.platform != "win32":
+                        self.assertEqual(process.raw.count("\x1b[?1049h"), 1)
+                        self.assertEqual(process.raw.count("\x1b[?1049l"), 1)
+            for arguments, overrides in [([*flags, "--json"], {}), (["--version"], {}),
+                                         (["--help"], {"CI": "true"}), (["--help"], {"TIEMPO_AGENT": "1"})]:
+                with self.subTest(command=command, arguments=arguments, overrides=overrides):
+                    process = self.start(command, *arguments, **overrides)
+                    self.assertEqual(process.wait(), 0)
+                    self.assertNotIn("\x1b", process.raw)
+                    self.assertNotIn("Ctrl+E", process.visible)
+                    if "--json" in arguments:
+                        self.assertEqual(json.loads(process.visible)["start"], {"hours": 2, "minutes": 15})
+
+    @unittest.skipIf(PTY_UNAVAILABLE_REASON, PTY_UNAVAILABLE_REASON or "")
+    def test_time_edit_and_header_survive_a_resize_and_restore_terminal(self):
+        for command in TIME_DEMOS:
+            with self.subTest(command=command):
+                process = self.start(command)
+                process.expect("[ 2 h ] [ 15 m ]")
+                before = ScreenEmulator(32, 92).feed(process.raw).viewport()
+                self.assertEqual(before.count("Ctrl+E"), 1)
+                self.assertEqual(before.count("Ctrl+P"), 1)
+                self.assertEqual(before.count("Ctrl+F"), 1)
+                process.send("up", "right", "down", "left")
+                self.assertIn("[ 3 h ] [ 14 m ]", process.screen())
+                process.send("right", "e", "4", "\x10")
+                process.expect("Paletas")
+                offset = len(process.visible)
+                process.resize(rows=34, columns=50)
+                process.expect("Paletas", after=offset)
+                process.send("escape", pause=0.24)
+                self.assertIn("[ 3 h ] [ 4▏ m ]", process.screen())
+                process.send("\x06", "dig")
+                process.expect("Fuentes")
+                process.send("enter")
+                self.assertIn("[ 3 h ] [ 4▏ m ]", process.screen())
+                process.send("5", "enter")
+                self.assertIn("[ 3 h ] [ 45 m ]", process.screen())
+                self.assertNotIn("Duración de la pausa", process.visible)
+                process.send("enter")
+                process.expect("[ 15 m ] [ 30 s ]")
+                process.send("right", "E", "8", "escape", pause=0.2)
+                self.assertIn("[ 15 m ] [ 30 s ]", process.screen())
+                process.send("E", "5", "enter", "enter")
+                self.assertEqual(process.wait(), 0)
+                self.assertIn(command[1].replace(os.sep, "/"), process.visible.replace(os.sep, "/"))
+                self.assertIn("--start 3:45 --pause 15:05", process.visible)
+                self.assertIn("Inicio 3:45 · Pausa 15:05", process.visible)
+                self.assertGreater(process.raw.rfind("\x1b[?25h"), process.raw.rfind("\x1b[?25l"))
+                if sys.platform != "win32":
+                    self.assertGreater(process.raw.rfind("\x1b[?1049l"), process.raw.rfind("\x1b[?1049h"))
+
+    @unittest.skipIf(PTY_UNAVAILABLE_REASON, PTY_UNAVAILABLE_REASON or "")
+    def test_palette_editor_keeps_the_draft_and_shares_custom_colors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            preferences = Path(directory) / "launcher.json"
+            env = environment(VIVID_LAUNCHER_CONFIG_DIR=directory, GOLFO_LAUNCHER_READ_ONLY="0")
+            for command in [*TIME_DEMOS, TIME_DEMOS[0]]:
+                with self.subTest(command=command):
+                    process = PtyProcess(command, env=env, cwd=PROMPTS_DIRECTORY, rows=28, columns=90)
+                    try:
+                        process.expect("[ 2 h ] [ 15 m ]")
+                        previous = preferences.read_bytes() if preferences.exists() else None
+                        if previous:
+                            self.assertIn("personalizada", process.screen())
+                            self.assertIn("arcade", process.screen())
+                            self.assertIn("espiral", process.screen())
+                        process.send("right", "e", "4", "\x10", "\t", "#abc #xx", "enter")
+                        process.expect("Revisá los colores")
+                        process.send("escape", pause=0.25)
+                        self.assertEqual(previous, preferences.read_bytes() if preferences.exists() else None)
+                        self.assertIn("[ 2 h ] [ 4▏ m ]", process.screen())
+                        process.send("\x10", "aurora", "\t")
+                        process.expect("Personalizada")
+                        process.send("#5cf #a78bfa #fb7185", pause=0.25)
+                        self.assertIn("#5cf #a78bfa #fb7185", process.screen())
+                        process.send("right", "right", "#0FD")
+                        self.assertIn("Personalizada 2/3", process.screen())
+                        process.send("\t")
+                        self.assertIn("#55ccff #00ffdd #fb7185", process.screen())
+                        process.send("enter", "\x06", "arcade", "enter", "\x05", "espiral", "enter")
+                        self.assertIn("[ 2 h ] [ 4▏ m ]", process.screen())
+                        process.send("5", "enter", "enter", "enter")
+                        self.assertEqual(process.wait(), 0)
+                        self.assertIn("Inicio 2:45", process.visible)
+                        self.assertEqual(json.loads(preferences.read_text(encoding="utf-8")), {
+                            "effect": "espiral", "font": "arcade", "palette": "personalizada", "mode": "manual",
+                            "customPalette": ["#55ccff", "#00ffdd", "#fb7185"],
+                        })
+                    finally:
+                        process.close()
+
+    @unittest.skipIf(PTY_UNAVAILABLE_REASON, PTY_UNAVAILABLE_REASON or "")
+    def test_time_partial_flags_plain_mode_and_interruption(self):
+        for command in TIME_DEMOS:
+            with self.subTest(command=command):
+                plain = self.start(command, "--start", "1:00", NO_COLOR="1")
+                plain.expect("Duración de la pausa (m:s) [15:30]")
+                self.assertNotIn("Hora de inicio", plain.visible)
+                plain.send("2:61", "enter")
+                plain.expect("Ingresá segundos de 0 a 59.")
+                plain.send("enter")
+                self.assertEqual(plain.wait(), 0)
+                self.assertIn("Inicio 1:00 · Pausa 15:30", plain.visible)
+                self.assertNotIn("\x1b", plain.raw)
+                process = self.start(command, FORCE_COLOR="2")
+                process.expect("[ 2 h ] [ 15 m ]")
+                process.send("e", "4", "ctrl_c")
+                self.assertEqual(process.wait(), 130)
+                self.assertIn("Cancelado", process.visible)
+                self.assertNotIn("Ctrl+E", process.visible)
+                self.assertIn("\x1b[?25h", process.raw)
+                agent = self.start(command, TIEMPO_AGENT="1")
+                self.assertEqual(agent.wait(), 2)
+                self.assertIn("--start y --pause", agent.visible)
+                self.assertNotIn("\x1b", agent.raw)
+
 
 class NodePtyScenarios(PtyScenarios, unittest.TestCase):
     command = IMPLEMENTATIONS["node"]

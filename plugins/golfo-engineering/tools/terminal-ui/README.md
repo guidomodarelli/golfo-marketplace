@@ -10,6 +10,7 @@ Los módulos están junto a los prompts de `interactive-cli-design` y en `script
 |---|---|---|
 | Componentes y medición | `terminal-ui.mjs` y `terminal-text.mjs` | `terminal_ui.py` y `terminal_text.py` |
 | Preguntas, selectores, ayuda y paneles de detalle | Sumá `terminal-controls.mjs` | Sumá `terminal_controls.py` |
+| [Tiempo](#selector-de-tiempo) | Sumá `terminal-time.mjs` y `time-units.json` | Sumá `terminal_time.py` y `time-units.json` |
 | Tablas, carteles y resúmenes | Sumá `terminal-reports.mjs` e inyectá `kit.mjs` | Sumá `terminal_reports.py` e inyectá `kit.py` |
 
 En una herramienta usá la carpeta completa de prompts o el instalador del lanzador. Ambos incluyen el [encabezado fijo obligatorio](../cli-audit/README.md#contrato-del-encabezado-fijo), los módulos de teclado y los archivos JSON. Los ejemplos de componentes aislados de esta página muestran solo el árbol o su serialización.
@@ -92,6 +93,7 @@ console.log(ui.text(Stack([dialog, ConfirmLegend(true, { gap: 3, theme: local })
 | Menú con filtro | `ListHeading`, `Filter`, `Counter`, `Pagination`, `More` y `EmptyState`. `selection_page` o `selectionPage` mide las filas físicas, incluidas las de navegación y errores. La sesión usa `size` al avanzar de página y `fits` para elegir el respaldo numerado. |
 | Galería y selector | `Search`, `CountLabel` y `menu_page` o `menuPage`. `reserve` permite conservar la altura del panel al filtrar. |
 | Flujo | `History` muestra las últimas respuestas vigentes encima de la pregunta. `session.capture` se ocupa de descartar respuestas y de volver atrás. |
+| Tiempo | [`TimeField`, `TimePicker`, `TimePrompt` y `session.time`](#selector-de-tiempo) para una o varias unidades. |
 | Preguntas en el lanzador | `InlineQuestion`, `FilterSelect`, `Checklist` y `PromptFooter` se presentan mediante `LiveSession` o `createLiveSession`. Reutilizá el único lector del encabezado. |
 | Ayuda | `Help` combina uso, introducción, `HelpOptions` y pie. Cada `HelpOption` alinea un `Flag` con su descripción y se apila si falta espacio. `Flag` admite tonos separados para el nombre y el valor. |
 | Repetir la acción | `EquivalentCommand` compone `IconLabel` y `Command`. Pasá `indent` y `margin` en el uso, `nerdFont` o `nerd_font` según la terminal y `multiline` solo cuando el shell acepte continuaciones. |
@@ -133,6 +135,57 @@ output.stream.write(ui.text(view, output.layoutWidth) + '\n');
 - `Spinner` toma un cuadro. `Progress` combina indicador, `Counter`, título, tiempo y nota. `Step` y `StepDetails` muestran un paso numerado. `Command` separa los argumentos ya escapados para poder copiar el comando.
 - El kit autónomo conserva `run_step` o `runStep` y sus temporizadores. El dibujo lo resuelve `Task` con `state`, `frame`, `elapsed` y `note`. En vistas propias pasá esos datos a la instancia. La sesión detiene el reloj, restaura el cursor y escribe en el canal correspondiente. Mantené JSON y datos para otros programas fuera del árbol visual.
 
+## Selector de tiempo
+
+Las claves de `initial` eligen los campos y el resultado conserva esas mismas claves numéricas. Declaralas incluso cuando valen cero. El orden es siempre horas, minutos, segundos. Se admite una sola unidad, dos consecutivas o las tres.
+
+| Valor inicial en Node | Vista | Entrada plana o flag |
+|---|---|---|
+| `{ hours: 2 }` | `[ 2 h ]` | `2` |
+| `{ minutes: 15 }` | `[ 15 m ]` | `15` |
+| `{ hours: 2, minutes: 15 }` | `[ 2 h ] [ 15 m ]` | `2:15` |
+| `{ minutes: 15, seconds: 30 }` | `[ 15 m ] [ 30 s ]` | `15:30` |
+
+### Vista sin teclado
+
+`TimeField` presenta una unidad. `TimePicker` compone las unidades y, si falta ancho, pasa al siguiente renglón entre corchetes completos. `focus`, `gap`, `margin` y `theme` son locales a la instancia.
+
+```js
+import { createTerminalUI } from './terminal-ui.mjs';
+import { TimePicker } from './terminal-time.mjs';
+
+const start = TimePicker({ hours: 2, minutes: 15 }, { focus: 'hours' });
+console.log(createTerminalUI().text(start));
+```
+
+```python
+from terminal_ui import TerminalUI
+from terminal_time import TimePicker
+
+start = TimePicker({"hours": 2, "minutes": 15}, focus="hours")
+print(TerminalUI().text(start))
+```
+
+### Pregunta interactiva
+
+En una sesión de prompts o del lanzador ya abierta, delegá todo el teclado a `session.time`. La sesión de prompts también acepta el nombre del `flag` equivalente.
+
+```js
+const start = await session.time({ message: 'Hora de inicio', initial: { hours: 2, minutes: 15 } });
+const pause = await session.time({ message: 'Pausa', initial: { minutes: 15, seconds: 30 } });
+```
+
+```python
+start = session.time("Hora de inicio", initial={"hours": 2, "minutes": 15})
+pause = session.time("Pausa", initial={"minutes": 15, "seconds": 30})
+```
+
+- ↑/↓ cambia solo la unidad enfocada y vuelve al otro extremo al llegar al límite. ←/→ mueve el foco. La leyenda nombra la unidad activa.
+- `E` o `e` abre un borrador numérico en ese campo. `Backspace` borra un dígito. `Enter` aplica un valor válido y devuelve el foco al selector. `Esc` descarta el borrador. Fuera de la edición, `Enter` confirma la pregunta completa.
+- Horas de 0 a 23 y minutos o segundos de 0 a 59. Un error conserva el dato anterior y permite corregir el borrador. `Ctrl+E`, `Ctrl+P` y `Ctrl+F` siguen perteneciendo al encabezado.
+- Validá los flags con `parseTime(text, initial)` o `parse_time(text, initial)`. `timeInput` o `time_input` serializa el resultado. Con `NO_COLOR`, la sesión de prompts acepta ese formato o Enter para el valor inicial.
+- Para integrar un lector existente, creá una sola `TimeSelection(initial)`, entregale cada tecla con `input` y redibujá `TimePrompt(message, selection)`. Solo la confirmación final devuelve un valor. Usá el [perfil `time`](../cli-audit/README.md#controles-interactivos) en una PTY.
+
 ## Estilo del encabezado
 
 En el encabezado fijo podés combinar los tres ajustes. Cada menú permite escribir parte del nombre para filtrar y usar ↑/↓ para ver el resultado en el título. `Enter` guarda la elección en `launcher.json` para esa herramienta. `Esc` vuelve al estado anterior. Cambiar de estilo conserva la pregunta, el foco y cualquier valor en edición.
@@ -158,11 +211,11 @@ La sesión de prompts y el encabezado admiten `font`, `effect` y `palette`. Cada
 import { createPromptSession } from './index.mjs';
 
 const session = createPromptSession({
-  toolName: 'tiempo', version: '1.0.0', description: 'Confirmá el inicio.',
+  toolName: 'tiempo', version: '1.0.0', description: 'Elegí la hora de inicio.',
   font: 'arcade', effect: 'espiral', palette: ['#5cf', '#0fd', '#fb7185'],
 });
 try {
-  const accepted = await session.confirm({ message: '¿Iniciar ahora?' });
+  const start = await session.time({ message: 'Inicio', initial: { hours: 2, minutes: 15 } });
 } finally {
   session.close();
 }
@@ -172,10 +225,10 @@ try {
 from cli_prompts import PromptSession
 
 with PromptSession(
-    "tiempo", version="1.0.0", description="Confirmá el inicio.",
+    "tiempo", version="1.0.0", description="Elegí la hora de inicio.",
     font="arcade", effect="espiral", palette=["#5cf", "#0fd", "#fb7185"],
 ) as session:
-    accepted = session.confirm("¿Iniciar ahora?")
+    start = session.time("Inicio", initial={"hours": 2, "minutes": 15})
 ```
 
 Los catálogos disponibles en el equipo se consultan en `HEADER_FONTS` de `header-canvas.mjs`, `PALETTE_NAMES` de `header-palette.mjs` y `LAUNCHER_EFFECTS` de `effects.mjs`. En Python, `header_canvas.py`, `header_palette.py` y `effects.py` exportan los mismos nombres.

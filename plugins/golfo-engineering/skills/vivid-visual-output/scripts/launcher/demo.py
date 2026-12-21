@@ -3,7 +3,7 @@
 (también mientras se responde una pregunta) y pasos con spinner que hacen scroll debajo. Las preguntas se dibujan con
 la misma sesión de teclado, sin `input()`. Versión de Python de `demo.mjs`, con el mismo recorrido y la misma salida.
 
-Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]
+Uso: python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast] [--time]
   --fast   pasos de 150 ms (para probarlo en una pseudoconsola)
 Variable: VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guardan las preferencias del encabezado.
 """
@@ -41,12 +41,13 @@ SPINNER_INTERVAL_MS = 80
 ANSWER_PROPS = {"mark": "✓", "margin": {"bottom": 1}}
 PLAIN = TerminalUI()
 OPTIONS = {"name": {"type": "string", "default": TOOL_NAME}, "launcher-effect": {"type": "string"}, "auto": {"type": "boolean"}, "manual": {"type": "boolean"}, "fast": {"type": "boolean"},
-           "help": {"type": "boolean", "short": "h"}}
-USAGE = Help("python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast]", [
+           "time": {"type": "boolean"}, "help": {"type": "boolean", "short": "h"}}
+USAGE = Help("python3 demo.py [--name <nombre>] [--launcher-effect <efecto>] [--auto | --manual] [--fast] [--time]", [
     (Flag("name", argument="nombre"), f"nombre del encabezado (por defecto {TOOL_NAME})"),
     (Flag("launcher-effect", argument="efecto"), "efecto del encabezado: " + ", ".join(LAUNCHER_EFFECTS)),
     (Flag("auto"), "rota efectos y paletas"),
     (Flag("manual"), "arranca sin rotación (predeterminado)"),
+    (Flag("time"), "prueba los selectores de hora y pausa"),
     (Flag("fast"), "pasos de 150 ms (para probarlo en una pseudoconsola)"),
     (Flag("help", short="h"), "muestra esta ayuda"),
 ], indent=2, footer=Paragraph("VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guardan las preferencias del encabezado."))
@@ -102,10 +103,11 @@ def parse_options(argv):
 class Demo:
     def __init__(self, options):
         self.options = options
+        self.description = "Elegí la hora de inicio y la duración de la pausa." if options.get("time") else TOOL_DESCRIPTION
         self.config_file = launcher_config_file(options["name"], override_directory=os.environ.get(CONFIG_DIRECTORY_VARIABLE))
         self.keyboard = create_keyboard(on_interrupt=self.interrupt)
         try:
-            self.header = create_launcher(self.keyboard, options["name"], TOOL_VERSION, TOOL_DESCRIPTION, PROJECT_LAUNCHER_EFFECT,
+            self.header = create_launcher(self.keyboard, options["name"], TOOL_VERSION, self.description, PROJECT_LAUNCHER_EFFECT,
                                     config_file=self.config_file, theme=THEME, automatic=False if options.get("manual") else options.get("auto"), stream=stream,
                                     requested=option_value(options, "launcher-effect"),
                                     on_warning=lambda message: report(message, warning=True))
@@ -167,7 +169,7 @@ class Demo:
         if (agent or is_continuous_integration(os.environ) or not is_terminal(stream)
                 or not is_terminal(sys.stdin) or os.environ.get("NO_COLOR")
                 or os.environ.get("TERM") == "dumb" or os.environ.get("FORCE_COLOR", "").lower() in ("0", "false")):
-            fallback = Stack(None if agent else AppTitle(self.options["name"], TOOL_VERSION), Text(TOOL_DESCRIPTION),
+            fallback = Stack(None if agent else AppTitle(self.options["name"], TOOL_VERSION), Text(self.description),
                              Notice("El encabezado queda en texto plano. Los atajos requieren una terminal interactiva con color."))
             sys.stderr.write(PLAIN.text(fallback) + "\n")
             return EXIT_SUCCESS
@@ -175,6 +177,11 @@ class Demo:
             self.session.print(Notice(f"(ventana de {terminal_rows()} filas: el encabezado no se fija)",
                                       margin={"top": 1, "bottom": 1}))
         self.keyboard.start()
+        if self.options.get("time"):
+            self.session.time("Hora de inicio", initial={"hours": 2, "minutes": 15}, answer_props=ANSWER_PROPS)
+            self.session.time("Duración de la pausa", initial={"minutes": 15, "seconds": 30}, answer_props=ANSWER_PROPS)
+            self.restore_terminal()
+            return EXIT_SUCCESS
         step_ms = FAST_STEP_MS if self.options.get("fast") else STEP_MS
         environment = self.session.select("¿En qué entorno publico?", ENVIRONMENTS, answer_props=ANSWER_PROPS)
         if environment == "prod":
