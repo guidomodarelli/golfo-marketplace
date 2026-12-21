@@ -9,12 +9,12 @@ from types import SimpleNamespace
 from .command_line import (UsageError, command_parts, cross_problems, missing_error, missing_parameters,
                            parse_command_line, usage_document, with_defaults)
 from .definition import describe_cli, read_value, scope_of, value_problem
-from .definition_help import cli_help, usage_report
+from .definition_help import cli_help, progress_report, usage_report
 from .matching import Choice
 from .prompts import Other, PromptSession, PromptUnavailableError, show_help
 from .terminal_controls import EquivalentCommand
 from .terminal_env import is_agent_session
-from .terminal_ui import Notice, TerminalUI, Text, prompt_ui
+from .terminal_ui import Notice, Stack, TerminalUI, Text, prompt_ui
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
 MAXIMUM_REPORT_COLUMNS = 80
@@ -79,21 +79,28 @@ def _resolve_values(session, scope, parsed):
     for item in scope.params:
         if item.kind == "secret" and values.get(item.key) is not None:
             values[item.key] = _read_secret(item, values[item.key], values)
-    asked = False
+    answered = []
     while True:
         item = next(iter(missing_parameters(scope, values)), None)
         if item is None:
             break
-        asked = True
         answer = ask_parameter(session, item, values, destructive=scope.effects == "destroy")
         if item.confirms and answer is not True:
             raise _Cancelled
+        problem = value_problem(item, answer, values)
+        if problem:
+            # Un control propio puede devolver siempre lo mismo: repetirlo no terminaría.
+            if item.ask:
+                raise UsageError([{"code": "invalid_value", "message": f"--{item.flag}: {problem}", "flag": "--" + item.flag}])
+            session.print(Notice(problem, mark="✖"))
+            continue
+        answered.append(item.key)
         values = with_defaults(scope, {**values, item.key: answer})
-        problems = cross_problems(scope, values, parsed.given)
+        problems = cross_problems(scope, values, [*parsed.given, *answered], parsed.given)
         if problems:
             raise UsageError(problems)
     shown.update({item.key: values.get(item.key) for item in scope.params if item.kind != "secret"})
-    return values, shown, asked
+    return values, shown, bool(answered)
 
 
 def _write_document(document, **options):
@@ -109,7 +116,8 @@ def run_cli(definition, run, *, prepare=None, argv=None, session=None):
     """Devuelve el código de salida, para pasarlo a `sys.exit`.
 
     `run(context)` hace el trabajo con `context.session`, `context.values` y `context.command`. Devuelve un dict con `text`
-    para stdout, y `data` y `warnings` para `--json`. `prepare(session)` hace lecturas previas a las preguntas, sin efectos.
+    para stdout, y `data` y `warnings` para `--json`. Lo que anota en `context.progress` (`done` y `resume_command`) se informa
+    si la corrida se cancela o falla. `prepare(session)` hace lecturas previas a las preguntas, sin efectos.
     `session` son opciones de `PromptSession`, como `shortcuts` u `on_interrupt`."""
     for stream in (sys.stdout, sys.stderr):
         if not stream.isatty() and hasattr(stream, "reconfigure"):
@@ -145,7 +153,21 @@ def run_cli(definition, run, *, prepare=None, argv=None, session=None):
         return fail_usage(UsageError([{"code": "missing_command", "message": f"Falta el subcomando. Usá {', '.join(names)}.", "values": names}]))
 
     scope = scope_of(definition, command)
-    prompt_session = PromptSession(no_input=parsed.no_input, **{**tool, **options})
+    progress = SimpleNamespace(done=[], resume_command=None)
+    cancellation = SimpleNamespace(happened=False, notice=None)
+
+    def on_interrupt():
+        custom = options["on_interrupt"]() if options.get("on_interrupt") else None
+        cancellation.happened = True
+        cancellation.notice = custom or ("Cancelado: lo que ya se hizo queda hecho." if progress.done else None)
+        return cancellation.notice
+
+    def report_progress():
+        pending = progress_report(progress.done, progress.resume_command)
+        if pending:
+            report(pending)
+
+    prompt_session = PromptSession(no_input=parsed.no_input, **{**tool, **options, "on_interrupt": on_interrupt})
     if not prompt_session.can_prompt:
         missing = missing_error(definition, with_defaults(scope, parsed.values), command,
                                 f"No puedo preguntar: {prompt_session.blocker_description}.")
@@ -156,7 +178,14 @@ def run_cli(definition, run, *, prepare=None, argv=None, session=None):
             if prepare:
                 prepare(prompt_session)
             values, shown, asked = _resolve_values(prompt_session, scope, parsed)
-            result = run(SimpleNamespace(session=prompt_session, values=values, command=command)) or {}
+            result = run(SimpleNamespace(session=prompt_session, values=values, command=command, progress=progress)) or {}
+    except SystemExit:
+        # La sesión ya restauró la terminal y avisó: falta el documento.
+        if cancellation.happened and as_json:
+            _write_document(_failure("cancelled", cancellation.notice or "Cancelado: no se cambió nada.", progress.done, progress.resume_command))
+        elif cancellation.happened:
+            report_progress()
+        raise
     except UsageError as error:
         return fail_usage(error)
     except PromptUnavailableError as error:
@@ -169,14 +198,17 @@ def run_cli(definition, run, *, prepare=None, argv=None, session=None):
             sys.stderr.write(prompt_ui(prompt_session.painter).text(notice, prompt_session.columns) + "\n")
         return EXIT_FAILED
     except CliError as error:
+        done, resume_command = error.done or progress.done, error.resume_command or progress.resume_command
         if as_json:
-            _write_document(_failure(error.code, str(error), error.done, error.resume_command, **error.details))
+            _write_document(_failure(error.code, str(error), done, resume_command, **error.details))
         else:
-            report(Notice(f"error: {error}", mark="✗"))
+            report(Stack(Notice(f"error: {error}", mark="✗"), progress_report(done, resume_command)))
         return error.exit_code
     except Exception:
         if as_json:
-            _write_document(_failure("unexpected", "Falló sin un motivo previsto. El detalle está en stderr."))
+            _write_document(_failure("unexpected", "Falló sin un motivo previsto. El detalle está en stderr.", progress.done, progress.resume_command))
+        else:
+            report_progress()
         raise
     parts = command_parts(definition, shown, command=command)
     if as_json:

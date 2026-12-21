@@ -786,11 +786,12 @@ export function createPromptSession({
       close();
       throw error;
     }
-    process.on('SIGINT', onSigint);
-    process.on('SIGTERM', onSigterm);
-    if (process.platform === 'win32') process.on('SIGBREAK', onSigint);
     process.on('exit', onExit);
     output.on?.('resize', redraw);
   }
+  // Sin preguntas también se cancela con aviso, 130 y 143.
+  process.on('SIGINT', onSigint);
+  process.on('SIGTERM', onSigterm);
+  if (process.platform === 'win32') process.on('SIGBREAK', onSigint);
   return session;
 }

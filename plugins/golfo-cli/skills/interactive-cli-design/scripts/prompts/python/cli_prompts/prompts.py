@@ -218,7 +218,10 @@ class PromptSession:
 
     def start(self) -> None:
         """Toma el teclado hasta `close()`, así los atajos andan también durante los pasos."""
-        if not self._keyboard or self._keyboard.active or self._closed:
+        if self._closed or self._keyboard and self._keyboard.active:
+            return
+        if not self._keyboard:
+            self._watch_signals()  # sin preguntas también se cancela con aviso y 143
             return
         enable_windows_virtual_terminal(self.output)
         try:
@@ -230,7 +233,10 @@ class PromptSession:
         except BaseException:
             self.close()
             raise
-        if threading.current_thread() is threading.main_thread():
+        self._watch_signals()
+
+    def _watch_signals(self) -> None:
+        if not self._previous_handlers and threading.current_thread() is threading.main_thread():
             self._install_handler(signal.SIGTERM, self._on_sigterm)
             if hasattr(signal, "SIGBREAK"):
                 self._install_handler(signal.SIGBREAK, signal.default_int_handler)
