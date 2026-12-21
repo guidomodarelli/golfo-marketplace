@@ -194,11 +194,14 @@ def _relation_problems(scope, values, given):
 
 
 def with_defaults(scope, values):
-    """Aplica los valores por defecto de lo que corresponde. No pisa lo elegido."""
-    result = dict(values)
-    for item in scope.params:
-        if result.get(item.key) is None and item.default is not None and applies(item, result):
-            result[item.key] = item.default
+    """Aplica los valores por defecto de lo que corresponde, sin importar el orden de los parámetros. No pisa lo elegido."""
+    result, applied = dict(values), True
+    # Un valor por defecto puede habilitar otro declarado antes: se repite hasta que no quede ninguno por aplicar.
+    while applied:
+        applied = False
+        for item in scope.params:
+            if result.get(item.key) is None and item.default is not None and applies(item, result):
+                result[item.key], applied = item.default, True
     return result
 
 
@@ -251,13 +254,13 @@ def cross_problems(scope, values, given, used=None):
     """Revisa los flags dados contra los demás valores. Se repite después de cada respuesta, cuando hay más datos.
 
     `given` son las claves con un valor convertido y `used`, las escritas, incluidas las que no se pudieron convertir."""
-    problems = []
+    problems, complete = [], with_defaults(scope, values)
     for item in scope.params:
         if item.validate and item.kind != "secret" and item.key in given:
-            problem = value_problem(item, values[item.key], values)
+            problem = value_problem(item, values[item.key], complete)
             if problem:
                 problems.append({"code": "invalid_value", "message": f"--{item.flag}: {problem}", "flag": "--" + item.flag})
-    return problems + _relation_problems(scope, with_defaults(scope, values), given if used is None else used)
+    return problems + _relation_problems(scope, complete, given if used is None else used)
 
 
 def is_excluded(scope, item, values):
@@ -313,7 +316,8 @@ def command_parts(definition, values, *, command=None, shell=None, placeholders=
         elif item.kind == "toggle":
             if value is True and item.default is not True or can_complete and item.confirms:
                 parts.append(label)
-            elif value is False and item.default is True:
+            # Sin valor por defecto, omitirlo lo dejaría sin definir, que no es lo mismo que apagado.
+            elif value is False and item.default is not False:
                 parts.append("--no-" + item.flag)
         elif value is not None:
             written = write_value(item, value)

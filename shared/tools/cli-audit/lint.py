@@ -106,6 +106,9 @@ class PythonReader(ast.NodeVisitor):
         # Resultado de argparse: solo esas variables se leen como flags.
         self.parsed = {target.id for node in ast.walk(tree) if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)
                        and dotted(node.value.func).endswith(".parse_args") for target in node.targets if isinstance(target, ast.Name)}
+        # `set_defaults` agrega atributos que no son flags, como la función de cada subcomando.
+        self.defaults = {keyword.arg for node in ast.walk(tree) if isinstance(node, ast.Call) and dotted(node.func).split(".")[-1] == "set_defaults"
+                         for keyword in node.keywords}
         self.values = {"values"} if any(isinstance(node, ast.Call) and dotted(node.func).split(".")[-1] == "define_cli" for node in ast.walk(tree)) else set()
 
     def visit_FunctionDef(self, node):
@@ -135,7 +138,7 @@ class PythonReader(ast.NodeVisitor):
 
     def visit_Attribute(self, node):
         self.facts.mention(node.attr)
-        if isinstance(node.value, ast.Name) and node.value.id in self.parsed:
+        if isinstance(node.value, ast.Name) and node.value.id in self.parsed and node.attr not in self.defaults:
             self.facts.reads.append((node.attr, node.lineno))
         self.generic_visit(node)
 
@@ -197,9 +200,21 @@ PAIRS = {"(": ")", "[": "]", "{": "}"}
 
 def tokenize(source, facts, line=1):
     """Nombres, textos y signos. Los comentarios solo aportan excepciones y un template deja huecos en su texto."""
-    tokens, index = [], 0
+    return scan(source, 0, line, facts)[0]
+
+
+def scan(source, index, line, facts, interpolation=False):
+    """Lee desde `index` hasta el final o, dentro de un template, hasta la llave que cierra la interpolación.
+
+    Devuelve los tokens, la posición siguiente y la línea. Una llave dentro de un texto, un comentario o una expresión
+    regular no cierra nada, porque ya se leyó con ellos."""
+    tokens, depth = [], 0
     while index < len(source):
         character = source[index]
+        if interpolation and character in "{}":
+            if character == "}" and depth == 0:
+                return tokens, index + 1, line
+            depth += 1 if character == "{" else -1
         start = line
         if character == "\n":
             line += 1
@@ -245,22 +260,16 @@ def tokenize(source, facts, line=1):
             width = 3 if source.startswith("...", index) else 2 if source.startswith(("=>", "?."), index) else 1
             tokens.append(Token("sign", source[index:index + width], start))
             index += width
-    return tokens
+    return tokens, index, line
 
 
 def read_template(source, index, line, facts):
     text, inner = "", []
     while index < len(source) and source[index] != "`":
         if source.startswith("${", index):
-            depth, end = 1, index + 2
-            while end < len(source) and depth:
-                if source[end] == "`":
-                    end = read_template(source, end + 1, line, Facts(""))[0] - 1
-                depth += {"{": 1, "}": -1}.get(source[end:end + 1], 0)
-                end += 1
-            inner += tokenize(source[index + 2:end - 1], facts, line)
-            line += source.count("\n", index, end)
-            text, index = text + HOLE, end
+            found, index, line = scan(source, index + 2, line, facts, interpolation=True)
+            inner += found
+            text += HOLE
             continue
         width = 2 if source[index] == "\\" else 1
         line += source.count("\n", index, index + width)
@@ -339,7 +348,7 @@ def read_javascript(facts, source):
             facts.add("LINT002", token.line, chain)
         if chain in ("console.log", "console.info", "process.stdout.write") and STATUS.match(first_text):
             facts.add("LINT003", token.line, chain)
-        if token.value in ("rm", "rmSync", "rmdirSync", "unlink", "unlinkSync", "rmdir") and previous.value not in ("function", "async"):
+        if token.value in ("rm", "rmSync", "rmdirSync", "unlink", "unlinkSync", "rmdir") and (previous is None or previous.value not in ("function", "async")):
             if not any(TEMPORARY.search(argument.value) for argument in arguments):
                 facts.deletions.append((token.line, chain))
         if token.value in ("option", "requiredOption") and first_text.startswith("-"):

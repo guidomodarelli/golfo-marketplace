@@ -64,6 +64,13 @@ test('apila los flags, marca lo que falta y explica lo incompatible sin dejar su
   assert.equal(builder.values.yes, true, 'copiar el ensayo no cambia lo armado');
 });
 
+test('la búsqueda encuentra un interruptor por el nombre que se ve', () => {
+  const builder = new CommandBuilder(definitions.publish, { shell: 'posix' });
+  press(builder, '/', ...'no-cache', '\r', ' ');
+  assert.equal(builder.values.cache, false);
+  assert.match(text(builder), /1 flag\b/);
+});
+
 test('cambiar un dato quita lo que dependía de él y deshacer lo recupera', () => {
   const builder = new CommandBuilder(definitions.publish, { shell: 'posix' });
   builder.setValue('environment', 'produccion');

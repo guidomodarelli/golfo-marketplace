@@ -40,6 +40,11 @@ def is_complete(schema):
         isinstance(scope.get("flags"), list) and all(flag.get("flag") and flag.get("type") for flag in scope["flags"]) for scope in scopes)
 
 
+def shown_flag(flag):
+    """El nombre que muestran la ayuda y el armador: un interruptor activo por defecto figura con el que lo apaga."""
+    return "--no-" + flag["flag"][2:] if flag["type"] == "toggle" and flag.get("default") is True else flag["flag"]
+
+
 def agent_variable(name):
     return re.sub(r"[^A-Z0-9]+", "_", name.upper()) + "_AGENT"
 
@@ -73,7 +78,7 @@ class Contract:
     # Cada caso devuelve una lista de (regla, pasó, paso, dato). Una lista vacía deja la regla sin evaluar.
     def help_names_flags(self, path, flags):
         status, output, _ = self.run(*path, "--help")
-        missing = [flag["flag"] for flag in flags if flag["flag"] not in output]
+        missing = [shown_flag(flag) for flag in flags if shown_flag(flag) not in output]
         return [("CLI010", status == 0, "ayuda", status), ("CLI057", not missing, "ayuda", ", ".join(missing) or None),
                 ("VIS001", "\x1b" not in output, "ayuda", None)]
 
@@ -179,7 +184,7 @@ def viewport(process):
 def inspect_builder(process, check, schema=None, timeout=5):
     """Suma un interruptor, lo deshace, lo vuelve a sumar y sale. Los interruptores no abren un control que completar."""
     flags = schema["flags"] if schema else [{"flag": flag, "type": "toggle"} for flag in re.findall(r"◯ .*?(--(?:yes|force|dry-run))\b", viewport(process))]
-    toggle = next((flag["flag"] for flag in flags if flag["type"] == "toggle" and not flag.get("when")), None)
+    toggle = next((shown_flag(flag) for flag in flags if flag["type"] == "toggle" and not flag.get("when")), None)
     listed = len(re.findall(r"[◯◉].*--", viewport(process)))
     if toggle:
         process.type_text("/" + toggle.lstrip("-"))
