@@ -94,6 +94,8 @@ process.exitCode = await runCli(cli, {
 - `prepare(session)` corre antes de preguntar. Usalo para lecturas, nunca para efectos.
 - `session` lleva las opciones de la sesión de prompts, como `shortcuts` u `onInterrupt`.
 - Lanzá `CliError(código, mensaje, { exitCode, done, resumeCommand })` ante un fallo previsto. Otro error sale con su traza.
+- Si `run` crea o cambia algo, anotalo al momento: `progress.done.push(id)` y `progress.resumeCommand = comando` (`context.progress.done.append(id)` y `context.progress.resume_command` en Python). Una cancelación con Ctrl+C o `SIGTERM`, o un fallo, lo informa en stderr o en `done` y `resume_command` del JSON.
+- `--json` puede devolver también `cancelled` y `unexpected`. `error_codes` ya los incluye.
 - La pregunta usa `question`, o `description` si falta. Puede ser una función de los valores ya elegidos. Con `ask(session, values)` reemplazás el control y devolvés el valor.
 - Un interruptor con `confirms` se pregunta como confirmación. Responder que no termina con 1 sin llamar a `run`. Con `effects: 'destroy'`, Enter elige «no».
 - No llames a `process.exit` ni a `sys.exit` dentro de `run`: saltea la restauración de la terminal.

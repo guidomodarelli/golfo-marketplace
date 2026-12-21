@@ -1,6 +1,6 @@
 /** Contrato de proceso de los dos ejemplos: stdout, stderr y exit code, sin terminal. */
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -60,3 +60,78 @@ test('el ejecutor da el mismo contrato en Node y Python', context => {
   assert.match(short.stderr, /--token-file: Es demasiado corto/);
   assert.doesNotMatch(short.stderr, /r9V|Subir imágenes/);
 });
+
+/** Un CLI que ya creó algo y después espera, falla con motivo o falla sin prever, según `--how`. */
+const interrupted = {
+  node: ['node', ['--input-type=module', '-e', `
+import { choice, CliError, defineCli, runCli } from './node/index.mjs';
+const cli = defineCli({ name: 'publicar', version: '1.0.0', description: 'Publica.', json: true, params: { how: choice(['wait', 'fail', 'crash', 'early'], { description: 'Cómo termina', required: true }) } });
+process.exitCode = await runCli(cli, { argv: process.argv.slice(1), async run({ values, progress }) {
+  if (values.how !== 'early') { progress.done.push('release-42'); progress.resumeCommand = 'publicar --resume release-42'; }
+  if (values.how === 'fail') throw new CliError('upload_failed', 'No pude subirlo.', { exitCode: 3 });
+  if (values.how === 'crash') throw new Error('inesperado');
+  process.stderr.write('esperando\\n');
+  await new Promise(resolve => setTimeout(resolve, 20000));
+} });`, '--']],
+  python: [process.env.PYTHON || 'python3', ['-c', `
+import sys, time
+sys.path.insert(0, 'python')
+from cli_prompts import CliError, choice, define_cli, run_cli
+cli = define_cli(name='publicar', version='1.0.0', description='Publica.', json=True, params={'how': choice(['wait', 'fail', 'crash', 'early'], description='Cómo termina', required=True)})
+def run(context):
+    how = context.values['how']
+    if how != 'early':
+        context.progress.done.append('release-42')
+        context.progress.resume_command = 'publicar --resume release-42'
+    if how == 'fail': raise CliError('upload_failed', 'No pude subirlo.', exit_code=3)
+    if how == 'crash': raise ValueError('inesperado')
+    print('esperando', file=sys.stderr, flush=True)
+    time.sleep(20)
+sys.exit(run_cli(cli, run))`]],
+};
+const DONE = { done: ['release-42'], resume_command: 'publicar --resume release-42' };
+
+/** Corre sin terminal y, si se pide, manda la señal cuando `run` ya empezó. */
+function finish([program, options], argv, signal) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(program, [...options, ...argv], { cwd: directory, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const result = { stdout: '', stderr: '' };
+    let sent = false;
+    child.stdout.on('data', chunk => { result.stdout += chunk; });
+    child.stderr.on('data', chunk => {
+      result.stderr += chunk;
+      if (signal && !sent && result.stderr.includes('esperando')) sent = child.kill(signal);
+    });
+    child.on('error', reject);
+    child.on('close', status => resolve({ ...result, status }));
+  });
+}
+
+for (const [name, program] of Object.entries(interrupted)) {
+  test('cancelar sin terminal deja un solo documento con lo hecho en ' + name, { skip: process.platform === 'win32' }, async () => {
+    for (const [signal, status] of [['SIGTERM', 143], ['SIGINT', 130]]) {
+      const cancelled = await finish(program, ['--how', 'wait', '--json'], signal);
+      assert.equal(cancelled.status, status, cancelled.stderr);
+      assert.deepEqual(JSON.parse(cancelled.stdout), { ok: false, error: { code: 'cancelled', message: 'Cancelado: lo que ya se hizo queda hecho.' }, ...DONE });
+      const human = await finish(program, ['--how', 'wait', '--no-input'], signal);
+      assert.equal(human.status, status);
+      assert.equal(human.stdout, '');
+      assert.match(human.stderr, /queda hecho\.\n\s+Ya quedó hecho: release-42\n\s+Para seguir: publicar --resume release-42/);
+    }
+    const early = JSON.parse((await finish(program, ['--how', 'early', '--json'], 'SIGTERM')).stdout);
+    assert.deepEqual([early.error.message, early.done], ['Cancelado: no se cambió nada.', []]);
+  });
+
+  test('un fallo después de actuar cuenta lo hecho y cómo seguir en ' + name, async () => {
+    const human = await finish(program, ['--how', 'fail']);
+    assert.equal(human.status, 3);
+    assert.match(human.stderr, /error: No pude subirlo\.\n\s+Ya quedó hecho: release-42\n\s+Para seguir: publicar --resume release-42/);
+    assert.deepEqual(JSON.parse((await finish(program, ['--how', 'fail', '--json'])).stdout), { ok: false, error: { code: 'upload_failed', message: 'No pude subirlo.' }, ...DONE });
+    const crash = await finish(program, ['--how', 'crash', '--json']);
+    assert.equal(crash.status, 1);
+    assert.equal(JSON.parse(crash.stdout).error.code, 'unexpected');
+    assert.match((await finish(program, ['--how', 'crash'])).stderr, /Ya quedó hecho: release-42/);
+    const { error_codes: codes } = JSON.parse((await finish(program, ['--help', '--json'])).stdout);
+    assert.ok(codes.includes('cancelled') && codes.includes('unexpected'));
+  });
+}

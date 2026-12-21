@@ -142,12 +142,11 @@ class HelpActions:
 
     def menu(self):
         builder = self.builder
-        has_flags = bool(builder.selected)
-        dry_run = builder.dry_run_parts() if has_flags else None
-        choices = [Choice("finish", "Mostrarlo y salir", icon="✅"), Choice("copy", "Copiar", icon="📋")] if has_flags else []
+        dry_run = builder.dry_run_parts() if builder.is_started else None
+        choices = [Choice("finish", "Mostrarlo y salir", icon="✅"), Choice("copy", "Copiar", icon="📋")] if builder.is_started else []
         if dry_run:
             choices.append(Choice("dry_run", "Copiar con --dry-run", "para ver el plan sin cambios", "🧪"))
-        if has_flags:
+        if builder.is_started:
             choices += [Choice("script", "Guardar como script", "bash, zsh o PowerShell", "💾"), Choice("save_template", "Guardar como plantilla", icon="⭐")]
         choices += [Choice("open_template", "Abrir una plantilla", icon="📂"), Choice("paste", "Pegar un comando", "para entenderlo o editarlo", "📥")]
         actions = {"copy": lambda: self.copy(builder.parts()), "dry_run": lambda: self.copy(dry_run, "Copiado con --dry-run."),
@@ -183,5 +182,5 @@ def open_help(definition, *, command=None, tool):
             if outcome == "exit":
                 break
             builder.notice = outcome
-    if builder.selected or builder.command:
+    if builder.is_started:
         sys.stdout.write(" ".join(builder.parts()) + "\n")

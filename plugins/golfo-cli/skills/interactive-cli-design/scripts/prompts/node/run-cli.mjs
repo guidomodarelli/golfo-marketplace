@@ -4,16 +4,16 @@
  *
  * @module run-cli
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeSync } from 'node:fs';
 import { commandParts, crossProblems, missingError, missingParameters, parseCommandLine, UsageError, usageDocument, withDefaults } from './command-line.mjs';
 import { describeCli, scopeOf, valueProblem } from './definition.mjs';
-import { cliHelp, usageReport } from './definition-help.mjs';
+import { cliHelp, progressReport, usageReport } from './definition-help.mjs';
 import { canOpenHelp, openHelp } from './interactive-help.mjs';
 import { askParameter } from './parameter-prompts.mjs';
 import { createPromptSession, PromptUnavailableError, showHelp } from './prompts.mjs';
 import { EquivalentCommand } from './terminal-controls.mjs';
 import { isAgentSession } from './terminal-env.mjs';
-import { createTerminalUI, Notice, promptUI, Text } from './terminal-ui.mjs';
+import { createTerminalUI, Notice, promptUI, Stack, Text } from './terminal-ui.mjs';
 
 const EXIT_OK = 0;
 const EXIT_FAILED = 1;
@@ -51,24 +51,32 @@ async function resolveValues(session, scope, parsed) {
   for (const item of scope.params.filter(candidate => candidate.kind === 'secret' && values[candidate.key] !== undefined)) {
     values[item.key] = readSecret(item, values[item.key], values);
   }
-  let asked = false;
+  const answered = [];
   for (let item; (item = missingParameters(scope, values)[0]);) {
-    asked = true;
     const answer = await askParameter(session, item, values, { destructive: scope.effects === 'destroy' });
     if (item.confirms && answer !== true) throw new CancelledError();
+    const problem = valueProblem(item, answer, values);
+    if (problem) {
+      // Un control propio puede devolver siempre lo mismo: repetirlo no terminaría.
+      if (item.ask) throw new UsageError([{ code: 'invalid_value', message: '--' + item.flag + ': ' + problem, flag: '--' + item.flag }]);
+      session.print(Notice(problem, { mark: '✖' }));
+      continue;
+    }
+    answered.push(item.key);
     values = withDefaults(scope, { ...values, [item.key]: answer });
-    const problems = crossProblems(scope, values, parsed.given);
+    const problems = crossProblems(scope, values, [...parsed.given, ...answered], parsed.given);
     if (problems.length) throw new UsageError(problems);
   }
   for (const item of scope.params) if (item.kind !== 'secret') shown[item.key] = values[item.key];
-  return { values, shown, asked };
+  return { values, shown, asked: answered.length > 0 };
 }
 
 /**
  * @param {object} definition Resultado de `defineCli`.
  * @param {object} options
- * @param {(context: { session: object, values: object, command: string|null }) => Promise<object|void>} options.run
- *   Hace el trabajo. Devuelve `text` para stdout, `data` y `warnings` para `--json`.
+ * @param {(context: { session: object, values: object, command: string|null, progress: { done: Array, resumeCommand: string|null } }) => Promise<object|void>} options.run
+ *   Hace el trabajo. Devuelve `text` para stdout, `data` y `warnings` para `--json`. Lo que anota en `progress` se
+ *   informa si la corrida se cancela o falla.
  * @param {(session: object) => Promise<void>} [options.prepare] Lecturas previas a las preguntas, sin efectos.
  * @param {string[]} [options.argv]
  * @param {object} [options.session] Opciones de `createPromptSession`, como `shortcuts` u `onInterrupt`.
@@ -104,7 +112,25 @@ export async function runCli(definition, { run, prepare, argv = process.argv.sli
   const scope = scopeOf(definition, command);
   // El encabezado se fija si va a preguntar. Con todo resuelto por flags alcanza con un renglón.
   const fixedHeader = missingParameters(scope, withDefaults(scope, parsed.values)).length > 0;
-  const session = createPromptSession({ fixedHeader, ...tool, noInput: parsed.noInput });
+  const progress = { done: [], resumeCommand: null };
+  const failure = (code, message, { done = progress.done, resumeCommand = progress.resumeCommand, ...details } = {}) =>
+    ({ ok: false, error: { code, message, ...details }, done, resume_command: resumeCommand });
+  let notice;
+  const session = createPromptSession({ fixedHeader, ...tool, noInput: parsed.noInput,
+    onInterrupt() {
+      const custom = sessionOptions.onInterrupt?.();
+      notice = typeof custom === 'string' && custom ? custom : progress.done.length ? 'Cancelado: lo que ya se hizo queda hecho.' : undefined;
+      return notice;
+    },
+    exit(code) {
+      // El proceso termina acá: `writeSync` asegura que el documento salga completo.
+      if (json) writeSync(process.stdout.fd, JSON.stringify(failure('cancelled', notice ?? 'Cancelado: no se cambió nada.')) + '\n');
+      else {
+        const pending = progressReport(progress.done, progress.resumeCommand);
+        if (pending) report(pending);
+      }
+      (sessionOptions.exit ?? process.exit)(code);
+    } });
   const missing = !session.canPrompt && missingError(definition, withDefaults(scope, parsed.values), command, 'No puedo preguntar: ' + session.blockerDescription + '.');
   if (missing) {
     session.close();
@@ -113,7 +139,7 @@ export async function runCli(definition, { run, prepare, argv = process.argv.sli
   try {
     await prepare?.(session);
     const { values, shown, asked } = await resolveValues(session, scope, parsed);
-    const result = await run({ session, values, command }) ?? {};
+    const result = await run({ session, values, command, progress }) ?? {};
     const { columns } = session;
     session.close();
     const parts = commandParts(definition, shown, { command });
@@ -134,16 +160,20 @@ export async function runCli(definition, { run, prepare, argv = process.argv.sli
     if (error instanceof UsageError) return failUsage(error);
     if (error instanceof PromptUnavailableError) return failUsage(new UsageError([{ code: 'missing_flags', message: error.message }]));
     if (error instanceof CancelledError) {
-      if (json) writeDocument({ ok: false, error: { code: 'cancelled', message: 'Cancelado: no se cambió nada.' }, done: [], resume_command: null });
+      if (json) writeDocument(failure('cancelled', 'Cancelado: no se cambió nada.'));
       else process.stderr.write(promptUI(session.painter).text(Notice('Cancelado: no se cambió nada.', { mark: '↷' }), session.columns) + '\n');
       return EXIT_FAILED;
     }
     if (!(error instanceof CliError)) {
-      if (json) writeDocument({ ok: false, error: { code: 'unexpected', message: 'Falló sin un motivo previsto. El detalle está en stderr.' }, done: [], resume_command: null });
+      const pending = progressReport(progress.done, progress.resumeCommand);
+      if (json) writeDocument(failure('unexpected', 'Falló sin un motivo previsto. El detalle está en stderr.'));
+      else if (pending) report(pending);
       throw error;
     }
-    if (json) writeDocument({ ok: false, error: { code: error.code, message: error.message, ...error.details }, done: error.done, resume_command: error.resumeCommand });
-    else report(Notice('error: ' + error.message, { mark: '✗' }));
+    const done = error.done.length ? error.done : progress.done;
+    const resumeCommand = error.resumeCommand ?? progress.resumeCommand;
+    if (json) writeDocument(failure(error.code, error.message, { ...error.details, done, resumeCommand }));
+    else report(Stack([Notice('error: ' + error.message, { mark: '✗' }), progressReport(done, resumeCommand)]));
     return error.exitCode;
   }
 }
