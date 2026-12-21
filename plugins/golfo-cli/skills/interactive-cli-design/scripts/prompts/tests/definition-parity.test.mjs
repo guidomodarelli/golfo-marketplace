@@ -8,7 +8,8 @@ import * as kit from '../node/definition.mjs';
 import { commandParts, editDistance, missingError, parseCommandLine, quoteArgument, SHELLS, suggest, UsageError, usageDocument, withDefaults } from '../node/command-line.mjs';
 
 const sources = JSON.parse(readFileSync(new URL('definition-cases.json', import.meta.url), 'utf8'));
-const validators = { firstService: (value, values) => value === values.services?.[0] ? undefined : 'Escribí el primer servicio.' };
+const validators = { firstService: (value, values) => value === values.services?.[0] ? undefined : 'Escribí el primer servicio.',
+  atLeastMinimum: (value, values) => value < values.minimum ? 'Es menor que el mínimo.' : undefined };
 
 function buildParameters(params = {}) {
   return Object.fromEntries(Object.entries(params).map(([key, [kind, ...rest]]) => {
@@ -22,7 +23,8 @@ const build = source => kit.defineCli({ ...source, params: buildParameters(sourc
   commands: Object.fromEntries(Object.entries(source.commands ?? {}).map(([name, entry]) => [name, { ...entry, params: buildParameters(entry.params) }])) });
 const publish = build(sources.publish);
 const files = build(sources.files);
-const definitions = { publish, files };
+const related = build(sources.related);
+const definitions = { publish, files, related };
 const parse = (argv, definition = publish) => parseCommandLine(definition, argv);
 const codes = argv => parse(argv).problems.map(problem => problem.code);
 const complete = ['-e', 'staging', '-s', 'api,web', '--token-file', '/run/token', '-y'];
@@ -93,6 +95,24 @@ test('las relaciones se comprueban solo si hay una contradicción real', () => {
   assert.deepEqual(codes(['--message', 'a', '--message', 'a', '-m', 'b']), ['repeated_flag']);
 });
 
+test('valida y completa con los valores por defecto, sin importar el orden de la definición', () => {
+  assert.deepEqual(run({ cli: 'related', argv: [] }).complete, { env: 'prod', output: 'prod-dir', minimum: 10 });
+  assert.equal(run({ cli: 'related', argv: ['--env', 'dev'] }).complete.output, undefined);
+  assert.equal(parse(['--maximum', '5'], related).problems[0].message, '--maximum: Es menor que el mínimo.');
+  assert.deepEqual(parse(['--maximum', '5', '--minimum', '1'], related).problems, []);
+});
+
+test('un interruptor apagado sin valor por defecto sigue apagado en el comando equivalente', () => {
+  const { complete: values, parts } = run({ cli: 'related', argv: ['--no-cache', '--reason', 'x'] });
+  assert.ok(parts[0].includes('--no-cache'));
+  assert.deepEqual(withDefaults(related, parse(parts[0].slice(1).flatMap(part => part.split(' ')), related).values), values);
+});
+
+test('la definición reserva el nombre que apaga cada interruptor', () => {
+  assert.throws(() => build(sources.invalid), error => ['cache', 'input'].every(name =>
+    error.problems.some(({ rule, message }) => rule === 'DEF001' && message.startsWith('--' + name + ': se apaga con --no-' + name))));
+});
+
 test('los faltantes salen completos y con un comando para reintentar', () => {
   const { missing } = run({ cli: 'publish', argv: ['--environment', 'produccion'] });
   assert.equal(missing.error.message, 'Faltan --services, --token-file, --confirm y --yes. Sin terminal.');
@@ -138,6 +158,7 @@ test('Node y Python dan los mismos bytes en la definición, los errores y los co
   const cases = [{ cli: 'publish' }, { cli: 'files' }, { cli: 'publish', wait: ['deploy', 1] }, { cli: 'publish', wait: ['deploy', 3] }, { cli: 'publish', wait: ['build', 2] }];
   for (const quote of HOSTILE.concat('')) cases.push({ quote });
   for (const distance of [['enviroment', 'environment', 'services'], ['ab', 'ba'], ['', 'a'], ['Tga', 'tag'], ['e', 'a', 'e'], ['🧪x', 'x'], ['s', 'services'], ['se', 'services', 'serial']]) cases.push({ distance });
+  for (const argv of [[], ['--env', 'dev'], ['--maximum', '5'], ['--no-cache', '--reason', 'x'], ['--cache', '--reason', 'x']]) cases.push({ cli: 'related', argv });
   let seed = 90125;
   const next = limit => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % limit;
   for (let index = 0; index < 4000; index += 1) {

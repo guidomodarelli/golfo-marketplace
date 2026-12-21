@@ -81,7 +81,7 @@ La definición se valida al cargar el programa e informa todo junto en `Definiti
 
 | Regla | Qué detecta |
 |---|---|
-| `DEF001` | Nombre fuera de kebab-case, repetido o reservado (`help`, `version`, `no-input`, `json`) |
+| `DEF001` | Nombre fuera de kebab-case, repetido o reservado (`help`, `version`, `no-input`, `json` y el `no-` que apaga cada interruptor) |
 | `DEF002`, `DEF003` | Corto de más de una letra o repetido. `-h` y `-V` están reservados |
 | `DEF004` | Falta una descripción, el nombre o la versión |
 | `DEF005` | Lista de opciones vacía, repetida o imposible de escribir en el flag |

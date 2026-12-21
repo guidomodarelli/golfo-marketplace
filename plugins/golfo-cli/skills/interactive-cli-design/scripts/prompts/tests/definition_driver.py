@@ -5,9 +5,11 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
+import cli_prompts
 from cli_prompts import command_line, definition as kit
 
-VALIDATORS = {"firstService": lambda value, values: None if value in (values.get("services") or [])[:1] else "Escribí el primer servicio."}
+VALIDATORS = {"firstService": lambda value, values: None if value in (values.get("services") or [])[:1] else "Escribí el primer servicio.",
+              "atLeastMinimum": lambda value, values: "Es menor que el mínimo." if value < values["minimum"] else None}
 RENAMED = {"exitCodes": "exit_codes"}
 
 
@@ -17,7 +19,7 @@ def build_parameters(params):
         props = dict(arguments.pop())
         if "validate" in props:
             props["validate"] = VALIDATORS[props["validate"]]
-        result[key] = getattr(kit, kind)(*arguments, **props)
+        result[key] = getattr(cli_prompts, kind)(*arguments, **props)
     return result
 
 
