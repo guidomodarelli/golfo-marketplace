@@ -370,8 +370,17 @@ def split_command(line, shell=None):
                 index += 1
             else:
                 quote = ""
-        elif character == "\\" and following is not None and (
-                following == '"' or is_posix and (not quote or following in "\\$`\n")):
+        elif shell == "windows" and character == "\\":
+            # Antes de una comilla, cada par de barras es una sola y la que sobra la vuelve literal. En el resto son texto.
+            end = index
+            while line[end:end + 1] == "\\":
+                end += 1
+            count = end - index
+            before_quote = line[end:end + 1] == '"'
+            literal_quote = before_quote and count % 2 == 1
+            word = (word or "") + "\\" * (count // 2 if before_quote else count) + ('"' if literal_quote else "")
+            index = end if literal_quote else end - 1
+        elif is_posix and character == "\\" and following is not None and (not quote or following in '"\\$`\n'):
             index += 1
             if following != "\n":
                 word = (word or "") + following

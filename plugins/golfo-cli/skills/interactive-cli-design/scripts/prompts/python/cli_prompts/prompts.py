@@ -70,6 +70,8 @@ DEFAULT_MESSAGES = {
     "numbers_in_range": lambda total: f"Usá números entre 1 y {total}, separados por coma.",
     "number_prompt": lambda total: f"Número [1-{total}]: ",
     "numbers_prompt": "Números separados por coma (vacío: ninguna): ",
+    "numbers_prompt_keep": "Números separados por coma (vacío: como está; 0: ninguna): ",
+    "current_mark": "(elegida)",
     "other_prompt": "Valor",
     "default_mark": "(por defecto)",
     "typed_mismatch": lambda expected: f"No coincide: escribí «{expected}».",
@@ -702,7 +704,7 @@ class PromptSession:
         self._ensure_can_prompt(message, flag)
         self._validate_choices(message, choices)
         if not self._arrow_menu_fits(choices, True, message):
-            return self._plain_list(message, list(choices), None, None, multiple=True, minimum=minimum)
+            return self._plain_list(message, list(choices), default, None, multiple=True, minimum=minimum)
         return self._rich_list(message, list(choices), None, None, multiple=True, minimum=minimum, initial_marks=default)
 
     def nested(self, step):
@@ -791,19 +793,23 @@ class PromptSession:
         listed = choices + ([self._other_choice()] if other else [])
         label_of = self._labeler(choices)
         is_other = lambda index: bool(other) and index == len(listed) - 1  # noqa: E731
+        current = [choice.value for choice in choices if choice.value in default] if multiple else []
         items = [{"label": label_of(choice), "description": choice.description,
                   "before": int(self.navigable and choice == COMMANDS[0]),
-                  "mark": self.messages["default_mark"] if not multiple and choice.value == default else ""}
+                  "mark": (self.messages["current_mark"] if choice.value in current else "") if multiple
+                  else self.messages["default_mark"] if choice.value == default else ""}
                  for choice in listed]
         self.write(self._line(Stack(Text(message), NumberedList(items, indent=2))) + "\n")
         in_range = lambda part: part.isascii() and part.isdigit() and 1 <= int(part) <= len(listed)  # noqa: E731
         if multiple:
             while True:
-                parts = [part.strip() for part in self._read_line(self.messages["numbers_prompt"]).split(",") if part.strip()]
-                if not all(in_range(part) for part in parts):
+                prompt = self.messages["numbers_prompt_keep" if current else "numbers_prompt"]
+                parts = [part.strip() for part in self._read_line(prompt).split(",") if part.strip()]
+                clears = bool(current) and parts == ["0"]
+                if not clears and not all(in_range(part) for part in parts):
                     self.write(self._line(Notice(self.messages["numbers_in_range"](len(listed)), tone="plain")) + "\n")
                     continue
-                picked = {listed[int(part) - 1].value for part in parts}
+                picked = set() if clears else {listed[int(part) - 1].value for part in parts} if parts else set(current)
                 if len(picked) < minimum:
                     self.write(self._line(Notice(self.messages["mark_at_least"](minimum), tone="plain")) + "\n")
                     continue

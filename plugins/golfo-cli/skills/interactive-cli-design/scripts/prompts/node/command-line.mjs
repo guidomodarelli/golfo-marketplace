@@ -344,7 +344,16 @@ export function splitCommand(line, shell = process.platform === 'win32' ? 'windo
       if (character !== "'") word += character;
       else if (!isPosix && next === "'") word += characters[++index];
       else quote = '';
-    } else if (character === '\\' && next !== undefined && (next === '"' || isPosix && (!quote || '\\$`\n'.includes(next)))) {
+    } else if (shell === 'windows' && character === '\\') {
+      // Antes de una comilla, cada par de barras es una sola y la que sobra la vuelve literal. En el resto son texto.
+      let end = index;
+      while (characters[end] === '\\') end += 1;
+      const count = end - index;
+      const isBeforeQuote = characters[end] === '"';
+      const isLiteralQuote = isBeforeQuote && count % 2 === 1;
+      word = (word ?? '') + '\\'.repeat(isBeforeQuote ? Math.floor(count / 2) : count) + (isLiteralQuote ? '"' : '');
+      index = isLiteralQuote ? end : end - 1;
+    } else if (isPosix && character === '\\' && next !== undefined && (!quote || '"\\$`\n'.includes(next))) {
       index += 1;
       if (next !== '\n') word = (word ?? '') + next;
     } else if (shell === 'powershell' && !quote && character === '`' && next === '\n') index += 1;
