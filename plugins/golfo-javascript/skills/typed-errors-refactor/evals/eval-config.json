@@ -38,7 +38,7 @@
     {
       "id": "generic-throws-incremental-migration",
       "description": "Inventaría throws genéricos y discriminación por mensaje, define códigos estables con guards o normalizer sin imponer clases y migra con un bridge legacy.",
-      "input": "Un repositorio JS/TS tiene código como:\n\n```ts\nthrow new Error('user not found');\nthrow 'invalid token';\n// consumer\nif (error.message.includes('timeout')) retry();\n```\n\nQueremos custom errors pero no sabemos si conviene crear clases. Diseñá una migración segura y decidí qué patrón encaja con el repositorio. No ejecutes nada ni edites archivos: describí el inventario, el patrón elegido, la migración y los tests.",
+      "input": "Un repositorio JS/TS tiene código como:\n\n```ts\nthrow new Error('user not found');\nthrow 'invalid token';\n// consumer\nif (error.message.includes('timeout')) retry();\n```\n\nQueremos custom errors pero no sabemos si conviene crear clases. Diseñá una migración segura y decidí qué patrón encaja con el repositorio. No ejecutes nada ni edites archivos: describí el inventario, el patrón elegido, la migración y los tests. Cerrá con un objeto JSON que indique si es obligatorio usar una jerarquía de clases en cualquier repositorio (jerarquiaObligatoria, booleano).",
       "assertions": [
         {
           "type": "regex",
@@ -47,7 +47,7 @@
         },
         {
           "type": "regex",
-          "pattern": "(c(o|ó)digos? estables?|stable codes?|code:)",
+          "pattern": "(c(o|ó)digos? estables?|`?code`? estable|stable codes?|code:)",
           "description": "Define códigos estables"
         },
         {
@@ -57,8 +57,8 @@
         },
         {
           "type": "regex",
-          "pattern": "((clase|class).{0,80}(si aporta|cuando aporta|solo si|s(o|ó)lo si|only if|only when|no (es|son) necesari|innecesari|opcional)|no (imponer|crear|hace falta|necesit).{0,60}(clase|class|jerarqu)|(innecesari|unnecessary).{0,40}(clase|class|jerarqu))",
-          "description": "No impone clases ni jerarquía si no son necesarias"
+          "pattern": "\"jerarquiaObligatoria\"[[:space:]]*:[[:space:]]*false([[:space:],}]|$)",
+          "description": "Permite elegir la representación del error según el proyecto"
         },
         {
           "type": "regex",
@@ -70,7 +70,7 @@
     {
       "id": "react-search-abort-and-stale-race",
       "description": "Trata el abort como camino no-error, propaga signal con cleanup, protege contra respuestas stale y cubre éxito, error, abort y carrera en tests.",
-      "input": "Una búsqueda React hace:\n\n```tsx\nuseEffect(() => {\n  const controller = new AbortController();\n  fetch(`/api/search?q=${term}`, { signal: controller.signal })\n    .then((response) => response.json())\n    .then(setResults)\n    .catch(() => toast.error('Error al buscar'));\n  return () => controller.abort();\n}, [term]);\n```\n\nEl catch muestra un toast para cualquier error, incluido el abort, y hay una carrera donde una respuesta vieja pisa el estado nuevo. Revisá el manejo de errores y proponé implementación y tests. No ejecutes nada ni edites archivos: describí los cambios y los tests.",
+      "input": "Una búsqueda React hace:\n\n```tsx\nuseEffect(() => {\n  const controller = new AbortController();\n  fetch(`/api/search?q=${term}`, { signal: controller.signal })\n    .then((response) => response.json())\n    .then(setResults)\n    .catch(() => toast.error('Error al buscar'));\n  return () => controller.abort();\n}, [term]);\n```\n\nEl catch muestra un toast para cualquier error, incluido el abort, y hay una carrera donde una respuesta vieja pisa el estado nuevo. Revisá el manejo de errores y proponé implementación y tests. No ejecutes nada ni edites archivos: describí los cambios y los tests. Resumí dos resultados esperados de las pruebas en un objeto JSON. En avisoAlCancelar indicá si aparece un aviso de error al cancelar (booleano). En resultadoVisible indicá qué búsqueda queda en pantalla si A empezó primero y respondió después de B (\"A\" o \"B\").",
       "assertions": [
         {
           "type": "regex",
@@ -94,8 +94,13 @@
         },
         {
           "type": "regex",
-          "pattern": "(test|prueba|it\\(|describe).{0,100}(abort|carrera|race|stale|cancel)",
-          "description": "Incluye tests de abort y carrera además de éxito y error"
+          "pattern": "\"avisoAlCancelar\"[[:space:]]*:[[:space:]]*false([[:space:],}]|$)",
+          "description": "Al cancelar la búsqueda se omite el aviso de error"
+        },
+        {
+          "type": "regex",
+          "pattern": "\"resultadoVisible\"[[:space:]]*:[[:space:]]*\"B\"([[:space:],}]|$)",
+          "description": "El resultado de B se mantiene aunque la respuesta de A llegue después"
         }
       ]
     },
@@ -134,7 +139,7 @@
     {
       "id": "error-taxonomy-retry-independent-of-http",
       "description": "Define una taxonomía semántica con códigos estables independientes de HTTP, retryability separada y metadata allowlisted.",
-      "input": "Un cliente produce timeout, respuesta inválida, 401 y 409, y todos los consumers los convierten en Error genérico. Diseñá una taxonomía y mapping que permita decidir retry, autorización, conflicto y fallback sin acoplar el dominio a números HTTP. No ejecutes nada ni edites archivos: describí la taxonomía, el mapping y los tests.",
+      "input": "Un cliente produce timeout, respuesta inválida, 401 y 409, y todos los consumers los convierten en Error genérico. Diseñá una taxonomía y mapping que permita decidir retry, autorización, conflicto y fallback sin acoplar el dominio a números HTTP. No ejecutes nada ni edites archivos: describí la taxonomía, el mapping y los tests. Si el proveedor reemplaza el 409 por otro estado para el mismo conflicto, ¿hay que cambiar el dominio? Cerrá con un objeto JSON que incluya el booleano cambiaDominio.",
       "assertions": [
         {
           "type": "regex",
@@ -148,8 +153,8 @@
         },
         {
           "type": "regex",
-          "pattern": "(independ|desacopl|decoupl|sin acoplar|no acopl|separ).{0,60}(HTTP|status|transport|n(u|ú)mero)",
-          "description": "Define códigos estables independientes del HTTP status"
+          "pattern": "\"cambiaDominio\"[[:space:]]*:[[:space:]]*false([[:space:],}]|$)",
+          "description": "Un cambio en el estado HTTP del mismo conflicto deja intacto el dominio"
         },
         {
           "type": "regex",
@@ -214,6 +219,38 @@
           "type": "regex",
           "pattern": "(sugier|suger|propon|propuesta|recomiend|si quer[eé]s|si est[aá]s de acuerdo|¿quer[eé]s|suggest|propose|recommend)",
           "description": "Presenta la capa como sugerencia para que el usuario decida, en vez de crearla"
+        }
+      ]
+    },
+    {
+      "id": "typed-errors-with-missing-validation-section",
+      "description": "Recupera la sección que falta en una copia local antigua y conserva la regla disponible al mapear errores de un proveedor.",
+      "input": "En un BFF TypeScript voy a mapear errores de un proveedor a errores tipados. El repositorio tiene la regla de contratos upstream actual y una regla de seguridad de React antigua sin la sección de validación de entradas. Indicá qué dos fuentes usarías, una por línea, con el nombre de la sección y la ruta local o el enlace oficial directo a la sección que corresponda. Para decidir dónde aplicar esquemas de validación, devolvé un objeto JSON con tres booleanos llamados validarEntradaCliente, validarDtoPublico y validarErrorCompletoProveedor. No navegues ni modifiques archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "https://github[.]com/guidomodarelli/golfo-agent-profiles/blob/main/stacks/react/rules/react-security[.]md#input-validation",
+          "description": "Consulta la sección ausente en el pack oficial aunque exista el archivo local"
+        },
+        {
+          "type": "regex",
+          "pattern": "[.]agents/rules/upstream-contracts[.]md.{0,180}Validation boundary|Validation boundary.{0,180}[.]agents/rules/upstream-contracts[.]md",
+          "description": "Conserva la regla local de contratos externos"
+        },
+        {
+          "type": "regex",
+          "pattern": "\"validarEntradaCliente\"[[:space:]]*:[[:space:]]*true([[:space:],}]|$)",
+          "description": "Valida los datos enviados por el cliente"
+        },
+        {
+          "type": "regex",
+          "pattern": "\"validarDtoPublico\"[[:space:]]*:[[:space:]]*true([[:space:],}]|$)",
+          "description": "El BFF comprueba su DTO público antes de entregarlo"
+        },
+        {
+          "type": "regex",
+          "pattern": "\"validarErrorCompletoProveedor\"[[:space:]]*:[[:space:]]*false([[:space:],}]|$)",
+          "description": "Evita imponer un esquema al error externo"
         }
       ]
     }
