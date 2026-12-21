@@ -238,6 +238,30 @@
         "plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-interaction.test.mjs",
         "plugins/golfo-engineering/skills/vivid-visual-output/tests/ports/launcher-interaction.py"
       ]
+    },
+    {
+      "name": "prompts/definition",
+      "files": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/definition.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/python/cli_prompts/definition.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/definition-parity.test.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/definition_driver.py",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/definition-cases.json"
+      ]
+    },
+    {
+      "name": "prompts/command-line",
+      "files": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/command-line.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/python/cli_prompts/command_line.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/definition-parity.test.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/definition_driver.py",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/definition-cases.json"
+      ]
     }
   ]
 }
