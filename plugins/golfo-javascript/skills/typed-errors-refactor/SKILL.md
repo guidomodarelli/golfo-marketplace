@@ -39,7 +39,10 @@ Si el inventario encuentra batches/chunks, resultados parciales, polling, jobs/r
 
 ### Regla canónica de payloads
 
-Leer y aplicar `~/.agents/rules/payload-validation-boundaries.md`. Esa rule define el límite global: no revalidar payloads backend/upstream, permitir narrowing estructural mínimo y validar inputs/DTOs públicos del middleend. No duplicar ni contradecir el contrato aquí.
+Aplicar ambas secciones desde el repositorio del proyecto. Si falta un archivo o la sección indicada, consultar solo la sección faltante en el enlace oficial de `golfo-agent-profiles`.
+
+- `.agents/rules/react-security.md` · [Input Validation](https://github.com/guidomodarelli/golfo-agent-profiles/blob/main/stacks/react/rules/react-security.md#input-validation). Validar la entrada del cliente una sola vez al recibirla. Validar el DTO público del middleend antes de entregarlo, incluso si se construyó con una lista de campos permitidos.
+- `.agents/rules/upstream-contracts.md` · [Validation boundary](https://github.com/guidomodarelli/golfo-agent-profiles/blob/main/stacks/nextjs/rules/upstream-contracts.md#validation-boundary) para mapear errores sin revalidar respuestas del proveedor. Limitar el narrowing a lo necesario para elegir el flujo o acceder a los datos de forma segura.
 
 Los contratos de error deben alimentar métricas solo cuando representan outcomes agregables y accionables; no crear una métrica por cada excepción, item, ID o rethrow. Mantener detalle por error en logs/diagnóstico sanitizado.
 
