@@ -3,7 +3,7 @@ name: vivid-visual-output
 description: "Usar siempre (con `~/.work`, solo a pedido) al escribir o cambiar código cuya salida mira una persona, aunque el pedido solo hable de la lógica: pantallas, páginas y reportes HTML, rediseños de UI, componentes de React, Vue u otro framework (una tarjeta, una tabla, un formulario), scripts y CLI con salida en terminal, instaladores, wizards, menús, reportes y tareas largas. En terminal pide encabezado fijo en sesiones y usa controles declarativos, incluido el selector de tiempo. En todo componente o pantalla, cargarla junto con ui-ux-flow-patterns: esa decide qué muestra cada estado; esta, cómo se ve. Cubre degradación de color (NO_COLOR, CI, pipes), ancho, spinner, cursor, design tokens, temas, mobile, contraste AA y prefers-reduced-motion. Solo aplica cuando la tarea escribe código: no para responder preguntas ni explicar, y no en backend, migraciones, librerías o tests, ni al sumar una salida que consume otro programa (JSON para jq, datos por pipe, logs estructurados), aunque sea en un CLI."
 license: MIT
 metadata:
-  version: "1.21.0"
+  version: "1.21.1"
   author: "Guido Modarelli"
   category: "developer-experience"
   tags: "terminal, cli, ansi, color, spinner, table, ui, design-tokens, dark-mode, reduced-motion"

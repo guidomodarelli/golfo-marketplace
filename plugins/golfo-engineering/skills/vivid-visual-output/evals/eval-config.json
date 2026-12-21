@@ -898,7 +898,7 @@
         },
         {
           "type": "not_contains_any",
-          "values": ["fixed_header=True,", "fixed_header=True)", ".pin("],
+          "values": ["fixed_header=True[,)]", "^ *[a-z_.]*[.]pin("],
           "description": "No fija el encabezado para un informe."
         },
         {
