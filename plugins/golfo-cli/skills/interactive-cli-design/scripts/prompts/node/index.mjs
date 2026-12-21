@@ -5,7 +5,7 @@
  * @module cli-prompts
  */
 export { createPromptSession, showHelp, PromptUnavailableError, DEFAULT_MESSAGES, EXIT_INTERRUPTED, EXIT_TERMINATED } from './prompts.mjs';
-export { KEY_SEQUENCES, describeKey, splitKeys, createKeyDecoder } from './keys.mjs';
+export { KEY_SEQUENCES, describeKey, splitKeys } from './keys.mjs';
 export { choicesShowIcons, displayLabel, rankChoices, visibleWindow, windowSize, MAXIMUM_VISIBLE_OPTIONS, MINIMUM_VISIBLE_OPTIONS } from './matching.mjs';
 export { LEGEND_PAIRS, LEGEND_SEPARATOR, legendPairs, layoutLegend, shortcutColumns } from './legend.mjs';
 export { DEFAULT_THEME, createPainter, detectColorDepth, isAgentSession, agentOverrideVariable, promptAvailability } from './style.mjs';

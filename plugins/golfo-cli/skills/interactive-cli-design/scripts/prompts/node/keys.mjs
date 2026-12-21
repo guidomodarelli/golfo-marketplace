@@ -1,12 +1,11 @@
 /**
- * Teclas de una terminal en modo crudo: separa cada lectura en teclas (una secuencia de escape completa o un
- * carácter) y les pone nombre. Una lectura puede traer varias teclas juntas (Abajo y Enter, un texto pegado) o
- * cortar una secuencia a la mitad: lo incompleto queda pendiente para la lectura siguiente.
+ * Nombre de cada tecla. La lectura y la separación en secuencias viven en `terminal-keyboard.mjs`.
  *
  * @module keys
  */
 
 import { readFileSync } from 'node:fs';
+import { splitSequences } from './terminal-keyboard.mjs';
 
 const { actions } = JSON.parse(readFileSync(new URL('./header-controls.json', import.meta.url), 'utf8'));
 
@@ -48,11 +47,6 @@ const NAME_BY_SEQUENCE = new Map(
   Object.entries(KEY_SEQUENCES).flatMap(([name, sequences]) => sequences.map((sequence) => [sequence, name])),
 );
 
-/** Una tecla por coincidencia: secuencias CSI, SS3, las F de la consola de Linux, Esc suelto o un carácter. */
-const KEY_TOKENIZER = /\x1b\[\[[A-E]|\x1b\[[0-9;?]*[@-~]|\x1bO[0-9]?[A-Za-z]|\x1b|[\s\S]/gu;
-/** Final de una lectura que puede ser el principio de una secuencia todavía incompleta. */
-const INCOMPLETE_SEQUENCE_AT_END = /\x1b(?:\[\[?|\[[0-9;?]+|O[0-9]?)?$/u;
-
 /**
  * @typedef {object} Key
  * @property {string} name Nombre de `KEY_SEQUENCES`, `character` si es texto imprimible o `unknown`.
@@ -81,51 +75,7 @@ export function describeKey(sequence) {
  * @param {{ flush?: boolean }} [options]
  * @returns {{ keys: Key[], rest: string }}
  */
-export function splitKeys(data, { flush = false } = {}) {
-  let complete = String(data);
-  let rest = '';
-  const incomplete = flush ? null : complete.match(INCOMPLETE_SEQUENCE_AT_END);
-  if (incomplete) {
-    rest = incomplete[0];
-    complete = complete.slice(0, incomplete.index);
-  }
-  const keys = (complete.match(KEY_TOKENIZER) ?? []).map(describeKey);
-  return { keys, rest };
-}
-
-/**
- * Decodificador con estado para un stream en modo crudo: `push` recibe cada lectura y llama a `onKey` por
- * tecla. Un final que puede ser una secuencia cortada espera `escapeTimeoutMs`; si no llega el resto, se
- * entrega como teclas sueltas (el Esc solo, que no trae nada detrás).
- * @param {(key: Key) => void} onKey
- * @param {{ escapeTimeoutMs?: number }} [options]
- * @returns {{ push: (chunk: string) => void, dispose: () => void }}
- */
-export function createKeyDecoder(onKey, { escapeTimeoutMs = 30 } = {}) {
-  let pending = '';
-  let timer = null;
-  const deliver = (keys) => {
-    for (const key of keys) onKey(key);
-  };
-  const flushPending = () => {
-    timer = null;
-    const { keys } = splitKeys(pending, { flush: true });
-    pending = '';
-    deliver(keys);
-  };
-  return {
-    push(chunk) {
-      if (timer) clearTimeout(timer);
-      timer = null;
-      const { keys, rest } = splitKeys(pending + chunk);
-      pending = rest;
-      deliver(keys);
-      if (pending) timer = setTimeout(flushPending, escapeTimeoutMs);
-    },
-    dispose() {
-      if (timer) clearTimeout(timer);
-      timer = null;
-      pending = '';
-    },
-  };
+export function splitKeys(data, options) {
+  const { sequences, rest } = splitSequences(data, options);
+  return { keys: sequences.map(describeKey), rest };
 }

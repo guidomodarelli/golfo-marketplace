@@ -1,15 +1,12 @@
-"""Teclas de una terminal: separa cada lectura en teclas y les pone nombre, igual que `keys.mjs`.
-
-Una lectura puede traer varias teclas (Abajo y Enter, un texto pegado) o cortar una secuencia a la mitad: lo
-incompleto vuelve en `rest` para la lectura siguiente. En Windows, `msvcrt.getwch()` entrega las teclas
-especiales en dos partes (`\\xe0` o `\\x00` y un código): `windows_key` las traduce a los mismos nombres.
-"""
+"""Nombre de cada tecla, igual que `keys.mjs`. La lectura y la separación en secuencias viven en `terminal_keyboard.py`."""
 
 import json
 from pathlib import Path
 import re
 import sys
 from typing import List, NamedTuple, Tuple
+
+from .terminal_keyboard import split_sequences, windows_sequence
 
 HEADER_CONTROLS = json.loads(Path(__file__).with_name("header-controls.json").read_text(encoding="utf-8"))
 
@@ -50,15 +47,6 @@ if sys.platform == "darwin":
 
 NAME_BY_SEQUENCE = {sequence: name for name, sequences in KEY_SEQUENCES.items() for sequence in sequences}
 
-WINDOWS_EXTENDED_KEY_PREFIXES = ("\x00", "\xe0")
-WINDOWS_EXTENDED_KEYS = {
-    "H": "up", "P": "down", "M": "right", "K": "left", "I": "pageUp", "Q": "pageDown", "?": "f5", "G": "home", "O": "end", "S": "delete",
-    "W": "shift+f4", "_": "ctrl+f2", "a": "ctrl+f4",
-    ";": "f1", "<": "f2", "=": "f3", ">": "f4", "U": "shift+f2",
-}
-
-KEY_TOKENIZER = re.compile(r"\x1b\[\[[A-E]|\x1b\[[0-9;?]*[@-~]|\x1bO[0-9]?[A-Za-z]|\x1b|.", re.DOTALL)
-INCOMPLETE_SEQUENCE_AT_END = re.compile(r"\x1b(?:\[\[?|\[[0-9;?]+|O[0-9]?)?\Z")
 CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -81,17 +69,11 @@ def describe_key(sequence: str) -> Key:
 
 
 def split_keys(data: str, flush: bool = False) -> Tuple[List[Key], str]:
-    """Separa un bloque en teclas; lo que al final puede ser una secuencia cortada vuelve como resto."""
-    rest = ""
-    if not flush:
-        incomplete = INCOMPLETE_SEQUENCE_AT_END.search(data)
-        if incomplete:
-            rest = incomplete.group(0)
-            data = data[: incomplete.start()]
-    return [describe_key(token) for token in KEY_TOKENIZER.findall(data)], rest
+    """Separa un bloque en teclas. Lo que al final puede ser una secuencia cortada vuelve como resto."""
+    sequences, rest = split_sequences(data, flush)
+    return [describe_key(sequence) for sequence in sequences], rest
 
 
 def windows_key(prefix: str, code: str) -> Key:
     """Tecla especial de `msvcrt` (`\\xe0` + `H` es Arriba). Las que no tienen nombre vuelven como `unknown`."""
-    name = WINDOWS_EXTENDED_KEYS.get(code, "unknown")
-    return Key(name, prefix + code, "")
+    return describe_key(windows_sequence(prefix, code) or "\x1b" + prefix + code)

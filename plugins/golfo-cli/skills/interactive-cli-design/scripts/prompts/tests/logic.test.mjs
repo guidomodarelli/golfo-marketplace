@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import {
   agentOverrideVariable,
   choicesShowIcons,
-  createKeyDecoder,
+  createKeyboard,
   createPainter,
   createPromptSession,
   describeKey,
@@ -154,15 +154,15 @@ describe('teclas', () => {
 
   it('el decodificador entrega el Esc solo después de esperar y une secuencias partidas entre lecturas', async () => {
     const received = [];
-    const decoder = createKeyDecoder((key) => received.push(key.name), { escapeTimeoutMs: 5 });
-    decoder.push('\x1b');
+    const decoder = createKeyboard({ onKey: (key) => received.push(key.name), escapeTimeoutMs: 5 });
+    decoder.feed('\x1b');
     assert.deepEqual(received, []);
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.deepEqual(received, ['escape']);
-    decoder.push('\x1b[');
-    decoder.push('B');
+    decoder.feed('\x1b[');
+    decoder.feed('B');
     assert.deepEqual(received, ['escape', 'down']);
-    decoder.dispose();
+    decoder.stop();
   });
 });
 

@@ -468,6 +468,12 @@ def AppTitle(name, version, *, gap=1, **props):
     return Inline(Text(name, tone="strong"), Text(f"v{version}", tone="muted"), gap=gap, **props)
 
 
+def BriefTitle(name, version, description, **props):
+    """Presentación de una salida breve en un solo renglón: nombre, versión y qué hace."""
+    title = AppTitle(name, version) if version else Text(name, tone="strong")
+    return Detail(title, Text(description, tone="muted") if description else None, **props)
+
+
 def CountLabel(count, singular, plural, **props):
     return Counter(f"{count} {singular if count == 1 else plural}", **props)
 

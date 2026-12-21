@@ -496,14 +496,15 @@ const {describeKey} = await import('./keys.mjs');
 process.stdout.write(['\\x18', 'x', '\\x1bOP'].map(key => describeKey(key).name).join(','));
 """
         python = """
-import sys
+import importlib, sys
+from cli_prompts import keys
 sys.platform = sys.argv[1]
-from keys import describe_key
-print(','.join(describe_key(key).name for key in ('\\x18', 'x', '\\x1bOP')), end='')
+importlib.reload(keys)
+print(','.join(keys.describe_key(key).name for key in ('\\x18', 'x', '\\x1bOP')), end='')
 """
         for platform in ("darwin", "linux", "win32"):
             actual = subprocess.check_output(["node", "--input-type=module", "-e", node, platform], cwd=PROMPTS / "node")
-            other = subprocess.check_output([sys.executable, "-c", python, platform], cwd=PROMPTS / "python/cli_prompts")
+            other = subprocess.check_output([sys.executable, "-c", python, platform], cwd=PROMPTS / "python")
             self.assertEqual(actual, other)
             self.assertEqual(actual, b"f1,character,f1" if platform == "darwin" else b"unknown,character,f1")
 

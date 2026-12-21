@@ -161,7 +161,7 @@ export class PromptUnavailableError extends Error {
  */
 export function showHelp(component, { toolName, version, description, shortName, effect, font, palette, output = process.stdout }) {
   const ui = promptUI(createPainter(detectColorDepth(output, { toolName })));
-  printPage(component, { name: toolName, version, description, shortName, effect, font, palette, stream: output, ui });
+  printPage(component, { name: toolName, version, description, shortName, effect, font, palette, stream: output, ui, fixedHeader: true });
 }
 
 /**
@@ -179,6 +179,7 @@ export function showHelp(component, { toolName, version, description, shortName,
  * @param {{live: (lines: string[]) => void, print: (text: string) => void}} [options.surface] Superficie compartida con los modales del encabezado.
  * @param {(key: string) => boolean} [options.interceptKey] Consume teclas mientras se usa un selector del encabezado.
  * @param {object} [options.theme] Tema con la forma de `DEFAULT_THEME` (el carácter del proyecto).
+ * @param {boolean} [options.fixedHeader] Con `false`, una línea de presentación en lugar del encabezado, para una corrida sin preguntas.
  * @param {number} [options.reservedRows] Filas ocupadas arriba (un encabezado fijo), para la ventana.
  * @param {() => string | void} [options.onInterrupt] Antes de salir con 130 o 143: limpia y puede devolver el
  *   aviso (por ejemplo, qué quedó hecho si ya hubo efectos).
@@ -203,6 +204,7 @@ export function createPromptSession({
   surface = interceptKey?.surface,
   theme = DEFAULT_THEME,
   reservedRows = 0,
+  fixedHeader = true,
   onInterrupt,
   messages: customMessages = {},
   input = process.stdin,
@@ -218,7 +220,7 @@ export function createPromptSession({
   const mode = !availability.allowed ? 'none' : painter.plain ? 'plain' : 'rich';
   // Una superficie del llamador ya administra su encabezado y conserva su ciclo de vida.
   const ownsHeader = !surface && !reservedRows && !interceptKey;
-  const header = mode === 'rich' && ownsHeader ? createPinnedHeader({
+  const header = mode === 'rich' && ownsHeader && fixedHeader ? createPinnedHeader({
     name: toolName, shortName, version, description, effect, font, palette, stream: output, env, minimumScrollRows: MINIMUM_PROMPT_ROWS,
     configFile: launcherConfigFile(toolName, { env, overrideDirectory: env.VIVID_LAUNCHER_CONFIG_DIR }),
   }) : null;

@@ -344,7 +344,7 @@ def main(argv):
         standard_stream.reconfigure(encoding="utf-8", newline="\n")
     if "-h" in argv or "--help" in argv:
         print_page(USAGE, name=TOOL_NAME, version=TOOL_VERSION, description=TOOL_DESCRIPTION,
-                   theme=LAUNCHER_THEME, agent=kit.is_agent_session())
+                   theme=LAUNCHER_THEME, agent=kit.is_agent_session(), fixed_header=True)
         return EXIT_SUCCESS
     unknown = [argument for argument in argv if argument != "--fast"]
     if unknown:

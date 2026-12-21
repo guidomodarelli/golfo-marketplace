@@ -110,11 +110,13 @@ export async function runCli(definition, { run, prepare, argv = process.argv.sli
   }
 
   const scope = scopeOf(definition, command);
+  // El encabezado se fija si va a preguntar. Con todo resuelto por flags alcanza con un renglón.
+  const fixedHeader = missingParameters(scope, withDefaults(scope, parsed.values)).length > 0;
   const progress = { done: [], resumeCommand: null };
   const failure = (code, message, { done = progress.done, resumeCommand = progress.resumeCommand, ...details } = {}) =>
     ({ ok: false, error: { code, message, ...details }, done, resume_command: resumeCommand });
   let notice;
-  const session = createPromptSession({ ...tool, noInput: parsed.noInput,
+  const session = createPromptSession({ fixedHeader, ...tool, noInput: parsed.noInput,
     onInterrupt() {
       const custom = sessionOptions.onInterrupt?.();
       notice = typeof custom === 'string' && custom ? custom : progress.done.length ? 'Cancelado: lo que ya se hizo queda hecho.' : undefined;

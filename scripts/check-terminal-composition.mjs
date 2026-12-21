@@ -10,7 +10,7 @@ const visual = 'plugins/golfo-engineering/skills/vivid-visual-output/scripts';
 const roots = [prompts + '/node', prompts + '/python', visual + '/launcher', visual + '/terminal'];
 // Estos módulos implementan el dibujo, el tema, los efectos por píxel o el acceso a la terminal.
 const adapters = new Set(['terminal-ui', 'terminal-controls', 'terminal-reports', 'terminal-text', 'style',
-  'kit', 'effects', 'header-canvas', 'screensaver', 'launcher-ui', 'keyboard', 'console', 'build-width-data', 'install-launcher']);
+  'kit', 'effects', 'header-canvas', 'screensaver', 'launcher-ui', 'keyboard', 'terminal-keyboard', 'console', 'build-width-data', 'install-launcher']);
 const painters = new Set(['paint', 'accent', 'strong', 'bold', 'muted', 'key', 'keycap', 'themedKey', 'themed_key', 'foreground',
   'paintBold', 'paint_bold', 'renderTable', 'render_table', 'renderStackedRows', 'render_stacked_rows',
   'renderBox', 'render_box', 'renderLauncher', 'render_launcher', 'renderDangerBanner', 'render_danger_banner',
