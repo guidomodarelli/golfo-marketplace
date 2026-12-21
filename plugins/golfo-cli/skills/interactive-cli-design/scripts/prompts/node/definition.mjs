@@ -75,6 +75,8 @@ export function shownValue(value) {
   return clean.length > SHOWN_VALUE_LENGTH ? clean.slice(0, SHOWN_VALUE_LENGTH).join('') + '…' : clean.join('');
 }
 
+const notInteger = value => '«' + shownValue(value) + '» no es un número entero.';
+
 /** Única validación de un valor ya convertido. La usan el flag, la pregunta y el builder. */
 export function valueProblem(source, value, values = {}) {
   const { kind, options, minimum, maximum } = source;
@@ -89,6 +91,7 @@ export function valueProblem(source, value, values = {}) {
     if (value.length < (minimum ?? 0)) return 'Elegí al menos ' + minimum + '.';
   }
   if (kind === 'number') {
+    if (!Number.isSafeInteger(value)) return notInteger(value);
     if (minimum !== undefined && value < minimum) return 'El mínimo es ' + minimum + '.';
     if (maximum !== undefined && value > maximum) return 'El máximo es ' + maximum + '.';
   }
@@ -105,7 +108,7 @@ export function readValue(source, typed, values = {}) {
   let value = typed;
   if (source.kind === 'number') {
     value = parseInteger(typed);
-    if (value === undefined) return { problem: '«' + shownValue(typed) + '» no es un número entero.' };
+    if (value === undefined) return { problem: notInteger(typed) };
   } else if (source.kind === 'time') {
     try {
       value = parseTime(typed, source.initial);

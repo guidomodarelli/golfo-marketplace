@@ -14,7 +14,8 @@ const sources = JSON.parse(readFileSync(new URL('definition-cases.json', import.
 const publish = build(sources.publish);
 const files = build(sources.files);
 const related = build(sources.related);
-const definitions = { publish, files, related };
+const exclusive = build(sources.exclusive);
+const definitions = { publish, files, related, exclusive };
 const parse = (argv, definition = publish) => parseCommandLine(definition, argv);
 const codes = argv => parse(argv).problems.map(problem => problem.code);
 const complete = ['-e', 'staging', '-s', 'api,web', '--token-file', '/run/token', '-y'];
@@ -100,6 +101,17 @@ test('un interruptor apagado sin valor por defecto sigue apagado en el comando e
   assert.deepEqual(withDefaults(related, parse(parts[0].slice(1).flatMap(part => part.split(' ')), related).values), values);
 });
 
+test('un cero explícito excluye a lo que no puede convivir con él', () => {
+  assert.equal(run({ cli: 'exclusive', argv: ['--count', '0'] }).missing, null);
+  assert.equal(run({ cli: 'exclusive', argv: [] }).missing.error.message, 'Falta --file. Sin terminal.');
+  assert.deepEqual(parse(['--count', '0', '--file', 'a'], exclusive).problems.map(problem => problem.code), ['conflict']);
+});
+
+test('un número por defecto cumple lo mismo que se le exige al flag', () => {
+  assert.throws(() => build(sources.invalid), error => Object.entries({ decimal: '1.5', enorme: '9007199254740992', escrito: '5' }).every(([name, shown]) =>
+    error.problems.some(({ rule, message }) => rule === 'DEF007' && message === '--' + name + ': el valor por defecto no es válido. «' + shown + '» no es un número entero.')));
+});
+
 test('la definición reserva el nombre que apaga cada interruptor', () => {
   assert.throws(() => build(sources.invalid), error => ['cache', 'input'].every(name =>
     error.problems.some(({ rule, message }) => rule === 'DEF001' && message.startsWith('--' + name + ': se apaga con --no-' + name))));
@@ -154,6 +166,7 @@ test('Node y Python dan los mismos bytes en la definición, los errores y los co
     for (const [cli, help] of [['publish', null], ['files', null], ['files', 'copiar'], ['files', 'borrar']]) cases.push({ cli, help, columns });
   }
   for (const argv of [[], ['--env', 'dev'], ['--maximum', '5'], ['--no-cache', '--reason', 'x'], ['--cache', '--reason', 'x']]) cases.push({ cli: 'related', argv });
+  for (const argv of [[], ['--count', '0'], ['--count', '0', '--file', 'a'], ['--count', '2'], ['--file', 'a']]) cases.push({ cli: 'exclusive', argv });
   let seed = 90125;
   const next = limit => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % limit;
   for (let index = 0; index < 4000; index += 1) {
