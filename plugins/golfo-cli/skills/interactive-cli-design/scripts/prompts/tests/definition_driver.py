@@ -70,4 +70,5 @@ def main():
     sys.stdout.buffer.write("\n".join(lines).encode("utf-8", "surrogatepass"))
 
 
-main()
+if __name__ == "__main__":
+    main()

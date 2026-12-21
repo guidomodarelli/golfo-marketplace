@@ -20,6 +20,7 @@ import queue
 import signal
 import sys
 import threading
+from types import SimpleNamespace
 from typing import Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from .flow import COMMANDS, NAVIGATION, Navigate, capture, page_size, panel
@@ -47,6 +48,7 @@ DEFAULT_COLUMNS = 80
 MINIMUM_PROMPT_ROWS = 14
 KEY_WAIT_SECONDS = 0.05
 YES_ANSWERS = {"s", "si", "sí", "y", "yes"}
+BACK_PAIR = ("Esc", "volver")
 NO_ANSWERS = {"n", "no"}
 SECRET_SUMMARY = "••••••"
 OTHER_VALUE = object()
@@ -68,6 +70,8 @@ DEFAULT_MESSAGES = {
     "numbers_in_range": lambda total: f"Usá números entre 1 y {total}, separados por coma.",
     "number_prompt": lambda total: f"Número [1-{total}]: ",
     "numbers_prompt": "Números separados por coma (vacío: ninguna): ",
+    "numbers_prompt_keep": "Números separados por coma (vacío: como está; 0: ninguna): ",
+    "current_mark": "(elegida)",
     "other_prompt": "Valor",
     "default_mark": "(por defecto)",
     "typed_mismatch": lambda expected: f"No coincide: escribí «{expected}».",
@@ -181,6 +185,7 @@ class PromptSession:
                         for item in self._header.shortcuts]
             shortcuts = [*controls, *shortcuts]
         self.navigable = False
+        self._nested = False
         self.history = None
         self.pending_summary = ""
         self.shortcuts = list(shortcuts)
@@ -395,12 +400,14 @@ class PromptSession:
         return Legend(commands, gap=3, margin={"top": 1})
 
     def _legend(self, kind: str, *, before=0, **state):
-        shortcuts = [shortcut.legend for shortcut in self.shortcuts if shortcut.legend]
+        back = [BACK_PAIR] if state.pop("can_leave", True) and self._nested else []
+        shortcuts = back + [shortcut.legend for shortcut in self.shortcuts if shortcut.legend]
         if kind == "confirm":
             controls = ConfirmLegend(state["default_yes"], yes=self.messages["yes"], no=self.messages["no"],
                                      extra=shortcuts, gap=3)
         else:
-            controls = Legend(legend_pairs(kind, shortcuts=shortcuts, **state), gap=3)
+            pairs = [pair for pair in legend_pairs(kind, shortcuts=(), **state) if not back or pair[0] != BACK_PAIR[0]]
+            controls = Legend([*pairs, *shortcuts], gap=3)
         return Stack(controls, self._navigation_legend(), margin={"top": before})
 
     # ── Teclado ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -456,12 +463,15 @@ class PromptSession:
                     self._active = None
                     self._erase()
                     raise Navigate(NAVIGATION[key.name][0])
-                outcome = prompt.handle_key(key)
+                is_leaving = self._nested and key.name == "escape" and prompt.can_leave()
+                outcome = Outcome(None, "") if is_leaving else prompt.handle_key(key)
                 if outcome is None:
                     self._draw(frame())
                     continue
                 self._active = None
-                if self.history is not None:
+                if self._nested:
+                    self._erase()
+                elif self.history is not None:
                     self.pending_summary = outcome.summary
                     self._erase()
                 elif not outcome.summary:
@@ -539,9 +549,12 @@ class PromptSession:
                 return value
 
         session = self
-        shortcuts = [shortcut.legend for shortcut in self.shortcuts if shortcut.legend]
+        shortcuts = [BACK_PAIR] * self._nested + [shortcut.legend for shortcut in self.shortcuts if shortcut.legend]
 
         class TimeController:
+            def can_leave(self):
+                return selection.draft is None
+
             def render(self):
                 return session._render(TimePrompt(message, selection, painter=session.painter, extra=shortcuts,
                                                   navigation=session._navigation_legend(), **props))
@@ -583,6 +596,9 @@ class PromptSession:
             focused = default
             error = ""
 
+            def can_leave(self):
+                return True
+
             def render(self):
                 return session._render(Prompt(
                     Question(message, session.painter),
@@ -605,9 +621,9 @@ class PromptSession:
 
     # ── Texto, secreto y confirmación escribiendo ─────────────────────────────────────────────────────────────
     def text(self, message: str, placeholder: str = "", default: Optional[str] = None,
-             validate: Validator = lambda value: None, flag: Optional[str] = None, *, local=False) -> str:
-        """Texto libre con validación; el error va junto al campo y no lo cierra."""
-        return self._ask_text(message, placeholder, default, validate, flag, masked=False, local=local)
+             validate: Validator = lambda value: None, flag: Optional[str] = None, *, local=False, initial_value="") -> str:
+        """Texto libre con validación; el error va junto al campo y no lo cierra. `initial_value` ya está escrito al abrir."""
+        return self._ask_text(message, placeholder, default, validate, flag, masked=False, local=local, initial_value=initial_value)
 
     def secret(self, message: str, validate: Validator = lambda value: None, flag: Optional[str] = None) -> str:
         """Texto enmascarado: nunca se muestra, ni en la línea resumida."""
@@ -619,7 +635,7 @@ class PromptSession:
         self._ask_text(message, "", None, lambda value: None if value == expected else mismatch, flag, masked=False)
         return True
 
-    def _ask_text(self, message, placeholder, default, validate, flag, masked, local=False) -> str:
+    def _ask_text(self, message, placeholder, default, validate, flag, masked, local=False, initial_value="") -> str:
         self._ensure_can_prompt(message, flag)
         summary_of = lambda value: SECRET_SUMMARY if masked else value  # noqa: E731
         if self.mode == "plain":
@@ -631,13 +647,16 @@ class PromptSession:
         session = self
 
         class TextController:
-            value = ""
+            value = initial_value
             error = ""
+
+            def can_leave(self):
+                return self.value in ("", initial_value)
 
             def render(self):
                 shown_placeholder = placeholder or ("" if masked or default is None else default)
                 return session._render(TextPrompt(
-                    message, self.value, session._legend("text", value=self.value),
+                    message, self.value, session._legend("text", value=self.value, can_leave=self.can_leave()),
                     painter=session.painter, placeholder=shown_placeholder, masked=masked, problem=self.error,
                     hint=placeholder if local and self.value else "", indent=2))
 
@@ -661,7 +680,7 @@ class PromptSession:
 
     # ── Select y multiselect ──────────────────────────────────────────────────────────────────────────────────
     def select(self, message: str, choices: Sequence[Choice], default: Optional[str] = None,
-               other: Optional[Other] = None, flag: Optional[str] = None, *, details=None, transient=False) -> str:
+               other: Optional[Other] = None, flag: Optional[str] = None, *, details=None, transient=False, initial_text=None) -> str:
         """Una opción, con filtro y ventana. Con `other`, la última opción «✎ Otro…» abre texto libre."""
         self._ensure_can_prompt(message, flag)
         self._validate_choices(message, choices)
@@ -674,19 +693,49 @@ class PromptSession:
                 if not details or value not in details:
                     return value
                 self.write(self._line(Text(details[value])) + "\n")
-        value = self._rich_list(message, listed, default, other, False, 0, details, transient)
+        value = self._rich_list(message, listed, default, other, False, 0, details, transient, initial_text)
         if self.navigable and value in (":atras", ":menu"):
             raise Navigate(value)
         return value
 
     def multiselect(self, message: str, choices: Sequence[Choice], minimum: int = 0,
-                    flag: Optional[str] = None) -> List[str]:
+                    flag: Optional[str] = None, *, default: Sequence[str] = ()) -> List[str]:
         """Varias opciones, con filtro: Espacio marca (no entra al filtro) y las marcas sobreviven al filtro."""
         self._ensure_can_prompt(message, flag)
         self._validate_choices(message, choices)
         if not self._arrow_menu_fits(choices, True, message):
-            return self._plain_list(message, list(choices), None, None, multiple=True, minimum=minimum)
-        return self._rich_list(message, list(choices), None, None, multiple=True, minimum=minimum)
+            return self._plain_list(message, list(choices), default, None, multiple=True, minimum=minimum)
+        return self._rich_list(message, list(choices), None, None, multiple=True, minimum=minimum, initial_marks=default)
+
+    def nested(self, step):
+        """Preguntas auxiliares de una vista: no dejan resumen y Esc devuelve `None` sin cambiar nada."""
+        previous, self._nested = self._nested, True
+        try:
+            return step()
+        finally:
+            self._nested = previous
+
+    def custom(self, message, view, handle_key):
+        """Vista propia con el mismo teclado, encabezado y redibujo. Termina cuando `handle_key` devuelve un valor."""
+        self._ensure_can_prompt(message, None)
+        if self.mode != "rich":
+            raise RuntimeError(f"PromptSession: «{message}» necesita una terminal con color y flechas")
+        session = self
+
+        class CustomPrompt:
+            def can_leave(self):
+                return False
+
+            def render(self):
+                return session._render(view(SimpleNamespace(
+                    ui=prompt_ui(session.painter), columns=max(4, session.columns - 1), rows=session._available(), painter=session.painter,
+                    shortcuts=[shortcut.legend for shortcut in session.shortcuts if shortcut.legend])))
+
+            def handle_key(self, key):
+                value = handle_key(key)
+                return None if value is None else Outcome(value, "")
+
+        return self._run_rich(CustomPrompt())
 
     def _list_page(self, message, listed, shown, *, multiple, navigation, other, cursor=0, query="",
                    marked=(), error="", labels=None):
@@ -712,7 +761,7 @@ class PromptSession:
             heading=ListHeading(message, painter=painter, query=query,
                                 marked=self.messages["marked"](len(marked)) if multiple else None),
             items=items, cursor=cursor, navigation=footer, empty=empty, minimum=MINIMUM_VISIBLE_OPTIONS, indent=2,
-            legend=self._legend("multiselect" if multiple else "select", before=1, query=query),
+            legend=self._legend("multiselect" if multiple else "select", before=1, query=query, can_leave=not query),
             error=Feedback(error, painter, margin={"left": 2}) if error else None)
 
     def _arrow_menu_fits(self, choices, multiple: bool, message, other=None) -> bool:
@@ -744,19 +793,23 @@ class PromptSession:
         listed = choices + ([self._other_choice()] if other else [])
         label_of = self._labeler(choices)
         is_other = lambda index: bool(other) and index == len(listed) - 1  # noqa: E731
+        current = [choice.value for choice in choices if choice.value in default] if multiple else []
         items = [{"label": label_of(choice), "description": choice.description,
                   "before": int(self.navigable and choice == COMMANDS[0]),
-                  "mark": self.messages["default_mark"] if not multiple and choice.value == default else ""}
+                  "mark": (self.messages["current_mark"] if choice.value in current else "") if multiple
+                  else self.messages["default_mark"] if choice.value == default else ""}
                  for choice in listed]
         self.write(self._line(Stack(Text(message), NumberedList(items, indent=2))) + "\n")
         in_range = lambda part: part.isascii() and part.isdigit() and 1 <= int(part) <= len(listed)  # noqa: E731
         if multiple:
             while True:
-                parts = [part.strip() for part in self._read_line(self.messages["numbers_prompt"]).split(",") if part.strip()]
-                if not all(in_range(part) for part in parts):
+                prompt = self.messages["numbers_prompt_keep" if current else "numbers_prompt"]
+                parts = [part.strip() for part in self._read_line(prompt).split(",") if part.strip()]
+                clears = bool(current) and parts == ["0"]
+                if not clears and not all(in_range(part) for part in parts):
                     self.write(self._line(Notice(self.messages["numbers_in_range"](len(listed)), tone="plain")) + "\n")
                     continue
-                picked = {listed[int(part) - 1].value for part in parts}
+                picked = set() if clears else {listed[int(part) - 1].value for part in parts} if parts else set(current)
                 if len(picked) < minimum:
                     self.write(self._line(Notice(self.messages["mark_at_least"](minimum), tone="plain")) + "\n")
                     continue
@@ -781,7 +834,8 @@ class PromptSession:
             self.write(self._answered(message, label_of(listed[index])) + "\n")
             return listed[index].value
 
-    def _rich_list(self, message, choices, default, other, multiple, minimum, details=None, transient=False):
+    def _rich_list(self, message, choices, default, other, multiple, minimum, details=None, transient=False,
+                   initial_text=None, initial_marks=()):
         session = self
         other_choice = self._other_choice() if other else None
         actions = [choice for choice in choices if choice not in COMMANDS] if self.navigable and not multiple else choices
@@ -799,7 +853,10 @@ class PromptSession:
             before_search = 0
             marked = set()
             error = ""
-            other_text = None  # texto de «Otro…» mientras se escribe
+            other_text = initial_text  # texto de «Otro…» mientras se escribe
+
+            def can_leave(self):
+                return not self.query and self.detail is None and self.other_text is None
 
             def shown(self) -> List[int]:
                 if not navigation:
@@ -816,7 +873,7 @@ class PromptSession:
             def render(self):
                 if self.other_text is not None:
                     return session._render(TextPrompt(
-                        message, self.other_text, session._legend("other", value=self.other_text),
+                        message, self.other_text, session._legend("other", value=self.other_text, can_leave=False),
                         painter=session.painter, placeholder=other.placeholder, problem=self.error, indent=2))
                 page = session._list_page(message, listed, self.shown(), multiple=multiple, navigation=navigation,
                                           other=other, cursor=self.cursor, query=self.query, marked=self.marked,
@@ -895,5 +952,5 @@ class PromptSession:
                 return None
 
         prompt = ListPrompt()
-        prompt.marked = set()
+        prompt.marked = set(initial_marks)
         return self._run_rich(prompt, active_overlay=lambda: prompt.overlay if prompt.detail is not None else None)

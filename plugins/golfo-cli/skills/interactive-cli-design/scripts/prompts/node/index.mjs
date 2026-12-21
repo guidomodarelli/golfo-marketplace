@@ -14,5 +14,9 @@ export { TimeField, TimePicker, TimePrompt, TimeSelection, parseTime, timeInput,
 export { createKeyboard } from './keyboard.mjs';
 export { choice, defineCli, DefinitionError, describeCli, many, number, path, secret, text, time, toggle, waitNote } from './definition.mjs';
 export { cliHelp } from './definition-help.mjs';
-export { askParameter, CliError, runCli } from './run-cli.mjs';
-export { commandParts, missingError, parseCommandLine, quoteArgument, UsageError, usageDocument } from './command-line.mjs';
+export { askParameter } from './parameter-prompts.mjs';
+export { CliError, runCli } from './run-cli.mjs';
+export { CommandBuilder } from './command-builder.mjs';
+export { openHelp } from './interactive-help.mjs';
+export { copyText } from './clipboard.mjs';
+export { commandParts, missingError, parseCommandLine, quoteArgument, splitCommand, UsageError, usageDocument } from './command-line.mjs';

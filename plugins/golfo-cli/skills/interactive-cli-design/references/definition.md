@@ -8,8 +8,9 @@ En Node y Python, `defineCli` o `define_cli` recibe los parámetros, sus reglas 
 2. [Parámetros](#parámetros)
 3. [Reglas entre parámetros](#reglas-entre-parámetros)
 4. [Correr el CLI](#correr-el-cli)
-5. [Errores de la definición](#errores-de-la-definición)
-6. [Otros lenguajes](#otros-lenguajes)
+5. [Ayuda que arma el comando](#ayuda-que-arma-el-comando)
+6. [Errores de la definición](#errores-de-la-definición)
+7. [Otros lenguajes](#otros-lenguajes)
 
 ## Ejemplo
 
@@ -98,6 +99,17 @@ process.exitCode = await runCli(cli, {
 - La pregunta usa `question`, o `description` si falta. Puede ser una función de los valores ya elegidos. Con `ask(session, values)` reemplazás el control y devolvés el valor.
 - Un interruptor con `confirms` se pregunta como confirmación. Responder que no termina con 1 sin llamar a `run`. Con `effects: 'destroy'`, Enter elige «no».
 - No llames a `process.exit` ni a `sys.exit` dentro de `run`: saltea la restauración de la terminal.
+
+## Ayuda que arma el comando
+
+En una terminal con color y al menos 16 filas, `--help` abre una lista de flags. La persona busca, suma cada flag con el mismo control que usa la corrida y ve el comando crecer. Con pipe, CI, agente, `NO_COLOR` o `--no-input` sale la tabla de texto. No hay nada que programar: sale de la definición.
+
+- **No ejecuta nada.** Al salir escribe el comando en stdout. También lo copia, lo copia con `--dry-run`, lo guarda como script de bash, zsh o PowerShell, o como plantilla.
+- **Muestra lo que falta y lo que no combina.** Los flags excluidos por `when` o `conflicts` siguen a la vista con el motivo, y no se pueden sumar.
+- **Pegar un comando** lo descompone en flags para entenderlo o editarlo.
+- **Los secretos no entran.** De `secret` se pide la ruta del archivo. De `sensitive` queda el lugar vacío, y así no se puede guardar como script.
+
+Poné `icon` en cada parámetro para reconocerlo de un vistazo. Para usar la vista fuera de `runCli`, está `openHelp(definition, { tool })` u `open_help(definition, tool=...)`.
 
 ## Errores de la definición
 

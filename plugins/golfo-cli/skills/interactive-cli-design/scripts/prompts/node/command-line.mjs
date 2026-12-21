@@ -4,7 +4,7 @@
  *
  * @module command-line
  */
-import { applies, NONE_VALUE, readValue, scopeOf, shownValue, valueProblem, writeValue } from './definition.mjs';
+import { applies, readValue, scopeOf, shownValue, valueProblem, writeValue } from './definition.mjs';
 
 export const SHELLS = Object.freeze(['posix', 'powershell', 'windows']);
 const SAFE_ARGUMENT = {
@@ -242,8 +242,11 @@ export function crossProblems(scope, values, given, used = given) {
 }
 
 /** Un parámetro queda afuera si ya se eligió otro con el que no puede convivir. */
-export function isExcluded(scope, item, values) {
-  return scope.conflicts.filter(group => group.includes(item.key)).flat().some(key => {
+export const isExcluded = (scope, item, values) => excludedBy(scope, item, values) !== undefined;
+
+/** La clave del parámetro elegido que excluye a este, o `undefined`. */
+export function excludedBy(scope, item, values) {
+  return scope.conflicts.filter(group => group.includes(item.key)).flat().find(key => {
     const other = scope.params.find(candidate => candidate.key === key);
     const value = values[key];
     if (key === item.key || value === undefined || value === false) return false;
@@ -268,15 +271,16 @@ export function quoteArgument(value, shell = process.platform === 'win32' ? 'win
 }
 
 /**
- * Argumentos que reproducen la corrida, agrupados por flag. Un secreto preguntado queda como `<ruta>`.
+ * Argumentos que reproducen la corrida, agrupados por flag. Un secreto preguntado queda como `<ruta>`. Con `only`
+ * salen solo esas claves, aunque los demás valores decidan qué corresponde.
  * @returns {string[]} El comando primero y después un elemento por flag, ya citado.
  */
-export function commandParts(definition, values, { command = null, shell, placeholders = false } = {}) {
+export function commandParts(definition, values, { command = null, shell, placeholders = false, only } = {}) {
   const scope = scopeOf(definition, command);
   const parts = [definition.command + (command ? ' ' + command : '')];
   for (const item of scope.params) {
     const value = values[item.key];
-    if (!applies(item, values)) continue;
+    if (!applies(item, values) || only && !only.includes(item.key)) continue;
     const label = '--' + item.flag;
     const canComplete = placeholders && !isExcluded(scope, item, values);
     const isMissing = value === undefined;
@@ -322,4 +326,48 @@ export function usageDocument(error) {
     ...(error.missing ? { missing: error.missing, retry_command: error.retryCommand } : {}) }, done: [], resume_command: null };
 }
 
-export { NONE_VALUE };
+/**
+ * Separa un comando pegado como lo haría el shell, sin expandir variables ni ejecutar nada.
+ * @returns {string[]}
+ * @throws {UsageError} Si falta cerrar una comilla.
+ */
+export function splitCommand(line, shell = process.platform === 'win32' ? 'windows' : 'posix') {
+  const isPosix = shell === 'posix';
+  const characters = Array.from(line);
+  const words = [];
+  let word = null;
+  let quote = '';
+  for (let index = 0; index < characters.length; index += 1) {
+    const character = characters[index];
+    const next = characters[index + 1];
+    if (quote === "'") {
+      if (character !== "'") word += character;
+      else if (!isPosix && next === "'") word += characters[++index];
+      else quote = '';
+    } else if (shell === 'windows' && character === '\\') {
+      // Antes de una comilla, cada par de barras es una sola y la que sobra la vuelve literal. En el resto son texto.
+      let end = index;
+      while (characters[end] === '\\') end += 1;
+      const count = end - index;
+      const isBeforeQuote = characters[end] === '"';
+      const isLiteralQuote = isBeforeQuote && count % 2 === 1;
+      word = (word ?? '') + '\\'.repeat(isBeforeQuote ? Math.floor(count / 2) : count) + (isLiteralQuote ? '"' : '');
+      index = isLiteralQuote ? end : end - 1;
+    } else if (isPosix && character === '\\' && next !== undefined && (!quote || '"\\$`\n'.includes(next))) {
+      index += 1;
+      if (next !== '\n') word = (word ?? '') + next;
+    } else if (shell === 'powershell' && !quote && character === '`' && next === '\n') index += 1;
+    else if (character === '"') {
+      quote = quote ? '' : '"';
+      word ??= '';
+    } else if (character === "'" && !quote) {
+      quote = "'";
+      word ??= '';
+    } else if (!quote && ' \t\r\n'.includes(character)) {
+      if (word !== null) words.push(word);
+      word = null;
+    } else word = (word ?? '') + character;
+  }
+  if (quote) throw new UsageError([{ code: 'invalid_value', message: 'Falta cerrar una comilla.' }]);
+  return word === null ? words : [...words, word];
+}
