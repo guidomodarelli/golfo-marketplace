@@ -443,6 +443,39 @@ class DefinedCliScenarios(unittest.TestCase):
                         self.assertIn("--force", process.visible)
 
 
+VALIDATED_NODE = """
+import { choice, defineCli, runCli } from './node/index.mjs';
+const cli = defineCli({ name: 'prompts-demo', version: '1.0.0', description: 'Elige.', params: {
+  target: choice(['bloqueado', 'libre'], { description: 'Destino', required: true, validate: value => value === 'bloqueado' ? 'Ese destino no se puede usar.' : undefined }) } });
+process.exitCode = await runCli(cli, { run: ({ values }) => ({ text: 'usado=' + values.target }) });
+"""
+VALIDATED_PYTHON = """
+import sys
+sys.path.insert(0, 'python')
+from cli_prompts import choice, define_cli, run_cli
+cli = define_cli(name='prompts-demo', version='1.0.0', description='Elige.', params={
+    'target': choice(['bloqueado', 'libre'], description='Destino', required=True, validate=lambda value, values: 'Ese destino no se puede usar.' if value == 'bloqueado' else None)})
+sys.exit(run_cli(cli, lambda context: {'text': 'usado=' + context.values['target']}))
+"""
+
+
+@unittest.skipIf(PTY_UNAVAILABLE_REASON, PTY_UNAVAILABLE_REASON or "")
+class ValidatedSelectionScenarios(unittest.TestCase):
+    def test_a_rejected_selection_explains_why_and_asks_again(self):
+        for command in (["node", "--input-type=module", "-e", VALIDATED_NODE], [sys.executable, "-c", VALIDATED_PYTHON]):
+            with self.subTest(program=command[0]):
+                process = PtyProcess(command, env=environment(), cwd=PROMPTS_DIRECTORY, rows=30, columns=100)
+                self.addCleanup(process.close)
+                process.expect("Destino")
+                process.send("enter")
+                process.expect("Ese destino no se puede usar.")
+                process.send("down")
+                process.send("enter")
+                self.assertEqual(process.wait(), 0, process.visible[-1500:])
+                self.assertIn("usado=libre", process.visible)
+                self.assertNotIn("usado=bloqueado", process.visible)
+
+
 TIME_DEMOS = (["node", "node/time-demo.mjs"], [sys.executable, "python/time_demo.py"])
 
 
