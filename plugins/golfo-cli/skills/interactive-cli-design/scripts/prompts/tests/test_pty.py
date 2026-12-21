@@ -73,6 +73,30 @@ class PtyScenarios:
                     self.assertIn("--tag <etiqueta>\n  latest, stable, beta u otra", process.visible.replace("\r", ""))
                     self.assertTrue(all(len(line.rstrip()) <= columns for line in process.visible.splitlines()))
 
+    def test_token_file_diagnostics_remain_visible_after_restoring_the_terminal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            token_file = Path(directory) / "token"
+            flags = ["--environment", "staging", "--services", "api", "--tag", "beta",
+                     "--message", "demo", "--yes", "--token-file", str(token_file)]
+            for token, diagnostic in [(None, "no pude leer --token-file"), ("r9V", "demasiado corto")]:
+                with self.subTest(diagnostic=diagnostic):
+                    if token:
+                        token_file.write_text(token, encoding="utf-8")
+                    process = PtyProcess([*self.command, *flags], env=environment(PROMPTS_DEMO_STEP_MS="10"),
+                                         cwd=PROMPTS_DIRECTORY, rows=32, columns=100)
+                    self.addCleanup(process.close)
+                    self.assertEqual(process.wait(), 2)
+                    # ConPTY puede consumir la secuencia de salida de la pantalla alternativa.
+                    _, restored, transcript = process.raw.rpartition("\x1b[?1049l")
+                    if sys.platform != "win32":
+                        self.assertIn("\x1b[?1049h", process.raw)
+                        self.assertTrue(restored)
+                    self.assertIn(diagnostic, transcript)
+                    self.assertIn("--help", transcript)
+                    self.assertEqual(process.visible.count(diagnostic), 1)
+                    self.assertNotIn("r9V", process.raw)
+                    self.assertNotIn("Subir imágenes", process.visible)
+
     def test_full_flow_with_f2_before_during_and_after_each_question(self):
         process = self.start(NERD_FONT="1")
         time.sleep(0.25)

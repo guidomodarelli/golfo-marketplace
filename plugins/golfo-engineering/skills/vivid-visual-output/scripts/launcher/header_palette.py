@@ -8,12 +8,12 @@ if __package__:
     from .effects import gradient_color, gradient_stops
     from .launcher_ui import Swatches
     from .terminal_controls import navigation_key
-    from .terminal_ui import Button, Columns, Counter, Field, Fit, Inline, Layout, Legend, Stack, Text
+    from .terminal_ui import Button, Columns, Counter, Field, Fit, Inline, Key, Layout, Legend, Shortcut, Stack, Text
 else:
     from effects import gradient_color, gradient_stops
     from launcher_ui import Swatches
     from terminal_controls import navigation_key
-    from terminal_ui import Button, Columns, Counter, Field, Fit, Inline, Layout, Legend, Stack, Text
+    from terminal_ui import Button, Columns, Counter, Field, Fit, Inline, Key, Layout, Legend, Shortcut, Stack, Text
 
 _CATALOG = json.loads(Path(__file__).with_name("palettes.json").read_text(encoding="utf-8"))
 _NAMED = {**json.loads(Path(__file__).with_name("omarchy.json").read_text(encoding="utf-8")), **_CATALOG["gradients"]}
@@ -152,12 +152,15 @@ class PaletteEditor:
         field = Field(self.draft[1 - columns:], pointer=False, placeholder="#5cf #f7a")
         position = Counter(self.index + 1, len(self.stops), tone="accent") if self.stops else None
         title = Inline(Text("Personalizada", tone="accent"), position, gap=1)
-        instruction = "←/→ color · Tab todos" if self.stops else "←/→ color · Pegá HEX"
         status = Text(_HINT)
         if self.error:
             status = Text(self.error, tone="accent", clip=True)
         elif colors:
+            arrows = "←/→"
+            move = Shortcut(arrows, "color")
+            edit = Shortcut("Tab", "todos") if self.stops else Text("Pegá HEX")
             sample = Swatches(_rgb(colors), _SWATCH_COUNT)
-            status = Fit(Inline(sample, Text(instruction), gap=2), Text(instruction), sample)
+            status = Fit(Inline(sample, move, edit, gap=2), Inline(move, edit, gap=1),
+                         Inline(Key(arrows), edit, gap=1))
         return Stack(title, field, status,
                      Legend(_EDIT_KEYS, layout="row", gap=1, margin={"top": 1}))

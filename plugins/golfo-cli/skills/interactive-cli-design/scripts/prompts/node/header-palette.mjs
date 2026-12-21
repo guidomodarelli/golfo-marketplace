@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { gradientColor, gradientStops } from './effects.mjs';
 import { Swatches } from './launcher-ui.mjs';
 import { navigationKey } from './terminal-controls.mjs';
-import { Button, Columns, Counter, Field, Fit, Inline, Layout, Legend, Stack, Text } from './terminal-ui.mjs';
+import { Button, Columns, Counter, Field, Fit, Inline, Key, Layout, Legend, Shortcut, Stack, Text } from './terminal-ui.mjs';
 
 const catalog = JSON.parse(readFileSync(new URL('./palettes.json', import.meta.url), 'utf8'));
 const named = { ...JSON.parse(readFileSync(new URL('./omarchy.json', import.meta.url), 'utf8')), ...catalog.gradients };
@@ -130,10 +130,13 @@ export class PaletteEditor {
     const field = Field(this.draft.slice(1 - columns), null, { pointer: false, placeholder: '#5cf #f7a' });
     const position = this.stops ? Counter(this.index + 1, this.stops.length, { tone: 'accent' }) : null;
     const title = Inline([Text('Personalizada', { tone: 'accent' }), position], { gap: 1 });
-    const instruction = this.stops ? '←/→ color · Tab todos' : '←/→ color · Pegá HEX';
+    const arrows = '←/→';
+    const move = Shortcut(arrows, 'color');
+    const edit = this.stops ? Shortcut('Tab', 'todos') : Text('Pegá HEX');
     const sample = colors && Swatches(colors.map(toRgb), swatchCount);
     const status = this.error ? Text(this.error, { tone: 'accent', clip: true }) :
-      sample ? Fit([Inline([sample, Text(instruction)], { gap: 2 }), Text(instruction), sample]) : Text(hint);
+      sample ? Fit([Inline([sample, move, edit], { gap: 2 }), Inline([move, edit], { gap: 1 }),
+        Inline([Key(arrows), edit], { gap: 1 })]) : Text(hint);
     return Stack([title, field, status, Legend(EDIT_KEYS, { layout: 'row', gap: 1, margin: { top: 1 } })]);
   }
 }

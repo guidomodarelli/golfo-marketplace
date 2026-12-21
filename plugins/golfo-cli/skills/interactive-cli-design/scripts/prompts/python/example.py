@@ -134,12 +134,16 @@ def parse_flags(argv):
     return args
 
 
+class TokenFileError(ValueError):
+    """El CLI informa estos errores de uso una vez restaurada la pantalla principal."""
+
+
 def read_token(path):
     try:
         with open(path, encoding="utf-8") as token_file:
             return token_file.read().strip()
     except OSError as read_error:
-        fail(f"no pude leer --token-file {path} ({read_error.strerror}).")
+        raise TokenFileError(f"no pude leer --token-file ({read_error.strerror}).") from read_error
 
 
 def equivalent_command(environment, services, tag, message):
@@ -228,7 +232,7 @@ def main(argv):
             token = read_token(flags.token_file) if flags.token_file else ask(lambda: session.secret(
                 "Token de despliegue", validate=validate_token, flag="--token-file"))
             if validate_token(token):
-                fail(f"el token de --token-file {flags.token_file} es demasiado corto.")
+                raise TokenFileError("el token de --token-file es demasiado corto.")
             if environment == "produccion" and flags.confirm != services[0]:
                 ask(lambda: session.typed_confirmation(
                     f"Escribí «{services[0]}» para publicar en producción", services[0], flag=f"--confirm {services[0]}"))
@@ -244,9 +248,9 @@ def main(argv):
                     return EXIT_FAILED
             run_step(session, 2, "Subir imágenes", [f"registry.local/{service}:{tag}" for service in services], before=1)
             run_step(session, 3, "Publicar servicios", [f"{service} → réplicas sanas" for service in services])
-        except PromptUnavailableError as unavailable:
+        except (PromptUnavailableError, TokenFileError) as usage_error:
             session.close()
-            fail(str(unavailable))
+            fail(str(usage_error))
     if asked:
         repeat = equivalent_command(environment, services, tag, message)
         session.write(TerminalUI().text(repeat, max(5, session.columns)) + "\n")

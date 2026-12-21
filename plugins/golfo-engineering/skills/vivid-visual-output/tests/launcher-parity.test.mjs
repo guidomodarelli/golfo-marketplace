@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSeededRandom, createTheme, gradientColor, LAUNCHER_EFFECTS } from '../scripts/launcher/effects.mjs';
+import { PaletteEditor } from '../scripts/launcher/header-palette.mjs';
 import { HEADER_FONTS } from '../scripts/launcher/header-canvas.mjs';
 import { MOTIONS } from '../scripts/launcher/header-motion.mjs';
 import { Player, EffectMenu, GallerySummary } from '../scripts/launcher/gallery-views.mjs';
@@ -224,6 +225,31 @@ describe('paridad del encabezado fijo Node ↔ Python', () => {
       assert.match(dialog, /Esc +volver/);
     });
   }
+
+  test('el editor de paleta conserva las teclas del tema al elegir un color y al achicarse', () => {
+    const theme = createTheme();
+    const ui = launcherUI(theme);
+    const editor = new PaletteEditor(theme);
+    editor.input('tab', 'aurora');
+    assert.ok(ui.text(editor.content(52), 52).includes(ui.key('←/→')));
+    editor.input('right');
+    for (const columns of [19, 25, 52]) {
+      const lines = ui.render(editor.content(columns), columns);
+      assert.ok(lines.length <= 6 && lines.every(line => ui.measure(line) <= columns));
+      for (const key of ['←/→', 'Tab', 'Enter', 'Esc']) {
+        assert.ok(lines.some(line => line.includes(ui.key(key))), key + ' a ' + columns + ' columnas');
+      }
+    }
+    for (const columns of [32, 100]) {
+      const scenario = { name: 'hora', columns, rows: 32, palette: 'aurora',
+        steps: [['pin'], ['key', '\x10'], ['key', '\t'], ['key', '\x1b[C'], ['key', '\x1b'], ['unpin']] };
+      const output = runNode(scenario);
+      const python = runPython(scenario);
+      if (output !== python) assert.fail(firstDifference(output, python));
+      const selected = output.slice(output.lastIndexOf('Personalizada'));
+      assert.ok(selected.includes(ui.key('←/→')) && selected.includes(ui.key('Tab')));
+    }
+  });
 
   for (const scenario of SCENARIOS) {
     test(scenario.title, () => {

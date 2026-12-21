@@ -6,13 +6,13 @@
   "verified": {
     "baseline": {
       "analyzer": "babel-tokens/1",
-      "branch": "feature/terminal-encabezado",
-      "commit": "20c8a251291978242318afeb89c085446badb14a",
+      "branch": "feature/terminal-atajos-diagnosticos",
+      "commit": "9706e5b98752406ea09053bd5807f4dab6cb7577",
       "files": {
         "shared/tools/terminal-ui/pinned-header.mjs": "c26fbdb348ae6840",
         "shared/tools/terminal-ui/pinned_header.py": "d3ccf96d183d2db3",
-        "shared/tools/terminal-ui/header-palette.mjs": "00f53df7b667022e",
-        "shared/tools/terminal-ui/header_palette.py": "59327f442fc77539",
+        "shared/tools/terminal-ui/header-palette.mjs": "6c5b4731094d2a26",
+        "shared/tools/terminal-ui/header_palette.py": "af7daeadaeb89473",
         "shared/tools/terminal-ui/header_canvas.py": "36ed97384d158e39",
         "shared/tools/terminal-ui/header_motion.py": "0676579fd1559fbc",
         "shared/tools/terminal-ui/picker.py": "b6502b7e595c2a76",
@@ -32,7 +32,7 @@
         "shared/tools/terminal-ui/screensaver.mjs": "6cc4cf1653dbeafc",
         "shared/tools/terminal-ui/terminal-text.mjs": "d13ebfec0f6dfb1e"
       },
-      "fingerprint": "sha256:c249324ad17fff043f73af811f45d777c84ec2bab7ca4ab69074e5547e1d962f",
+      "fingerprint": "sha256:4a340389717b0e92fa4f9a10899d1462e994dbfac0db220f33f75aeda22d6815",
       "inputs": {
         "shared/tools/terminal-ui/pinned-header.mjs#<module>": "2da3ec2294295eb1",
         "shared/tools/terminal-ui/pinned-header.mjs#MINIMUM_SCROLL_ROWS": "2dcf77bf7abbddae",
@@ -116,8 +116,8 @@
         "shared/tools/terminal-ui/header-palette.mjs#paletteTheme": "d2c67fe01a053485",
         "shared/tools/terminal-ui/header-palette.mjs#EDIT_KEYS": "6b631f9aacc30f32",
         "shared/tools/terminal-ui/header-palette.mjs#hint": "f0e7ba3d14c18158",
-        "shared/tools/terminal-ui/header-palette.mjs#PaletteEditor": "61efb39ec652d6be",
-        "shared/tools/terminal-ui/header_palette.py#*": "59327f442fc77539",
+        "shared/tools/terminal-ui/header-palette.mjs#PaletteEditor": "8a1151cfc65bd946",
+        "shared/tools/terminal-ui/header_palette.py#*": "af7daeadaeb89473",
         "shared/tools/terminal-ui/header_canvas.py#*": "36ed97384d158e39",
         "shared/tools/terminal-ui/header_motion.py#*": "0676579fd1559fbc",
         "shared/tools/terminal-ui/picker.py#*": "b6502b7e595c2a76",
@@ -208,11 +208,11 @@
         "shared/tools/terminal-ui/terminal-ui.mjs#Inline": "5614bc42078c5e29",
         "shared/tools/terminal-ui/terminal-ui.mjs#Row": "c3f580482201f9b7",
         "shared/tools/terminal-ui/terminal-ui.mjs#Fit": "1a4cd21383f43375",
+        "shared/tools/terminal-ui/terminal-ui.mjs#Key": "21511bf0ff67e4d7",
         "shared/tools/terminal-ui/terminal-ui.mjs#Layout": "4006d614b32576f7",
         "shared/tools/terminal-ui/terminal-ui.mjs#Legend": "638fb5010efc38f6",
         "shared/tools/terminal-ui/terminal-ui.mjs#Shortcut": "82816fb7159ade32",
         "shared/tools/terminal-ui/terminal-ui.mjs#KeyGroup": "0597b1d021db778f",
-        "shared/tools/terminal-ui/terminal-ui.mjs#Key": "21511bf0ff67e4d7",
         "shared/tools/terminal-ui/terminal-ui.mjs#Stack": "0f2753bad73b458c",
         "shared/tools/terminal-ui/launcher-ui.mjs#Swatches": "435130e7c263a8be",
         "shared/tools/terminal-ui/terminal-controls.mjs#<module>": "2da3ec2294295eb1",
@@ -336,70 +336,65 @@
         "shared/tools/terminal-ui/terminal-text.mjs#cellSlice": "ab2504669403cd6b"
       },
       "uncommittedFiles": [
-        "shared/tools/terminal-ui/display-font.json",
-        "shared/tools/terminal-ui/effects.mjs",
-        "shared/tools/terminal-ui/header-canvas.mjs",
-        "shared/tools/terminal-ui/header-controls.json",
-        "shared/tools/terminal-ui/header-motion.json",
-        "shared/tools/terminal-ui/header-motion.mjs",
         "shared/tools/terminal-ui/header-palette.mjs",
-        "shared/tools/terminal-ui/header_canvas.py",
-        "shared/tools/terminal-ui/header_motion.py",
-        "shared/tools/terminal-ui/header_palette.py",
-        "shared/tools/terminal-ui/launcher-ui.mjs",
-        "shared/tools/terminal-ui/omarchy.json",
-        "shared/tools/terminal-ui/palettes.json",
-        "shared/tools/terminal-ui/picker.mjs",
-        "shared/tools/terminal-ui/picker.py",
-        "shared/tools/terminal-ui/pinned-header.mjs",
-        "shared/tools/terminal-ui/pinned_header.py",
-        "shared/tools/terminal-ui/screensaver.mjs",
-        "shared/tools/terminal-ui/terminal-controls.mjs",
-        "shared/tools/terminal-ui/terminal-env.mjs"
+        "shared/tools/terminal-ui/header_palette.py"
       ]
     },
     "evidence": [
       {
         "kind": "review",
         "outcome": "pass",
-        "recordedAt": "2026-12-21T16:22:17.482Z",
+        "recordedAt": "2026-12-21T16:48:22.730Z",
         "source": "attested",
-        "summary": "Revisé el título, su versión y sus tres menús con selección, búsqueda, filtro vacío, entrada inválida y recuperación. El menú preserva la pregunta al redimensionar o cancelar y valida las preferencias locales sin requerir servicios externos."
+        "summary": "Revisé la edición completa y por color, entrada inválida, cancelación y guardado. Las flechas y Tab usan los componentes de la biblioteca, conservan el tema y caben entre 19 y 52 columnas útiles. Se mantiene la pregunta al cerrar el editor."
       },
       {
-        "command": "pnpm run test:vivid-launcher",
-        "durationMs": 24650,
+        "command": "node --test --test-name-pattern='editor de paleta|Editor de colores' plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-parity.test.mjs",
+        "durationMs": 1111,
         "exitCode": 0,
         "kind": "test",
         "outcome": "pass",
-        "outputSha256": "0ba51bedc1f7d4ac0c1007ecaf0d1a2288a413c13769a3d4ebdf741529bb18c4",
-        "recordedAt": "2026-12-21T16:22:42.258Z",
+        "outputSha256": "75c32f05365d1b4b81546cb34960d09cb666f8ff6e549895f990cf2e39d6ab77",
+        "recordedAt": "2026-12-21T16:48:23.916Z",
         "source": "witnessed",
         "summary": "exit code 0"
       },
       {
         "kind": "browser",
         "outcome": "pass",
-        "recordedAt": "2026-12-21T16:23:26.209Z",
+        "recordedAt": "2026-12-21T16:50:25.335Z",
         "source": "attested",
-        "summary": "Recorrí el ejemplo Node en una PTY de 88 columnas con Chrome y xterm.js. Abrí los tres menús con el teclado. Verifiqué filtro vacío, paleta inválida, cancelación, selección de Arcade, Sonar y colores propios, conservación de la pregunta y salida con Ctrl+C.",
+        "summary": "Recorrí las demos de Node y Python, edición de un tono, edición conjunta, error, cancelación y guardado con redimensionamiento. En 100 y 36 columnas verifiqué el color, fondo y peso de las flechas y Tab contra Enter y Esc, conservando el borrador de minutos.",
         "tool": "Playwright, Chrome y xterm.js con pseudoterminal real"
       }
     ],
     "limitations": [],
-    "mode": "full",
+    "mode": "incremental",
     "pendingChecks": [],
-    "recordedAt": "2026-12-21T16:23:26.452Z",
+    "recordedAt": "2026-12-21T16:50:25.619Z",
     "result": "verified",
-    "runId": "20261221T162217Z-a9c898",
+    "runId": "20261221T164753Z-c13b3e",
     "scope": {
-      "decision": "full",
+      "decision": "incremental",
       "reasons": [
-        "no previous coverage: the whole unit is analyzed"
+        "baseline commit 20c8a2512919 is no longer in history: compared by content fingerprints",
+        "2 relevant change(s) since the verified run"
       ],
-      "relevantChangesAtBegin": [],
+      "relevantChangesAtBegin": [
+        {
+          "change": "modified",
+          "key": "shared/tools/terminal-ui/header_palette.py#*",
+          "reason": "visible or interactive code changed"
+        },
+        {
+          "change": "modified",
+          "key": "shared/tools/terminal-ui/header-palette.mjs#PaletteEditor",
+          "reason": "visible or interactive code changed"
+        }
+      ],
       "suggestedScope": [
-        "whole unit terminal-header: state matrix of every region (loading, empty, data, error, partial, no permission), feedback channel per event, copy and browser walk-through"
+        "shared/tools/terminal-ui/header_palette.py (whole file) — behavior of this code in every state of the unit that uses it",
+        "shared/tools/terminal-ui/header-palette.mjs › PaletteEditor — behavior of this code in every state of the unit that uses it"
       ]
     },
     "skill": {
@@ -416,6 +411,6 @@
       "name": "ui-ux-flow-patterns",
       "version": "1.7.0"
     },
-    "report": "runs/20261221T162217Z-a9c898.json"
+    "report": "runs/20261221T164753Z-c13b3e.json"
   }
 }
