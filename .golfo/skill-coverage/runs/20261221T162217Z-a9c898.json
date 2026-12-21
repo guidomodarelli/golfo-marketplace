@@ -1,0 +1,93 @@
+{
+  "baseline": {
+    "analyzer": "babel-tokens/1",
+    "branch": "feature/terminal-encabezado",
+    "commit": "20c8a251291978242318afeb89c085446badb14a",
+    "fingerprint": "sha256:c249324ad17fff043f73af811f45d777c84ec2bab7ca4ab69074e5547e1d962f",
+    "uncommittedFiles": [
+      "shared/tools/terminal-ui/display-font.json",
+      "shared/tools/terminal-ui/effects.mjs",
+      "shared/tools/terminal-ui/header-canvas.mjs",
+      "shared/tools/terminal-ui/header-controls.json",
+      "shared/tools/terminal-ui/header-motion.json",
+      "shared/tools/terminal-ui/header-motion.mjs",
+      "shared/tools/terminal-ui/header-palette.mjs",
+      "shared/tools/terminal-ui/header_canvas.py",
+      "shared/tools/terminal-ui/header_motion.py",
+      "shared/tools/terminal-ui/header_palette.py",
+      "shared/tools/terminal-ui/launcher-ui.mjs",
+      "shared/tools/terminal-ui/omarchy.json",
+      "shared/tools/terminal-ui/palettes.json",
+      "shared/tools/terminal-ui/picker.mjs",
+      "shared/tools/terminal-ui/picker.py",
+      "shared/tools/terminal-ui/pinned-header.mjs",
+      "shared/tools/terminal-ui/pinned_header.py",
+      "shared/tools/terminal-ui/screensaver.mjs",
+      "shared/tools/terminal-ui/terminal-controls.mjs",
+      "shared/tools/terminal-ui/terminal-env.mjs"
+    ],
+    "fileCount": 22,
+    "inputCount": 300
+  },
+  "evidence": [
+    {
+      "kind": "review",
+      "outcome": "pass",
+      "recordedAt": "2026-12-21T16:22:17.482Z",
+      "source": "attested",
+      "summary": "Revisé el título, su versión y sus tres menús con selección, búsqueda, filtro vacío, entrada inválida y recuperación. El menú preserva la pregunta al redimensionar o cancelar y valida las preferencias locales sin requerir servicios externos."
+    },
+    {
+      "command": "pnpm run test:vivid-launcher",
+      "durationMs": 24650,
+      "exitCode": 0,
+      "kind": "test",
+      "outcome": "pass",
+      "outputSha256": "0ba51bedc1f7d4ac0c1007ecaf0d1a2288a413c13769a3d4ebdf741529bb18c4",
+      "recordedAt": "2026-12-21T16:22:42.258Z",
+      "source": "witnessed",
+      "summary": "exit code 0"
+    },
+    {
+      "kind": "browser",
+      "outcome": "pass",
+      "recordedAt": "2026-12-21T16:23:26.209Z",
+      "source": "attested",
+      "summary": "Recorrí el ejemplo Node en una PTY de 88 columnas con Chrome y xterm.js. Abrí los tres menús con el teclado. Verifiqué filtro vacío, paleta inválida, cancelación, selección de Arcade, Sonar y colores propios, conservación de la pregunta y salida con Ctrl+C.",
+      "tool": "Playwright, Chrome y xterm.js con pseudoterminal real"
+    }
+  ],
+  "limitations": [],
+  "mode": "full",
+  "pendingChecks": [],
+  "recordedAt": "2026-12-21T16:23:26.452Z",
+  "result": "verified",
+  "runId": "20261221T162217Z-a9c898",
+  "scope": {
+    "decision": "full",
+    "reasons": [
+      "no previous coverage: the whole unit is analyzed"
+    ],
+    "relevantChangesAtBegin": [],
+    "suggestedScope": [
+      "whole unit terminal-header: state matrix of every region (loading, empty, data, error, partial, no permission), feedback channel per event, copy and browser walk-through"
+    ]
+  },
+  "skill": {
+    "definitionFiles": {
+      "SKILL.md": "3293ab8cea9b9bd3",
+      "references/feedback-channels.md": "aa0394882f505308",
+      "references/flow-catalog.md": "404b43c7dafd5dbf",
+      "references/sources.md": "1508d07e1a7625da",
+      "references/state-matrix.md": "6fc7a7e6c359c710",
+      "references/system-status.md": "00e82fb3ffea38c2",
+      "references/validation-feedback.md": "3e4fb5d227cacfbd"
+    },
+    "definitionHash": "sha256:6fe49b85f7111c1a6023a66d306bb94bdbb83b963e87b3f43ae4d53353517443",
+    "name": "ui-ux-flow-patterns",
+    "version": "1.7.0"
+  },
+  "schemaVersion": 1,
+  "startedAt": "2026-12-21T16:22:17.384Z",
+  "unitId": "terminal-header"
+}

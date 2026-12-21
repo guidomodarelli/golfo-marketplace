@@ -1,6 +1,6 @@
 /**
  * Encabezado fijo: el lanzador queda arriba, animado durante toda la corrida, y el resto de la salida hace scroll
- * debajo (región de scroll `ESC [ top ; bottom r`). Ctrl+E abre efectos y Ctrl+G paletas; la elección
+ * debajo (región de scroll `ESC [ top ; bottom r`). Ctrl+E abre efectos, Ctrl+P paletas y Ctrl+F fuentes; la elección
  * queda en la configuración del usuario y la próxima corrida arranca con ella.
  *
  * El encabezado también es dueño de lo que se ve debajo: `print(text)` deja líneas fijas y `live(lines)` el bloque
@@ -8,17 +8,18 @@
  * limpia la pantalla, se vuelve a medir (también más grande) y reescribe las últimas líneas y el bloque vivo, en vez
  * de dejar los restos que la terminal reacomoda al partir o unir filas.
  *
- * Cuándo usarlo y qué no hacer: references/launcher.md («Encabezado fijo y Ctrl+E»).
+ * El lector pertenece a la sesión. El encabezado solo consume teclas mientras hay un selector abierto.
  */
 
-import { headerCanvas, LARGEST_SIZE } from './header-canvas.mjs';
-import { Metadata } from './terminal-ui.mjs';
-import { ChoiceNotice, FixedHeader, HeaderControls, launcherUI, SaveWarning } from './launcher-ui.mjs';
+import { CUSTOM_PALETTE, PALETTE_NAMES, PaletteEditor, paletteTheme, resolvePalette } from './header-palette.mjs';
+import { isContinuousIntegration } from './terminal-env.mjs';
+import { DEFAULT_FONT, HEADER_FONTS, headerCanvas, LARGEST_SIZE } from './header-canvas.mjs';
+import { ChoiceNotice, FixedHeader, HeaderControls, HeaderMetadata, launcherUI, SaveWarning } from './launcher-ui.mjs';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LAUNCHER_EFFECTS, createAnimation, physicalRows, visibleWidth } from './effects.mjs';
-import { createPicker, HEADER_KEYS, modal } from './picker.mjs';
+import { createPicker, HEADER_CONTROLS, HEADER_KEYS, modal } from './picker.mjs';
 
 /** Filas que tienen que quedar libres para los pasos; si no, no se fija el encabezado. */
 export const MINIMUM_SCROLL_ROWS = 8;
@@ -32,28 +33,16 @@ export const REQUIRED_COLOR_DEPTH = 24;
  * `NO_COLOR`, `TERM=dumb`, en CI o con menos de 24 bits de color, false: va el lanzador de siempre.
  */
 export function canPinHeader(stream = process.stdout, env = process.env) {
-  if (!stream.isTTY || env.NO_COLOR || env.TERM === 'dumb' || env.CI) return false;
-  return (stream.getColorDepth?.(env) ?? 1) >= REQUIRED_COLOR_DEPTH;
+  if (!stream.isTTY || env.NO_COLOR || env.TERM === 'dumb' || isContinuousIntegration(env)) return false;
+  const { CI: _inactiveCI, ...terminalEnv } = env;
+  return (stream.getColorDepth?.(terminalEnv) ?? 1) >= REQUIRED_COLOR_DEPTH;
 }
 /** Solo rota mientras el encabezado está visible. El primer tema siempre es el del proyecto. */
 export const ROTATION_MS = 12000;
-const PALETTES = JSON.parse(readFileSync(new URL('./omarchy.json', import.meta.url), 'utf8'));
-const PALETTE_NAMES = ['proyecto', ...Object.keys(PALETTES)];
-const INITIAL_PALETTE = PALETTE_NAMES.indexOf('tokyo-night');
-
-function paletteTheme(name, project) {
-  if (name === 'proyecto') return project;
-  const gradient = PALETTES[name].map((hex) => hex.slice(1).match(/../g).map((channel) => parseInt(channel, 16)));
-  return { ...project, gradient, ember: gradient.slice(-3) };
-}
-
-// Cuatro teclas de cuatro celdas, cuatro espacios y «auto 12s».
 const MINIMUM_CONTROL_COLUMNS = 28;
-const SIDE_THRESHOLD = 132;
-const SIDE_WIDTH = 52;
+const SIDE_THRESHOLD = HEADER_CONTROLS.sideColumns;
+const SIDE_WIDTH = 56;
 const SIDE_GAP = 2;
-const FOUR_COLUMNS = 80;
-const TWO_COLUMNS = 44;
 /** Ancho de la línea de meta cuando el stream no informa columnas. */
 const MAXIMUM_META_COLUMNS = 120;
 /**
@@ -149,7 +138,7 @@ export function resolveEffect({ requested, configFile, projectEffect, effects = 
  * El llamador conserva el ciclo de vida del teclado y llama pin() y unpin() en try/finally.
  */
 export function createLauncher({ keyboard, projectEffect = 'brillo', requested, onWarning, ...options }) {
-  const effect = requested ? resolveEffect({ requested, effects: options.effects }) : undefined;
+  const effect = requested ? resolveEffect({ requested, effects: options.effects }) : options.effect;
   const header = createPinnedHeader({ ...options, projectEffect, effect, onWarning });
   keyboard.setInterceptor?.(header.handlePickerKey);
   for (const { keys, action } of header.shortcuts) keyboard.addShortcuts(keys, action);
@@ -163,10 +152,13 @@ export function createLauncher({ keyboard, projectEffect = 'brillo', requested, 
 export function createPinnedHeader({
   name,
   shortName,
+  minimumScrollRows = MINIMUM_SCROLL_ROWS,
   version,
   description,
   effect,
   projectEffect = 'brillo',
+  font,
+  palette,
   onWarning = () => {},
   configFile,
   theme = DEFAULT_THEME,
@@ -181,25 +173,31 @@ export function createPinnedHeader({
   const ui = launcherUI(theme, { measure: visibleWidth });
   const saved = preferences(configFile, onWarning);
   if (saved.effect !== undefined && !effects.includes(saved.effect)) onWarning(`Efecto no disponible en ${configFile}: ${saved.effect}`);
-  const initialEffect = effect ?? (effects.includes(saved.effect) ? saved.effect : projectEffect);
-  const palette = PALETTE_NAMES.includes(saved.palette) ? PALETTE_NAMES.indexOf(saved.palette) : INITIAL_PALETTE;
+  const requested = effect ?? (effects.includes(saved.effect) ? saved.effect : projectEffect);
+  const initialEffect = effects.includes(requested) ? requested : effects.includes(projectEffect) ? projectEffect : effects[0];
+  if (initialEffect !== requested) onWarning('Efecto no disponible. Se usa ' + initialEffect + '.');
+  const colors = resolvePalette(palette, saved, onWarning);
+  const initialFont = font ?? saved.font ?? DEFAULT_FONT;
+  if (!HEADER_FONTS.includes(initialFont)) onWarning('Fuente no disponible. Se usa la original.');
   const state = {
-    automatic: automatic ?? (saved.mode === 'auto'), paused: false, remaining: ROTATION_MS, metadata: [], palette, nextRotation: 0, previous: [],
+    font: HEADER_FONTS.includes(initialFont) ? initialFont : DEFAULT_FONT,
+    automatic: automatic ?? (saved.mode === 'auto'), paused: false, remaining: ROTATION_MS, metadata: [], ...colors, nextRotation: 0, previous: [],
     effectName: initialEffect, pinned: false, animation: null, settled: null, rows: 0, size: null, loadedSize: null, startedAt: 0, timer: null, notice: null,
     wanted: false, lastRelayoutAt: -Infinity, resizeTimer: null, transcript: [], partialLine: '', liveLines: [], liveRows: 0,
     alternate: false, printedLines: 0, linesBeforeAlternate: 0,
   };
 
   function metadata(columns) {
-    return columns < MINIMUM_CONTROL_COLUMNS ? [] : ui.render(Metadata(version, description), columns);
+    if (columns < MINIMUM_CONTROL_COLUMNS || !description) return [];
+    return ui.render(HeaderMetadata(version, description), columns);
   }
 
   function headerLines(frame) {
     const columns = stream.columns ?? MAXIMUM_META_COLUMNS;
-    const detailed = columns >= FOUR_COLUMNS && columns < SIDE_THRESHOLD;
+    const detailed = columns >= HEADER_CONTROLS.detailColumns && columns < SIDE_THRESHOLD;
     const mode = state.automatic ? 'auto' : 'manual';
-    const controls = HeaderControls(HEADER_KEYS, [state.effectName, PALETTE_NAMES[state.palette]],
-      { mode: detailed ? mode : null, vertical: columns < TWO_COLUMNS, gap: 3 });
+    const controls = HeaderControls(HEADER_KEYS, [state.effectName, state.palette, state.font],
+      { mode: detailed ? mode : null, vertical: columns < HEADER_CONTROLS.horizontalColumns, gap: 3 });
     const notice = state.notice && now() < state.notice.until ? state.notice.component : null;
     const header = FixedHeader(frame, controls, state.metadata, {
       notice, side: columns >= SIDE_THRESHOLD ? state.legendColumn : null, gap: 1, margin: { top: 1, bottom: 1 },
@@ -231,8 +229,8 @@ export function createPinnedHeader({
    */
   function load(effectName, requestedSize = state.size ?? LARGEST_SIZE) {
     const area = stream.columns >= SIDE_THRESHOLD ? { columns: stream.columns - SIDE_WIDTH, rows: stream.rows } : stream;
-    const canvas = headerCanvas(name, effectName, area, requestedSize)
-      ?? (shortName && headerCanvas(shortName, effectName, area, requestedSize));
+    const canvas = headerCanvas(name, effectName, area, requestedSize, state.font)
+      ?? (shortName && headerCanvas(shortName, effectName, area, requestedSize, state.font));
     if (!canvas) return false;
     state.metadata = metadata(stream.columns ?? MAXIMUM_META_COLUMNS);
     if (!state.metadata.length) return false;
@@ -244,7 +242,7 @@ export function createPinnedHeader({
     // otro efecto arranca de cero.
     if (effectName !== state.effectName || !state.animation) state.startedAt = now();
     state.effectName = effectName;
-    const activeTheme = paletteTheme(PALETTE_NAMES[state.palette], theme);
+    const activeTheme = paletteTheme(state.palette, state.custom, theme);
     state.settled = createAnimation('quieto', canvas, activeTheme, { random });
     // Durante el arrastre no se debe iniciar ttfx por cada ancho intermedio.
     state.animation = state.resizing ? state.settled : createAnimation(effectName, canvas, activeTheme, { random });
@@ -289,12 +287,14 @@ export function createPinnedHeader({
   /** Solo las decisiones explícitas actualizan las preferencias. */
   function rememberChoice(kind) {
     const mode = state.automatic ? 'auto' : 'manual';
-    const palette = PALETTE_NAMES[state.palette];
-    const label = kind === 'effect' ? state.effectName : kind === 'palette' ? palette : mode;
+    const palette = state.palette;
+    const label = { effect: state.effectName, palette, font: state.font, mode }[kind];
     const until = now() + SWITCH_NOTICE_MS;
     try {
       const writable = configFile && env.GOLFO_LAUNCHER_READ_ONLY !== '1';
-      if (writable) saveEffect(configFile, state.effectName, { palette, mode });
+      if (writable) saveEffect(configFile, state.effectName, {
+        palette, font: state.font, mode, ...(state.custom && { customPalette: state.custom }),
+      });
       const description = kind === 'effect' ? EFFECTS[state.effectName].description : '';
       state.notice = { component: ChoiceNotice(label, { description, saved: writable }), until };
     } catch (writeError) {
@@ -308,7 +308,10 @@ export function createPinnedHeader({
     const nextName = effects[(index + step + effects.length) % effects.length];
     const previousRows = state.rows;
     const previousPalette = state.palette;
-    if (advancePalette) state.palette = (previousPalette + direction + PALETTE_NAMES.length) % PALETTE_NAMES.length;
+    if (advancePalette) {
+      const position = PALETTE_NAMES.indexOf(previousPalette);
+      state.palette = PALETTE_NAMES[(position + direction + PALETTE_NAMES.length) % PALETTE_NAMES.length];
+    }
     if (!load(nextName)) {
       state.palette = previousPalette;
       return;
@@ -330,7 +333,9 @@ export function createPinnedHeader({
   function restorePicker() {
     const { original } = picker;
     picker = null;
+    state.font = original.font;
     state.palette = original.palette;
+    state.custom = original.custom;
     state.effectName = original.effect;
     state.automatic = original.automatic;
     state.paused = original.paused;
@@ -338,13 +343,14 @@ export function createPinnedHeader({
     state.nextRotation = now() + original.remaining;
   }
 
-  function openPicker(palette) {
+  function openPicker({ kind, title }) {
     if (!state.pinned || picker) return;
-    const choices = palette ? PALETTE_NAMES : effects;
-    const selected = palette ? choices[state.palette] : state.effectName;
+    const editor = kind === 'palette' ? new PaletteEditor(theme, state.custom) : null;
+    const choices = editor ? [...PALETTE_NAMES, CUSTOM_PALETTE] : kind === 'effect' ? effects : HEADER_FONTS;
+    const selected = { effect: state.effectName, palette: state.palette, font: state.font }[kind];
     picker = {
-      menu: createPicker(palette ? 'Paletas' : 'Efectos', choices, selected), palette,
-      original: { palette: state.palette, effect: state.effectName, automatic: state.automatic, paused: state.paused,
+      menu: createPicker(title, choices, selected, editor), kind,
+      original: { palette: state.palette, custom: state.custom, font: state.font, effect: state.effectName, automatic: state.automatic, paused: state.paused,
         remaining: state.paused ? state.remaining : Math.max(0, state.nextRotation - now()) },
     };
     state.automatic = state.paused = false;
@@ -353,22 +359,26 @@ export function createPinnedHeader({
     writeLive('');
   }
 
-  /** Intercepta solo mientras la lista está abierta. Confirmar es la única operación que guarda el efecto. */
+  /** Intercepta solo mientras la lista está abierta. Solo Enter guarda la elección. */
   function handlePickerKey(sequence) {
     if (!picker) return false;
-    const { menu, palette } = picker;
+    const { menu, kind } = picker;
     const action = menu.input(sequence);
     if (action === 'ignore') return true;
     if (action === 'preview' && menu.selected) {
-      if (palette) state.palette = PALETTE_NAMES.indexOf(menu.selected);
-      load(palette ? state.effectName : menu.selected);
+      if (kind === 'palette' && (menu.selected !== CUSTOM_PALETTE || menu.colors)) {
+        state.palette = menu.selected;
+        state.custom = menu.colors;
+      }
+      if (kind === 'font') state.font = menu.selected;
+      load(kind === 'effect' ? menu.selected : state.effectName);
     } else if (action === 'cancel') {
       restorePicker();
       state.startedAt = now();
       load(state.effectName);
     } else if (action === 'confirm') {
       picker = null;
-      rememberChoice(palette ? 'palette' : 'effect');
+      rememberChoice(kind);
     }
     draw(state.paused ? state.settled.frame(0) : state.animation.frame(now() - state.startedAt));
     if (picker) writeLive('');
@@ -438,7 +448,7 @@ export function createPinnedHeader({
   function loadLargestFitting() {
     for (let size = LARGEST_SIZE; size >= 1; size -= 1) {
       if (!load(state.effectName, size)) return false;
-      if ((stream.rows ?? 0) - state.rows >= MINIMUM_SCROLL_ROWS) {
+      if ((stream.rows ?? 0) - state.rows >= Math.max(MINIMUM_SCROLL_ROWS, minimumScrollRows)) {
         state.size = state.loadedSize;
         return true;
       }
@@ -605,13 +615,18 @@ export function createPinnedHeader({
     get effectName() {
       return state.effectName;
     },
+    get paletteName() {
+      return state.palette;
+    },
+    get fontName() {
+      return state.font;
+    },
     get rows() {
       return state.rows;
     },
     /** Para registrar en la sesión de teclado: `keyboard.addShortcuts(keys, action)` por cada par. */
-    shortcuts: [
-      { keys: ['\x05'], action: () => openPicker(false) },
-      { keys: ['\x07'], action: () => openPicker(true) },
-    ],
+    shortcuts: HEADER_CONTROLS.actions.map(action => ({
+      keys: [action.sequence], action: () => openPicker(action),
+    })),
   };
 }

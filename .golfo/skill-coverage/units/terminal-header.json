@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "terminal-header",
+  "kind": "ui-flow",
+  "hierarchy": {
+    "module": "terminal-ui",
+    "page": null,
+    "section": null,
+    "subflow": "Cambiar la fuente, el efecto y los colores del encabezado fijo"
+  },
+  "entries": [
+    {
+      "path": "shared/tools/terminal-ui/pinned-header.mjs",
+      "symbol": "*"
+    },
+    {
+      "path": "shared/tools/terminal-ui/pinned_header.py",
+      "symbol": "*"
+    },
+    {
+      "path": "shared/tools/terminal-ui/header-palette.mjs",
+      "symbol": "*"
+    },
+    {
+      "path": "shared/tools/terminal-ui/header_palette.py",
+      "symbol": "*"
+    },
+    {
+      "path": "shared/tools/terminal-ui/header_canvas.py",
+      "symbol": "*"
+    },
+    {
+      "path": "shared/tools/terminal-ui/header_motion.py",
+      "symbol": "*"
+    },
+    {
+      "path": "shared/tools/terminal-ui/picker.py",
+      "symbol": "*"
+    },
+    {
+      "path": "shared/tools/terminal-ui/display-font.json",
+      "symbol": "*"
+    },
+    {
+      "path": "shared/tools/terminal-ui/header-controls.json",
+      "symbol": "*"
+    },
+    {
+      "path": "shared/tools/terminal-ui/header-motion.json",
+      "symbol": "*"
+    },
+    {
+      "path": "shared/tools/terminal-ui/palettes.json",
+      "symbol": "*"
+    },
+    {
+      "path": "shared/tools/terminal-ui/omarchy.json",
+      "symbol": "*"
+    }
+  ],
+  "origin": "manual"
+}

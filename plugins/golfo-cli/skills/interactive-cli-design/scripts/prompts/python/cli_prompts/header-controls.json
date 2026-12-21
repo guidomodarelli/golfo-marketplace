@@ -1,0 +1,10 @@
+{
+  "actions": [
+    { "kind": "effect",  "title": "Efectos", "key": "Ctrl+E", "sequence": "\u0005" },
+    { "kind": "palette", "title": "Paletas", "key": "Ctrl+P", "sequence": "\u0010" },
+    { "kind": "font",    "title": "Fuentes", "key": "Ctrl+F", "sequence": "\u0006" }
+  ],
+  "horizontalColumns": 54,
+  "detailColumns": 80,
+  "sideColumns": 132
+}

@@ -6,6 +6,10 @@
  * @module keys
  */
 
+import { readFileSync } from 'node:fs';
+
+const { actions } = JSON.parse(readFileSync(new URL('./header-controls.json', import.meta.url), 'utf8'));
+
 /** Secuencias de cada tecla con nombre. F1 y F2 cambian según la terminal (xterm, VT220, consola de Linux). */
 export const KEY_SEQUENCES = Object.freeze({
   up: ['\x1b[A', '\x1bOA'],
@@ -26,8 +30,7 @@ export const KEY_SEQUENCES = Object.freeze({
   interrupt: ['\x03'],
   clearLine: ['\x15'],
   f1: ['\x1bOP', '\x1b[11~', '\x1b[[A', ...(process.platform === 'darwin' ? ['\x18'] : [])],
-  'ctrl+e': ['\x05'],
-  'ctrl+g': ['\x07'],
+  ...Object.fromEntries(actions.map(({ key, sequence }) => [key.toLowerCase(), [sequence]])),
   'ctrl+k': ['\x0b'],
   'ctrl+l': ['\x0c'],
   f2: ['\x1bOQ', '\x1b[12~', '\x1b[[B'],

@@ -22,7 +22,7 @@ function examples(document, language) {
 function project(context) {
   const directory = mkdtempSync(join(tmpdir(), 'ejemplos-terminal-'));
   context.after(() => rmSync(directory, { recursive: true, force: true }));
-  const env = { ...process.env, HOME: directory, NO_COLOR: '1', TOOL_AGENT: '0', PYTHONUTF8: '1', DEPLOY_CONFIG_DIR: directory };
+  const env = { ...process.env, HOME: directory, NO_COLOR: '1', TOOL_AGENT: '0', DEPLOY_AGENT: '0', PYTHONUTF8: '1', DEPLOY_CONFIG_DIR: directory };
   for (const runtime of ['node', 'python']) {
     const installation = spawnSync(python, [installer, runtime, directory], { env, encoding: 'utf8' });
     assert.equal(installation.status, 0, installation.stderr || installation.stdout);

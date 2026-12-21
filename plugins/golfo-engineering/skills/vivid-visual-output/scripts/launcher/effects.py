@@ -3,12 +3,17 @@
 Versión de Python de `effects.mjs`, con paridad exacta: con el mismo `random` (por ejemplo, `seeded_random(semilla)`
 y `createSeededRandom(semilla)` en Node) cada cuadro sale byte por byte igual. Lo verifica
 `tests/launcher-parity.test.mjs`. Lo usan `gallery.py` (para elegir) y `pinned_header.py` (para el encabezado fijo).
-Sin dependencias: Python 3.9 o más nuevo.
+También lo usa la sesión de prompts. Python sin dependencias obligatorias.
 
-Reglas de tamaño y de ancho: references/launcher.md («Tamaño y ancho»).
+La galería ofrece también los efectos de ttfx cuando está instalado.
 """
 
-from screensaver import screensaver_animation, screensaver_names
+if __package__:
+    from .header_motion import MOTIONS, light_pattern
+    from .screensaver import screensaver_animation, screensaver_names
+else:
+    from header_motion import MOTIONS, light_pattern
+    from screensaver import screensaver_animation, screensaver_names
 
 import math
 import random as random_module
@@ -410,7 +415,32 @@ def _native_effect(name: str) -> Effect:
     return Effect("Salvapantallas de Omarchy", create, (2, 4))
 
 
+def _motion_effect(motion):
+    """Precalcula el color base y comparte el reloj del lanzador con el resto de efectos."""
+    def create(canvas, theme, random):
+        sample = light_pattern(motion, canvas.pixel_width, canvas.pixel_height)
+        base = [[_gradient_at(canvas, theme, x, y) for x in range(canvas.pixel_width)]
+                for y in range(canvas.pixel_height)]
+
+        def frame(time):
+            intensity = sample(time)
+
+            def paint(x, y):
+                light = intensity(x, y)
+                color = base[y][x]
+                if motion["mode"] == "breathe":
+                    return _scale_rgb(color, 0.55 + 0.45 * light)
+                if motion["mode"] == "flow":
+                    return mix(color, gradient_color(gradient_stops(theme), light), 0.72)
+                return mix(color, theme["highlight"], light * 0.85)
+
+            return render_frame(canvas, paint)
+        return Animation(frame)
+    return Effect(motion["description"], create)
+
+
 EFFECTS: Mapping[str, Effect] = {
+    **{name: _motion_effect(motion) for name, motion in MOTIONS.items()},
     **{name: _native_effect(name) for name in NATIVE_NAMES},
     "quieto": Effect("Sin animación: solo el degradé", _create_still),
     "chispas": Effect("Destellos sueltos sobre las letras y estrellitas alrededor", _create_sparks, (1, 3)),
@@ -422,8 +452,8 @@ EFFECTS: Mapping[str, Effect] = {
     "brillo": Effect("Una franja clara cruza en diagonal (el de los kits)", _create_shimmer),
 }
 
-# Los efectos que se ofrecen, en el orden de la galería y de F2.
-LAUNCHER_EFFECTS: Tuple[str, ...] = ("chispas", "brasas", "estrellas", "aparicion", "escaner", "ola", "brillo", *NATIVE_NAMES)
+# Los efectos que se ofrecen, en el orden de la galería y de Ctrl+E.
+LAUNCHER_EFFECTS: Tuple[str, ...] = ("chispas", "brasas", "estrellas", "aparicion", "escaner", "ola", "brillo", *MOTIONS, *NATIVE_NAMES)
 
 # El margen más grande entre los efectos ofrecidos, en filas y en columnas: con él, todos ocupan el mismo lienzo y
 # cambiar de efecto no mueve el wordmark ni de alto ni de costado.

@@ -68,14 +68,31 @@ def main(runtime, name, mode):
                if key not in ("NO_COLOR", "FORCE_COLOR", "CI", "AI_AGENT", "CLAUDECODE",
                               "CODEX_SESSION_ID", "CODEX_THREAD_ID", "HERMES_AGENT")}
         env.update(HOME=temporary, VIVID_LAUNCHER_CONFIG_DIR=temporary, TERM="xterm-256color",
-                   COLORTERM="truecolor", TOOL_AGENT="0")
+                   COLORTERM="truecolor", TOOL_AGENT="0", RELEASE_STATUS_AGENT="0", GALLERY_AGENT="0")
         if mode == "plain":
             env["NO_COLOR"] = "1"
         is_demo = name.endswith("demo." + suffix)
         flags = ["--name", "demo", "--fast"] if is_demo else ["--name", "demo", "--output", str(directory / "selection.json")]
+        if mode.startswith("help"):
+            flags = ["--help"]
+            if mode == "help-agent":
+                env.update(TOOL_AGENT="1", RELEASE_STATUS_AGENT="1", GALLERY_AGENT="1")
+            if mode == "help-ci":
+                env["CI"] = "1"
         process = PtyProcess([runtime, name, *flags], env=env, rows=40, columns=100)
         try:
-            if mode == "plain":
+            if mode.startswith("help"):
+                assert process.wait() == 0
+                assert ("--output" if name.endswith("gallery." + suffix) else "--fast") in process.visible
+                if mode == "help":
+                    assert all(key in process.visible for key in ("Ctrl+E", "Ctrl+P", "Ctrl+F"))
+                    assert process.raw.count("\x1b[?1049h") == process.raw.count("\x1b[?1049l") == 1
+                    assert process.raw.rfind("\x1b[?25h") > process.raw.rfind("\x1b[?25l") >= 0
+                else:
+                    assert "\x1b" not in process.raw
+                    assert not any(key in process.visible for key in ("Ctrl+E", "Ctrl+P", "Ctrl+F"))
+                    assert "Efectos" not in process.visible and "Paletas" not in process.visible
+            elif mode == "plain":
                 assert process.wait() == (0 if is_demo else 2)
                 assert "\x1b" not in process.raw
                 assert "terminal interactiva" in process.visible

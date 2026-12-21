@@ -6,10 +6,12 @@ numerado y modo agente. Correr con `python -m unittest discover -s tests -p "tes
 """
 
 import os
+import tempfile
 import shutil
 import sys
 import time
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../../tools/cli-audit"))
 from pty_harness import PTY_UNAVAILABLE_REASON, PtyProcess  # noqa: E402
@@ -17,7 +19,7 @@ from pty_harness import PTY_UNAVAILABLE_REASON, PtyProcess  # noqa: E402
 PROMPTS_DIRECTORY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STEP_MS = "700"
 CLEARED_VARIABLES = ("CI", "NO_COLOR", "FORCE_COLOR", "AI_AGENT", "CLAUDECODE", "CODEX_SESSION_ID", "CODEX_THREAD_ID",
-                     "HERMES_AGENT", "PROMPTS_DEMO_AGENT", "CODEX_CI")
+                     "HERMES_AGENT", "PROMPTS_DEMO_AGENT", "TIEMPO_AGENT", "CODEX_CI")
 VIOLET = "38;2;178;132;255"
 ORANGE = "38;2;255;160;90"
 SECRET = "abcd1234"
@@ -60,6 +62,9 @@ class PtyScenarios:
                 self.assertIn("archivo con el token de despliegue", process.visible)
                 self.assertIn("-h, --help", process.visible)
                 if color:
+                    self.assertIn("Ctrl+E", process.visible)
+                    self.assertIn("Ctrl+P", process.visible)
+                    self.assertIn("Ctrl+F", process.visible)
                     self.assertIn("--tag <etiqueta>         latest, stable, beta u otra", process.visible)
                 else:
                     self.assertNotIn("\x1b", process.raw)
@@ -245,6 +250,30 @@ class PtyScenarios:
         self.assertIn("faltan --environment, --services, --tag, --message, --token-file", screen)
         self.assertIn("corre bajo un agente", screen)
 
+
+class HeaderScenarios(unittest.TestCase):
+    @unittest.skipIf(PTY_UNAVAILABLE_REASON, PTY_UNAVAILABLE_REASON or "")
+    def test_documented_header_options_are_applied_before_the_first_question(self):
+        """Ejecuta los ejemplos publicados en ambas distribuciones, con preferencias previas distintas."""
+        guide = (Path(PROMPTS_DIRECTORY) / "../../../../tools/terminal-ui/README.md").read_text(encoding="utf-8")
+        for language, folder, command in (("js", "node", ["node", "--input-type=module", "-e"]),
+                                          ("python", "python", [sys.executable, "-c"])):
+            with self.subTest(language=language), tempfile.TemporaryDirectory() as directory:
+                original = '{"effect":"brillo","font":"digital","palette":"aurora"}'
+                preferences = Path(directory) / "launcher.json"
+                preferences.write_text(original, encoding="utf-8")
+                snippet = guide.split("```" + language + "\n")[-1].split("```")[0]
+                process = PtyProcess([*command, snippet], env=environment(VIVID_LAUNCHER_CONFIG_DIR=directory),
+                                     cwd=str(Path(PROMPTS_DIRECTORY) / folder), rows=32, columns=100)
+                try:
+                    process.expect("¿Iniciar ahora?")
+                    for label in ("arcade", "espiral", "personalizada"):
+                        self.assertIn(label, process.screen())
+                    process.send("enter")
+                    self.assertEqual(process.wait(), 0)
+                    self.assertEqual(preferences.read_text(encoding="utf-8"), original)
+                finally:
+                    process.close()
 
 class NodePtyScenarios(PtyScenarios, unittest.TestCase):
     command = IMPLEMENTATIONS["node"]

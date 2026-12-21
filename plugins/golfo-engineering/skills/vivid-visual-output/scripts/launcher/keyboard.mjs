@@ -1,6 +1,6 @@
 /**
  * Una sola sesión de teclado para toda la corrida: modo crudo una vez, un solo lector que arma teclas completas
- * aunque lleguen partidas entre lecturas, y un despachador que manda Ctrl+C al corte, los atajos globales (Ctrl+E y Ctrl+G) a su
+ * aunque lleguen partidas entre lecturas, y un despachador que manda Ctrl+C al corte, los atajos globales (Ctrl+E, Ctrl+P y Ctrl+F) a su
  * acción y el resto a la pregunta abierta. Es el patrón de interactive-cli-design (plugin golfo-cli),
  * `references/native-prompts.md` → «Teclas globales: una sola sesión de teclado»; acá ya resuelto.
  *

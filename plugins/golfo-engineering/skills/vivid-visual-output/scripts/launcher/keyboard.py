@@ -1,5 +1,5 @@
 """Una sola sesión de teclado para toda la corrida: modo crudo una vez, un solo lector que arma teclas completas
-aunque lleguen partidas entre lecturas, y un despachador que manda Ctrl+C al corte, los atajos globales (Ctrl+E y Ctrl+G) a su
+aunque lleguen partidas entre lecturas, y un despachador que manda Ctrl+C al corte, los atajos globales (Ctrl+E, Ctrl+P y Ctrl+F) a su
 acción y el resto a la pregunta abierta. Versión de Python de `keyboard.mjs`, con el mismo contrato: las teclas son
 las mismas cadenas (`"\\x1bOQ"` para F2, `"\\x1b[A"` para ↑) en los dos lenguajes y en los tres sistemas.
 

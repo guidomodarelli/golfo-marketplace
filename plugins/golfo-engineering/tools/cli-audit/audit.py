@@ -13,7 +13,7 @@ from tables import fixed_table
 from choices import choices
 from controls import CONTROL_PROFILES, inspect_control
 from pty_harness import KEYS, PTY_UNAVAILABLE_REASON, PtyProcess, ScreenEmulator, strip_ansi
-from rules import BEGIN, BOX, RULES, Report, checklist, custom_keys, focused, launcher, machine, plain, preserved_marks, terminal, toggled
+from rules import BEGIN, BOX, HEADER_CONTROLS, RULES, Report, checklist, custom_keys, focused, launcher, machine, plain, preserved_marks, terminal, toggled
 
 INTERACTIVE_PROFILES = ("checklist", "launcher", "prompt256", "no-color", "keys", "choices", "menu", "rating", *CONTROL_PROFILES)
 PROFILES = (*INTERACTIVE_PROFILES, "table", "pipe", "json", "ci", "dumb", "agent")
@@ -111,19 +111,21 @@ def wait_for_mode(process, label, expected):
         time.sleep(MODE_POLL)
 
 
-def inspect_header(report, process, prompt, initial_mode, expected_effect, expected_palette):
+def inspect_header(report, process, prompt, initial_mode, expected_effect, expected_palette, expected_font):
     time.sleep(ANIMATION_SAMPLE)
     raw = process.raw
     current = ScreenEmulator(process.rows, process.columns).feed(raw)
 
     before = current.viewport()
     launcher(report, raw, current, current)
-    if 80 <= process.columns < 132:
+    if HEADER_CONTROLS["detailColumns"] <= process.columns < HEADER_CONTROLS["sideColumns"]:
         line = next((line for line in before.splitlines() if "Ctrl+E" in line), "")
-        report.check("VIS023", f"· {expected_effect} " in line and f"· {expected_palette} " in line, "inicio")
+        expected = (expected_effect, expected_palette, expected_font)
+        report.check("VIS023", all(f" {value} " in line for value in expected), "inicio")
         report.check("VIS018", line.endswith(initial_mode), "inicio")
-    for sequence, title in (("\x05", "Efectos"), ("\x07", "Paletas")):
-        process.send(sequence, pause=SETTLE)
+    for action in HEADER_CONTROLS["actions"]:
+        title = action["title"]
+        process.send(action["sequence"], pause=SETTLE)
         opened = screen(process)
         title_row = next((line for line in opened.splitlines() if title in line and "│" in line), "")
         border = next((line for line in opened.splitlines() if "╭─" in line and "╮" in line), "")
@@ -131,6 +133,17 @@ def inspect_header(report, process, prompt, initial_mode, expected_effect, expec
         report.check("VIS022", inset and "╰" in opened and "╯" in opened and title_row.count("│") >= 2, title)
         process.send("down", pause=SETTLE)
         preview = screen(process)
+        if action["kind"] == "palette":
+            # Nunca enviar Enter. Una prueba de la vista previa no debe persistir preferencias.
+            editor = bool(title_row and "Tab" in preview)
+            if editor:
+                process.send("\t", pause=SETTLE)
+                editor = "Personalizada" in screen(process)
+            if editor:
+                sample = "#5cf #fb8"
+                process.send(sample, pause=SETTLE)
+                editor = sample in screen(process)
+            report.check("VIS038", editor, title)
         process.send("escape", pause=SETTLE)
         restored = screen(process)
         report.check("VIS021", title_row and preview != opened and "╭─" not in restored and prompt in restored, title)
@@ -169,7 +182,8 @@ def interactive(report, options, env):
         elif options.profile == "checklist":
             inspect_list(report, process)
         elif options.profile == "launcher":
-            inspect_header(report, process, options.at, options.initial_mode, options.initial_effect, options.initial_palette)
+            inspect_header(report, process, options.at, options.initial_mode, options.initial_effect, options.initial_palette,
+                           options.initial_font)
         elif options.profile == "keys":
             custom_keys(report, ScreenEmulator(process.rows, process.columns).feed(process.raw), options.key)
         elif options.profile == "no-color":
@@ -235,6 +249,7 @@ def main():
     parser.add_argument("--capture", type=Path, help="leer una captura UTF-8 sin ejecutar un proceso")
     parser.add_argument("--accent", help="color del foco en choices o menu, como #5EC4B6")
     parser.add_argument("--initial-palette", default="tokyo-night", help="paleta esperada si hay una elección previa")
+    parser.add_argument("--initial-font", default="original", help="fuente esperada si hay una elección previa")
     parser.add_argument("--initial-effect", default="brillo", help="efecto esperado si hay una elección previa")
     parser.add_argument("--initial-mode", choices=("auto", "manual"), default="manual", help="modo esperado del encabezado")
     parser.add_argument("--key", action="append", default=[], help="etiqueta visible para el perfil keys (repetible)")

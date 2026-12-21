@@ -12,6 +12,7 @@
 
 import { Flag, Help } from './terminal-controls.mjs';
 import { createTerminalUI, EmptyState, Feedback, Lines, Notice, Paragraph, Stack } from './terminal-ui.mjs';
+import { printPage } from './terminal-page.mjs';
 import { launcherUI } from './launcher-ui.mjs';
 import { EffectMenu, GallerySummary, Player } from './gallery-views.mjs';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -67,7 +68,7 @@ function parseOptions() {
       },
     });
     if (values.help) {
-      process.stdout.write(plain.text(USAGE, Math.max(3, process.stdout.columns || 80)) + '\n');
+      printPage(USAGE, { name: 'gallery', version: values.version, description: 'Elegí el efecto del encabezado.' });
       process.exit(0);
     }
     if (!values.name) throw new Error('Falta --name: el nombre del script que va a mostrar el lanzador.');

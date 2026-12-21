@@ -14,8 +14,8 @@
 
 import { createTheme } from '../launcher/effects.mjs';
 import { ENTER_KEYS, createKeyboard, isPrintableKey } from '../launcher/keyboard.mjs';
-import { createPinnedHeader } from '../launcher/pinned-header.mjs';
-import { ARROW_DOWN, ARROW_UP, createLiveSession } from '../launcher/live-session.mjs';
+import { createPinnedHeader, launcherConfigFile } from '../launcher/pinned-header.mjs';
+import { ARROW_DOWN, ARROW_UP, createLiveSession, printPage } from '../launcher/live-session.mjs';
 import { Checklist, FilterSelect, Flag, Help, IconLabel, InlineQuestion, PromptFooter } from '../launcher/terminal-controls.mjs';
 import { createReportUI, Definitions, LaunchBanner, Status, Summary, Table } from '../launcher/terminal-reports.mjs';
 import { Answer, createTerminalUI, Detail, EmptyState, Feedback, Notice, ResultTitle, Stack, Step, Text } from '../launcher/terminal-ui.mjs';
@@ -71,7 +71,8 @@ const FAST_STEP_MS = 150;
 
 const argv = process.argv.slice(2);
 if (argv.includes('-h') || argv.includes('--help')) {
-  process.stdout.write(plain.text(USAGE, Math.max(3, process.stdout.columns || 80)) + '\n');
+  printPage(USAGE, { name: TOOL_NAME, version: TOOL_VERSION, description: TOOL_DESCRIPTION,
+    theme: LAUNCHER_THEME, agent: kit.isAgentSession() });
   process.exit(0);
 }
 const unknownOption = argv.find((argument) => argument !== '--fast');
@@ -91,7 +92,8 @@ const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, mil
 const foldText = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 const header = interactive
-  ? createPinnedHeader({ name: TOOL_NAME, version: TOOL_VERSION, description: TOOL_DESCRIPTION, effect: LAUNCHER_EFFECT, theme: LAUNCHER_THEME, stream })
+  ? createPinnedHeader({ name: TOOL_NAME, version: TOOL_VERSION, description: TOOL_DESCRIPTION, projectEffect: LAUNCHER_EFFECT,
+    configFile: launcherConfigFile(TOOL_NAME, { overrideDirectory: process.env.VIVID_LAUNCHER_CONFIG_DIR }), theme: LAUNCHER_THEME, stream })
   : null;
 const keyboard = interactive ? createKeyboard({ onInterrupt: interrupt }) : null;
 if (header) {

@@ -65,8 +65,10 @@ Trampas de cada plataforma:
 ## 2. Anatomía de una corrida
 
 ```text
-█▀█ █▀▀ █   █▀▀ ▄▀█ █▀ █▀▀ ▄▄ █▀ ▀█▀ ▄▀█ ▀█▀ █ █ █▀   lanzador: el nombre en bloques de 2 filas,
-█▀▄ ██▄ █▄▄ ██▄ █▀█ ▄█ ██▄    ▄█  █  █▀█  █  █▄█ ▄█   con el degradé del proyecto y su brillo
+RELEASE-STATUS                                       encabezado fijo de tamaño adaptable
+
+ Ctrl+E  efectos · brillo    Ctrl+P  paletas · tokyo-night    Ctrl+F  fuentes · original
+
 v2.3.0 · Publica los servicios del monorepo.          línea de meta: versión y qué hace
 
 [1/4] Leer manifiestos
@@ -83,24 +85,15 @@ api-gateway     3.14.2   ✓ hecho
 ╰────────────────────────────╯
 ```
 
-- **Toda corrida de un CLI o script abre con el lanzador:** el nombre de la herramienta como wordmark, en letras de bloque de 2 filas (`▀▄█`) pintadas con el degradé del proyecto en diagonal, y debajo una línea de meta: la versión en el acento y en negrita, un `·` atenuado y una descripción breve de qué hace, atenuada y partida al ancho. Sin recuadro ni divisor: el nombre ya es el título, y un marco alrededor solo le quita presencia. En Node y Python usá `LaunchBanner`, en PowerShell `Write-Launcher` y en bash `render_launcher`. No se muestra con `--version`, con una salida para máquinas (`--json`) ni con `--quiet`; con `--help`, el lanzador reemplaza la línea de «qué hace».
-  - **Cuándo baja a una línea.** Si el wordmark no entra en el ancho de layout, o el nombre trae un carácter que la fuente no tiene (la fuente cubre `a-z`, `0-9`, `-`, `_`, `.` y el espacio, sin distinguir mayúsculas), el nombre va en una sola línea, en negrita y en el acento (o con el degradé, donde el kit lo tiene), y la versión atenuada al lado.
-  - **Sin color, texto plano:** `release-status v2.3.0` y la descripción debajo, sin letras de bloque. Sin color se está escribiendo para un log, un pipe o un lector de pantalla, y ahí los bloques son ruido que se lee como basura. Bajo un agente, no hay lanzador.
-  - **Dos filas, no más.** El wordmark es la única letra grande del arranque: nada de logos de 5 o más filas, que empujan los pasos fuera de la pantalla. La excepción es el cartel de entorno peligroso, más abajo.
-- **El brillo del lanzador** (como el `colorshift` con que Omarchy anima su logo). Con TTY, color de 24 bits y animación posible, una franja clara recorre el wordmark en diagonal y vuelve a empezar mientras dura **la espera de arranque**: leer la configuración, autenticar, la primera consulta. Cuando la espera termina, el wordmark queda fijo en el degradé.
-  - Acompaña una espera real, nunca la crea: no hay `sleep` para mostrarlo, y si la espera termina antes del primer cuadro, no hay animación. Medirlo con trabajo de 0 ms.
-  - Mientras corre, el brillo **es** el indicador de esa espera: no se suma un spinner, y nada más escribe en la terminal, porque redibuja subiendo el cursor sobre el wordmark y cualquier línea nueva lo descoloca. Por eso cubre solo la espera de arranque, que es corta; una espera que puede pasar de unos segundos va en un paso con spinner y tiempo transcurrido.
-  - **Solo si el lanzador entra en el alto de la terminal.** Si la terminal tiene menos filas que el lanzador, su primera fila ya salió por arriba y `ESC[nA` se frena en el borde: el redibujo caería un renglón más abajo, duplicando la fila de arriba y pisando la línea de meta. Medir las filas antes de empezar y en cada cuadro (un panel se puede achicar en medio); si no entra, no dibujar ese cuadro.
-  - Con menos de 24 bits, sin TTY, en CI o bajo un agente, no hay brillo: el wordmark (o la línea) se dibuja una vez y el trabajo corre igual.
-  - Cuadros cada 40 ms; la franja mide 7 columnas, avanza 2 por cuadro y, entre barrido y barrido, el wordmark descansa 12 cuadros en el degradé. Los cuadros del ciclo se calculan una sola vez (el kit de PowerShell, el más lento, calcula cada uno la primera vez que lo usa, así un trabajo corto no los paga todos). Un Ctrl+C en medio deja el cursor visible y el wordmark donde estaba.
-  - Los kits lo corren con `withLauncherShimmer` (Node, sobre una promesa), `Wait-WithLauncherShimmer` (PowerShell, hasta que `-IsFinished` dé verdadero), `run_with_launcher_shimmer` (bash, sobre un comando) y `launcher_shimmer` (Python, un `with`).
-- **Otros efectos, la galería y el encabezado fijo:** [launcher.md](launcher.md). El efecto de cada proyecto se elige una vez en la galería (`scripts/launcher/gallery.mjs`) entre siete; en un script largo, el encabezado puede quedar fijo arriba, animado toda la corrida, y cambiarse con Ctrl+E.
+- **Encabezado fijo en cada corrida para personas.** Aplicá el [contrato del encabezado fijo](../../../tools/cli-audit/README.md#contrato-del-encabezado-fijo) también en una ayuda, una sola pregunta o una operación inmediata. Montalo antes del primer paso y liberalo en `finally`. Reutilizá la misma sesión para la navegación, los selectores y el progreso.
+- [Integración y modos de presentación](launcher.md). En informes y ayudas inmediatos, `printPage` y `print_page` fijan el mismo encabezado adaptable, imprimen el contenido y devuelven una copia al historial al salir. Para una sesión usá `createLauncher` o `create_launcher`. Con el kit de prompts la sesión ya lo gestiona.
+- **Presentación estática cuando no se pueda fijar.** Con color, el nombre puede ocupar dos filas de bloques con degradé, seguido por la versión y la descripción. Si no entra, usá el nombre en una línea. En texto plano conservá nombre, versión y descripción. Respetá las excepciones para datos y agentes del contrato.
+- Los adaptadores preexistentes de brillo de arranque (`withLauncherShimmer`, `Wait-WithLauncherShimmer`, `run_with_launcher_shimmer` y `launcher_shimmer`) se reservan para código que ya los use. Nunca superpongas dos animaciones ni agregues una espera decorativa. En bash y PowerShell integrá el [encabezado fijo](launcher.md#7-otros-lenguajes) con el lector del programa.
 - El producto de la herramienta (tabla, lista, JSON) va a stdout. Lanzador, pasos, spinner, resumen y errores van a stderr.
 - El resumen dice qué pasó y qué hacer ahora. El código de salida dice lo mismo que el resumen.
 - **El resumen muestra lo que quedó en el sistema, no lo que se mandó.** Los IDs y datos se leen de vuelta de la fuente después de crear. Si la lectura falla, mostrar lo enviado marcado («según lo enviado») y avisar. Si la fuente devuelve datos enmascarados en algún entorno (PII en producción), mostrarlos con la marca «(enmascarado)», no como si fueran el dato real. Si falta un campo, «sin dato en <fuente>», atenuado. Agrupar el resumen por entidad (usuario, recurso).
 - **El entorno y la región van en el encabezado** del resumen y de cada reporte (chequeo de permisos, `--dry-run`), como etiquetas con color: `🧪 RELEASE · pruebas` en verde, `🚨 PROD · producción` en rojo. Sin color: `[RELEASE · pruebas]`.
 - **Entorno peligroso.** Al elegir producción, por flag, por archivo de configuración o en el menú, mostrar un cartel con fondo rojo y letras blancas, de hasta 80 columnas o el ancho de la terminal si es menor, con el nombre del entorno en letras grandes (5 filas de bloques `█`, todas del mismo ancho). Si la terminal es más angosta que el arte, sale sin las letras grandes. Sin color, el mismo cartel con bordes `│` y sin fondo. En Node y Python usá `DangerBanner`. Después del cartel aplicar el perfil [production](../../../tools/cli-audit/README.md#controles-interactivos).
-  - Es una **excepción** a «dos filas, no más» del lanzador: esa regla es para el arranque. El cartel es una advertencia y tiene que verse.
 - Los errores son una línea clara con color y símbolo, no un stack crudo. El detalle técnico va a un log o detrás de un flag.
 
 ## 3. Estados, tablas y listas
@@ -148,7 +141,7 @@ Patrones medidos en una CLI real y verificados en una pseudoconsola. Cada uno ti
 |---|---|---|
 | **Aire** | Un renglón en blanco antes del lanzador, de cada sección, del plan, del resumen, del error y del bloque de comando; nunca dos seguidos | Sin renglones extra |
 | **Aire tras la última respuesta** | Un renglón en blanco entre la última respuesta (la confirmación `¿Creo el recurso? [S/n]`, ya resumida) y el primer paso: sin él, el primer spinner queda pegado a la pregunta y parece parte de ella | Sin renglones extra |
-| **Lanzador** | Wordmark de bloques de 2 filas con degradé en diagonal (con menos de 24 bits, el acento en negrita) y su brillo durante la espera de arranque; debajo, `v2.3.0` en el acento, `·` y la descripción atenuados; hasta 80 columnas | `nombre v2.3.0` y la descripción en texto plano (nada bajo un agente) |
+| **Lanzador** | [Encabezado fijo](launcher.md) durante toda la corrida, con versión, descripción y los atajos del lanzador | `nombre v2.3.0` y la descripción en texto plano (nada bajo un agente) |
 | **Sección** | `── Título ──────` con regla atenuada de 44 columnas como máximo y el título en el acento | Solo el título |
 | **Datos de un plan** | Etiqueta atenuada con `:` y valor en el primer plano; el comando, con el color de comando | `Etiqueta: valor` |
 | **Paso** | Un renglón por paso: spinner, `[1/3]` atenuado, título, barra de progreso `━━━───` (16 celdas, solo con total conocido) y `7s / 120s`; al terminar, ese renglón se reemplaza por `✔ [1/3] título 1.2s`, o por `✖ [1/3] título` si falló. Un resultado esperado (código «no encontrado») cuenta como hecho | Título, `  + hecho · 2s` y latido cada 20 s; el agente solo ve el título |
@@ -231,7 +224,7 @@ Para roles fijos de la interfaz, no para valores: el comando para repetir la cor
 
 ## 4. Ancho
 
-- **Tablas y recuadros miden como máximo 80 columnas**, o el ancho de la terminal si es menor. También el lanzador de arranque, el resumen y la tabla del `--help`. El encabezado fijo es la excepción: crece con la ventana hasta 180 ([launcher.md](launcher.md#3-tamaño-y-ancho)). Sin TTY, el tope es 80. Los kits lo aplican con `layoutWidth`, `Get-LayoutWidth` o `layout_width` (`MAXIMUM_LAYOUT_COLUMNS`).
+- **Tablas y recuadros miden como máximo 80 columnas**, o el ancho de la terminal si es menor. También el resumen y la tabla del `--help`. El encabezado fijo es la excepción: crece con la ventana hasta 180 ([launcher.md](launcher.md#3-tamaño-y-ancho)). Sin TTY, el tope es 80. Los kits lo aplican con `layoutWidth`, `Get-LayoutWidth` o `layout_width` (`MAXIMUM_LAYOUT_COLUMNS`).
 - Con TTY, leer el ancho real en cada dibujo, porque puede cambiar durante la corrida. Fuera de tablas y recuadros, sin TTY no hay ancho: no truncar ni partir las demás líneas.
 - **Si la tabla no entra, primero achicar columnas.** Empezar por la más ancha, de a una, sin bajar del mínimo de cada columna (su parte indivisible más larga: una palabra, un ID), y partir esas celdas en varias líneas. Recién si ni así entra, pasar a formato apilado, como Claude Code: cada fila es un bloque con el nombre y, debajo, una línea por campo (`  Título: valor`), y una línea divisoria atenuada (`─` de lado a lado del ancho de layout) la separa de la siguiente; después de la última fila no va divisoria. Después de partir, cada columna mide lo que ocupa su línea más ancha. Nunca truncar un dato. En Node y Python usá `Table`. Los kits de PowerShell y bash apilan directo. Si el proyecto los usa con una columna larga, portá el ajuste de `fitColumnWidths`.
 - **Un dato que se copia nunca se parte.** Una URL, un mail o un ID más ancho que la línea va solo en su renglón, entero y sin sangría, aunque se pase del ancho (dentro de un recuadro, sin borde): partirlo rompe el clic y el copiado. Los tres kits y el de Python lo hacen al partir.
@@ -270,23 +263,25 @@ Desde Node 18, sin dependencias externas. Conservá [kit.mjs](../scripts/termina
 |---|---|
 | Capacidades del stream | `createOutput`, `outputFor`, `detectColorDepth` e `isAgentSession`. Leé `layoutWidth` de nuevo en cada dibujo. |
 | Tema y medidas | `createReportUI(kit, output)` devuelve el renderizador. Inyectá variantes locales en `theme` y la paleta del kit en `palette`. |
-| Lanzador y avisos | `LaunchBanner`, `Notice` y `DangerBanner`. Para encabezados fijos usá la [sesión del lanzador](launcher.md#5-usar-los-módulos-en-un-cli-de-node). |
+| Lanzador y avisos | [Sesión del lanzador](launcher.md#5-usar-los-módulos-en-un-cli-de-node) o `printPage` para salida inmediata. `Notice` y `DangerBanner` para avisos. |
 | Informes | `Table`, `Status`, `Summary` y `Definitions`. `read` devuelve texto o un componente. |
 | Esperas | `runStep` o `startSpinner` controlan el reloj y presentan `Task`. Con una sesión abierta usá `session.step` o `session.live` con `Step`. |
 | Salida limpia | `installTerminalRestore(output)` una vez, en el stream de la interfaz. |
 
 ```js
 import * as kit from './kit.mjs';
-import { createReportUI, LaunchBanner, Summary } from './terminal-reports.mjs';
-import { Stack, Text } from './terminal-ui.mjs';
+import { printPage } from './live-session.mjs';
+import { createReportUI, Summary } from './terminal-reports.mjs';
+import { Text } from './terminal-ui.mjs';
 
 const output = kit.createOutput(process.stderr);
 kit.installTerminalRestore(output);
 const ui = createReportUI(kit, output);
-const header = LaunchBanner('deploy', '2.4.0', 'Revisa la publicación.');
 const result = Summary('Plan', [Text('Destino de prueba')], { framed: !output.isAgent });
-const view = Stack([output.isAgent ? null : header, result], { gap: 1 });
-output.stream.write(ui.text(view, output.layoutWidth) + '\n');
+printPage(result, {
+  name: 'deploy', version: '2.4.0', description: 'Revisa la publicación.',
+  stream: output.stream, ui, agent: output.isAgent,
+});
 ```
 
 Las funciones de dibujo de bajo nivel se conservan para integraciones existentes. Si una espera de arranque usa `withLauncherShimmer`, su controlador necesita el resultado de `renderLauncher` con las filas del nombre y el alto real. Mantené esa coordinación en el adaptador. En una vista nueva declarás el contenido y el tema. La [demo completa](../scripts/terminal/showcase.mjs) incluye validación, selección, búsqueda, casillas, pasos, un resumen y una tabla. Sin terminal interactiva usa datos de ejemplo.
@@ -1357,16 +1352,16 @@ Desde Python 3.9, sin dependencias externas. Conservá [kit.py](../scripts/termi
 ```python
 import sys
 import kit
-from terminal_reports import LaunchBanner, Summary, report_ui
-from terminal_ui import Stack, Text
+from live_session import print_page
+from terminal_reports import Summary, report_ui
+from terminal_ui import Text
 
 output = kit.create_output(sys.stderr)
 kit.install_terminal_restore(output)
 ui = report_ui(kit, output)
-header = LaunchBanner("deploy", "2.4.0", "Revisa la publicación.")
 result = Summary("Plan", Text("Destino de prueba"), framed=not output.is_agent)
-view = Stack(None if output.is_agent else header, result, gap=1)
-output.write(ui.text(view, output.layout_width) + "\n")
+print_page(result, name="deploy", version="2.4.0", description="Revisa la publicación.",
+           stream=sys.stderr, ui=ui, agent=output.is_agent)
 ```
 
 - `create_output(stream, theme=tema)` configura UTF-8 y activa VT en Windows. Registrá `install_terminal_restore` desde el hilo principal para recuperar el cursor y salir con 130 o 143 en caso de señal.
@@ -1381,8 +1376,9 @@ Esta versión se ejecuta desde la carpeta de los módulos. Lee resultados de eje
 
 ```js
 import * as kit from './kit.mjs';
-import { createReportUI, LaunchBanner, Status, Summary, Table } from './terminal-reports.mjs';
-import { Counter, Feedback, Notice, Progress, Text } from './terminal-ui.mjs';
+import { printPage } from './live-session.mjs';
+import { createReportUI, Status, Summary, Table } from './terminal-reports.mjs';
+import { Counter, Feedback, Notice, Progress, Stack, Text } from './terminal-ui.mjs';
 
 const rows = [
   { service: 'api-gateway', version: '3.14.2', status: 'done', duration: '12s' },
@@ -1392,7 +1388,7 @@ const rows = [
   { service: 'legacy-importer', version: '0.4.1', status: 'error', duration: '7s' },
 ];
 
-async function main() {
+function main() {
   if (process.argv.includes('--json')) {
     process.stdout.write(JSON.stringify(rows) + '\n');
     return;
@@ -1402,36 +1398,33 @@ async function main() {
   kit.installTerminalRestore(output);
   const ui = createReportUI(kit, output);
   const report = createReportUI(kit, data);
-  const write = node => output.stream.write(ui.text(node, output.layoutWidth) + '\n');
-  if (!output.isAgent) {
-    write(LaunchBanner('release-status', '2.3.0', 'Revisa el resultado de cada despliegue.'));
-  }
+  const page = {
+    name: 'release-status', version: '2.3.0', description: 'Revisa el resultado de cada despliegue.',
+    stream: output.stream, ui, agent: output.isAgent,
+  };
   const task = Progress('Revisar servicios', { counter: Counter(1, 1, { brackets: true }) });
-  const failed = await kit.runStep(output, ui.text(task), () => {
-    if (process.argv.includes('--fail')) throw new Error('El registro de despliegues no respondió.');
-    return rows.filter(row => row.status === 'error');
-  });
+  if (process.argv.includes('--fail')) {
+    const message = 'El registro de despliegues no respondió.';
+    printPage(Stack([task, output.isAgent ? Text(message) : Feedback(message)]), page);
+    process.exitCode = 1;
+    return;
+  }
+  const failed = rows.filter(row => row.status === 'error');
   const table = Table([
     { title: 'Servicio', read: row => row.service },
     { title: 'Versión', read: row => row.version },
     { title: 'Estado', read: row => Status(row.status, undefined, { compact: data.isAgent }), colorOf: row => row.status },
     { title: 'Duración', read: row => row.duration, alignRight: true },
   ], rows);
-  data.stream.write(report.text(table, data.layoutWidth) + '\n');
   const summary = Summary('Resultado', [
     Text(rows.length + ' servicios, ' + failed.length + ' con error'),
     Notice('Siguiente paso: pnpm release:notes'),
   ], { framed: !output.isAgent, margin: { top: output.canAnimate ? 1 : 0 } });
-  write(summary);
+  printPage(Stack([task, summary]), page);
+  data.stream.write(report.text(table, data.layoutWidth) + '\n');
 }
 
-main().catch(error => {
-  const output = kit.createOutput(process.stderr);
-  const ui = createReportUI(kit, output);
-  const problem = output.isAgent ? Text(error.message) : Feedback(error.message);
-  output.stream.write(ui.text(problem, output.layoutWidth) + '\n');
-  process.exitCode = 1;
-});
+main();
 ```
 
 `Table` resuelve el ancho de stdout. El lanzador, el progreso y el resumen van a stderr. Bajo un agente queda una línea por paso, las palabras de los estados y los datos del resumen. Consultá la [API de informes y progreso](../../../tools/terminal-ui/README.md#informes-y-progreso) para combinar celdas y variantes.
@@ -1448,7 +1441,7 @@ NO_COLOR=1 tool 2>&1 | LC_ALL=C grep -c "$(printf '\033')"   # tiene que dar 0
 tool --json | node -e "JSON.parse(require('fs').readFileSync(0, 'utf8'))"   # JSON válido
 ```
 
-**En una terminal real, a 120, 80 y 40 columnas, en color y con `NO_COLOR=1`.** Ninguna fila partida, todos los datos a la vista y el tema correcto. A 120 columnas, tablas, recuadros y el lanzador no pasan de 80.
+**En una terminal real, a 120, 80 y 40 columnas, en color y con `NO_COLOR=1`.** Ninguna fila partida, todos los datos a la vista y el tema correcto. A 120 columnas, tablas y recuadros no pasan de 80. El encabezado se adapta a la ventana según [launcher.md](launcher.md).
 
 **Ctrl+C durante el spinner.** Cursor visible, línea limpia y estado de salida distinto de 0.
 
@@ -1492,7 +1485,7 @@ Cada perfil (truecolor, 256, 16, `NO_COLOR=1`, agente) es un entorno explícito 
 
 **Un error forzado durante el spinner.** Lo mismo, más una línea de error clara.
 
-**Trabajo de 0 ms.** El script no tarda más que su arranque, y el lanzador no dibuja ningún cuadro del brillo.
+**Trabajo de 0 ms.** El encabezado se monta y se libera sin esperar un cuadro de animación.
 
 **Casos que los kits tienen que pasar:**
 
@@ -1504,7 +1497,8 @@ Cada perfil (truecolor, 256, 16, `NO_COLOR=1`, agente) es un entorno explícito 
 | Recuadro con una URL más ancha que la terminal | La URL va entera y sola en su renglón |
 | `tool > archivo` con stderr en una terminal de 40 columnas | La interfaz se dibuja a 40 |
 | `NO_COLOR=1` con opciones con emoji | Solo la palabra |
-| Lanzador a 80, a 40 y sin color, y con un nombre con `ñ` | A 80, wordmark de 2 filas y la línea de meta; a 40 o con `ñ`, el nombre en una línea; sin color, `nombre vX.Y.Z` y la descripción sin escapes |
+| Encabezado fijo en una pregunta y una ayuda | La PTY conserva el contenido en el historial y el cursor al salir. En la pregunta pasa el perfil `launcher`. |
+| Adaptador estático a 80, a 40 y sin color, y con un nombre con `ñ` | A 80, wordmark de 2 filas y la línea de meta; a 40 o con `ñ`, el nombre en una línea; sin color, `nombre vX.Y.Z` y la descripción sin escapes |
 | Brillo en una terminal de 3 filas (menos que el lanzador) | Ningún cuadro: el wordmark queda como se escribió y la línea de meta sigue ahí |
 | Brillo a 40 columnas con una URL de 60 caracteres en la descripción | Ningún cuadro: la línea de meta ocupa dos renglones en pantalla y el redibujo no la pisa |
 | Brillo con una espera de 1 s, con TTY y 24 bits forzados y stderr a un archivo | Unos 20 cuadros, cada uno sube tantos renglones como líneas tiene el lanzador y baja hasta el renglón siguiente; cursor oculto al empezar y visible al final; algún color cerca de la franja clara |

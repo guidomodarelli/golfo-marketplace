@@ -1,5 +1,6 @@
 /** Un solo lector y una sola superficie para las preguntas y los pasos del lanzador. */
 import { setTimeout as wait } from 'node:timers/promises';
+export { printPage } from './terminal-page.mjs';
 import { ENTER_KEYS } from './keyboard.mjs';
 import { Confirmation, ConfirmLegend, IconLabel, Options, Prompt } from './terminal-controls.mjs';
 import { Answer, Inline, Legend, Question, Step } from './terminal-ui.mjs';

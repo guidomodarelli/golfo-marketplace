@@ -3,6 +3,16 @@ import { cellSlice, physicalLines } from './terminal-text.mjs';
 import { Button, Columns, Command, Counter, Detail, Feedback, Field, Fit, Inline, Key, KeyGroup, Layout, Legend, Lines,
   Option, Overlay, overlayWidth, Panel, Paragraph, Question, Row, Search, Shortcut, Stack, Text, Wrap } from './terminal-ui.mjs';
 
+const NAVIGATION = new Map([
+  ['\x1b[A', 'up'], ['\x1bOA', 'up'], ['\x1b[B', 'down'], ['\x1bOB', 'down'],
+  ['\x1b[C', 'right'], ['\x1bOC', 'right'], ['\x1b[D', 'left'], ['\x1bOD', 'left'],
+  ['\x1b[5~', 'pageUp'], ['\x1b[6~', 'pageDown'], ['\x1b[H', 'home'], ['\x1b[F', 'end'],
+  ['\x1b', 'escape'], ['\r', 'enter'], ['\n', 'enter'], ['\x7f', 'backspace'], ['\b', 'backspace'],
+]);
+
+/** Accept normalized keys from prompts and raw terminal sequences from the launcher. */
+export const navigationKey = sequence => NAVIGATION.get(sequence) ?? sequence;
+
 /**
  * El nombre y el valor de la opción conservan sus roles en la tabla y en los ejemplos.
  * @param {string} name

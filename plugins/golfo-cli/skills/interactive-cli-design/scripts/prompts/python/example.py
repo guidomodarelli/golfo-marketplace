@@ -14,19 +14,19 @@ import copy
 import os
 import re
 import sys
-import shutil
 import time
 
 from cli_prompts.terminal_controls import EquivalentCommand, Flag, Help
 from cli_prompts.terminal_ui import (Counter, Detail, Notice, Paragraph, Progress, Stack, Step, StepDetails,
                                      TerminalUI, Text, prompt_ui)
-from cli_prompts import DEFAULT_THEME, Choice, Other, Painter, PromptSession, PromptUnavailableError, Shortcut, detect_color_depth
+from cli_prompts import DEFAULT_THEME, Choice, Other, PromptSession, PromptUnavailableError, Shortcut, show_help
 
 TOOL_NAME = "prompts-demo"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
+DESCRIPTION = "Publica servicios en el entorno elegido."
+TOOL = dict(tool_name=TOOL_NAME, short_name="demo", version=VERSION, description=DESCRIPTION)
 EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
 STEP_SECONDS = int(os.environ.get("PROMPTS_DEMO_STEP_MS", "1200")) / 1000
-REPLACE_LINE = "\r\x1b[2K"
 TOTAL_STEPS = 3
 SPINNER_INTERVAL_SECONDS = 0.09
 TAG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]*$", re.IGNORECASE)
@@ -96,17 +96,14 @@ OPTIONS = [
 class ExampleParser(argparse.ArgumentParser):
     """El mismo catálogo alimenta el parser y las filas de ayuda."""
 
-    def format_help(self):
-        ui = prompt_ui(Painter(detect_color_depth(sys.stdout, TOOL_NAME)))
+    def print_help(self, file=None):
         options = [(Flag(name, argument=argument, short=short), description)
                    for name, argument, description, short in OPTIONS]
-        heading = Stack(Text(f"{TOOL_NAME} {VERSION}", tone="strong"),
-                        Paragraph("Publica servicios (ejemplo de los prompts de interactive-cli-design)."))
         footer = Stack(Paragraph("Sin flags pregunta todo. F2 cambia el acento en cualquier momento."),
                        Paragraph("Salida: 0 bien, 1 falló o se canceló, 2 uso incorrecto o faltan datos, 130 Ctrl+C."), margin={"top": 1})
         usage = Help("python3 example.py [opciones]", options, indent=2,
                      intro=Text("Opciones:", tone="strong", margin={"top": 1}), footer=footer)
-        return ui.text(Stack(heading, usage, gap=1), min(80, max(3, shutil.get_terminal_size().columns))) + "\n"
+        show_help(usage, output_stream=file, **TOOL)
 
 
 def parse_flags(argv):
@@ -178,13 +175,14 @@ def run_step(session, index, title, details, *, before=0, after=0):
     frame = 0
     while time.monotonic() - started_at < STEP_SECONDS:
         spinning = Step(index, TOTAL_STEPS, title, frame=frame, elapsed=elapsed(), clip=True,
-                        margin={"top": before if not frame else 0})
-        session.write(REPLACE_LINE + draw(spinning))
+                        margin={"top": before})
+        session.live(spinning)
         frame += 1
         time.sleep(SPINNER_INTERVAL_SECONDS)
     result = Stack(Step(index, TOTAL_STEPS, title, mark="✓", elapsed=elapsed()),
-                   StepDetails(details, margin={"left": 4}), margin={"top": before if not frame else 0, "bottom": after})
-    session.write(REPLACE_LINE + draw(result) + "\n")
+                   StepDetails(details, margin={"left": 4}), margin={"top": before, "bottom": after})
+    session.live(None)
+    session.print(result)
 
 
 def main(argv):
@@ -199,7 +197,7 @@ def main(argv):
         theme["colors"]["accent"] = ACCENTS[accent["index"]][1]
         session.set_theme(theme)
 
-    session = PromptSession(tool_name=TOOL_NAME, no_input=flags.no_input,
+    session = PromptSession(**TOOL, no_input=flags.no_input,
                             shortcuts=[Shortcut(("f2",), next_accent, ("F2", "acento"))])
     missing = [flag for flag, value in [("--environment", flags.environment), ("--services", flags.services),
                                         ("--tag", flags.tag), ("--message", flags.message),

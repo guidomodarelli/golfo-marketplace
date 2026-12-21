@@ -20,7 +20,7 @@ class AuditTest(unittest.TestCase):
         config = tempfile.TemporaryDirectory()
         self.addCleanup(config.cleanup)
         result = subprocess.run([sys.executable, ROOT / plugin / AUDIT, "--json", *args],
-                                env=dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=config.name, PROMPTS_DEMO_AGENT="0", PROMPTS_DEMO_STEP_MS="100"),
+                                env=dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=config.name, RELEASE_STATUS_AGENT="0", PROMPTS_DEMO_AGENT="0", PROMPTS_DEMO_STEP_MS="100"),
                                 timeout=18, capture_output=True, encoding="utf-8")
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         self.assertTrue(result.stdout, result.stderr)
@@ -65,12 +65,34 @@ class AuditTest(unittest.TestCase):
             self.assertIn("VIS015", [item["rule"] for item in report["findings"]])
 
     @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_default_prompt_header(self):
+        for program, script in [("node", "node/example.mjs"), (sys.executable, "python/example.py")]:
+            command = [program, PROMPTS / script]
+            header = self.run_audit("--profile", "launcher", "--at", "¿A qué entorno", "--", *command)
+            self.assertTrue({"VIS007", "VIS014", "VIS021", "VIS022", "VIS038"} <= set(header["passed"]))
+
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_header_audit_rejects_an_inert_palette_editor(self):
+        program = """import time
+print("Ctrl+E efectos  Ctrl+P paletas  Ctrl+F fuentes")
+print("│ Paletas  Tab personalizar │")
+print("Hora de inicio", flush=True)
+try:
+    time.sleep(10)
+except KeyboardInterrupt:
+    raise SystemExit(130)
+"""
+        report = self.run_audit("--profile", "launcher", "--at", "Hora de inicio", "--",
+                                sys.executable, "-c", program, status=1)
+        self.assertIn("VIS038", [item["rule"] for item in report["findings"]])
+
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
     def test_picker_notice_preserves_height_and_metadata(self):
         sys.path.insert(0, str(ENGINEERING / AUDIT.parent))
         from pty_harness import PtyProcess, ScreenEmulator
         for program, script in [("node", "demo.mjs"), (sys.executable, "demo.py")]:
             with tempfile.TemporaryDirectory() as directory:
-                env = dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=directory, TERM="xterm-256color", COLORTERM="truecolor")
+                env = dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=directory, RELEASE_STATUS_AGENT="0", TERM="xterm-256color", COLORTERM="truecolor")
                 for name in ("NO_COLOR", "CI", "FORCE_COLOR"):
                     env.pop(name, None)
                 process = PtyProcess([program, str(LAUNCHER / script), "--fast"], env=env, columns=100, rows=40)
@@ -78,10 +100,12 @@ class AuditTest(unittest.TestCase):
                     process.expect("¿En qué entorno")
                     before = ScreenEmulator(40, 100).feed(process.raw).viewport().splitlines()
                     row = next(index for index, line in enumerate(before) if "Ctrl+E" in line)
-                    self.assertIn("Ctrl+G", before[row])
+                    self.assertIn("Ctrl+P", before[row])
+                    self.assertIn("Ctrl+F", before[row])
+                    self.assertNotIn("Ctrl+G", before[row])
                     self.assertEqual(before[row - 1], "")
                     self.assertEqual(before[row + 1], "")
-                    self.assertIn("v2.3.0 · Publica", before[row + 2])
+                    self.assertIn("v2.4.0 · Publica", before[row + 2])
                     process.send("\x05")
                     process.expect("Efectos")
                     process.send("ola")
@@ -183,12 +207,13 @@ class AuditTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             config = Path(directory) / "launcher.json"
             config.write_text('{"effect":"ola"}', encoding="utf-8")
-            env = dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=directory, TERM="xterm-256color", COLORTERM="truecolor")
+            env = dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=directory, RELEASE_STATUS_AGENT="0", TERM="xterm-256color", COLORTERM="truecolor")
             for name in ("NO_COLOR", "CI", "FORCE_COLOR", "GOLFO_LAUNCHER_READ_ONLY"):
                 env.pop(name, None)
-            expected = [("ola", "manual", "tokyo-night"), ("brillo", "manual", "nord"), ("ola", "manual", "gruvbox")]
-            changes = [("\x05", "brillo", "enter", "\x07", "nord", "enter"),
-                       ("\x05", "ola", "enter", "\x07", "gruvbox", "enter"), ()]
+            expected = [("ola", "manual", "tokyo-night", "original"), ("brillo", "manual", "nord", "serif"),
+                        ("ola", "manual", "gruvbox", "digital")]
+            changes = [("\x05", "brillo", "enter", "\x10", "nord", "enter", "\x06", "ser", "enter"),
+                       ("\x06", "dig", "enter", "\x05", "ola", "enter", "\x10", "gruvbox", "enter"), ()]
             for index, (program, script) in enumerate([("node", "demo.mjs"), (sys.executable, "demo.py"), ("node", "demo.mjs")]):
                 process = PtyProcess([program, str(LAUNCHER / script), "--fast"], env=env, columns=100, rows=40)
                 try:
@@ -200,7 +225,7 @@ class AuditTest(unittest.TestCase):
                     process.send("ctrl_c")
                     self.assertEqual(process.wait(), 130)
                     if changes[index]:
-                        self.assertEqual(json.loads(config.read_text()), dict(zip(("effect", "mode", "palette"), expected[index + 1])))
+                        self.assertEqual(json.loads(config.read_text()), dict(zip(("effect", "mode", "palette", "font"), expected[index + 1])))
                 finally:
                     process.close()
 
@@ -279,12 +304,14 @@ finally:
             try:
                 process.expect("Elegí entorno", 3)
                 process.send("st")
-                process.send("\x0e", "\x10", "\x06", "\x02", "\x14", "\x12")
+                process.send("\x0e", "\x07", "\x02", "\x14", "\x12")
                 view = ScreenEmulator(40, 100).feed(process.raw).viewport()
-                for state in ("brillo", "tokyo-night", "manual", "Ctrl+E", "Ctrl+G"):
+                self.assertNotIn("╭─", view)
+                for state in ("brillo", "tokyo-night", "manual", "Ctrl+E", "Ctrl+P", "Ctrl+F"):
                     self.assertIn(state, view)
                 for key, title, close in (("\x05", "Efectos", "escape"),
-                                          ("\x07", "Paletas", "enter")):
+                                          ("\x10", "Paletas", "enter"),
+                                          ("\x06", "Fuentes", "escape")):
                     process.send(key, pause=0.2)
                     opened = ScreenEmulator(40, 100).feed(process.raw).viewport()
                     self.assertIn(title, opened)

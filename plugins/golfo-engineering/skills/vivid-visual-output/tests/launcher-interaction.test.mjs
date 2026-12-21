@@ -6,12 +6,20 @@ import { fileURLToPath } from 'node:url';
 const python = process.env.LAUNCHER_PYTHON ?? process.env.EMOJI_PYTHON ?? 'python3';
 const driver = fileURLToPath(new URL('./ports/launcher-interaction.py', import.meta.url));
 for (const [runtime, extension] of [[process.execPath, 'mjs'], [python, 'py']]) {
-  for (const name of ['demo', 'gallery']) {
-    for (const mode of ['interactive', 'plain']) {
+  const scenarios = {
+    demo: ['interactive', 'plain', 'help', 'help-agent', 'help-ci'],
+    gallery: ['interactive', 'plain', 'help', 'help-agent', 'help-ci'],
+    showcase: ['help', 'help-agent', 'help-ci'],
+  };
+  for (const [name, modes] of Object.entries(scenarios)) {
+    for (const mode of modes) {
       const file = name + '.' + extension;
-      const scenario = mode === 'plain' ? 'NO_COLOR sin escapes' : 'interacción completa y cambio de tamaño';
+      const scenario = { plain: 'NO_COLOR sin escapes', interactive: 'interacción completa y cambio de tamaño',
+        help: 'ayuda con encabezado fijo',
+        'help-agent': 'ayuda de agente sin escapes', 'help-ci': 'ayuda de CI sin escapes' }[mode];
       test(file + ' en pseudoterminal con ' + scenario, { skip: process.platform === 'win32' && 'necesita pty de POSIX' }, () => {
-        const script = fileURLToPath(new URL('../scripts/launcher/' + file, import.meta.url));
+        const directory = name === 'showcase' ? 'terminal' : 'launcher';
+        const script = fileURLToPath(new URL('../scripts/' + directory + '/' + file, import.meta.url));
         const result = spawnSync(python, [driver, runtime, script, mode], { timeout: 45000, encoding: 'utf8' });
         assert.equal(result.status, 0, result.error?.message ?? result.stderr);
       });

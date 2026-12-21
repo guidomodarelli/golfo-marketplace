@@ -11,6 +11,8 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSeededRandom, createTheme, gradientColor, LAUNCHER_EFFECTS } from '../scripts/launcher/effects.mjs';
+import { HEADER_FONTS } from '../scripts/launcher/header-canvas.mjs';
+import { MOTIONS } from '../scripts/launcher/header-motion.mjs';
 import { Player, EffectMenu, GallerySummary } from '../scripts/launcher/gallery-views.mjs';
 import { FixedHeader, launcherUI } from '../scripts/launcher/launcher-ui.mjs';
 import { Lines, Stack } from '../scripts/launcher/terminal-ui.mjs';
@@ -25,7 +27,7 @@ const KEYBOARD_DRIVER = join(TESTS_DIRECTORY, 'ports', 'keyboard-driver.py');
 
 // Entradas crudas como llegan de la terminal: teclas sueltas, pegadas, partidas a mitad de secuencia, emojis y controles.
 const KEYBOARD_INPUTS = [
-  '\x05\x07\x0b\x0c', 'a', 'hola', '\x1bOQ', '\x1b[12~', '\x1b[[B', '\x1b[1;2Q', '\x1b[12;2~', '\x1bO2Q', '\x1bO', '\x1b[12', '\x1b',
+  '\x05\x10\x06\x0b\x0c', 'a', 'hola', '\x1bOQ', '\x1b[12~', '\x1b[[B', '\x1b[1;2Q', '\x1b[12;2~', '\x1bO2Q', '\x1bO', '\x1b[12', '\x1b',
   '\x1b[A\x1b[Bx', '\r', '\n', '\x03', '\x7f', '\x1bx', 'ñandú', '🧪✔', 'a\x1bOQb\x1b[1', '',
 ];
 const PYTHON = process.env.LAUNCHER_PYTHON ?? process.env.EMOJI_PYTHON ?? 'python3';
@@ -38,7 +40,8 @@ function runNode(scenario) {
     write(text) { this.output += text; return true; },
   });
   const header = createPinnedHeader({
-    name: scenario.name, shortName: scenario.shortName, version: '1.0.0', description: scenario.description ?? 'Prueba.', effect: scenario.effect ?? 'brillo', stream, env: {}, now: () => time,
+    name: scenario.name, shortName: scenario.shortName, version: scenario.version ?? '1.0.0', description: scenario.description ?? 'Prueba.', effect: scenario.effect ?? 'brillo', stream, env: scenario.env ?? {}, now: () => time,
+    minimumScrollRows: scenario.minimumScrollRows, font: scenario.font, palette: scenario.palette,
     random: createSeededRandom(scenario.seed ?? 7),
   });
   try {
@@ -112,23 +115,46 @@ test('la galería mantiene los bytes al buscar, filtrar favoritos, cambiar el an
 });
 
 const SCENARIOS = [
+  ...Object.keys(MOTIONS).map(effect => ({
+    title: 'Patrón de luz ' + effect + ' con paleta bicolor', effect, palette: ['#18e', '#fb1679'],
+    name: 'tiempo', columns: 80, rows: 26, font: 'arcade',
+    steps: [['pin'], ['advance', 160], ['tick'], ['advance', 641], ['tick'], ['advance', 4350], ['tick'], ['unpin']],
+  })),
+  ...[32, 54, 80, 180].map(columns => ({
+    title: 'Editor de colores, cancelación, vista previa y guardado a ' + columns + ' columnas',
+    columns, rows: 36, name: 'hora', palette: 'aurora',
+    steps: [['pin'], ['live', ['[ 2 h ] [ 15 m ]']], ['key', '\x10'], ['key', '\t'], ['key', '\x7f'],
+      ['key', '\r'], ['key', '\x1b'], ['key', '\x10'], ...[...'#80C #FF66AA'].map(key => ['key', key]),
+      ['resize', 76, 31], ['advance', 100], ['tick'], ['key', '\x1b[D'], ...[...'#fb4'].map(key => ['key', key]),
+      ['key', '\x1b[C'], ['key', '\t'], ['key', '\r'], ['key', '\x10'], ['key', '\x1b'], ['unpin']],
+  })),
+  ...HEADER_FONTS.map(font => ({
+    title: 'Fuente ' + font + ' con vista previa, ajuste de ancho, cancelación y confirmación', font,
+    name: 'tiempo-2', shortName: 'tm', columns: 100, rows: 36,
+    steps: [['pin'], ['live', ['Inicio', '[ 2 h ] [ 15 m ]']], ['key', '\x06'], ['key', '\x1b[B'],
+      ['resize', 54, 28], ['advance', 100], ['tick'], ['key', '\x1b'], ['resize', 160, 40],
+      ['key', '\x06'], ['key', 's'], ['key', 'e'], ['key', '\r'], ['tick'], ['unpin']],
+  })),
   { title: 'Filtro vacío y restauración al cambiar el ancho, cierre y selección de paleta', name: 'me',
     columns: 104, rows: 42, description: 'Versión de 👋🏽 🇦🇷 y prueba con texto 測試',
     steps: [['pin'], ['live', ['¿Destino?', '❯ demo']], ['key', '\x05'], ['key', 'z'], ['key', 'z'],
       ['resize', 65, 29], ['advance', 100], ['tick'], ['key', '\x1b'], ['resize', 125, 45],
-      ['key', '\x07'], ['key', '\x1b[B'], ['key', '\r'], ['advance', 2000], ['tick'], ['unpin']] },
+      ['key', '\x10'], ['key', '\x1b[B'], ['key', '\r'], ['advance', 2000], ['tick'], ['unpin']] },
   { title: 'La leyenda sigue el borde del nombre en pantalla completa', name: 'ME MANAGER', columns: 320, rows: 40,
     steps: [['pin'], ['advance', 80], ['resize', 96, 32], ['advance', 80], ['resize', 180, 40], ['unpin']] },
   { title: 'Modales con mosaico, filtro, cancelación y confirmación sin contestar la pregunta',
     name: 'ME MANAGER', columns: 100, rows: 40,
     steps: [['pin'], ['live', ['¿Qué hago? › st', '❯ start']], ['key', '\x05'], ['key', 'o'], ['key', 'l'],
-      ['key', 'a'], ['key', '\x1b'], ['key', '\x07'], ['key', '\x1b[B'], ['key', '\r'], ['unpin']] },
+      ['key', 'a'], ['key', '\x1b'], ['key', '\x10'], ['key', '\x1b[B'], ['key', '\r'], ['unpin']] },
   { title: 'Nombre completo, alias y vuelta al nombre con los controles activos', name: 'ME MANAGER', shortName: 'me',
     columns: 140, rows: 36, steps: [['pin'], ['live', ['¿Qué hago?']], ['advance', 80], ['resize', 30, 24],
       ['advance', 80], ['resize', 140, 36], ['unpin']] },
   { title: 'Descripción completa al cambiar el ancho', name: 'me', columns: 40, rows: 40,
     description: 'Prepara los servicios y publica la versión seleccionada.',
     steps: [['pin'], ['advance', 3100], ['tick'], ['resize', 80, 40], ['unpin']] },
+  { title: 'reserva espacio para el menú sin inventar versión, con CI desactivada', name: 'demo',
+    columns: 46, rows: 17, version: '', description: 'Elegir horario', env: { CI: 'false' }, minimumScrollRows: 14,
+    steps: [['pin'], ['advance', 60], ['resize', 46, 26], ['live', ['Hora de inicio']], ['unpin']] },
   { title: 'con 256 colores se ve la pregunta aunque no se fije el encabezado', name: 'me', columns: 100, rows: 40, depth: 8, steps: [['pin'], ['live', ['¿Continuar?']], ['unpin']] },
   { title: 'Redimensiona el encabezado sin teclas de función', name: 'me', columns: 100, rows: 40,
     steps: [['pin'], ['advance', 15000], ['tick'], ['resize', 50, 40], ['unpin']] },
@@ -183,7 +209,7 @@ describe('paridad del teclado Node ↔ Python', () => {
 });
 
 describe('paridad del encabezado fijo Node ↔ Python', () => {
-  for (const [title, key] of [['Efectos', '\x05'], ['Paletas', '\x07']]) {
+  for (const [title, key] of [['Efectos', '\x05'], ['Paletas', '\x10'], ['Fuentes', '\x06']]) {
     test(title + ' separa el contenido de la leyenda al repartirla en varias filas', () => {
       const scenario = { name: 'emu', columns: 44, rows: 30,
         steps: [['pin'], ['live', ['¿Qué hago?']], ['key', key], ['key', '\x1b'], ['unpin']] };

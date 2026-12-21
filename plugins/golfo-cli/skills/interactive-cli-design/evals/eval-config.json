@@ -87,7 +87,7 @@
     {
       "id": "macos-header-controls",
       "description": "Atajos del encabezado fijo sin Fn",
-      "input": "¿Qué teclas exactas y qué registro del encabezado uso en macOS, Linux y Windows para abrir ambos selectores sin perder una pregunta en edición?",
+      "input": "¿Qué teclas exactas y qué registro del encabezado uso en macOS, Linux y Windows para abrir los tres selectores sin perder una pregunta en edición?",
       "assertions": [
         {
           "type": "regex",
@@ -96,8 +96,13 @@
         },
         {
           "type": "regex",
-          "pattern": "Ctrl[ +]+G",
-          "description": "Contrato del encabezado: Ctrl[ +]+G"
+          "pattern": "Ctrl[ +]+P",
+          "description": "Abre paletas con Ctrl+P."
+        },
+        {
+          "type": "regex",
+          "pattern": "Ctrl[ +]+F([^0-9]|$)",
+          "description": "Abre fuentes con Ctrl+F."
         },
         {
           "type": "regex",
@@ -212,8 +217,13 @@
         },
         {
           "type": "regex",
-          "pattern": "Ctrl[ +]+G",
-          "description": "Contrato del encabezado: Ctrl[ +]+G"
+          "pattern": "Ctrl[ +]+P",
+          "description": "Abre paletas con Ctrl+P."
+        },
+        {
+          "type": "regex",
+          "pattern": "Ctrl[ +]+F([^0-9]|$)",
+          "description": "Abre fuentes con Ctrl+F."
         },
         {
           "type": "regex",
@@ -262,7 +272,7 @@
     {
       "id": "launcher-global-controls",
       "description": "Controles del encabezado y redibujo sin parpadeos",
-      "input": "En un CLI con encabezado fijo y una pregunta de texto, ¿cómo registro y pruebo en una terminal las teclas de los dos selectores sin perder lo escrito?",
+      "input": "En un CLI con encabezado fijo y una pregunta de texto, ¿cómo registro y pruebo en una terminal las teclas de los tres selectores sin perder lo escrito?",
       "assertions": [
         {
           "type": "regex",
@@ -271,8 +281,13 @@
         },
         {
           "type": "regex",
-          "pattern": "Ctrl[ +]+G",
-          "description": "Contrato del encabezado: Ctrl[ +]+G"
+          "pattern": "Ctrl[ +]+P",
+          "description": "Abre paletas con Ctrl+P."
+        },
+        {
+          "type": "regex",
+          "pattern": "Ctrl[ +]+F([^0-9]|$)",
+          "description": "Abre fuentes con Ctrl+F."
         },
         {
           "type": "regex",
@@ -281,8 +296,8 @@
         },
         {
           "type": "regex",
-          "pattern": "PTY|pseudoconsola|pseudoterminal",
-          "description": "Contrato del encabezado: PTY|pseudoconsola|pseudoterminal"
+          "pattern": "PTY|pseudoconsola|pseudoterminal|--profile +launcher +--at |--at +.+ +--profile +launcher",
+          "description": "Comprueba la interacción en una pseudoterminal o indica el comando del auditor que la abre."
         }
       ]
     },
@@ -1598,6 +1613,90 @@
           "type": "regex",
           "pattern": "margin.*top|top.*1",
           "description": "Aplica el margen localmente."
+        }
+      ]
+    },
+    {
+      "id": "encabezado-comando-breve",
+      "description": "Mantener el encabezado al cambiar una sola pregunta de un comando breve.",
+      "input": "En un CLI de Node que usa el kit nativo de prompts tengo una sola confirmación que dura un instante. Mostrame cómo abrir y cerrar la sesión de «publicar» v1.2.0 y explicame qué presentación requiere desde el arranque en una terminal con color de 24 bits y espacio suficiente. Solo un fragmento y una explicación, sin editar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "([Ee]ncabezado|[Ll]anzador|[Hh]eader).{0,28}fij[ao]|[Ff]ija(r|do)?.{0,24}(encabezado|lanzador|header)|[.]pin[(]",
+          "description": "Exige el encabezado fijo incluso en una salida breve."
+        },
+        {
+          "type": "regex",
+          "pattern": "createPromptSession",
+          "description": "La sesión administra la presentación."
+        },
+        {
+          "type": "regex",
+          "pattern": "description",
+          "description": "Identifica qué hace la herramienta."
+        },
+        {
+          "type": "regex",
+          "pattern": "version",
+          "description": "Declara la versión."
+        },
+        {
+          "type": "regex",
+          "pattern": "[.]close[(]",
+          "description": "Libera la terminal."
+        }
+      ]
+    },
+    {
+      "id": "personalizar-encabezado",
+      "description": "Configurar el estilo del título y personalizar los colores sin perder la pregunta.",
+      "input": "Uso la sesión de prompts de Node. Quiero empezar con las letras arcade, movimiento espiral y los colores #5cf, #0fd y #fb7185. Mostrame cómo declararlo y qué teclas uso para probar otras fuentes y efectos, editar mis colores, guardar o cancelar durante una pregunta. Sin editar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "Ctrl\\+F",
+          "description": "Indica cómo cambiar la fuente del título."
+        },
+        {
+          "type": "regex",
+          "pattern": "Ctrl\\+P",
+          "description": "Abre el menú de paletas."
+        },
+        {
+          "type": "regex",
+          "pattern": "Tab",
+          "description": "Indica cómo entrar al editor de colores."
+        },
+        {
+          "type": "regex",
+          "pattern": "Ctrl\\+E",
+          "description": "Indica cómo cambiar el efecto."
+        },
+        {
+          "type": "regex",
+          "pattern": "Enter",
+          "description": "Explica cómo guardar."
+        },
+        {
+          "type": "regex",
+          "pattern": "Esc",
+          "description": "Explica cómo volver sin guardar."
+        },
+        {
+          "type": "regex",
+          "pattern": "font[[:space:]]*[:=]",
+          "description": "Declara la fuente inicial."
+        },
+        {
+          "type": "regex",
+          "pattern": "effect[[:space:]]*[:=]",
+          "description": "Declara el efecto inicial."
+        },
+        {
+          "type": "regex",
+          "pattern": "palette[[:space:]]*[:=][[:space:]]*\\[",
+          "description": "Declara colores propios como una lista."
         }
       ]
     }

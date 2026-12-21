@@ -1,8 +1,13 @@
 """Tema RGB del lanzador y composiciones puras del encabezado fijo."""
 
-from effects import ESCAPE, RESET, foreground
-from terminal_ui import (Columns, Detail, Fit, Inline, Lines, Notice, Row, Shortcut, Stack,
-                         TerminalUI, Text, keycap)
+if __package__:
+    from .effects import ESCAPE, RESET, foreground, gradient_color
+    from .terminal_ui import (Columns, Detail, Fit, Inline, Lines, Metadata, Notice, Paragraph, Row, Shortcut, Stack,
+                             TerminalUI, Text, keycap)
+else:
+    from effects import ESCAPE, RESET, foreground, gradient_color
+    from terminal_ui import (Columns, Detail, Fit, Inline, Lines, Metadata, Notice, Paragraph, Row, Shortcut, Stack,
+                             TerminalUI, Text, keycap)
 
 FAVORITE_COLOR = (255, 205, 90)
 SUCCESS_COLOR = (120, 210, 140)
@@ -23,12 +28,32 @@ def launcher_ui(theme, *, measure=None):
         **({"measure": measure} if measure else {}))
 
 
+def Swatches(gradient, count):
+    """Muestras equidistantes para una fila del selector de paletas."""
+    blocks = []
+    for index in range(count):
+        color = foreground(gradient_color(gradient, index / max(1, count - 1)))
+        blocks.append(Text("██", tone=lambda text, prefix=color: prefix + text + RESET))
+    return Inline(*blocks)
+
+
+def HeaderMetadata(version, description):
+    """Las sesiones anteriores a la opción de versión siguen mostrando una descripción legible."""
+    return Metadata(version, description) if version else Paragraph(description)
+
+
 def HeaderControls(actions, values, *, mode=None, vertical=False, gap=0, **props):
-    cells = [Shortcut(key, Detail(Text(label, tone="muted"), Text(value, tone="muted")) if mode else label)
-             for (key, label), value in zip(actions, values)]
-    if mode:
-        cells.append(Text(mode, tone="strong"))
-    return Stack(*cells, **props) if vertical else Row(*cells, gap=gap, **props)
+    labels = [Shortcut(key, label) for key, label in actions]
+    if vertical:
+        return Stack(*labels, **props)
+    if not mode:
+        return Row(*labels, gap=gap, **props)
+    status = Text(mode, tone="strong")
+    detailed = [Shortcut(key, Detail(Text(label, tone="muted"), Text(value, tone="muted")))
+                for (key, label), value in zip(actions, values)]
+    compact = [Shortcut(key, value) for (key, _), value in zip(actions, values)]
+    return Fit(Inline(*detailed, status, gap=gap), Inline(*compact, status, gap=1),
+               Row(*labels, gap=gap), **props)
 
 
 def FixedHeader(frame, controls, metadata, *, notice=None, side=None, gap=0, trim=True, **props):
