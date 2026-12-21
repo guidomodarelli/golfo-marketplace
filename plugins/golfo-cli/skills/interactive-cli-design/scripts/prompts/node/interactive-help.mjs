@@ -128,11 +128,11 @@ class HelpActions {
 
   async menu() {
     const { builder, session } = this;
-    const dryRun = builder.selected.length ? builder.dryRunParts() : null;
+    const dryRun = builder.isStarted ? builder.dryRunParts() : null;
     const choices = [
-      ...(builder.selected.length ? [{ value: 'finish', label: 'Mostrarlo y salir', icon: '✅' }, { value: 'copy', label: 'Copiar', icon: '📋' }] : []),
+      ...(builder.isStarted ? [{ value: 'finish', label: 'Mostrarlo y salir', icon: '✅' }, { value: 'copy', label: 'Copiar', icon: '📋' }] : []),
       ...(dryRun ? [{ value: 'dryRun', label: 'Copiar con --dry-run', icon: '🧪', description: 'para ver el plan sin cambios' }] : []),
-      ...(builder.selected.length ? [{ value: 'script', label: 'Guardar como script', icon: '💾', description: 'bash, zsh o PowerShell' },
+      ...(builder.isStarted ? [{ value: 'script', label: 'Guardar como script', icon: '💾', description: 'bash, zsh o PowerShell' },
         { value: 'saveTemplate', label: 'Guardar como plantilla', icon: '⭐' }] : []),
       { value: 'openTemplate', label: 'Abrir una plantilla', icon: '📂' },
       { value: 'paste', label: 'Pegar un comando', icon: '📥', description: 'para entenderlo o editarlo' },
@@ -177,5 +177,5 @@ export async function openHelp(definition, { command = null, tool }) {
   } finally {
     session.close();
   }
-  if (builder.selected.length || builder.command) process.stdout.write(builder.parts().join(' ') + '\n');
+  if (builder.isStarted) process.stdout.write(builder.parts().join(' ') + '\n');
 }

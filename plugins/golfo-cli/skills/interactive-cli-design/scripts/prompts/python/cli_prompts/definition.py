@@ -14,6 +14,8 @@ EXIT_CODES = {"0": "bien", "1": "falló o se canceló", "2": "uso incorrecto o f
 # Códigos de uso que produce el parser. El CLI suma los suyos en `errors`.
 USAGE_ERRORS = ("unknown_flag", "missing_command", "unknown_command", "unexpected_argument", "missing_value", "invalid_value",
                 "repeated_flag", "conflict", "not_applicable", "missing_flags", "confirmation_required", "secret_missing")
+# Códigos que pone `run_cli` por su cuenta: una cancelación y un fallo sin prever.
+RUN_ERRORS = ("cancelled", "unexpected")
 
 FLAG_NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 SHORT_NAME = re.compile(r"[A-Za-z]")
@@ -121,6 +123,10 @@ def shown_value(value):
     return clean[:SHOWN_VALUE_LENGTH] + "…" if len(clean) > SHOWN_VALUE_LENGTH else clean
 
 
+def _not_integer(value):
+    return f"«{shown_value(value)}» no es un número entero."
+
+
 def value_problem(source, value, values=None, *, custom=True):
     """Única validación de un valor ya convertido. La usan el flag, la pregunta y el builder."""
     kind, minimum, maximum = source.kind, source.minimum, source.maximum
@@ -138,6 +144,8 @@ def value_problem(source, value, values=None, *, custom=True):
         if len(value) < (minimum or 0):
             return f"Elegí al menos {minimum}."
     if kind == "number":
+        if type(value) is not int or abs(value) > MAXIMUM_INTEGER:
+            return _not_integer(value)
         if minimum is not None and value < minimum:
             return f"El mínimo es {minimum}."
         if maximum is not None and value > maximum:
@@ -156,7 +164,7 @@ def read_value(source, typed, values=None, *, custom=True):
     if source.kind == "number":
         value = _parse_integer(typed)
         if value is None:
-            return None, f"«{shown_value(typed)}» no es un número entero."
+            return None, _not_integer(typed)
     elif source.kind == "time":
         try:
             value = parse_time(typed, source.initial)
@@ -261,6 +269,9 @@ def _scope_problems(scope, inherited, label):
         if item.short in shorts:
             problems.append({"rule": "DEF003", "message": f"{label}-{item.short}: lo usan --{shorts[item.short]} y --{item.flag}."})
         shorts[item.short] = item.flag
+    for item in everything:
+        if item.kind == "toggle" and "no-" + item.flag in names:
+            problems.append({"rule": "DEF001", "message": f"{label}--{item.flag}: se apaga con --no-{item.flag}, que ya está en uso."})
     for group in scope.conflicts:
         unknown = [key for key in group if key not in by_key]
         if unknown or len(group) < 2:
@@ -377,5 +388,5 @@ def describe_cli(definition):
         **_describe_scope(definition, definition.params),
         "commands": [{"name": entry.name, "description": entry.description,
                       **_describe_scope(entry, [*definition.params, *entry.params])} for entry in definition.commands],
-        "json": definition.json, "exit_codes": definition.exit_codes, "error_codes": [*USAGE_ERRORS, *definition.errors],
+        "json": definition.json, "exit_codes": definition.exit_codes, "error_codes": list(dict.fromkeys([*USAGE_ERRORS, *RUN_ERRORS, *definition.errors])),
     }

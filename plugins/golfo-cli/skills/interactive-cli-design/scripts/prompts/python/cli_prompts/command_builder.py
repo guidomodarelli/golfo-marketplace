@@ -45,6 +45,11 @@ class CommandBuilder:
         return [item.key for item in self.scope.params if item.key in self.values]
 
     @property
+    def is_started(self):
+        """Hay algo para copiar o guardar: un flag elegido o un subcomando, aunque no lleve flags."""
+        return bool(self.selected or self.command)
+
+    @property
     def missing(self):
         """Las confirmaciones no cuentan: en una terminal, el CLI las pregunta."""
         needs_command = [COMMAND_ROW] if self.definition.commands and not self.command else []
@@ -88,7 +93,7 @@ class CommandBuilder:
     def rows(self):
         items = ([COMMAND_ROW] if self.definition.commands else []) + self.scope.params
         words = normalize_for_match(self.query).split()
-        return [item for item in items if all(word in normalize_for_match(f"{item.flag} {item.description}") for word in words)]
+        return [item for item in items if all(word in normalize_for_match(f"{shown_flag(item)} {item.description}") for word in words)]
 
     @property
     def focused(self):
@@ -176,7 +181,7 @@ class CommandBuilder:
             self.is_searching = True
         elif letter == "u":
             self.undo()
-        elif letter == "c" and self.selected:
+        elif letter == "c" and self.is_started:
             return _action("copy")
         elif letter == "m":
             return _action("menu")
@@ -212,7 +217,7 @@ class CommandBuilder:
         if item and self.can_edit(item):
             pairs.append(("Enter", "editar"))
         pairs.append(("/", "buscar"))
-        if self.selected:
+        if self.is_started:
             pairs.append(("C", "copiar"))
         pairs.append(("M", "más"))
         if self.past:

@@ -14,6 +14,8 @@ export const EXIT_CODES = Object.freeze({ 0: 'bien', 1: 'falló o se canceló', 
 /** Códigos de uso que produce el parser. El CLI suma los suyos en `errors`. */
 export const USAGE_ERRORS = Object.freeze(['unknown_flag', 'missing_command', 'unknown_command', 'unexpected_argument', 'missing_value', 'invalid_value',
   'repeated_flag', 'conflict', 'not_applicable', 'missing_flags', 'confirmation_required', 'secret_missing']);
+/** Códigos que pone `runCli` por su cuenta: una cancelación y un fallo sin prever. */
+export const RUN_ERRORS = Object.freeze(['cancelled', 'unexpected']);
 
 const FLAG_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const SHORT_NAME = /^[A-Za-z]$/;
@@ -73,6 +75,8 @@ export function shownValue(value) {
   return clean.length > SHOWN_VALUE_LENGTH ? clean.slice(0, SHOWN_VALUE_LENGTH).join('') + '…' : clean.join('');
 }
 
+const notInteger = value => '«' + shownValue(value) + '» no es un número entero.';
+
 /** Única validación de un valor ya convertido. La usan el flag, la pregunta y el builder. */
 export function valueProblem(source, value, values = {}) {
   const { kind, options, minimum, maximum } = source;
@@ -87,6 +91,7 @@ export function valueProblem(source, value, values = {}) {
     if (value.length < (minimum ?? 0)) return 'Elegí al menos ' + minimum + '.';
   }
   if (kind === 'number') {
+    if (!Number.isSafeInteger(value)) return notInteger(value);
     if (minimum !== undefined && value < minimum) return 'El mínimo es ' + minimum + '.';
     if (maximum !== undefined && value > maximum) return 'El máximo es ' + maximum + '.';
   }
@@ -103,7 +108,7 @@ export function readValue(source, typed, values = {}) {
   let value = typed;
   if (source.kind === 'number') {
     value = parseInteger(typed);
-    if (value === undefined) return { problem: '«' + shownValue(typed) + '» no es un número entero.' };
+    if (value === undefined) return { problem: notInteger(typed) };
   } else if (source.kind === 'time') {
     try {
       value = parseTime(typed, source.initial);
@@ -178,6 +183,11 @@ function scopeProblems(scope, inherited, label) {
     if (!item.short) continue;
     if (shorts.has(item.short)) problems.push({ rule: 'DEF003', message: label + '-' + item.short + ': lo usan --' + shorts.get(item.short) + ' y --' + item.flag + '.' });
     shorts.set(item.short, item.flag);
+  }
+  for (const item of all) {
+    if (item.kind === 'toggle' && names.has('no-' + item.flag)) {
+      problems.push({ rule: 'DEF001', message: label + '--' + item.flag + ': se apaga con --no-' + item.flag + ', que ya está en uso.' });
+    }
   }
   for (const group of scope.conflicts) {
     const unknown = group.filter(key => !byKey.has(key));
@@ -279,6 +289,6 @@ export function describeCli(definition) {
     ...describeScope(definition, definition.params),
     commands: definition.commands.map(entry => ({ name: entry.name, description: entry.description,
       ...describeScope(entry, [...definition.params, ...entry.params]) })),
-    json: definition.json, exit_codes: definition.exitCodes, error_codes: [...USAGE_ERRORS, ...definition.errors],
+    json: definition.json, exit_codes: definition.exitCodes, error_codes: [...new Set([...USAGE_ERRORS, ...RUN_ERRORS, ...definition.errors])],
   };
 }

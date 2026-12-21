@@ -165,12 +165,19 @@ function relationProblems(scope, values, given) {
   return problems;
 }
 
-/** Aplica los valores por defecto de lo que corresponde. No pisa lo elegido. */
+/** Aplica los valores por defecto de lo que corresponde, sin importar el orden de los parámetros. No pisa lo elegido. */
 export function withDefaults(scope, values) {
   const result = { ...values };
-  for (const item of scope.params) {
-    if (result[item.key] === undefined && item.default !== undefined && applies(item, result)) result[item.key] = item.default;
-  }
+  let applied;
+  // Un valor por defecto puede habilitar otro declarado antes: se repite hasta que no quede ninguno por aplicar.
+  do {
+    applied = false;
+    for (const item of scope.params) {
+      if (result[item.key] !== undefined || item.default === undefined || !applies(item, result)) continue;
+      result[item.key] = item.default;
+      applied = true;
+    }
+  } while (applied);
   return result;
 }
 
@@ -225,12 +232,13 @@ export function parseCommandLine(definition, argv) {
  */
 export function crossProblems(scope, values, given, used = given) {
   const problems = [];
+  const complete = withDefaults(scope, values);
   for (const item of scope.params) {
     if (!item.validate || item.kind === 'secret' || !given.includes(item.key)) continue;
-    const problem = valueProblem(item, values[item.key], values);
+    const problem = valueProblem(item, values[item.key], complete);
     if (problem) problems.push({ code: 'invalid_value', message: '--' + item.flag + ': ' + problem, flag: '--' + item.flag });
   }
-  return [...problems, ...relationProblems(scope, withDefaults(scope, values), new Set(used))];
+  return [...problems, ...relationProblems(scope, complete, new Set(used))];
 }
 
 /** Un parámetro queda afuera si ya se eligió otro con el que no puede convivir. */
@@ -281,7 +289,8 @@ export function commandParts(definition, values, { command = null, shell, placeh
       if (!isMissing || item.required && !isExcluded(scope, item, values)) parts.push(label + ' ' + (isMissing ? '<' + item.argument + '>' : quoteArgument(value, shell)));
     } else if (item.kind === 'toggle') {
       if (value === true && item.default !== true || canComplete && item.confirms) parts.push(label);
-      else if (value === false && item.default === true) parts.push('--no-' + item.flag);
+      // Sin valor por defecto, omitirlo lo dejaría sin definir, que no es lo mismo que apagado.
+      else if (value === false && item.default !== false) parts.push('--no-' + item.flag);
     } else if (!isMissing) {
       const written = writeValue(item, value);
       // Un valor que empieza con guion se confundiría con otro flag.
@@ -335,7 +344,16 @@ export function splitCommand(line, shell = process.platform === 'win32' ? 'windo
       if (character !== "'") word += character;
       else if (!isPosix && next === "'") word += characters[++index];
       else quote = '';
-    } else if (character === '\\' && next !== undefined && (next === '"' || isPosix && (!quote || '\\$`\n'.includes(next)))) {
+    } else if (shell === 'windows' && character === '\\') {
+      // Antes de una comilla, cada par de barras es una sola y la que sobra la vuelve literal. En el resto son texto.
+      let end = index;
+      while (characters[end] === '\\') end += 1;
+      const count = end - index;
+      const isBeforeQuote = characters[end] === '"';
+      const isLiteralQuote = isBeforeQuote && count % 2 === 1;
+      word = (word ?? '') + '\\'.repeat(isBeforeQuote ? Math.floor(count / 2) : count) + (isLiteralQuote ? '"' : '');
+      index = isLiteralQuote ? end : end - 1;
+    } else if (isPosix && character === '\\' && next !== undefined && (!quote || '"\\$`\n'.includes(next))) {
       index += 1;
       if (next !== '\n') word = (word ?? '') + next;
     } else if (shell === 'powershell' && !quote && character === '`' && next === '\n') index += 1;

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { COMMAND_ROW, CommandBuilder } from '../node/command-builder.mjs';
-import { SHELLS, splitCommand, UsageError } from '../node/command-line.mjs';
+import { quoteArgument, SHELLS, splitCommand, UsageError } from '../node/command-line.mjs';
 import { splitKeys } from '../node/keys.mjs';
 import { createTerminalUI } from '../node/terminal-ui.mjs';
 import { build } from './definition-builders.mjs';
@@ -64,6 +64,13 @@ test('apila los flags, marca lo que falta y explica lo incompatible sin dejar su
   assert.equal(builder.values.yes, true, 'copiar el ensayo no cambia lo armado');
 });
 
+test('la búsqueda encuentra un interruptor por el nombre que se ve', () => {
+  const builder = new CommandBuilder(definitions.publish, { shell: 'posix' });
+  press(builder, '/', ...'no-cache', '\r', ' ');
+  assert.equal(builder.values.cache, false);
+  assert.match(text(builder), /1 flag\b/);
+});
+
 test('cambiar un dato quita lo que dependía de él y deshacer lo recupera', () => {
   const builder = new CommandBuilder(definitions.publish, { shell: 'posix' });
   builder.setValue('environment', 'produccion');
@@ -83,6 +90,23 @@ test('un comando pegado se edita y conserva lo que se entendió', () => {
   assert.deepEqual(builder.values, { environment: 'staging', message: "it's" });
   assert.throws(() => builder.load("publicar --message 'abierto"), /Falta cerrar una comilla/);
   assert.deepEqual(builder.values, { environment: 'staging', message: "it's" });
+});
+
+test('separa lo que cada shell cita, también con barras antes de una comilla', () => {
+  for (const value of ['C:\\my dir\\', 'C:\\a b\\\\', 'dijo "hola"', 'barra \\"', '\\\\servidor\\a b', "it's"]) {
+    for (const shell of SHELLS) assert.deepEqual(splitCommand('demo --ruta ' + quoteArgument(value, shell) + ' fin', shell), ['demo', '--ruta', value, 'fin'], shell);
+  }
+  // En PowerShell la barra no escapa nada.
+  assert.deepEqual(splitCommand('demo "C:\\my dir\\" fin', 'powershell'), ['demo', 'C:\\my dir\\', 'fin']);
+});
+
+test('un subcomando sin flags ya se puede copiar', () => {
+  const builder = new CommandBuilder(definitions.files, { shell: 'posix' });
+  assert.equal(press(builder, 'c'), undefined);
+  assert.doesNotMatch(text(builder), /\[C\] copiar/);
+  builder.setCommand('borrar');
+  assert.equal(press(builder, 'c').action, 'copy');
+  assert.match(text(builder), /\[C\] copiar/);
 });
 
 test('un dato sensible deja su lugar y nunca un valor', () => {

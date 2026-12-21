@@ -48,6 +48,11 @@ export class CommandBuilder {
     return this.scope.params.filter(item => this.values[item.key] !== undefined).map(item => item.key);
   }
 
+  /** Hay algo para copiar o guardar: un flag elegido o un subcomando, aunque no lleve flags. */
+  get isStarted() {
+    return this.selected.length > 0 || Boolean(this.command);
+  }
+
   /** Las confirmaciones no cuentan: en una terminal, el CLI las pregunta. */
   get missing() {
     const needsCommand = this.definition.commands.length && !this.command ? [COMMAND_ROW] : [];
@@ -88,7 +93,7 @@ export class CommandBuilder {
     const items = [...(this.definition.commands.length ? [COMMAND_ROW] : []), ...this.scope.params];
     const words = normalizeForMatch(this.query).split(' ').filter(Boolean);
     return items.filter(item => {
-      const content = normalizeForMatch(item.flag + ' ' + item.description);
+      const content = normalizeForMatch(shownFlag(item) + ' ' + item.description);
       return words.every(word => content.includes(word));
     });
   }
@@ -183,7 +188,7 @@ export class CommandBuilder {
     if (key.name === 'escape') return this.query ? this.leaveSearch() : { action: 'exit' };
     if (letter === '/') this.isSearching = true;
     else if (letter === 'u') this.undo();
-    else if (letter === 'c' && this.selected.length) return { action: 'copy' };
+    else if (letter === 'c' && this.isStarted) return { action: 'copy' };
     else if (letter === 'm') return { action: 'menu' };
     else if (key.name === 'space' && item) return this.toggle(item);
     else if (key.name === 'enter' && item) {
@@ -219,7 +224,7 @@ export class CommandBuilder {
     const isSelected = item && this.values[item.key] !== undefined;
     return Legend([
       ...(item && item !== COMMAND_ROW ? [['Espacio', isSelected ? 'quitar' : 'sumar']] : []), ...(item && this.canEdit(item) ? [['Enter', 'editar']] : []),
-      ['/', 'buscar'], ...(this.selected.length ? [['C', 'copiar']] : []), ['M', 'más'], ...(this.past.length ? [['U', 'deshacer']] : []),
+      ['/', 'buscar'], ...(this.isStarted ? [['C', 'copiar']] : []), ['M', 'más'], ...(this.past.length ? [['U', 'deshacer']] : []),
       ['Esc', this.query ? 'limpiar' : 'salir'], ...shortcuts,
     ], { gap: 3 });
   }
