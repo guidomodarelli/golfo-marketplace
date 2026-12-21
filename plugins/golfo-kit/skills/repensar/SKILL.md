@@ -3,7 +3,7 @@ name: repensar
 description: "Replantea desde cero una idea, pieza, producto, decisión, sistema o proceso de cualquier ámbito. Usar con /repensar o cuando pidan «si empezaras de cero, ¿qué harías diferente?», «cuestioná el enfoque» o decidir qué conservar, sacar, cambiar o agregar al reconsiderar el conjunto. Omitir en correcciones puntuales, ejecución de un diseño ya decidido, creación desde cero sin un enfoque previo que cuestionar o reescritura de un prompt para otra sesión."
 license: MIT
 metadata:
-  version: "1.0.0"
+  version: "1.0.1"
   author: "Guido Modarelli"
   category: "strategy"
   tags: "replanteo, decisiones, alternativas, estrategia, diseño"
@@ -23,6 +23,8 @@ Contestá primero qué harías distinto y por qué le importaría a quien recibe
 ## Diseñá antes de comparar
 
 Preguntate qué elegirías hoy si nunca hubiera existido lo actual. Probá cambiar el mecanismo, el orden, el canal o incluso eliminar la necesidad de una etapa. Mantené el propósito y las condiciones que la persona fijó. Mostrá la propuesta en acción con un ejemplo propio del caso, como una primera frase, un recorrido, una decisión operativa o la resolución de una entrada real.
+
+Simulá ese ejemplo desde el lugar de quien recibe la propuesta. En cada paso, usá solo lo que la persona que actúa sabe, entiende o puede consultar en ese momento. Si le falta un dato o desconoce un término, mostrá cómo lo obtiene o lo entiende a tiempo, o cambiá ese paso.
 
 Después compará esa propuesta con el mejor ajuste pequeño viable y con seguir igual. Usá los mismos criterios para las tres opciones. Considerá beneficio para el destinatario, costo de cambiar y algo valioso que podría perderse. El esfuerzo ya invertido por sí solo carece de peso. El costo futuro de migrar sí cuenta.
 
