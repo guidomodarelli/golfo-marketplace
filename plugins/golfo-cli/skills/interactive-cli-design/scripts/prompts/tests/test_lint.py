@@ -38,6 +38,14 @@ CASES = {
         ("a.mjs", "await session.select({ message: '¿Dónde?', choices });", "await session.select({ message: '¿Dónde?', choices, flag: '--environment' });"),
         ("a.py", "name = input('¿Nombre? ')", "session.text('¿Nombre?', flag='--name')\nsession.select('¿Dónde?', choices, None, None, '--environment')")],
 }
+# Su primer interruptor viene activo: la ayuda y el armador lo nombran con el flag que lo apaga.
+NEGATED_CLI = '''
+import sys
+sys.path.insert(0, {package!r})
+from cli_prompts import define_cli, run_cli, toggle
+run_cli(define_cli(name="compilar", version="1.0.0", description="Compila.", params={{"cache": toggle(default=True, description="Usa la caché")}}),
+        lambda context: None)
+'''
 FAULTY_CLI = '''
 import json, sys
 flags = [{"flag": "--environment", "type": "choice", "required": True, "values": [{"value": "staging"}]}, {"flag": "--yes", "type": "toggle"}]
@@ -81,6 +89,20 @@ class LintTest(unittest.TestCase):
         source = "const quote = /[`'\"/]/g;\nconst text = `a ${list.map(item => `{${item}}`).join('')}\n`;\n/* console.log('✓')\n */\nconsole.log('✓ listo');"
         self.assertEqual(self.lint("a.mjs", source), [("LINT003", 6)])
 
+    def test_braces_inside_an_interpolation_do_not_hide_the_rest_of_the_file(self):
+        for inner in ("foo('{')", "foo(\"}\")", "/* { */ foo", "foo(/[{]/)", "{ a: { b: 1 } }.a", "foo(`${bar('{')}`)"):
+            with self.subTest(inner=inner):
+                self.assertEqual(self.lint("a.mjs", "const x = `${" + inner + "}`;\nconsole.log('✓ listo');"), [("LINT003", 2)])
+
+    def test_a_deletion_can_be_the_first_token(self):
+        for call in ("unlink(target);", "rmSync(target);"):
+            self.assertEqual(self.lint("a.mjs", call + "\nimport 'commander';\nprogram.option('--path <p>', 'ruta');"), [("LINT005", 1)])
+
+    def test_set_defaults_adds_attributes_that_are_not_flags(self):
+        source = "p.add_argument('--tag')\np.set_defaults(func=run)\nargs = p.parse_args()\nargs.func(args.tag)"
+        self.assertEqual(self.lint("a.py", source), [])
+        self.assertEqual(self.lint("a.py", source.replace("args.func(", "args.otra(")), [("LINT001", 4)])
+
     def test_relates_files_and_reports_what_it_cannot_read(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -113,6 +135,14 @@ class ContractTest(unittest.TestCase):
                 self.assertEqual(status, 0, error or report["findings"])
                 self.assertEqual([row["row"] for row in report["review"] if row["status"] == "passed"], ["R1", "R3", "R6", "R10"])
                 self.assertTrue({"CLI009", "CLI063", "CLI064", "CLI065", "CLI066", "CLI067"} <= set(report["passed"]))
+
+    def test_a_toggle_on_by_default_is_shown_with_the_flag_that_turns_it_off(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "compilar.py"
+            path.write_text(NEGATED_CLI.format(package=str(PROMPTS / "python")), encoding="utf-8")
+            status, report, error = self.audit(sys.executable, path)
+            self.assertEqual(status, 0, error or report["findings"])
+            self.assertTrue({"CLI057", "CLI063", "CLI064", "CLI065", "CLI066"} <= set(report["passed"]))
 
     def test_a_cli_that_ignores_its_schema_fails_each_case(self):
         with tempfile.TemporaryDirectory() as directory:
