@@ -114,6 +114,19 @@ class ParserTest(unittest.TestCase):
                 parser.parse_args(arguments)
             self.assertEqual(caught.exception.details["retry_command"], expected)
 
+    def test_the_retry_command_keeps_the_subcommand_after_global_options(self):
+        parser = AgentArgumentParser(prog="tool")
+        parser.add_argument("--region", choices=["us", "eu"])
+        parser.add_argument("--profile")
+        parser.add_argument("--verbose", action="store_true")
+        parser.add_argument("--range", nargs=2)
+        parser.add_subparsers(dest="command").add_parser("deploy").add_argument("--token", required=True)
+        for given, shown in ((["--region", "us"], "--region us"), (["--verbose"], "--verbose"), (["--range", "1", "2"], "--range <valor> <valor>"),
+                             (["--profile", "deploy"], "--profile <valor>"), (["--region=eu"], "--region eu")):
+            with self.subTest(given=given), self.assertRaises(ParserExit) as caught:
+                parser.parse_args([*given, "deploy"])
+            self.assertEqual(caught.exception.details["retry_command"], f"tool {shown} deploy --token <token>")
+
     def test_an_error_does_not_reach_the_next_action(self):
         first = CommandResult()
         first.error = {"code": "expired", "message": "Venció."}

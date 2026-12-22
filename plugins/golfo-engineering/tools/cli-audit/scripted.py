@@ -124,7 +124,9 @@ class ScriptedUse:
         found = [self.error_shape(path, [self.unknown_flag], ())]
         required = [flag["flag"] for flag in self.flags_named(path, flags)]
         if required:
-            found.append(self.error_shape(path, [], required))
+            missing = self.error_shape(path, [], required)
+            # Si el otro error tampoco es JSON, CLI009 ya lo dice.
+            found.append(missing or found[0] and ("CLI120", False, "--json sin los obligatorios", "no es JSON"))
         return [result for result in found if result]
 
     def error_shape(self, path, arguments, required):
@@ -133,7 +135,7 @@ class ScriptedUse:
         try:
             document = json.loads(output)
         except json.JSONDecodeError:
-            return None  # CLI009 ya lo dice
+            return None
         error = document.get("error") if isinstance(document, dict) else None
         if not isinstance(error, dict):
             return "CLI120", False, "--json con un error", "error"
