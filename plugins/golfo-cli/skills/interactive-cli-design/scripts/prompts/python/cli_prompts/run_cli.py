@@ -13,7 +13,7 @@ from .definition_help import cli_help, progress_report, usage_report
 from .interactive_help import can_open_help, open_help
 from .parameter_prompts import ask_parameter
 from .prompts import PromptSession, PromptUnavailableError, show_help
-from .safe_message import unexpected_message
+from .safe_message import sensitive_values, unexpected_message
 from .terminal_controls import EquivalentCommand
 from .terminal_env import is_agent_session
 from .terminal_ui import Notice, Stack, TerminalUI, Text, prompt_ui
@@ -160,8 +160,7 @@ def run_cli(definition, run, *, prepare=None, argv=None, session=None):
             if prepare:
                 prepare(prompt_session)
             values, shown, asked = _resolve_values(prompt_session, scope, parsed)
-            secrets += [values[item.key] for item in scope.params
-                        if (item.kind == "secret" or item.sensitive) and isinstance(values.get(item.key), str)]
+            secrets += sensitive_values(scope.params, values)
             result = run(SimpleNamespace(session=prompt_session, values=values, command=command, progress=progress)) or {}
     except SystemExit:
         # La sesión ya restauró la terminal y avisó: falta el documento.

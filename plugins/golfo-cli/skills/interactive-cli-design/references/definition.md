@@ -162,7 +162,7 @@ Es lo que lee `cli-audit --all`. `describeCli` y `describe_cli` lo generan compl
 | `required` | Tiene que figurar en el error de faltantes |
 | `when` | Flag del que depende y sus valores. No exige ni prueba un flag condicional |
 | `open` | Acepta un valor fuera de `values`, así que no prueba uno inválido |
-| `positional` | Se puede pasar sin nombre. Queda fuera de los faltantes y de los inválidos |
+| `positional` | Se puede pasar sin nombre. En `flag` va el que muestra la ayuda (`file` en `argparse`). Queda fuera de los faltantes y de los inválidos |
 | `default` | Con un valor, no cuenta como faltante. En un `toggle` con `true`, la ayuda muestra `--no-x` |
 
 Para quien lee el documento sirven además `short`, `argument`, `description`, `conflicts`, `secret`, `confirms`, `effects`, `exit_codes` y `error_codes`.

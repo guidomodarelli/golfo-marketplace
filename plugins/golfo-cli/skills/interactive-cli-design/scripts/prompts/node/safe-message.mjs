@@ -15,6 +15,18 @@ const CREDENTIALS = [
 ];
 
 /**
+ * Cada valor de los parámetros secretos o `sensitive`, también los de una lista, que en un error aparecen sueltos.
+ *
+ * @param {{ key: string, kind: string, sensitive?: boolean }[]} params
+ * @param {Record<string, unknown>} values
+ * @returns {string[]}
+ */
+export function sensitiveValues(params, values) {
+  return params.filter(item => item.kind === 'secret' || item.sensitive).flatMap(item => values[item.key])
+    .filter(value => typeof value === 'string' || typeof value === 'number').map(String);
+}
+
+/**
  * @param {unknown} error
  * @param {string[]} [secrets] Valores que nunca pueden aparecer, como el contenido de un `--token-file`.
  * @returns {string} Una línea con el tipo de error y su mensaje.
@@ -22,7 +34,8 @@ const CREDENTIALS = [
 export function unexpectedMessage(error, secrets = []) {
   const name = error instanceof Error ? error.name : 'Error';
   let detail = String(error instanceof Error ? error.message : error ?? '');
-  for (const secret of secrets) if (secret.length >= MINIMUM_SECRET_LENGTH) detail = detail.replaceAll(secret, HIDDEN);
+  // Del más largo al más corto: tapar primero «clave» dejaría a la vista el final de «clave-2».
+  for (const secret of [...secrets].sort((first, second) => second.length - first.length)) if (secret.length >= MINIMUM_SECRET_LENGTH) detail = detail.replaceAll(secret, HIDDEN);
   detail = detail.trim().split(/\r?\n/, 1)[0];
   for (const [pattern, replacement] of CREDENTIALS) detail = detail.replace(pattern, replacement);
   const characters = Array.from(detail);

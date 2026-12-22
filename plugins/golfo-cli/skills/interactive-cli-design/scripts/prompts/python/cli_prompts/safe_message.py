@@ -15,11 +15,22 @@ CREDENTIALS = (
 )
 
 
+def sensitive_values(params, values):
+    """Cada valor de los parámetros secretos o `sensitive`, también los de una lista, que en un error aparecen sueltos."""
+    found = []
+    for item in params:
+        if item.kind == "secret" or item.sensitive:
+            value = values.get(item.key)
+            found.extend(value if isinstance(value, (list, tuple)) else [value])
+    return [str(value) for value in found if isinstance(value, (str, int, float)) and not isinstance(value, bool)]
+
+
 def unexpected_message(error, secrets=()):
     """Una línea con el tipo de error y su mensaje. `secrets` son valores que nunca pueden aparecer, como el contenido de
     un `--token-file`."""
     detail = str(error)
-    for secret in secrets:
+    # Del más largo al más corto: tapar primero «clave» dejaría a la vista el final de «clave-2».
+    for secret in sorted(secrets, key=len, reverse=True):
         if len(secret) >= MINIMUM_SECRET_LENGTH:
             detail = detail.replace(secret, HIDDEN)
     detail = re.split(r"\r?\n", detail.strip(), maxsplit=1)[0]

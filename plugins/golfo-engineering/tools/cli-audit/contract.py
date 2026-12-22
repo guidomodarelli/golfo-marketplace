@@ -78,9 +78,14 @@ class Contract:
     # Cada caso devuelve una lista de (regla, pasó, paso, dato). Una lista vacía deja la regla sin evaluar.
     def help_names_flags(self, path, flags):
         status, output, _ = self.run(*path, "--help")
-        missing = [shown_flag(flag) for flag in flags if shown_flag(flag) not in output]
+        missing = [shown_flag(flag) for flag in flags if shown_flag(flag) not in output and not self.shows_positional_choices(flag, output)]
         return [("CLI010", status == 0, "ayuda", status), ("CLI057", not missing, "ayuda", ", ".join(missing) or None),
                 ("VIS001", "\x1b" not in output, "ayuda", None)]
+
+    @staticmethod
+    def shows_positional_choices(flag, output):
+        """`argparse` muestra un posicional con opciones como `{BR,AR}`, sin su nombre."""
+        return bool(flag.get("positional") and flag.get("values")) and "{" + ",".join(option["value"] for option in flag["values"]) + "}" in output
 
     def version(self):
         status, output, _ = self.run("--version")

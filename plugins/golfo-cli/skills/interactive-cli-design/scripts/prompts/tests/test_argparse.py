@@ -56,8 +56,8 @@ class SchemaTest(unittest.TestCase):
                              (("--city",), {}), (("--reason",), {}), (("--hidden",), {"help": argparse.SUPPRESS}), (("--json",), {"action": "store_true"}))
         document = argparse_schema(parser, version="1.0.0", required={"--site": True, "--reason": {"--site": "BR"}}, values={"--city": ["rio", "cba"]})
         flags = {flag["flag"]: flag for flag in document["flags"]}
-        self.assertEqual(list(flags), ["--file", "--site", "--zone", "--limit", "--force", "--city", "--reason"])
-        self.assertEqual(flags["--file"], {"flag": "--file", "type": "text", "description": "", "required": True, "positional": True})
+        self.assertEqual(list(flags), ["file", "--site", "--zone", "--limit", "--force", "--city", "--reason"])
+        self.assertEqual(flags["file"], {"flag": "file", "type": "text", "description": "", "required": True, "positional": True})
         self.assertEqual(flags["--site"], {"flag": "--site", "type": "choice", "short": "-s", "description": "país", "required": True,
                                            "values": [{"value": "BR"}, {"value": "AR"}]})
         self.assertEqual((flags["--zone"]["type"], flags["--force"]["type"], flags["--city"]["type"]), ("many", "toggle", "choice"))
@@ -134,12 +134,20 @@ class RunTest(unittest.TestCase):
         self.assertEqual((status, output), (2, ""))
         self.assertRegex(error, r"^usage: cupones [\s\S]*error: --site: «CL» no es válido\. Usá BR, AR\.\n$")
 
+    def test_the_auditor_finds_positionals_in_the_help(self):
+        positionals = ('parser.add_argument("file", help="archivo")\nparser.add_argument("zone", choices=["norte", "sur"])\n'
+                       'parser.add_argument("output", metavar="DESTINO", nargs="?")\n')
+        self.script.write_text(CLI.replace('parser.add_argument("--version"', positionals + 'parser.add_argument("--version"'), encoding="utf-8")
+        _, schema, _ = self.run_cli("--help", "--json")
+        self.assertEqual([flag["flag"] for flag in json.loads(schema)["flags"] if flag.get("positional")], ["file", "zone", "DESTINO"])
+        self.test_the_schema_drives_the_auditor()
+
     def test_the_schema_drives_the_auditor(self):
         result = subprocess.run([sys.executable, AUDIT, "--all", "--json", "--", sys.executable, self.script], env=self.environment, capture_output=True, encoding="utf-8", timeout=120)
         report = json.loads(result.stdout)
         # No pregunta lo que falta: es lo único que un CLI con argparse no trae resuelto.
         self.assertEqual({finding["rule"] for finding in report["findings"]} - {"CLI062"}, set(), report["findings"])
-        self.assertTrue({"CLI009", "CLI059", "CLI060", "CLI061", "CLI067", "CLI070"} <= set(report["passed"]))
+        self.assertTrue({"CLI009", "CLI057", "CLI059", "CLI060", "CLI061", "CLI067", "CLI070"} <= set(report["passed"]))
 
 
 if __name__ == "__main__":

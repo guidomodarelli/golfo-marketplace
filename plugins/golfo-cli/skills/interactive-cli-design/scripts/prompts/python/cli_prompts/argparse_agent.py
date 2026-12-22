@@ -169,8 +169,11 @@ def run_argparse(parser, run, *, argv=None, schema=None):
         raise
 
 
-def _long_name(action):
-    return next((option for option in action.option_strings if option.startswith("--")), None) or (action.option_strings or [f"--{action.dest}"])[0]
+def _shown_name(action):
+    """El nombre que muestra la ayuda: el flag largo o, en un posicional, el suyo sin guiones."""
+    if action.option_strings:
+        return next((option for option in action.option_strings if option.startswith("--")), action.option_strings[0])
+    return action.metavar if isinstance(action.metavar, str) else action.dest
 
 
 def _flag_type(action):
@@ -184,7 +187,7 @@ def _flag_type(action):
 
 
 def _describe_action(action, required, values, exclusive):
-    name = _long_name(action)
+    name = _shown_name(action)
     kind = _flag_type(action)
     result = {"flag": name, "type": kind}
     short = next((option for option in action.option_strings if re.fullmatch(r"-[A-Za-z]", option)), None)
@@ -205,7 +208,7 @@ def _describe_action(action, required, values, exclusive):
             result["type"] = "many" if isinstance(action, REPEATED_ACTIONS) or action.nargs in ("*", "+") else "choice"
     if action.default not in (None, argparse.SUPPRESS, [], ()):
         result["default"] = action.default if kind == "toggle" else ",".join(map(str, action.default)) if isinstance(action.default, (list, tuple)) else str(action.default)
-    others = [_long_name(other) for group in exclusive if action in group for other in group if other is not action]
+    others = [_shown_name(other) for group in exclusive if action in group for other in group if other is not action]
     if others:
         result["conflicts"] = others
     return result
@@ -214,7 +217,7 @@ def _describe_action(action, required, values, exclusive):
 def _describe_parser(parser, required, values):
     exclusive = [group._group_actions for group in parser._mutually_exclusive_groups]
     return [_describe_action(action, required, values, exclusive) for action in parser._actions
-            if action.help != argparse.SUPPRESS and not isinstance(action, argparse._SubParsersAction) and _long_name(action) not in BUILTIN_FLAGS]
+            if action.help != argparse.SUPPRESS and not isinstance(action, argparse._SubParsersAction) and _shown_name(action) not in BUILTIN_FLAGS]
 
 
 def argparse_schema(parser, *, version, name=None, required=None, values=None, errors=()):
@@ -229,7 +232,7 @@ def argparse_schema(parser, *, version, name=None, required=None, values=None, e
     commands = {} if subparsers is None else {id(child): (command, child) for command, child in reversed(list(subparsers.choices.items()))}
     help_by_command = {} if subparsers is None else {choice.dest: choice.help for choice in subparsers._choices_actions}
     visible = [(command, child) for command, child in reversed(list(commands.values())) if help_by_command.get(command) != argparse.SUPPRESS]
-    known = {_long_name(action) for current in [parser, *(child for _, child in visible)] for action in current._actions}
+    known = {_shown_name(action) for current in [parser, *(child for _, child in visible)] for action in current._actions}
     unknown = sorted({*required, *values} - known)
     if unknown:
         raise ValueError(f"argparse_schema: el parser no tiene {_joined(unknown)}")

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { unexpectedMessage } from '../node/safe-message.mjs';
+import { sensitiveValues, unexpectedMessage } from '../node/safe-message.mjs';
 
 const directory = fileURLToPath(new URL('..', import.meta.url));
 const programs = { node: ['node', 'node/example.mjs'], python: [process.env.PYTHON || 'python3', 'python/example.py'] };
@@ -157,4 +157,19 @@ test('el motivo de un fallo sin prever no lleva credenciales y es igual en los d
   const node = cases.map(([text]) => unexpectedMessage(new Error(text), ['mi-secreto', 'el']));
   assert.deepEqual(node, cases.map(([, expected]) => 'Falló sin un motivo previsto (Error' + (expected ? '): ' + expected : ').')));
   assert.deepEqual(JSON.parse(python.stdout).map(text => text.replace('(Exception', '(Error')), node);
+});
+
+test('un valor suelto de un parámetro sensible múltiple tampoco aparece, igual en los dos', () => {
+  const params = [{ key: 'headers', kind: 'many', sensitive: true }, { key: 'token', kind: 'secret' }, { key: 'pin', kind: 'number', sensitive: true },
+    { key: 'site', kind: 'choice' }, { key: 'force', kind: 'toggle', sensitive: true }, { key: 'absent', kind: 'text', sensitive: true }];
+  const values = { headers: ['private-value', 'private-value-2'], token: 'abcd-efgh', pin: 482913, site: 'Brasil', force: true };
+  const message = 'Brasil rechazó private-value-2, private-value, abcd-efgh y 482913 (true)';
+  const script = "import json, sys; sys.path.insert(0, 'python')\nfrom types import SimpleNamespace\nfrom cli_prompts.safe_message import sensitive_values, unexpected_message\n"
+    + "params, values, message = json.loads(sys.stdin.read())\n"
+    + "params = [SimpleNamespace(**{'sensitive': False, **item}) for item in params]\nprint(json.dumps(unexpected_message(Exception(message), sensitive_values(params, values))))";
+  const python = spawnSync(programs.python[0], ['-c', script], { cwd: directory, encoding: 'utf8', input: JSON.stringify([params, values, message]) });
+  assert.equal(python.status, 0, python.stderr);
+  const node = unexpectedMessage(new Error(message), sensitiveValues(params, values));
+  assert.equal(node, 'Falló sin un motivo previsto (Error): Brasil rechazó ••••••, ••••••, •••••• y •••••• (true)');
+  assert.equal(JSON.parse(python.stdout).replace('(Exception', '(Error'), node);
 });
