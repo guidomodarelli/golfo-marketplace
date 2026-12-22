@@ -20,6 +20,7 @@ from menus import MenuAudit, inspect_recent, inspect_short
 from appearance import inspect_appearance
 from outcome import inspect_cancel, inspect_empty, inspect_equivalent
 from pty_harness import KEYS, PTY_UNAVAILABLE_REASON, PtyProcess, ScreenEmulator, strip_ansi
+from remote import inspect_remote
 from search import inspect_search
 from session import SessionAudit, inspect_hangup, inspect_restored
 from rules import BEGIN, BOX, HEADER_CONTROLS, RULES, Report, checklist, custom_keys, focused, launcher, machine, plain, preserved_marks, terminal, toggled
@@ -27,8 +28,8 @@ from rules import BEGIN, BOX, HEADER_CONTROLS, RULES, Report, checklist, custom_
 MENU_PROFILES = ("answer", "back", "search-all", "multiselect", "detail", "loop", "numbered", "short", "recent")
 INTERACTIVE_PROFILES = ("checklist", "launcher", "prompt256", "no-color", "keys", "choices", "menu", "rating", "builder", "cancel", "equivalent", "session", *CONTROL_PROFILES, *MENU_PROFILES)
 # Confirman una respuesta: solo con --answer, sobre datos de prueba.
-ANSWERING_PROFILES = ("answer", "loop", "recent", "equivalent")
-PLAIN_PROFILES = ("pipe", "json", "ci", "dumb", "agent", "table", "empty", "appearance")
+ANSWERING_PROFILES = ("answer", "loop", "recent", "equivalent", "remote")
+PLAIN_PROFILES = ("pipe", "json", "ci", "dumb", "agent", "table", "empty", "appearance", "remote")
 INTERACTIVE_COLUMNS = 100
 PLAIN_COLUMNS = 80
 PROFILES = (*INTERACTIVE_PROFILES, *PLAIN_PROFILES)
@@ -320,6 +321,9 @@ def execute(report, options):
     if options.profile == "empty":
         inspect_empty(report, options, env)
         return
+    if options.profile == "remote":
+        inspect_remote(report, options, agent_free(env))
+        return
     if options.profile == "appearance":
         if PTY_UNAVAILABLE_REASON:
             raise ValueError(PTY_UNAVAILABLE_REASON)
@@ -396,6 +400,8 @@ def main():
     parser.add_argument("--tinted", metavar="OPCIÓN", help="opción cuyo color es parte del dato (choices, menu)")
     parser.add_argument("--back-to", metavar="PREGUNTA", help="paso al que vuelve Ctrl+A, si no es el último --step (back)")
     parser.add_argument("--answer", action="store_true", help="confirmar con Enter. Solo con datos de prueba: el CLI puede actuar")
+    parser.add_argument("--server-env", metavar="VARIABLE", help="variable de donde el CLI lee la dirección de su API (remote)")
+    parser.add_argument("--secret-env", metavar="VARIABLE", help="variable de donde lee su secreto: recibe uno de prueba (remote)")
     parser.add_argument("--step", nargs=2, action="append", default=[], metavar=("PREGUNTA", "TECLA"))
     parser.add_argument("--columns", type=int, help="ancho (100; 80 en salida plana)")
     parser.add_argument("--rows", type=int, default=40)
@@ -423,7 +429,7 @@ def main():
         if options.profile not in ("choices", "menu") or not re.fullmatch(r"#[0-9a-fA-F]{6}", options.accent):
             parser.error("--accent requiere choices o menu y un valor #RRGGBB")
         options.accent = tuple(bytes.fromhex(options.accent[1:]))
-    if options.capture and options.profile in (*CONTROL_PROFILES, *MENU_PROFILES, "prompt256", "builder", "cancel", "equivalent", "empty", "session", "appearance"):
+    if options.capture and options.profile in (*CONTROL_PROFILES, *MENU_PROFILES, "prompt256", "builder", "cancel", "equivalent", "empty", "session", "appearance", "remote"):
         parser.error(f"{options.profile} requiere una terminal real")
     if options.profile == "placeholder" and not options.hint:
         parser.error("placeholder requiere --hint")
@@ -434,7 +440,10 @@ def main():
     if options.query and not options.query.isprintable():
         parser.error("--query lleva solo texto, sin teclas")
     if options.profile in ANSWERING_PROFILES and not options.answer:
-        parser.error(f"{options.profile} manda Enter y el CLI puede actuar. Corrélo sobre datos de prueba y sumá --answer")
+        action = "ejecuta la acción" if options.profile == "remote" else "manda Enter y el CLI puede actuar"
+        parser.error(f"{options.profile} {action}. Corrélo sobre datos de prueba y sumá --answer")
+    if options.profile == "remote" and not options.server_env:
+        parser.error("remote requiere --server-env con la variable que lleva la dirección de la API")
     if options.profile == "back" and not options.step:
         parser.error("back necesita al menos un --step: vuelve de --at a la pregunta anterior")
     if options.back_to and options.back_to not in [question for question, _ in options.step]:

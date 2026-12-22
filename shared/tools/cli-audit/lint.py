@@ -16,6 +16,9 @@ RULES = {
     "LINT004": ("El máximo de intentos está escrito a mano en el mensaje", "Mostrá la misma constante que limita el reintento. Con defineCli, waitNote."),
     "LINT005": ("Borra datos y no ofrece confirmar ni ensayar", "Agregá --dry-run y un flag que confirme, como --yes o --force."),
     "LINT006": ("Una pregunta no nombra su flag", "Pasá el flag equivalente para que la corrida se pueda repetir sin terminal."),
+    "LINT008": ("Un pedido de red no tiene límite de tiempo", "Pasá timeout en Python o signal: AbortSignal.timeout(ms) en Node."),
+    "LINT009": ("Lee mal lo que admite la terminal", "FORCE_COLOR=0 y CI=false significan que no: compará el valor y no solo si la variable existe."),
+    "LINT010": ("Lee el teclado fuera de la sesión", "Usá la sesión del kit para todas las preguntas. Dos lectores se quitan las teclas."),
     "LINT007": ("Un atajo usa una tecla que ya significa otra cosa", "Elegí otra letra: la terminal o el campo de texto ya usan esa combinación."),
 }
 CONTROL_KEYS = {key.lower(): reason for group in json.loads((Path(__file__).resolve().parents[1] / "terminal-ui" / "control-keys.json")
@@ -35,6 +38,10 @@ PROMPTS = {"select", "multiselect", "text", "secret", "confirm", "time", "typedC
 SESSIONS = {"session", "prompts", "prompt"}
 RAW_PROMPTS = {"input", "getpass", "getpass.getpass", "rl.question", "readline.question"}
 # `mkdtemp`, `tmpDir` y `temporary`, pero no «attempt», «template», «temperature» ni «tempo».
+CAPABILITY_VARIABLES = {"CI", "FORCE_COLOR"}
+PYTHON_REQUESTS = {"requests.get", "requests.post", "requests.put", "requests.patch", "requests.delete", "requests.head", "requests.request",
+                   "urllib.request.urlopen", "request.urlopen", "urlopen"}
+KIT_SESSIONS = {"PromptSession", "createPromptSession", "promptUI", "prompt_ui", "run_cli", "runCli"}
 TEMPORARY = re.compile(r"(?<!at)te?mp(?![lte]|o(?!r))|scratch", re.IGNORECASE)
 ENTRY_POINT = "main"
 COLLECTION_MEMBERS = {"map", "filter", "length", "forEach", "find", "some", "every", "includes", "join", "push", "slice", "reduce", "entries", "keys",
@@ -58,6 +65,7 @@ class Facts:
         self.mentions = {}  # clave normalizada → veces que aparece
         self.deletions = []
         self.raw_prompts = []
+        self.has_session = False
         self.passes_all = False
         self.findings = []
         self.exceptions = {}
@@ -83,6 +91,11 @@ class Facts:
         name = f"ctrl+{chr(ord(key) + CONTROL_OFFSET).lower()}" if len(key) == 1 and ord(key) < 0x20 else key.lower()
         if name in CONTROL_KEYS:
             self.add("LINT007", line, f"{name}: {CONTROL_KEYS[name]}")
+
+    def finish(self):
+        if self.has_session:
+            for line, name in self.raw_prompts:
+                self.add("LINT010", line, name)
 
     def comment(self, text, line):
         match = EXCEPTION.search(text)
@@ -159,6 +172,26 @@ class PythonReader(ast.NodeVisitor):
 
     def visit_Name(self, node):
         self.facts.mention(node.id)
+        self.facts.has_session = self.facts.has_session or node.id in KIT_SESSIONS
+
+    def presence(self, test):
+        """`if os.environ.get("CI")` o `"CI" in os.environ`, sin mirar el valor."""
+        for node in test.values if isinstance(test, ast.BoolOp) else [test.operand] if isinstance(test, ast.UnaryOp) else [test]:
+            name = ""
+            if isinstance(node, ast.Call) and dotted(node.func) in ("os.environ.get", "os.getenv", "environ.get", "getenv") and node.args:
+                name = text_of(node.args[0])
+            elif isinstance(node, ast.Subscript) and dotted(node.value) in ("os.environ", "environ"):
+                name = text_of(node.slice)
+            elif isinstance(node, ast.Compare) and isinstance(node.ops[0], (ast.In, ast.NotIn)) and dotted(node.comparators[0]) in ("os.environ", "environ"):
+                name = text_of(node.left)
+            if name in CAPABILITY_VARIABLES:
+                self.facts.add("LINT009", node.lineno, name)
+
+    def visit_If(self, node):
+        self.presence(node.test)
+        self.generic_visit(node)
+
+    visit_IfExp = visit_While = visit_If
 
     def visit_Attribute(self, node):
         self.facts.mention(node.attr)
@@ -208,6 +241,11 @@ class PythonReader(ast.NodeVisitor):
             # `flag` también es posicional: quinto en select, tercero o quinto en el resto.
             if not any(re.match(r"--[a-z]", text_of(argument)) for argument in node.args) and None not in keywords:
                 facts.add("LINT006", node.lineno, name)
+        if name == "bool" and node.args:
+            self.presence(node.args[0])
+        # En urlopen, timeout también es el tercer argumento.
+        if name in PYTHON_REQUESTS and "timeout" not in keywords and None not in keywords and not (last == "urlopen" and len(node.args) > 2):
+            facts.add("LINT008", node.lineno, name)
         if name in RAW_PROMPTS:
             facts.raw_prompts.append((node.lineno, name))
         if name == "values.get" and self.values and node.args and isinstance(node.args[0], ast.Constant):
@@ -361,6 +399,10 @@ def javascript_keys(tokens, index):
 def read_javascript(facts, source):
     tokens = tokenize(source, facts)
     names = {token.value for token in tokens if token.kind == "name"}
+    facts.has_session = bool(names & KIT_SESSIONS)
+    # Importado, recibido o definido en el archivo: puede traer su propio límite.
+    declares_fetch = any(token.value == "fetch" and not is_sign(tokens, index - 1, ".")
+                         and (not is_sign(tokens, index + 1, "(") or index and tokens[index - 1].value == "function") for index, token in enumerate(tokens))
     has_values = bool(names & {"defineCli", "parseArgs"})
     depth = 0
     statement, outer, start_of_statement, is_entry = "", "", 0, False
@@ -389,6 +431,8 @@ def read_javascript(facts, source):
         while start >= 2 and tokens[start - 1].value in (".", "?.") and tokens[start - 2].kind == "name":
             start -= 2
             chain = tokens[start].value + "." + chain
+        if token.value in CAPABILITY_VARIABLES and chain == f"process.env.{token.value}" and is_presence(tokens, start, index):
+            facts.add("LINT009", token.line, token.value)
         if token.value in ("params", "options") and is_sign(tokens, index + 1, ":") and is_sign(tokens, index + 2, "{") and has_values:
             if token.value == "params" or "parseArgs" in names:
                 for key, value in object_entries(tokens, index + 2):
@@ -404,6 +448,8 @@ def read_javascript(facts, source):
             facts.add("LINT002", token.line, chain)
         if chain in ("console.log", "console.info", "process.stdout.write") and STATUS.match(first_text):
             facts.add("LINT003", token.line, chain)
+        if chain in ("fetch", "globalThis.fetch") and not declares_fetch and not has_limit(arguments):
+            facts.add("LINT008", token.line, chain)
         if token.value in ("rm", "rmSync", "rmdirSync", "unlink", "unlinkSync", "rmdir") and (previous is None or previous.value not in ("function", "async")):
             if not any(TEMPORARY.search(argument.value) for argument in arguments):
                 facts.deletions.append((token.line, chain))
@@ -418,6 +464,27 @@ def read_javascript(facts, source):
             facts.raw_prompts.append((token.line, chain))
     if "commander" in {token.value for token in tokens if token.kind == "text"}:
         facts.passes_all = True  # commander entrega las opciones con nombres que elige cada acción
+
+
+def is_presence(tokens, start, end):
+    """`Boolean(process.env.CI)`, `!process.env.CI` o `if (process.env.CI)`: la variable sola, sin comparar su valor."""
+    before, after = start - 1, end + 1
+    if is_sign(tokens, before, "!"):
+        return True
+    return is_sign(tokens, before, "(") and is_sign(tokens, after, ")") and before > 0 and tokens[before - 1].value in ("if", "Boolean")
+
+
+def has_limit(arguments):
+    """Un `signal`, o unas opciones armadas en otro lado que no se pueden leer acá."""
+    if any(argument.value in ("signal", "...") for argument in arguments):
+        return True
+    depth = 0
+    for index, argument in enumerate(arguments):
+        if argument.kind == "sign":
+            depth += (argument.value in PAIRS) - (argument.value in PAIRS.values())
+            if argument.value == "," and depth == 0:
+                return index + 1 < len(arguments) and arguments[index + 1].kind == "name"
+    return False
 
 
 def read_values(facts, tokens, index):
@@ -459,7 +526,7 @@ def relate(all_facts):
                     facts.add("LINT005", line, name)
     else:
         for facts in all_facts:
-            for line, name in facts.raw_prompts:
+            for line, name in () if facts.has_session else facts.raw_prompts:
                 facts.add("LINT006", line, name)
 
 
@@ -489,6 +556,7 @@ def lint(paths):
             (read_python if path.suffix == ".py" else read_javascript)(facts, source)
         except (SyntaxError, UnicodeDecodeError) as error:
             raise ValueError(f"no pude leer {path}: {error}") from error
+        facts.finish()
         all_facts.append(facts)
     relate(all_facts)
     findings = [finding for facts in all_facts for finding in facts.findings if finding.line not in facts.exceptions.get(finding.rule, ())]

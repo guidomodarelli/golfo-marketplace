@@ -165,6 +165,16 @@ python3 tools/cli-audit/audit.py --json --profile session --query sta --at '¿A 
 python3 tools/cli-audit/audit.py --json --profile appearance -- mi-cli --list
 ```
 
+## Un CLI que llama a una API
+
+`remote` levanta un servidor en 127.0.0.1 y corre la acción tres veces: con `--dry-run`, con un 400 y con un 500 en cada escritura. Comprueba que el ensayo no escriba (`CLI141`), que no repita una escritura a ciegas (`CLI138`), que la falla no se dé por buena (`CLI139`) y que el secreto no aparezca en la salida ni en una dirección (`CLI133`).
+
+```bash
+python3 tools/cli-audit/audit.py --json --profile remote --answer --server-env MI_API --secret-env MI_TOKEN -- mi-cli --name prueba --yes
+```
+
+El CLI tiene que leer la dirección de su API de `--server-env`. Comprobalo antes: uno que la ignore llama a la API real. Por eso exige `--answer`. `--secret-env` recibe un secreto al azar, así que no uses uno verdadero. Pasá en la orden los flags que evitan las preguntas.
+
 ## Cómo termina una corrida
 
 | Perfil | Qué hace | Reglas |

@@ -16,6 +16,20 @@ from pty_harness import PTY_UNAVAILABLE_REASON
 
 # Regla → (Node, Python) que la incumplen y su versión corregida.
 CASES = {
+    "LINT008": [
+        ("a.py", "requests.post(address, json=data)", "requests.post(address, json=data, timeout=10)\nrequests.get(address, **options)"),
+        ("a.py", "urllib.request.urlopen(request)", "urllib.request.urlopen(request, None, 5)"),
+        ("a.mjs", "await fetch(address, { method: 'POST' });", "await fetch(address, { signal: AbortSignal.timeout(5000) });\nawait fetch(address, options);\nawait client.fetch(address);"),
+        ("a.mjs", "await fetch(address);", "import { fetch } from './client.mjs';\nawait fetch(address);")],
+    "LINT009": [
+        ("a.py", "if os.environ.get('CI'):\n    pass", "if os.environ.get('CI', '').lower() in ('1', 'true'):\n    pass\nif os.environ.get('NO_COLOR'):\n    pass"),
+        ("a.py", "is_color = bool(os.getenv('FORCE_COLOR'))", "is_color = os.getenv('FORCE_COLOR') not in (None, '', '0')"),
+        ("a.py", "plain = 1 if 'CI' in os.environ else 0", "plain = 1 if 'NO_COLOR' in os.environ else 0"),
+        ("a.mjs", "const isColor = Boolean(process.env.FORCE_COLOR);", "const isColor = isEnabled(process.env.FORCE_COLOR);"),
+        ("a.mjs", "if (!process.env.CI) start();", "if (process.env.CI !== 'true') start();")],
+    "LINT010": [
+        ("a.py", "session = PromptSession()\nname = input('Nombre: ')", "session = PromptSession()\nname = session.text('Nombre', flag='--name')"),
+        ("a.mjs", "const session = createPromptSession();\nrl.question('Nombre: ', save);", "const session = createPromptSession();\nawait session.text({ message: 'Nombre', flag: '--name' });")],
     "LINT001": [
         ("a.mjs", "const cli = defineCli({ params: { tag: text({}), extra: text({}) } });\nrun(({ values }) => values.tag + values.otra);",
          "const cli = defineCli({ params: { tag: text({}), dryRun: toggle({}) } });\nrun(({ values: { tag, dryRun } }) => tag + dryRun + Object.values(tag));"),
@@ -138,7 +152,7 @@ class LintTest(unittest.TestCase):
         self.assertEqual(self.lint("a.py", source.replace("args.func(", "args.otra(")), [("LINT001", 4)])
 
     def test_http_query_params_are_not_flag_definitions(self):
-        http = "response = requests.get(url, params={'include_archived': 'false', 'page': 2})\nprint(response)"
+        http = "response = requests.get(url, params={'include_archived': 'false', 'page': 2}, timeout=5)\nprint(response)"
         self.assertEqual(self.lint("a.py", http), [])
         definition = "cli = build(params={'tag': text(), 'extra': text()})\nvalues = cli.parse()\nprint(values['tag'])"
         self.assertEqual(self.lint("a.py", definition), [("LINT001", 1)])
