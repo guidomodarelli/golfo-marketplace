@@ -112,7 +112,7 @@ class SearchAudit:
         if found.total < 2:
             return
         last, first = self.press("end"), self.press("home")
-        self.check("CLI091", last.typed == first.typed == found.typed and first.names == found.names
+        self.check("CLI091", last.is_at_end and last.typed == first.typed == found.typed and first.names == found.names
                    and first.focused and first.focused.name == found.names[0], "filtro")
 
     def focus(self):

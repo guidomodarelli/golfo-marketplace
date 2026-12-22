@@ -193,9 +193,10 @@ class MenuAudit:
         other = second.focused
         both = self.press("space")
         self.check("CLI082", both.marked_count == base + (0 if other and other.is_marked else 2), "otra marca")
+        self.press("home")  # si el foco ya está al final, Fin no prueba nada
         end, start = self.press("end"), self.press("home")
-        self.check("CLI091", end.marked_count == start.marked_count == both.marked_count and start.names == both.names or
-                   start.marked_count == both.marked_count == end.marked_count and bool(both.scrolls), "marcas")
+        keeps_marks = start.marked_count == both.marked_count == end.marked_count
+        self.check("CLI091", (end.is_at_end or not end.items) and keeps_marks and (start.names == both.names or bool(both.scrolls)), "marcas")
         if options.answer:
             marked_count = self.reach_minimum(both.marked_count)
             self.process.send("enter", pause=self.settle)
@@ -229,10 +230,12 @@ class MenuAudit:
     def check_values(self, order, count):
         lines = self.history()
         answered = has_answer(lines, self.options.at)
-        values = [value.strip() for value in answered[-1].rpartition("›")[2].split(",")] if answered else []
+        values = split_values(answered[-1].rpartition("›")[2], order) if answered else []
         positions = [next((index for index, name in enumerate(order) if value.casefold() == name.casefold()), None) for value in values]
         # El valor puede no parecerse a la etiqueta: ahí solo se controla cuántos hay.
         known = [position for position in positions if position is not None]
+        if len(values) > count and len(known) < len(values):
+            return  # un valor desconocido puede llevar comas: no se sabe cuántos hay
         self.check("CLI083", len(answered) == 1 and len(values) == count and known == sorted(known), "respuesta", actual=len(values))
 
     # ── Detalle, «agregar otro» y menú numerado ───────────────────────────────────────────────────────────────
@@ -260,8 +263,7 @@ class MenuAudit:
         self.check("CLI094", bool(rows) and titled, "agregar otro")
 
     def numbered(self):
-        lines = self.history()
-        rows = [match for line in lines if (match := NUMBERED.match(line))]
+        rows = numbered_options(self.history(), self.options.at)
         total = len(rows)
         self.check("CLI089", total and [int(row[1]) for row in rows] == list(range(1, total + 1)), "numeradas")
         if not total:
@@ -281,6 +283,35 @@ class MenuAudit:
             self.check("CLI089", label in written if default else NUMBER_RANGE.search(written), "Enter vacío")
 
 
+def split_values(summary, names):
+    """Separa por comas los valores de un resumen, sin cortar las etiquetas conocidas que llevan una."""
+    values, rest = [], summary.strip()
+    ordered = sorted(names, key=len, reverse=True)
+    while rest:
+        known = next((name for name in ordered if f"{rest},".casefold().startswith(f"{name},".casefold())), None)
+        value = rest[:len(known)] if known else rest.partition(",")[0]
+        values.append(value.strip())
+        rest = rest[len(value):].removeprefix(",").strip()
+    return values
+
+
+def numbered_options(lines, question):
+    """Las opciones de la última pregunta: en el historial pueden seguir las de otro menú."""
+    asked = max((row for row, line in enumerate(lines) if question in line and not NUMBERED.match(line)), default=0)
+    after = [match for line in lines[asked:] if (match := NUMBERED.match(line))]
+    if after:
+        return after
+    # Hay menús que preguntan debajo de las opciones: son las que siguen al último texto anterior.
+    before = []
+    for line in reversed(lines[:asked]):
+        match = NUMBERED.match(line)
+        if match:
+            before.insert(0, match)
+        elif before and line.strip():
+            break
+    return before
+
+
 def inspect_short(report, open_question, options):
     """Con pocas filas la lista sigue siendo de flechas: no pasa a pedir un número."""
     for rows in SHORT_ROWS:
@@ -289,7 +320,7 @@ def inspect_short(report, open_question, options):
             return
         try:
             view = read_list(process, options.at)
-            numbered = any(NUMBERED.match(line) for line in view.lines)
+            numbered = any(NUMBERED.match(line) for line in view.lines[view.heading or 0:])
             has_legend = any(LEGEND.match(line) for line in view.lines)
             report.check("CLI090", bool(view.focused or view.navigation) and not numbered and not (rows == min(SHORT_ROWS) and has_legend), f"{rows} filas")
         finally:
