@@ -2,7 +2,6 @@
 
 Los que confirman una respuesta mandan Enter de verdad, así que solo lo hacen con `--answer`, pensado para datos de prueba."""
 import re
-import time
 
 from choices import ANSWERED
 from controls import is_muted
@@ -198,8 +197,20 @@ class MenuAudit:
         self.check("CLI091", end.marked_count == start.marked_count == both.marked_count and start.names == both.names or
                    start.marked_count == both.marked_count == end.marked_count and bool(both.scrolls), "marcas")
         if options.answer:
+            marked_count = self.reach_minimum(both.marked_count)
             self.process.send("enter", pause=self.settle)
-            self.check_values([target.name, other.name], [item.name for item in initial.items], base + 2)
+            self.check_values([item.name for item in initial.items], marked_count)
+
+    def reach_minimum(self, marked_count):
+        """Marca opciones libres, de arriba abajo, hasta llegar al mínimo. Devuelve cuántas quedaron."""
+        view = self.read()
+        for _ in range(view.total):
+            if marked_count >= self.options.minimum:
+                break
+            if view.focused and not view.focused.is_marked:
+                marked_count = self.press("space").marked_count
+            view = self.press("down")
+        return marked_count
 
     @staticmethod
     def is_marked(view, name):
@@ -215,7 +226,7 @@ class MenuAudit:
         self.write(self.options.query)
         self.press("ctrl_a")
 
-    def check_values(self, chosen, order, count):
+    def check_values(self, order, count):
         lines = self.history()
         answered = has_answer(lines, self.options.at)
         values = [value.strip() for value in answered[-1].rpartition("›")[2].split(",")] if answered else []
@@ -295,7 +306,11 @@ def inspect_recent(report, open_question, options, configuration, settle):
         process.send("down", pause=settle)
         chosen = read_list(process, options.at).focused
         process.send("enter", pause=settle)
-        time.sleep(settle)
+        # Cerrarlo antes de que termine le impediría guardar la respuesta.
+        process.wait(options.timeout)
+    except AssertionError:
+        report.check("CLI093", False, "primera corrida", actual="no terminó")
+        return
     finally:
         process.close()
     process = open_question()
