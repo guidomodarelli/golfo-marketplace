@@ -108,6 +108,9 @@ class ActionMenuTest(NavigationCase):
             self.assertNotIn("\x1b", process.raw)
 
 
+FRAME_START, FRAME_END = "\x1b[?2026h", "\x1b[?2026l"
+
+
 @unittest.skipIf(PTY_UNAVAILABLE_REASON, PTY_UNAVAILABLE_REASON or "")
 class ResponsiveTest(NavigationCase):
     SIZES = [(50, 200), (14, 40), (8, 30), (30, 54), (6, 20), (40, 100), (16, 120), (24, 33), (24, 80)]
@@ -118,7 +121,12 @@ class ResponsiveTest(NavigationCase):
         mark = len(process.raw)
         process.resize(rows=rows, columns=columns)
         time.sleep(SETTLE_SECONDS)
-        view = ScreenEmulator(rows, columns).feed(process.raw[mark:]).viewport()
+        # La animación escribe en cualquier momento: se descarta el cuadro que quedó cortado en cada punta.
+        raw = process.raw
+        if raw.rfind(FRAME_START, 0, mark) > raw.rfind(FRAME_END, 0, mark):
+            mark = raw.index(FRAME_END, mark - len(FRAME_END)) + len(FRAME_END)
+        end = raw.rfind(FRAME_START) if raw.rfind(FRAME_START) > raw.rfind(FRAME_END) else len(raw)
+        view = ScreenEmulator(rows, columns).feed(raw[mark:end]).viewport()
         return "\n".join(WORDMARK.sub("#", line).rstrip() for line in view.splitlines())
 
     def test_the_header_and_the_menu_follow_the_window(self):
