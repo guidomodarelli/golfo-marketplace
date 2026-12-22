@@ -3,18 +3,30 @@ import { promptUI } from './terminal-ui.mjs';
 import { controlSequence, describeKey } from './keys.mjs';
 export { pageSize } from './terminal-controls.mjs';
 
-/** Los dos comandos de la captura, en el orden en que se ofrecen. */
+/** Los dos comandos de la captura, en el orden en que se ofrecen. El ícono lo pone {@link navigationCommands}. */
 export const COMMANDS = Object.freeze({
-  back: { value: ':atras', label: 'Volver atrás', icon: '🔙' },
-  menu: { value: ':menu', label: 'Volver al menú principal', icon: '🏠' },
+  back: { value: ':atras', label: 'Volver atrás' },
+  menu: { value: ':menu', label: 'Volver al menú principal' },
 });
-export const DEFAULT_NAVIGATION_KEYS = Object.freeze({ back: 'ctrl+k', menu: 'ctrl+l' });
+/** Nerd Fonts (nf-fa-arrow_left y nf-fa-home) y su respaldo. Son roles fijos de la interfaz, no valores: sin emoji. */
+const NAVIGATION_ICONS = Object.freeze({ back: ['\uf060', '←'], menu: ['\uf015', '⌂'] });
+export const DEFAULT_NAVIGATION_KEYS = Object.freeze({ back: 'ctrl+a', menu: 'ctrl+s' });
+
+/**
+ * Las opciones de navegación, con el ícono de la fuente o, con `NERD_FONT=0`, el respaldo.
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {{ value: string, label: string, icon: string }[]}
+ */
+export function navigationCommands(env) {
+  const variant = env.NERD_FONT === '0' ? 1 : 0;
+  return Object.entries(COMMANDS).map(([name, command]) => ({ ...command, icon: NAVIGATION_ICONS[name][variant] }));
+}
 
 /**
  * Asocia cada tecla de navegación con su comando. Falla al abrir la sesión si una no se puede usar o ya tiene dueño.
  * @param {{ back?: string, menu?: string }} [keys] Lo que cambia el proyecto.
  * @param {{ keys: string[] }[]} [shortcuts] Atajos globales ya registrados.
- * @returns {Map<string, { value: string, label: string, icon: string, key: string }>} Por secuencia.
+ * @returns {Map<string, { value: string, label: string, key: string }>} Por secuencia.
  */
 export function navigationByKey(keys = {}, shortcuts = []) {
   const unknown = Object.keys(keys).find(name => !Object.hasOwn(COMMANDS, name));

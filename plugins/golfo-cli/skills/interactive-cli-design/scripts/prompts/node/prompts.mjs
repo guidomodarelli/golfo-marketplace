@@ -1,5 +1,5 @@
 import { createMouse, mouseAvailable, wheelKey } from './mouse.mjs';
-import { capture, COMMANDS, Navigate, navigationByKey, pageSize, panel } from './flow.mjs';
+import { capture, Navigate, navigationByKey, navigationCommands, pageSize, panel } from './flow.mjs';
 /**
  * Sesión de prompts para un CLI: confirm, select con filtro y ventana, multiselect con filtro y mínimo, opción
  * «✎ Otro…», input, secreto, confirmación escribiendo el nombre y menú numerado de respaldo.
@@ -279,7 +279,7 @@ export function createPromptSession({
   }
   const answeredLine = (message, answer) => renderLine(Answer(message, answer, painter));
   const available = () => Math.max(1, (output.rows || 24) - (surface?.rows ?? reservedRows) - 1);
-  const commands = Object.values(COMMANDS);
+  const commands = navigationCommands(env);
   const isCommand = value => state.navigable && commands.some(command => command.value === value);
   function navigationLegend() {
     if (!state.navigable) return null;

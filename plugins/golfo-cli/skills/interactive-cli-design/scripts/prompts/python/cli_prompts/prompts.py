@@ -24,7 +24,7 @@ from types import SimpleNamespace
 from typing import Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from .mouse import Mouse, mouse_available, wheel_key
-from .flow import COMMANDS, Navigate, capture, navigation_by_key, page_size, panel
+from .flow import Navigate, capture, navigation_by_key, navigation_commands, page_size, panel
 from .keyboard import Keyboard
 from .keys import Key, describe_key
 from .terminal_page import print_page
@@ -188,6 +188,7 @@ class PromptSession:
                         for item in self._header.shortcuts]
             shortcuts = [*controls, *shortcuts]
         self._navigation = navigation_by_key(navigation_keys, shortcuts)
+        self._commands = navigation_commands(environment)
         self.navigable = False
         self._nested = False
         self.history = None
@@ -518,7 +519,7 @@ class PromptSession:
         with self._lock:
             self._clear_pending_keys()
             self._active = prompt  # cualquier valor no nulo: las teclas van a la cola
-            commands = [command.value for command in COMMANDS] if self.navigable else []
+            commands = [command.value for command in self._commands] if self.navigable else []
             self._write(self._line(CommandPrompt(commands, prompt)))
         value = ""
         try:
@@ -734,7 +735,7 @@ class PromptSession:
         self._ensure_can_prompt(message, flag)
         self._validate_choices(message, choices)
         groups = option_groups(groups, len(choices))
-        listed = list(choices) + (COMMANDS if self.navigable else [])
+        listed = list(choices) + (self._commands if self.navigable else [])
         if not self._arrow_menu_fits(listed, False, message, other):
             while True:
                 value = self._plain_list(message, listed, default, other, multiple=False, minimum=0, groups=groups)
@@ -815,7 +816,7 @@ class PromptSession:
     def _arrow_menu_fits(self, choices, multiple: bool, message, other=None) -> bool:
         if self.mode != "rich":
             return False
-        navigation = COMMANDS if self.navigable and not multiple else []
+        navigation = self._commands if self.navigable and not multiple else []
         listed = list(choices)
         if other:
             listed.insert(len(listed) - len(navigation), self._other_choice())
@@ -844,7 +845,7 @@ class PromptSession:
         current = [choice.value for choice in choices if choice.value in default] if multiple else []
         titles = dict(groups)
         items = [{"label": label_of(choice), "group": titles.get(index), "description": choice.description,
-                  "before": int(self.navigable and choice == COMMANDS[0]),
+                  "before": int(self.navigable and choice == self._commands[0]),
                   "mark": (self.messages["current_mark"] if choice.value in current else "") if multiple
                   else self.messages["default_mark"] if choice.value == default else ""}
                  for index, choice in enumerate(listed)]
@@ -887,8 +888,8 @@ class PromptSession:
                    initial_text=None, initial_marks=(), groups=()):
         session = self
         other_choice = self._other_choice() if other else None
-        actions = [choice for choice in choices if choice not in COMMANDS] if self.navigable and not multiple else choices
-        navigation = COMMANDS if self.navigable and not multiple else []
+        actions = [choice for choice in choices if choice not in self._commands] if self.navigable and not multiple else choices
+        navigation = self._commands if self.navigable and not multiple else []
         listed = actions + ([other_choice] if other_choice else []) + navigation
         labels = list(map(self._labeler(listed), listed))
         messages = self.messages
@@ -1003,7 +1004,7 @@ class PromptSession:
                         self.detail = choice
                         self.offset = 0
                         return None
-                    return Outcome(choice.value, "" if transient or choice in COMMANDS else session._answered(message, labels[shown[self.cursor]]))
+                    return Outcome(choice.value, "" if transient or choice in session._commands else session._answered(message, labels[shown[self.cursor]]))
                 elif key.name in ("backspace", "escape", "clearLine") or key.text:
                     if not self.query:
                         self.before_search = self.cursor

@@ -420,11 +420,17 @@ finally:
 
     def test_a_single_choice_cannot_repeat_the_previous_answer(self):
         answered = "✓ ¿Qué sección? › 🎁 Cupones\n? ¿Qué hacés?\n"
-        back = "\n  🔙 Volver atrás"
+        back = "\n  \uf060  Volver atrás"
         for options, repeats in (("❯ 🎁 Cupones  altas" + back, True), ("❯ 🎁 Crear cupón" + back, False), ("❯ 🎁 Cupones\n  🧪 Pruebas", False)):
             found, passed = self.findings_of(answered + options)
             self.assertEqual(found, {"CLI068"} if repeats else set(), options)
             self.assertEqual("CLI068" in passed, not repeats)
+
+    def test_navigation_uses_a_font_icon_and_never_an_emoji(self):
+        for icon, valid in (("\uf060 ", True), ("← ", True), ("🔙", False), ("🔹", False)):
+            found, passed = self.findings_of(f"? ¿Qué hacés?\n❯ 🎁 Crear cupón\n  {icon} Volver atrás")
+            self.assertEqual(found, set() if valid else {"VIS040"}, icon)
+            self.assertIn("VIS024", passed)
 
     def test_announced_shortcuts_need_their_own_byte(self):
         for key, valid in (("Ctrl+T", True), ("Ctrl+C", True), ("Ctrl+H", False), ("⌃M", False), ("Ctrl+[", False)):

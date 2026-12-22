@@ -111,6 +111,7 @@ RULES = {
     "CLI068": ("La pregunta repite la respuesta anterior", "Si queda una sola opción y es la que ya se eligió, no preguntes: seguí directo con la acción."),
     "CLI069": ("Un atajo anunciado que la terminal no distingue", "Ctrl+M, Ctrl+J, Ctrl+I, Ctrl+H y Ctrl+[ llegan como Enter, Tab, Backspace o Esc. Elegí otra letra."),
     "VIS039": ("Títulos de grupo incorrectos", "Usá al menos dos grupos y seis opciones, cada título en la columna 0 sobre su primera opción y con un renglón en blanco antes, salvo el primero."),
+    "VIS040": ("La navegación no usa el ícono de la fuente", "En «Volver atrás» y «Volver al menú principal» usá nf-fa-arrow_left (U+F060) y nf-fa-home (U+F015), o ← y ⌂ con NERD_FONT=0. Sin emoji."),
     "CLI067": ("El esquema de la ayuda está incompleto", "Devolvé name, version y flags, cada uno con flag y type, en --help --json."),
 }
 
