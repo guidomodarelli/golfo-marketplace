@@ -24,8 +24,9 @@ const acceptedValues = (rule, input, domain) => {
 
 /** Valida la forma de la tabla y falla con el dato que hay que corregir. */
 export function validateTable(table, name) {
-  const inputs = Object.entries(table?.inputs ?? {});
-  if (inputs.length === 0) throw new Error(`${name}: falta "inputs" con los valores posibles de cada entrada`);
+  // `{}` es válido: una regla sin condiciones, lo más simple a lo que se puede llegar.
+  if (typeof table?.inputs !== 'object' || table.inputs === null) throw new Error(`${name}: falta "inputs" con los valores posibles de cada entrada`);
+  const inputs = Object.entries(table.inputs);
   if (!Array.isArray(table.rules) || table.rules.length === 0) throw new Error(`${name}: falta "rules" con al menos una regla`);
   for (const [input, values] of inputs) {
     if (!Array.isArray(values) || values.length === 0) throw new Error(`${name}: la entrada "${input}" necesita una lista de valores`);

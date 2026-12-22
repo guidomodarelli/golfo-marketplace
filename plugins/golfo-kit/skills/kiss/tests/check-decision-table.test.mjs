@@ -61,6 +61,12 @@ test('acepta una versión simplificada que decide lo mismo, aunque quite una ent
   assert.deepEqual(result.report.mergeable, []);
 });
 
+test('acepta quitar la última entrada cuando todo se decide igual', () => {
+  const alwaysZero = { inputs: { vip: [true, false] }, rules: [{ when: { vip: true }, then: '0%' }, { when: { vip: false }, then: '0%' }] };
+  assert.equal(run(alwaysZero, { inputs: {}, rules: [{ then: '0%' }] }).status, 0);
+  assert.deepEqual(ruleIds(run(alwaysZero, { inputs: {}, rules: [{ then: '5%' }] })), ['DT003']);
+});
+
 test('marca una versión simplificada que cambia una decisión', () => {
   const result = run(complete, { inputs, rules: [{ then: '0%' }] });
   assert.equal(result.status, 1);
@@ -72,6 +78,7 @@ test('sale con 2 y dice qué corregir cuando no puede comprobar', () => {
   const invalid = [
     [['{'], /no se pudo leer/],
     [[], /uso:/],
+    [[{ rules: [{ then: '0%' }] }], /falta "inputs"/],
     [[{ inputs, rules: [{ when: { cliente: 'viejo' }, then: '0%' }] }], /viejo/],
     [[complete, { inputs: { zona: ['norte'] }, rules: [{ then: '0%' }] }], /zona/],
   ];

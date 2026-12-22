@@ -53,7 +53,9 @@ function git(args, cwd) {
 export function compare({ base, paths, cwd }) {
   const root = git(['rev-parse', '--show-toplevel'], cwd).trim();
   const ancestor = git(['merge-base', base, 'HEAD'], cwd).trim();
-  const list = (args) => git([...args, '--', ...paths], cwd).split('\0').filter(Boolean);
+  // Sin rutas se revisa todo el repo, aunque se corra desde un subdirectorio: `ls-files` solo mira el actual.
+  const pathspecs = paths.length > 0 ? paths : [':/'];
+  const list = (args) => git([...args, '--', ...pathspecs], cwd).split('\0').filter(Boolean);
   // Sin detectar renombres, un archivo movido cuenta en los dos lados y se compensa.
   const tracked = list(['diff', '--name-only', '--no-relative', '--no-renames', '-z', ancestor]);
   const untracked = list(['ls-files', '--others', '--exclude-standard', '--full-name', '-z']);

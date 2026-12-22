@@ -71,6 +71,16 @@ test('un archivo movido no suma piezas y funciona desde un subdirectorio', (cont
   assert.deepEqual(report.after, report.before);
 });
 
+test('sin rutas cuenta los archivos nuevos de todo el repo desde un subdirectorio', (context) => {
+  const { write, run } = repository(context, { 'src/name.tsx': INLINE_NAME });
+  write('src/name.tsx', '<span />');
+  write('rename.tsx', RENAME_MODAL);
+  const { status, report } = run(['--base', 'base'], 'src');
+  assert.equal(status, 1);
+  assert.deepEqual(report.files, ['rename.tsx', 'src/name.tsx']);
+  assert.deepEqual(run(['--base', 'base', '.'], 'src').report.files, ['src/name.tsx']);
+});
+
 test('limita por ruta, ignora tests y lista lo que no revisa', (context) => {
   const { write, run } = repository(context, { 'src/name.tsx': INLINE_NAME });
   write('src/name.tsx', '<span />');

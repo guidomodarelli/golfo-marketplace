@@ -347,7 +347,8 @@ de `ui-simplification` (`scripts/interaction-recorder.js`) en un navegador real:
 rueda reales sobre páginas servidas con `page.route`, incluidas navegaciones completas. Usa
 `playwright-core` y su Chromium como las dos anteriores, y se omite o falla con las mismas reglas.
 Incluye la suite del contador de piezas de UI (`scripts/count-ui-pieces.mjs`) sobre repos git temporales,
-que no necesita navegador.
+que no necesita navegador, y la del componente para ordenar arrastrando (`assets/reorder.js`), que lo
+empaqueta con esbuild y arrastra en Chromium.
 `pnpm run test:vivid-emoji` corre con `node --test` la suite del catálogo y el verificador de emojis de
 `vivid-visual-output` (`scripts/emoji/`): banderas por nombre de país, emojis de entorno, el todo o nada
 por grupo, las reglas de ancho y los exit codes del CLI. Sin dependencias. También falla si
