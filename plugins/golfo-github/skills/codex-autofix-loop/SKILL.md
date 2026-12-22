@@ -3,7 +3,7 @@ name: codex-autofix-loop
 description: "Lanza y opera UN loop por PR que auto-fixea a la vez los comentarios de Codex (chatgpt-codex-connector[bot]) y Claude (claude[bot], workflow Claude Code Review): clone efímero → fix → push → closeout del hilo, o `@codex fix` (modos `codex`/`auto`, solo Codex), con un estado por PR, tope de rondas, timeout por revisor, guard de auto-cancelación y merge sin preguntar tras la review limpia de cada revisor y el gate de CI, también al terminar la última ronda. Si el PR ya tiene loop vivo, se suma a él. Lanzarlo solo (con `~/.work`, solo a pedido) apenas el agente abre un PR con `gh pr create`. Adapta la espera a cada agente (Monitor, watcher o una ronda por invocación). Para un solo comentario, `codex-comment-closeout`. Use when the user asks to start the Codex or Claude auto-fix loop for a PR, right after the agent opens a pull request (gh pr create) even if nobody asked, set up reviewer comment auto-fixing, mentions docs/codex-autofix-loop.md, processed-PR.json, or the codex-autofix workflow."
 license: MIT
 metadata:
-  version: "1.12.0"
+  version: "1.13.0"
   author: "Guido Modarelli"
   category: "code-review"
   tags: "code-review, codex, claude, pull-request, autofix, convergence"
@@ -452,6 +452,21 @@ No lo lances, y decí en una línea por qué, cuando:
      forma explícita (en el pedido que lanza o relanza el loop, o antes en la misma conversación;
      por ejemplo «fixeá los comentarios de Codex y mergeá el PR 12»); si no, `false`. Lanzar el
      loop o pedir que fixee no es pedir el merge.
+0-quinquies. Comprobá si las firmas van a trabar el merge, al lanzar y en cada relanzamiento:
+   `bash <skill-dir>/scripts/check-commit-signatures.sh --repo {{OWNER}}/{{REPO}} --pr {{PR}}`.
+   Sin este chequeo, un commit sin firmar en una rama base que exige firmas recién aparece cuando
+   GitHub rechaza el merge, con las reviews y la CI ya gastadas. Con cualquier resultado el loop
+   arranca igual, porque los hallazgos se pueden fixear mientras tanto:
+   - `OK …` (exit 0): seguí sin mencionarlo.
+   - `UNSIGNED <sha>:<motivo> …` (exit 1): avisá en el mensaje de lanzamiento, con una
+     PushNotification de una línea, qué commits traban el merge, y ofrecé re-firmarlos. Eso reescribe la rama
+     (`git rebase --force-rebase -S <merge-base>` y push con `--force-with-lease=<rama>:<head>`), así
+     que hacelo solo si el usuario lo autoriza, en un clone aparte y comprobando que el árbol del
+     head no cambió. Conviene resolverlo antes de la última ronda: los commits re-firmados tienen
+     otro sha y siguen las reglas de un head nuevo («Head avanzado sin review»).
+     Commiteá los fixes del loop con `git commit -S`, para no sumar más commits que traben el merge.
+   - `UNKNOWN <motivo>` (exit 3): decí en una línea que no se pudo comprobar y por qué; no lo
+     informes como que está todo firmado.
 1. Reemplazá los placeholders del prompt de `references/prompt-template.md` (`{{OWNER}}`, `{{REPO}}`,
    `{{PR}}`, `{{BRANCH}}`, `{{MERGE_FLAG}}`, `{{MERGE_ALLOWED}}` y los del conjunto de revisores) por
    los del PR objetivo.
