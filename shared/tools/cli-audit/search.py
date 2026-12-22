@@ -61,8 +61,8 @@ class SearchAudit:
         counted = []
         for letter in options.query:
             view = self.write(letter)
-            if view.position:
-                counted.append(view.position[1] == view.total)
+            if view.position or view.scrolls:
+                counted.append(view.counts_right)
         found = self.read()
         self.filtered_names = found.names
         if initial.position:
@@ -79,10 +79,15 @@ class SearchAudit:
         typed_row = found.typed == options.query.strip()
         self.check("VIS043", typed_row and self.is_accented(found) and not any(FILTER_LABEL.search(line) for line in found.lines[found.heading + 1:]), "escrito")
         restored = self.press("escape")
-        self.check("CLI031", (match or is_fuzzy) and restored.names == initial.names, "limpiar")
+        self.check("CLI031", (match or is_fuzzy or found.scrolls) and self.is_restored(restored), "limpiar")
         if not hides or not match:
             return None
         return self.write(options.query)
+
+    def is_restored(self, view):
+        """Están todas las opciones. La ventana puede ser otra, porque sigue al foco que dejó el filtro."""
+        initial = self.initial
+        return view.names == initial.names or bool(initial.scrolls and view.scrolls) and view.total == initial.total
 
     @staticmethod
     def is_accented(view):
@@ -99,7 +104,7 @@ class SearchAudit:
         if not judged and is_scattered(match.name, self.options.query.replace(" ", "")):
             judged = [match]
         if judged:
-            wrong = next((item for item in judged if sorted(normalized(found.highlighted(item))) != query), None)
+            wrong = next((item for item in judged if sorted(normalized(found.highlighted(item) or "")) != query), None)
             self.report.check("VIS042", wrong is None, "resaltado", row=wrong and wrong.row + 1)
 
     def navigates(self, found):
@@ -129,12 +134,14 @@ class SearchAudit:
         if not word:
             return
         variants = {word.upper(), normalized(word), unicodedata.normalize("NFC", word), unicodedata.normalize("NFD", word)}
-        missing = 0
+        missing, totals = 0, set()
         for variant in sorted(variants):
-            match = self.write(variant).find(self.options.match)
-            missing += not match or match.is_suggestion
+            view = self.write(variant)
+            match = view.find(self.options.match)
+            missing += match.is_suggestion if match else not view.scrolls  # puede haber quedado fuera de la ventana
+            totals.add(view.total)
             self.clear()
-        self.check("CLI079", not missing, "mayúsculas y acentos")
+        self.check("CLI079", not missing and len(totals) == 1, "mayúsculas y acentos")
 
     def hidden_text(self):
         leaked = False

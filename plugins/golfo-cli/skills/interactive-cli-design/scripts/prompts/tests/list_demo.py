@@ -6,10 +6,13 @@ import os
 from pathlib import Path
 import sys
 import termios
+import time
 import tty
 import unicodedata
 
 BROKEN = sys.argv[sys.argv.index("--roto") + 1] if "--roto" in sys.argv else ""
+MINIMUM = int(sys.argv[sys.argv.index("--minimo") + 1]) if "--minimo" in sys.argv else 2
+SAVE_SECONDS = 1 if "--lento" in sys.argv else 0
 KIND = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else "select"
 LABELS = {"select": ["Crear recurso", "Modificar recurso", "Dar acceso a México", "Quitar permiso", "Producción"],
           "multi": ["billing", "search", "geolocation", "mobile"], "uno": ["Única"], "recent": ["norte", "sur", "este"],
@@ -79,7 +82,7 @@ class List:
     def label(self, label, focused):
         matched = positions(label, self.query) if self.query else []
         color = RED if label == "Producción" and not (focused and BROKEN == "tinte") else ACCENT if focused else ""
-        mark = {"resaltado": "\x1b[33m"}.get(BROKEN, "\x1b[7m" if focused else "\x1b[4m")
+        mark = {"resaltado": "\x1b[33m", "subrayado": "\x1b[4m"}.get(BROKEN, "\x1b[7m" if focused else "\x1b[4m")
         return "".join(f"{color}{mark if index in (matched or []) else ''}{letter}{RESET}" for index, letter in enumerate(label))
 
     def draw(self):
@@ -87,7 +90,7 @@ class List:
         count = f" · {len(self.marks)} marcadas" if KIND == "multi" else ""
         typed = f" › {'' if BROKEN == 'escrito' else ACCENT}{self.query}{RESET}" if self.query else ""
         start, position = 0, ""
-        if KIND == "larga" and (len(shown) > WINDOW or BROKEN == "contador"):
+        if KIND == "larga" and not (BROKEN == "sin-contador" and self.query) and (len(shown) > WINDOW or BROKEN == "contador"):
             start = max(0, self.cursor - WINDOW + 1) if BROKEN == "ventana" else max(0, min(self.cursor - WINDOW // 2, len(shown) - WINDOW))
             position = f" · {self.cursor + 1}/{len(self.labels) if BROKEN == 'contador' else len(shown)} · PgUp/PgDn"
         rows = [f"? {QUESTION}{count}{typed}{position}"]
@@ -179,8 +182,8 @@ def ask():
             view.erase()
             return None
         if name == "enter" and view.shown():
-            if KIND == "multi" and len(view.marks) < 2 and BROKEN != "minimo":
-                view.error = "  Marcá al menos 2."
+            if KIND == "multi" and len(view.marks) < MINIMUM and BROKEN != "minimo":
+                view.error = f"  Marcá al menos {MINIMUM}."
             else:
                 chosen = [label for label in LABELS if label in view.marks] if KIND == "multi" else [view.shown()[view.cursor]]
                 if BROKEN == "elige-primera":
@@ -207,4 +210,5 @@ finally:
 if answer is None:
     sys.exit(130)
 if KIND == "recent":
+    time.sleep(SAVE_SECONDS)
     configuration().write_text(json.dumps({"last": answer[0]}), encoding="utf-8")

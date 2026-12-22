@@ -106,9 +106,20 @@ class ListView:
         start = self.lines[item.row].index(item.name)
         return self.screen.screen[item.row][start:start + len(item.name)]
 
+    @property
+    def counts_right(self):
+        """El contador dice la posición del foco y el total, también las opciones que la ventana no muestra."""
+        if not self.position or not self.focused:
+            return False
+        above = sum(count for _, arrow, count in self.scrolls if arrow == "↑")
+        return self.position == (above + self.matches.index(self.focused) + 1, self.total)
+
     def highlighted(self, item):
-        """Las letras que se distinguen sin depender del color."""
-        return "".join(cell for cell in self.cells(item) if getattr(cell, "inverse", False) or getattr(cell, "underline", False)).replace(" ", "")
+        """Las letras marcadas como corresponde: inverso en la fila enfocada y subrayado en las demás. `None` si alguna usa el otro estilo."""
+        marks = [(cell, getattr(cell, "inverse", False), getattr(cell, "underline", False)) for cell in self.cells(item) if cell != " "]
+        if any(underline if item.is_focused else inverse for _, inverse, underline in marks):
+            return None
+        return "".join(cell for cell, inverse, underline in marks if inverse or underline)
 
 
 def read_list(process, question):

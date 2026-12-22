@@ -72,17 +72,20 @@ class MenuAuditTest(unittest.TestCase):
     def test_each_filter_failure_breaks_its_rule(self):
         self.check_failures((FILTER, "select", {
             "no-filtra": {"CLI071"}, "acentos": {"CLI079"}, "escapes": {"CLI077"}, "vacio-guardado": {"CLI075"}, "foco": {"CLI076"},
-            "digitos": {"CLI078"}, "resaltado": {"VIS042"}, "escrito": {"VIS043"}, "inicio": {"CLI078", "CLI091"}}, FILTER_RULES))
+            "digitos": {"CLI078"}, "resaltado": {"VIS042"}, "subrayado": {"VIS042"}, "escrito": {"VIS043"}, "inicio": {"CLI078", "CLI091"}}, FILTER_RULES))
 
     def test_order_initials_and_counter_need_their_own_query(self):
         self.check_failures(
             (("search", "--query", "p", "--match", "Producción", "--first", "Producción"), "select", {"orden": {"CLI072"}}, {"CLI072"}),
             (("search", "--query", "mr", "--match", "Modificar recurso"), "select", {"subcadena": {"CLI073"}}, {"CLI073"}),
-            (("search", "--query", "zona 1", "--match", "Zona 1"), "larga", {"contador": {"CLI080"}}, {"CLI080"}))
+            (("search", "--query", "zona 1", "--match", "Zona 1"), "larga", {"contador": {"CLI080"}, "sin-contador": {"CLI080"}}, {"CLI080"}),
+            (("search", "--query", "zona 19", "--match", "Zona 19"), "larga", {}, {"CLI031", "CLI080"}))
 
     def test_each_mark_failure_breaks_its_rule(self):
         self.check_failures((MARKS, "multi", {"posicion": {"CLI082"}, "espacio": {"CLI082", "CLI083"}, "minimo": {"CLI083"},
                                           "desordena": {"CLI083"}, "todas": {"CLI084"}}, {"CLI082", "CLI083", "CLI084", "CLI091"}))
+        demo = [sys.executable, TESTS / "list_demo.py", "multi", "--minimo", "3"]
+        self.check([(("multiselect", "--query", "ge", "--minimum", "3", "--answer", "--at", LIST), demo, {"CLI082", "CLI083"}, ())])
 
     def test_each_choice_failure_breaks_its_rule(self):
         self.check_failures(
@@ -91,6 +94,7 @@ class MenuAuditTest(unittest.TestCase):
             (("choices",), "larga", {"ventana": {"VIS044"}, "avisos": {"VIS044"}}, {"VIS044", "CLI091"}),
             (("detail",), "detail", {"margen": {"VIS045"}, "pierde-foco": {"VIS045"}}, {"VIS045"}),
             (("recent", "--answer"), "recent", {"olvida": {"CLI093"}, "archivo": {"CLI012", "CLI093"}}, {"CLI093"}))
+        self.check([(("recent", "--answer", "--at", LIST), [sys.executable, TESTS / "list_demo.py", "recent", "--lento"], {"CLI093"}, ())])
         self.check([(("choices", "--at", LIST), [sys.executable, TESTS / "list_demo.py", "uno"], (), {"CLI092"})])
 
     def test_each_step_failure_breaks_its_rule(self):
