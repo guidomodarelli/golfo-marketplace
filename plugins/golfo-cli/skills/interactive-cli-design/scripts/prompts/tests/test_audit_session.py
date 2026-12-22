@@ -1,0 +1,51 @@
+"""Perfiles `session` y `appearance`: los dos kits los cumplen y cada falla de `session_demo.py` cambia una sola regla."""
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import sys
+import unittest
+
+import test_audit
+
+TESTS = Path(__file__).resolve().parent
+PROMPTS = TESTS.parent
+KITS = ([sys.executable, PROMPTS / "python/example.py"], ["node", PROMPTS / "node/example.mjs"])
+QUESTION_FAULTS = {"leyenda": "VIS047", "pegada": "VIS047", "efectos": "CLI096", "ixon": "CLI097", "partida": "CLI098", "juntas": "CLI098",
+                   "cierre": "CLI100", "colgado": "CLI100", "mouse": "VIS048", "modo": "VIS048", "tamano": "VIS062"}
+REPORT_FAULTS = {"no-color": "VIS057", "ci": "VIS057", "profundidad": "VIS058", "ancha": "VIS065", "recorte": "VIS066", "abierto": "VIS067", "aire": "VIS070"}
+WORKERS = 8
+
+
+@unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+class SessionAuditTest(unittest.TestCase):
+    run_audit = test_audit.AuditTest.run_audit
+
+    def check(self, profile, faults, *command):
+        """La demo sin fallas pasa todas las reglas y cada falla rompe solo la suya."""
+        def audit(fault):
+            demo = ("env", f"SESSION_DEMO_FAULT={fault}", sys.executable, TESTS / "session_demo.py", *command)
+            return fault, self.run_audit("--profile", *profile, "--timeout", "3", "--", *demo, status=int(bool(fault)))
+        with ThreadPoolExecutor(WORKERS) as pool:
+            for fault, report in pool.map(audit, ("", *faults)):
+                with self.subTest(fault=fault):
+                    self.assertEqual({finding["rule"] for finding in report["findings"]}, {faults[fault]} if fault else set())
+                    if not fault:
+                        self.assertLessEqual(set(faults.values()), set(report["passed"]))
+
+    def test_each_question_failure_breaks_its_rule(self):
+        self.check(("session", "--query", "te", "--at", "¿Zona?"), QUESTION_FAULTS, "pregunta")
+
+    def test_each_report_failure_breaks_its_rule(self):
+        self.check(("appearance",), REPORT_FAULTS, "informe")
+
+    def test_both_kits_keep_the_session(self):
+        rules = {"CLI096", "CLI097", "CLI098", "CLI100", "VIS047", "VIS048", "VIS062"}
+        with ThreadPoolExecutor(WORKERS) as pool:
+            reports = pool.map(lambda kit: self.run_audit("--profile", "session", "--query", "o", "--at", "¿A qué entorno", "--timeout", "15", "--", *kit), KITS)
+            for kit, report in zip(KITS, reports):
+                with self.subTest(kit=kit[0]):
+                    self.assertLessEqual(rules, set(report["passed"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

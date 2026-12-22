@@ -114,6 +114,8 @@
     { "source": "tools/cli-audit/search.py", "plugins": ["golfo-cli", "golfo-engineering"] },
     { "source": "tools/cli-audit/scripted.py", "plugins": ["golfo-cli", "golfo-engineering"] },
     { "source": "tools/cli-audit/outcome.py", "plugins": ["golfo-cli", "golfo-engineering"] },
+    { "source": "tools/cli-audit/session.py", "plugins": ["golfo-cli", "golfo-engineering"] },
+    { "source": "tools/cli-audit/appearance.py", "plugins": ["golfo-cli", "golfo-engineering"] },
     { "source": "tools/cli-audit/pty_harness.py", "plugins": ["golfo-cli", "golfo-engineering"] },
     { "source": "tools/cli-audit/rules.py", "plugins": ["golfo-cli", "golfo-engineering"] },
     {

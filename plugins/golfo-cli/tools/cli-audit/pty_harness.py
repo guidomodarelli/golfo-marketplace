@@ -12,6 +12,7 @@ import subprocess
 import sys
 import threading
 import time
+from dataclasses import dataclass
 
 PTY_UNAVAILABLE_REASON = None
 if sys.platform == "win32":
@@ -236,6 +237,17 @@ class ScreenEmulator:
         return "\n".join(self.lines())
 
 
+@dataclass(frozen=True)
+class InputMode:
+    """Cómo lee la terminal: con eco, por renglón, con señales y con Ctrl+S."""
+
+    has_echo: bool
+    is_line_buffered: bool
+    has_signals: bool
+    has_flow_control: bool
+    maps_return: bool
+
+
 CURSOR_POSITION_REQUEST = "\x1b[6n"
 
 
@@ -251,6 +263,8 @@ class PtyProcess:
         self._lock = threading.Lock()
         self._finished = threading.Event()
         self.exit_code = None
+        self.initial_mode = None
+        self._hanging_up = threading.Event()
         merged_env = dict(env if env is not None else os.environ)
         if sys.platform == "win32":
             self._process = winpty.PtyProcess.spawn(
@@ -271,6 +285,7 @@ class PtyProcess:
             master, slave = os.openpty()
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
             self._master = master
+            self.initial_mode = self.input_mode()
             self._process = subprocess.Popen(
                 self.command, stdin=slave, stdout=slave if stdout is None else stdout, stderr=slave, env=merged_env, cwd=cwd,
                 start_new_session=True, close_fds=True,
@@ -302,6 +317,8 @@ class PtyProcess:
         while True:
             try:
                 ready, _, _ = select.select([self._master], [], [], 0.1)
+                if self._hanging_up.is_set():
+                    break
                 if not ready:
                     if self._process.poll() is not None:
                         # Lo último que quedó en el buffer
@@ -371,6 +388,26 @@ class PtyProcess:
 
             fcntl.ioctl(self._master, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
         self.rows, self.columns = rows, columns
+
+    def input_mode(self):
+        """El modo de entrada de la terminal, o `None` si el sistema no deja leerlo."""
+        if sys.platform == "win32":
+            return None
+        import termios
+
+        try:
+            input_flags, _, _, local_flags, *_ = termios.tcgetattr(self._master)
+        except termios.error:
+            return None
+        return InputMode(bool(local_flags & termios.ECHO), bool(local_flags & termios.ICANON), bool(local_flags & termios.ISIG),
+                         bool(input_flags & termios.IXON), bool(input_flags & termios.ICRNL))
+
+    def hang_up(self) -> None:
+        """Cierra la terminal con el proceso vivo, como quien cierra la ventana (solo POSIX)."""
+        self._hanging_up.set()
+        self._finished.wait(2)
+        os.close(self._master)
+        self._master = None
 
     def terminate(self) -> None:
         """Manda SIGTERM (solo POSIX: en Windows no hay una señal equivalente que mandarle a la ConPTY)."""
@@ -456,6 +493,7 @@ class PtyProcess:
                 # Evitar que el lector que seguía en select consuma datos de otro descriptor reutilizado.
                 self._process.wait()
                 self._finished.wait(2)
-                os.close(self._master)
+                if self._master is not None:
+                    os.close(self._master)
         except OSError:
             pass
