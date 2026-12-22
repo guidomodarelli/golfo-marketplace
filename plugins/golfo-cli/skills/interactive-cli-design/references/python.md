@@ -4,7 +4,7 @@ Probado en pseudoconsolas de Windows y Linux con Typer 0.27, questionary 2.1 y p
 
 Usar lo que el proyecto ya tenga. `argparse` es nativo y da `-h`, exit 2 y errores de uso sin dependencias. Typer suma tipos y una ayuda más linda.
 
-Los ejemplos usan los [módulos de prompts](native-prompts.md#módulos-listos). Copiá `cli_prompts/` junto al script. El parser y la biblioteca de preguntas del proyecto se mantienen.
+Los ejemplos usan los [módulos de prompts](native-prompts.md#módulos-listos). Instalá `cli_prompts/` junto al script con [`kit.py`](../../../tools/cli-audit/README.md#la-copia-del-kit). El parser y la biblioteca de preguntas del proyecto se mantienen.
 
 ## Parser con Typer
 

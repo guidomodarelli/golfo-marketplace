@@ -5,7 +5,7 @@ import sys
 import urllib.error
 import urllib.request
 
-FAULT, TOKEN = os.environ.get("REMOTE_DEMO_FAULT", ""), os.environ["DEMO_TOKEN"].strip()
+FAULT, TOKEN = os.environ.get("REMOTE_DEMO_FAULT", ""), os.environ.get("DEMO_TOKEN", "").strip()
 API = os.environ["DEMO_API"] if FAULT != "otra-variable" else None
 
 
@@ -35,6 +35,11 @@ def create():
                 return 0
 
 
+if not TOKEN:
+    if FAULT == "sin-secreto":
+        call("GET", "/items")
+    print("Falta DEMO_TOKEN.", file=sys.stderr)
+    sys.exit(2)
 if "--dry-run" in sys.argv and FAULT != "ensayo":
     print("Se crearía 1 recurso.")
     sys.exit(0)

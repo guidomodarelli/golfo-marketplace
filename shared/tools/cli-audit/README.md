@@ -4,9 +4,26 @@ Se ejecuta desde la raíz del plugin con Python 3.9 o superior. En Windows, la p
 
 | Momento | Herramienta | Qué hace |
 |---|---|---|
-| Al escribir, en el editor o antes de commitear | `lint.py` | Lee el código de Node o Python sin ejecutarlo |
+| Al escribir, en el editor o antes de commitear | `lint.py` | Lee el código de Node, Python, bash, zsh o PowerShell sin ejecutarlo |
 | Con el CLI andando | `audit.py --all` | Genera las pruebas desde el esquema de `--help --json` |
 | Por cada pantalla | `audit.py --profile` | Prueba foco, teclado, cursor y redibujo |
+| Si el proyecto lleva una copia del kit | `kit.py` | Dice si quedó vieja y la pone al día |
+
+## Qué corre en cada CLI
+
+Ningún CLI necesita todas las reglas. Elegí las filas que lo describen y, en el reporte, separá lo que no corresponde de lo que falta probar: `unchecked` junta los dos.
+
+| Si el CLI… | Corré |
+|---|---|
+| Es cualquiera | `lint.py`, `--all`, `help`, `pipe`, `agent`, `speed` |
+| Da datos a otro programa | `json`, `empty` |
+| Imprime un informe, una tabla o el cierre de un lote | `report`, `appearance`, `table`, `batch` |
+| Pregunta algo | `launcher`, `keys`, `session`, `style`, `contrast`, `redirected`, `accessible`, `no-color`, `cancel`, `equivalent` |
+| Tiene una lista | `choices` o `menu`, `search`, `answer`, `short`, `numbered`, `mouse`. Según el caso, `multiselect`, `other`, `recent`, `detail`, `back`, `loop` y `search-all` |
+| Tiene un campo | El perfil de su dato (`placeholder`, `validation`, `secret`, `digits`, `integer`, `time`) y `parity` |
+| Confirma algo | `confirm` y `mouse`. Si es grave, `phrase` o `production` |
+| Espera o tarda | `waiting`, `progress` y, si tiene `--timeout`, `deadline` |
+| Llama a una API | `remote` y, según lo que haga, los de «Un CLI que llama a una API» |
 
 ## Antes de ejecutar: `lint.py`
 
@@ -15,7 +32,18 @@ python3 tools/cli-audit/lint.py src/cli.mjs src/run.mjs   # los archivos de un m
 python3 tools/cli-audit/lint.py --json src/cli
 ```
 
-Encuentra flags leídos sin declarar o declarados sin uso, salidas del proceso fuera del punto de entrada, avisos en stdout, topes de reintento escritos a mano, borrados sin confirmar ni ensayar, preguntas sin su flag y atajos sobre teclas que ya significan otra cosa. `--rules` lista las reglas. Devuelve 0, 1 o 2 con el mismo significado que `audit.py`. Es un análisis de texto y sintaxis: `unchecked` nombra los archivos que no sabe leer, como los de bash.
+`--rules` lista las reglas. Devuelve 0, 1 o 2 con el mismo significado que `audit.py`. Es un análisis de texto y sintaxis: `unchecked` nombra los archivos que no sabe leer, como los de Go, Rust o `.tsx`. Reconoce un script sin extensión por su primera línea. `LINT012` solo se comprueba en Python, y en shell y PowerShell corren `LINT003` a `LINT006`, `LINT008`, `LINT009` y `LINT013` a `LINT015`.
+
+### La copia del kit
+
+Los módulos del kit que hay en un proyecto no se revisan como código propio. `LINT016` avisa cuando quedaron viejos, y se corrige con:
+
+```bash
+python3 tools/cli-audit/kit.py update src/prompts      # --dry-run muestra los cambios
+python3 tools/cli-audit/kit.py install prompts node src/prompts
+```
+
+**Corré `update` vos, sin pedírselo al usuario.** Después repetí las pruebas del proyecto. Reemplaza los módulos publicados antes y suma los que falten. Si alguien modificó uno, no escribe nada y lo nombra en `conflicts`: pasá ese cambio a una opción del kit o al código del proyecto, y repetí con `--replace módulo`. Un módulo modificado sobre una copia al día no es un hallazgo: queda en `unchecked`.
 
 Si una regla no corresponde, dejá la excepción con su motivo en la línea anterior: `// cli-lint: permitir LINT003 el aviso es el resultado`. Sin motivo no vale. Para correrlo antes de cada commit, llamalo desde el hook con las carpetas del CLI.
 
@@ -35,6 +63,9 @@ Lee `--help --json` y prueba, por cada subcomando, la ayuda, la versión, un fla
 | Corre con cada señal de agente, con `CI`, con `--no-input` y con `<TOOL>_AGENT=0` | `CLI118` |
 | Reemplaza el paginador, el editor y el navegador por un centinela | `CLI124` |
 | Pregunta con stdout a un archivo, y corta con Ctrl+C dos veces o con SIGTERM | `CLI113`, `CLI125` a `CLI127` |
+| Manda un secreto por argumento, números con otra escritura y un archivo de configuración roto | `CLI104`, `CLI107`, `CLI117` |
+| Abre el armador en pocas filas y con flags que no combinan | `CLI112` |
+| Busca en la ayuda la variable del modo agente y los `error.code` | `CLI149` |
 
 Las filas con preguntas necesitan un flag obligatorio. `CLI113` y `CLI124` a `CLI127` solo corren en Linux y macOS. Completa las filas R1, R3, R6 y R10 de «Revisión antes de entregar» y dice con qué comprobar las demás. Cada invocación lleva un error de uso, pide la ayuda o se cancela en la primera pregunta. Un CLI que actúa antes de validar puede ejecutar algo: usá datos de prueba. Ya trae el esquema un CLI hecho con `defineCli`. En otro stack, exportá el mismo documento: los campos que lee están en «Esquema de `--help --json`» de `interactive-cli-design` (`references/definition.md`). Un CLI con `argparse` lo genera con `argparse_schema`.
 
@@ -157,6 +188,34 @@ python3 tools/cli-audit/audit.py --json --profile multiselect --at 'Servicios' -
 |---|---|---|
 | `session` | En la pregunta de `--at`, manda flechas juntas y partidas, escribe `--query`, abre y cierra los efectos, cambia el tamaño, cancela y, en otra corrida, cierra la terminal | `CLI096` a `CLI098`, `CLI100`, `VIS047`, `VIS048`, `VIS062` |
 | `appearance` | Corre la orden a 120, 40 y 160 columnas y con otras variables de color | `VIS057`, `VIS058`, `VIS065` a `VIS067`, `VIS070` |
+| `style` | Elige otro efecto, lo descarta con Esc, lo guarda con Enter y vuelve a abrir en poco espacio. Usa una configuración temporal | `VIS063`, `VIS064` |
+| `contrast` | Abre la pregunta sobre un fondo claro y uno oscuro y mide cada color | `VIS059` |
+| `redirected` | Manda stdout a un archivo y dibuja a 40 columnas | `VIS052` |
+| `accessible` | Activa el modo sin redibujo con `--accessible-env` (`NO_COLOR=1`) | `CLI132` |
+| `mouse` | Rueda, clic y `PROMPT_MOUSE=0`. En una confirmación que borra, el primer clic no ejecuta | `CLI101` |
+
+Al recorrer otras pantallas también se comprueban la leyenda (`CLI099`), el pegado de varios renglones (`CLI147`), un solo encabezado (`VIS060`) y, con `--emoji-catalog`, los emojis de una lista (`VIS073`).
+
+## Campos
+
+`placeholder`, `validation`, `secret`, `phrase`, `confirm`, `other` y `production` comprueban además la pista (`CLI103`), las teclas de la confirmación (`CLI102`), el largo del secreto (`CLI104`), «Otro…» (`CLI105`), el error de la frase (`CLI108`) y el cartel (`VIS074`). `parity` manda el mismo valor inválido por el flag y por la pregunta (`CLI106`):
+
+```bash
+python3 tools/cli-audit/audit.py --json --profile parity --answer --flag=--code --value abc --at 'Código' -- mi-cli
+```
+
+## Lo que imprime y lo que tarda
+
+| Perfil | Qué hace | Reglas |
+|---|---|---|
+| `help` | Pide la ayuda a 120, 80 y 40 columnas | `VIS050`, `VIS051`, `VIS069` |
+| `report` | Corre un informe breve en una terminal, y con `--version` y bajo un agente | `VIS061`, `VIS069`, `VIS071`, `VIS076` |
+| `batch` | Lee el cierre de un lote que tuvo errores y omitidos | `VIS072` |
+| `waiting` | Mira el spinner del paso de `--at`, lo repite sin terminal y con `--still-env`. `--heartbeat` son los segundos entre renglones | `VIS054`, `VIS055`, `CLI150` |
+| `deadline` | Pasa un tope de un segundo con `--limit-flag=--timeout` a una orden que tarda más | `CLI131` |
+| `speed` | Compara la orden con `--version`. `--budget` es lo que puede tardar de más | `VIS056` |
+
+`batch`, `waiting`, `deadline` y `speed` ejecutan la orden: usá datos de prueba.
 
 `session` no contesta la pregunta. Las flechas se prueban con una lista de tres opciones o más. El modo de entrada y el cierre de la terminal solo se comprueban en Linux y macOS. `appearance` ejecuta la orden hasta diez veces: usá una consulta que termine sola. Si la salida tiene una animación, solo se comprueba el color.
 
@@ -172,6 +231,23 @@ python3 tools/cli-audit/audit.py --json --profile appearance -- mi-cli --list
 ```bash
 python3 tools/cli-audit/audit.py --json --profile remote --answer --server-env MI_API --secret-env MI_TOKEN -- mi-cli --name prueba --yes
 ```
+
+Los demás perfiles usan el mismo servidor y también exigen `--answer` y `--server-env`:
+
+| Perfil | Qué contesta el servidor | Reglas |
+|---|---|---|
+| `remote` con `--confirm-flag` | Nada: corre sin ese flag y sin el secreto | `CLI122`, `CLI123` |
+| `retry` | 503 en las lecturas | `CLI130` |
+| `access` | 403 y 500 a `--check-access` | `CLI136` |
+| `live` | Los valores de `--responses`, sin el que pide la orden. `--match` es el parecido que tiene que sugerir | `CLI135` |
+| `existing` | El recurso ya existe, según `--responses` | `CLI137` |
+| `decline` | Contesta «no» en la confirmación de `--at` | `CLI137` |
+| `optional` | 403 en la ruta de `--optional` | `CLI148` |
+| `record` | Dos altas a la vez con la carpeta de `--record-flag` (`--output-dir`), y después `--history` | `CLI140` |
+
+En `CLI123`, un secreto guardado en el llavero de la máquina hace que la orden siga: corré la prueba sin él.
+
+Un flag como valor de otra opción va con `=`: `--confirm-flag=--confirm-prod`.
 
 El CLI tiene que leer la dirección de su API de `--server-env`. Comprobalo antes: uno que la ignore llama a la API real. Por eso exige `--answer`. `--secret-env` recibe un secreto al azar, así que no uses uno verdadero. Pasá en la orden los flags que evitan las preguntas.
 

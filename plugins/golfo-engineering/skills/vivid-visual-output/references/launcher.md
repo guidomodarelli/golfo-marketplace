@@ -35,7 +35,7 @@ Usá este encabezado en sesiones, tareas con pasos y ayudas. Los informes y coma
 | `pinned-header.mjs` | El encabezado fijo arriba, animado toda la corrida, con Ctrl+E, Ctrl+P y Ctrl+F y la elección guardada |
 | `demo.mjs` | El ejemplo completo para copiar: encabezado fijo, una lista, una confirmación y pasos con spinner. Con `--time` muestra el [selector de tiempo](../../../tools/terminal-ui/README.md#selector-de-tiempo) |
 
-**Integración mínima para otro proyecto.** Desde la raíz de la skill, instalar una sola vez el conjunto del lenguaje. El instalador imprime JSON y admite `--dry-run`. Si devuelve 1 y lista `conflicts`, comparar esos archivos con la fuente antes de actualizar. No escribe sobre ellos.
+**Integración mínima para otro proyecto.** Desde la raíz de la skill, instalar una sola vez el conjunto del lenguaje. El instalador imprime JSON y admite `--dry-run`. Si ya hay una copia, ponela al día con [`kit.py update`](../../../tools/cli-audit/README.md#la-copia-del-kit), que no pisa los módulos modificados.
 
 ```bash
 python3 scripts/launcher/install-launcher.py node /ruta/proyecto/src/console

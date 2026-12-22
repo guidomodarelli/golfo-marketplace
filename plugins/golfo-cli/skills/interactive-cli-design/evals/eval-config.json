@@ -1976,6 +1976,55 @@
           "description": "Con texto escrito no salta."
         }
       ]
+    },
+    {
+      "id": "copia-vieja-del-kit",
+      "description": "Una copia vieja del kit la actualiza el agente con kit.py, sin pisar cambios ni pedírselo al usuario.",
+      "input": "En un proyecto Node tengo src/prompts con los módulos de prompts copiados hace meses, y le cambié los colores a style.mjs. Quiero agregar una opción al menú de ese CLI. El linter dice LINT016. ¿Qué hacés, con qué comandos y qué pasa con mi style.mjs? Sin editar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "kit\\.py update",
+          "description": "Usa el actualizador."
+        },
+        {
+          "type": "regex",
+          "pattern": "--replace",
+          "description": "Resuelve el conflicto después de rescatar el cambio."
+        },
+        {
+          "type": "regex",
+          "pattern": "theme",
+          "description": "Pasa los colores a la opción de la sesión."
+        }
+      ]
+    },
+    {
+      "id": "reglas-segun-el-cli",
+      "description": "Elige perfiles según lo que hace el CLI y dice cuáles no corresponden.",
+      "input": "Tengo un script de Python que recibe --desde y --hasta y escribe un CSV en stdout. No pregunta nada, no llama a ninguna API y termina en un segundo. ¿Qué perfiles del linter de CLIs corrés y cuáles no corresponden? Sin editar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "--all",
+          "description": "Corre las pruebas desde el esquema."
+        },
+        {
+          "type": "regex",
+          "pattern": "\\bpipe\\b",
+          "description": "Comprueba la salida para otro programa."
+        },
+        {
+          "type": "regex",
+          "pattern": "(no corresponde|no aplica|n/a|no hacen falta|no van)",
+          "description": "Separa lo que no corresponde."
+        },
+        {
+          "type": "regex",
+          "pattern": "(session|launcher|mouse|choices)",
+          "description": "Nombra perfiles interactivos que quedan afuera."
+        }
+      ]
     }
   ]
 }

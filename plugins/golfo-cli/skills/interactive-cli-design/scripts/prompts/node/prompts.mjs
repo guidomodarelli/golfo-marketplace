@@ -26,8 +26,9 @@ import { Confirmation, ConfirmButtons, ConfirmLegend, History, IconLabel, InputG
 import { legendPairs } from './legend.mjs';
 import { filterChoices, SUGGESTIONS_TITLE } from './filtering.mjs';
 import { choicesShowIcons, displayLabel, MINIMUM_VISIBLE_OPTIONS, optionGroups, optionSubgroups, shownCharacters } from './matching.mjs';
+import { terminalBackground } from './header-colors.mjs';
 import { createRecentChoices } from './recent-choices.mjs';
-import { createPainter, DEFAULT_THEME, detectColorDepth, promptAvailability } from './style.mjs';
+import { createPainter, DEFAULT_THEME, detectColorDepth, promptAvailability, themeForBackground } from './style.mjs';
 import { editedText, visibleWidth } from './text.mjs';
 
 export const EXIT_INTERRUPTED = 130;
@@ -239,7 +240,8 @@ export function createPromptSession({
   const messages = { ...DEFAULT_MESSAGES, ...customMessages, blockers: { ...DEFAULT_MESSAGES.blockers, ...customMessages.blockers } };
   const availability = promptAvailability({ toolName, noInput, input, output, env });
   const depth = detectColorDepth(output, { toolName, env });
-  let painter = createPainter(depth, theme);
+  const background = terminalBackground(env);
+  let painter = createPainter(depth, themeForBackground(theme, background));
   const mode = !availability.allowed ? 'none' : painter.plain ? 'plain' : 'rich';
   // Una superficie del llamador ya administra su encabezado y conserva su ciclo de vida.
   const ownsHeader = !surface && !reservedRows && !interceptKey && presentation;
@@ -1019,7 +1021,7 @@ export function createPromptSession({
     secret,
     typedConfirmation,
     setTheme(nextTheme) {
-      painter = createPainter(depth, nextTheme);
+      painter = createPainter(depth, themeForBackground(nextTheme, background));
       redraw();
     },
     redraw,

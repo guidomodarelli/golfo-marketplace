@@ -14,6 +14,8 @@ import threading
 import time
 from dataclasses import dataclass
 
+from patience import pause_for
+
 PTY_UNAVAILABLE_REASON = None
 if sys.platform == "win32":
     try:
@@ -256,8 +258,9 @@ CURSOR_POSITION_REQUEST = "\x1b[6n"
 class PtyProcess:
     """Proceso en una pseudoconsola: `send` manda teclas, `expect` espera texto visible y `wait` el exit code."""
 
-    def __init__(self, command, env=None, cwd=None, rows=DEFAULT_ROWS, columns=DEFAULT_COLUMNS, stdout=None):
-        """`stdout` es un archivo abierto para `tool > archivo`; solo POSIX, porque la ConPTY no separa los streams."""
+    def __init__(self, command, env=None, cwd=None, rows=DEFAULT_ROWS, columns=DEFAULT_COLUMNS, stdout=None, ignores_interrupt=False):
+        """`stdout` es un archivo abierto para `tool > archivo`; solo POSIX, porque la ConPTY no separa los streams.
+        `ignores_interrupt` lanza el proceso con SIGINT ignorado, como lo hereda de un padre que lo ignora."""
         self.command = list(command)
         self.rows, self.columns = rows, columns
         self.output = ""
@@ -282,7 +285,7 @@ class PtyProcess:
                 # La pty tiene que ser la terminal de control, o `\x03` no se convierte en SIGINT.
                 fcntl.ioctl(0, termios.TIOCSCTTY, 0)
                 # Lanzado en segundo plano (`&`), el auditor hereda SIGINT ignorado y el CLI no podría recibir Ctrl+C.
-                signal.signal(signal.SIGINT, signal.SIG_DFL)
+                signal.signal(signal.SIGINT, signal.SIG_IGN if ignores_interrupt else signal.SIG_DFL)
 
             master, slave = os.openpty()
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
@@ -437,12 +440,12 @@ class PtyProcess:
         """Manda cada tecla (nombre de `KEYS` o texto literal) con una pausa entre una y otra."""
         for key in keys:
             self._write(KEYS.get(key, key))
-            time.sleep(pause)
+            pause_for(self.session, pause)
 
     def send_text(self, text: str, pause: float = 0.12) -> None:
         """Manda el texto tal cual en una sola escritura. `send` leería «end» o «space» como el nombre de una tecla."""
         self._write(text)
-        time.sleep(pause)
+        pause_for(self.session, pause)
 
     def _write(self, data: str) -> None:
         if sys.platform == "win32":

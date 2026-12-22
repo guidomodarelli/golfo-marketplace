@@ -10,6 +10,7 @@ import subprocess
 import time
 
 from scripted import ScriptedUse
+from strict import StrictUse
 from rules import has_unbreakable_overflow, visible_width
 from pty_harness import PTY_UNAVAILABLE_REASON, PtyProcess, ScreenEmulator, strip_ansi
 
@@ -208,6 +209,7 @@ class Contract:
                 if flag["type"] in CLOSED_TYPES and not flag.get("open") and not flag.get("when") and not flag.get("positional"):
                     yield self.invalid_value, (path, flag)
         yield from ScriptedUse(self, UNKNOWN_FLAG, names_flag, agent_variable).cases()
+        yield from StrictUse(self, UNKNOWN_FLAG, names_flag, agent_variable, BUILDER_TITLE).cases()
 
 
 def viewport(process):

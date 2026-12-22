@@ -6,7 +6,7 @@ import unittest
 import test_audit
 
 DEMO = Path(__file__).resolve().parent / "remote_demo.py"
-FAULTS = {"ensayo": "CLI141", "insiste": "CLI138", "a-ciegas": "CLI138", "traza": "CLI139", "exito": "CLI139", "secreto": "CLI133", "direccion": "CLI133"}
+FAULTS = {"ensayo": "CLI141", "insiste": "CLI138", "a-ciegas": "CLI138", "traza": "CLI139", "exito": "CLI139", "secreto": "CLI133", "direccion": "CLI133", "sin-secreto": "CLI123"}
 
 
 class RemoteAuditTest(unittest.TestCase):

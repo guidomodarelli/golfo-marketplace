@@ -55,6 +55,9 @@ jobs:
       - name: Shared files copied to every plugin (shared/)
         if: matrix.shard == 'shell'
         run: pnpm run sync-shared-files --check
+      - name: History of the published terminal kits is up to date
+        if: matrix.shard == 'shell'
+        run: pnpm run update-kit-history --check
       - name: Plugins link only inside themselves and declare their plugin dependencies
         if: matrix.shard == 'shell'
         run: pnpm run check-plugin-boundaries

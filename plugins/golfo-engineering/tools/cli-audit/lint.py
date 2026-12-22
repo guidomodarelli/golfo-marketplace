@@ -1,4 +1,4 @@
-"""Linter estático para CLIs en Node y Python. Lee el código sin ejecutarlo, para usarlo en el editor o antes de commitear."""
+"""Linter estático para CLIs en Node, Python, bash, zsh y PowerShell. Lee el código sin ejecutarlo, para usarlo en el editor o antes de commitear."""
 
 import argparse
 import ast
@@ -8,102 +8,36 @@ import sys
 from collections import namedtuple
 from pathlib import Path
 
-RULES = {
-    "LINT000": ("La excepción no dice por qué", "Escribí el motivo después del código: cli-lint: permitir LINT003 motivo."),
-    "LINT001": ("Un flag no coincide con su definición", "Declaralo en la definición o en el parser, o quitá el que no se usa."),
-    "LINT002": ("Sale del proceso fuera del punto de entrada", "Devolvé el código o lanzá un error y dejá que el punto de entrada cierre la sesión y salga."),
-    "LINT003": ("Un aviso o el progreso va a stdout", "Escribilo en stderr. stdout queda para los datos del resultado."),
-    "LINT004": ("El máximo de intentos está escrito a mano en el mensaje", "Mostrá la misma constante que limita el reintento. Con defineCli, waitNote."),
-    "LINT005": ("Borra datos y no ofrece confirmar ni ensayar", "Agregá --dry-run y un flag que confirme, como --yes o --force."),
-    "LINT006": ("Una pregunta no nombra su flag", "Pasá el flag equivalente para que la corrida se pueda repetir sin terminal."),
-    "LINT008": ("Un pedido de red no tiene límite de tiempo", "Pasá timeout en Python o signal: AbortSignal.timeout(ms) en Node."),
-    "LINT009": ("Lee mal lo que admite la terminal", "FORCE_COLOR=0 y CI=false significan que no: compará el valor y no solo si la variable existe."),
-    "LINT010": ("Lee el teclado fuera de la sesión", "Usá la sesión del kit para todas las preguntas. Dos lectores se quitan las teclas."),
-    "LINT007": ("Un atajo usa una tecla que ya significa otra cosa", "Elegí otra letra: la terminal o el campo de texto ya usan esa combinación."),
-}
-CONTROL_KEYS = {key.lower(): reason for group in json.loads((Path(__file__).resolve().parents[1] / "terminal-ui" / "control-keys.json")
-                                                            .read_text(encoding="utf-8")).values() for key, reason in group.items()}
-CONTROL_OFFSET = 0x40
+from kit import find_copies
+from lint_facts import CAPABILITY_VARIABLES, CONFIRMATIONS, HOLE, RULES, SKIPPED_DIRECTORIES, STATUS, TEMPORARY, Facts, Finding, normalized
+from lint_shell import read_powershell, read_shell
+
 NAVIGATION_KEYS = {"navigationKeys", "navigation_keys"}
 ESCAPED_CONTROL = re.compile(r"\\(?:x([0-9a-fA-F]{2})|u00([0-9a-fA-F]{2})|([rntb]))")
 ESCAPED_LETTERS = {"r": "\r", "n": "\n", "t": "\t", "b": "\b"}
 JAVASCRIPT = {".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"}
-SKIPPED_DIRECTORIES = {"node_modules", ".git", "dist", "build", "coverage", "__pycache__", ".venv", "venv"}
-EXCEPTION = re.compile(r"cli-lint: permitir (LINT\d{3})(.*)")
-HOLE = "\0"  # lugar de un valor interpolado dentro de un texto
-STATUS = re.compile(r"(?:\x1b\[[\d;]*m|\s|\0)*(?:[✓✔✖✗⚠▲⏳❌]|(?:error|aviso|warning)\b|\[[\d\0]+/[\d\0]+\]|\w+(?:ando|iendo|yendo|ing)\b.*(?:…|\.{3})\s*$)", re.IGNORECASE)
-WRITTEN_LIMIT = re.compile(r"\b(?:re)?(?:intento|attempt)\s+(?:\0|%[ds]|\{\w*\})\s*(?:de|of|/)\s*\d+", re.IGNORECASE)
-CONFIRMATIONS = {"force", "yes", "dryrun", "confirm", "confirms"}
 PROMPTS = {"select", "multiselect", "text", "secret", "confirm", "time", "typedConfirmation", "typed_confirmation"}
 SESSIONS = {"session", "prompts", "prompt"}
 RAW_PROMPTS = {"input", "getpass", "getpass.getpass", "rl.question", "readline.question"}
-CAPABILITY_VARIABLES = {"CI", "FORCE_COLOR"}
 PYTHON_REQUESTS = {"requests.get", "requests.post", "requests.put", "requests.patch", "requests.delete", "requests.head", "requests.request",
                    "urllib.request.urlopen", "request.urlopen", "urlopen"}
 KIT_SESSIONS = {"PromptSession", "createPromptSession", "promptUI", "prompt_ui", "run_cli", "runCli"}
+HTTP_ERRORS = re.compile(r"(?:^|\.)(?:HTTPError|URLError|HTTPStatusError|RequestException|requests\.\w+|httpx\.\w+)$")
+# El pedido no llegó a salir: repetirlo no puede duplicar nada.
+UNSENT_ERRORS = {"ConnectionRefusedError", "ConnectTimeout", "ConnectError"}
+# Una lectura del estado real antes de repetir un POST.
+READING = re.compile(r"^(?:get|find|read|fetch|list|exists|has|check|search|load|query|lookup|was|is)(?:[A-Z_]|$)")
+RESPONSE_READERS = {"get", "getenv", "read", "json", "text", "isinstance", "is_transient", "isTransient"}
+CLACK_PROMPTS = {"select", "multiselect", "text", "password", "confirm", "autocomplete", "groupMultiselect"}
+SHELL_SUFFIXES = {".sh", ".bash", ".zsh"}
+POWERSHELL_SUFFIXES = {".ps1", ".psm1"}
+UNREAD_SUFFIXES = {".go", ".rs", ".tsx", ".jsx"}
+SHEBANG = re.compile(r"#!.*\b(bash|zsh|sh|python3?|node|pwsh)\b")
+SHEBANG_BYTES = 200
 BLOCK_KEYWORDS = {"if", "for", "while", "switch", "catch", "with", "await"}
-# `mkdtemp`, `tmpDir` y `temporary`, pero no «attempt», «template», «temperature» ni «tempo».
-TEMPORARY = re.compile(r"(?<!at)te?mp(?![lte]|o(?!r))|scratch", re.IGNORECASE)
 ENTRY_POINT = "main"
 COLLECTION_MEMBERS = {"map", "filter", "length", "forEach", "find", "some", "every", "includes", "join", "push", "slice", "reduce", "entries", "keys",
                       "values", "items", "get", "copy", "update", "pop", "flat", "flatMap", "sort", "at", "indexOf", "next", "size", "has"}
-
-Finding = namedtuple("Finding", "rule file line detail")
-
-
-def normalized(key):
-    return re.sub(r"[-_]", "", key).lower()
-
-
-class Facts:
-    """Lo que un archivo declara, lee y hace. Las relaciones entre archivos se resuelven al final."""
-
-    def __init__(self, path):
-        self.path = path
-        self.declared = {}  # clave normalizada → (nombre, línea)
-        self.confirming = set()
-        self.reads = []  # (nombre, línea)
-        self.mentions = {}  # clave normalizada → veces que aparece
-        self.deletions = []
-        self.raw_prompts = []
-        self.has_session = False
-        self.passes_all = False
-        self.findings = []
-        self.exceptions = {}
-
-    def add(self, rule, line, detail=""):
-        self.findings.append(Finding(rule, self.path, line, detail))
-
-    def declare(self, name, line, confirms=False):
-        self.declared.setdefault(normalized(name), (name, line))
-        if confirms:
-            self.confirming.add(normalized(name))
-
-    def mention(self, name):
-        key = normalized(name.lstrip("-"))
-        self.mentions[key] = self.mentions.get(key, 0) + 1
-
-    def message(self, text, line):
-        if WRITTEN_LIMIT.search(text):
-            self.add("LINT004", line, text.replace(HOLE, "…").strip()[:60])
-
-    def shortcut(self, key, line):
-        """`key` es un nombre como `ctrl+m` o el byte que manda."""
-        name = f"ctrl+{chr(ord(key) + CONTROL_OFFSET).lower()}" if len(key) == 1 and ord(key) < 0x20 else key.lower()
-        if name in CONTROL_KEYS:
-            self.add("LINT007", line, f"{name}: {CONTROL_KEYS[name]}")
-
-    def finish(self):
-        if self.has_session:
-            for line, name in self.raw_prompts:
-                self.add("LINT010", line, name)
-
-    def comment(self, text, line):
-        match = EXCEPTION.search(text)
-        if match and match[2].strip(" */#:-"):
-            self.exceptions.setdefault(match[1], set()).update((line, line + 1))
-        elif match:
-            self.add("LINT000", line, match[1])
 
 
 # ── Python ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -133,6 +67,19 @@ def python_keys(node):
     """Los textos de una tupla de teclas o los valores de un diccionario, sin sus claves."""
     items = node.values if isinstance(node, ast.Dict) else node.elts if isinstance(node, (ast.Tuple, ast.List)) else [node]
     return [item for item in items if isinstance(item, ast.Constant) and isinstance(item.value, str)]
+
+
+def caught_names(handler, full=False):
+    """Las excepciones que atrapa un `except`. Sin tipo atrapa todas y no nombra ninguna conocida."""
+    types = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type] if handler.type else []
+    return {dotted(item) if full else dotted(item).split(".")[-1] for item in types} or {"*"}
+
+
+def is_post(call):
+    name = dotted(call.func)
+    method = next((text_of(keyword.value) for keyword in call.keywords if keyword.arg == "method"), "")
+    return name in ("requests.post", "httpx.post", "session.post", "client.post") or method.upper() == "POST" \
+        or name.split(".")[-1] == "request" and bool(call.args) and text_of(call.args[0]).upper() == "POST"
 
 
 class PythonReader(ast.NodeVisitor):
@@ -192,7 +139,37 @@ class PythonReader(ast.NodeVisitor):
         self.presence(node.test)
         self.generic_visit(node)
 
-    visit_IfExp = visit_While = visit_If
+    visit_IfExp = visit_If
+
+    def visit_While(self, node):
+        self.presence(node.test)
+        self.repeated_post(node)
+        self.generic_visit(node)
+
+    def visit_For(self, node):
+        self.repeated_post(node)
+        self.generic_visit(node)
+
+    def repeated_post(self, loop):
+        """Un POST dentro de un `try` que atrapa el error y sigue en el mismo ciclo, sin ninguna lectura del estado real."""
+        calls = [node for node in ast.walk(loop) if isinstance(node, ast.Call)]
+        if any(READING.match(name) and name not in RESPONSE_READERS for name in (dotted(call.func).split(".")[-1] for call in calls)) \
+                or any(dotted(call.func) == "requests.get" for call in calls):
+            return
+        for attempt in (node for node in ast.walk(loop) if isinstance(node, ast.Try)):
+            post = next((node for part in attempt.body for node in ast.walk(part) if isinstance(node, ast.Call) and is_post(node)), None)
+            repeats = [handler for handler in attempt.handlers if not isinstance(handler.body[-1], (ast.Raise, ast.Return, ast.Break))
+                       and not caught_names(handler) <= UNSENT_ERRORS]
+            if post and repeats:
+                self.facts.add("LINT011", post.lineno, dotted(post.func))
+
+    def visit_ExceptHandler(self, node):
+        if node.name and any(HTTP_ERRORS.search(name) for name in caught_names(node, full=True)):
+            for inner in ast.walk(node):
+                shown = [inner.value] if isinstance(inner, ast.FormattedValue) else inner.args[:1] if isinstance(inner, ast.Call) and dotted(inner.func) in ("str", "repr", "print") else []
+                if any(isinstance(value, ast.Name) and value.id == node.name for value in shown):
+                    self.facts.add("LINT012", inner.lineno, node.name)
+        self.generic_visit(node)
 
     def visit_Attribute(self, node):
         self.facts.mention(node.attr)
@@ -247,6 +224,8 @@ class PythonReader(ast.NodeVisitor):
         # En urlopen, timeout también es el tercer argumento.
         if name in PYTHON_REQUESTS and "timeout" not in keywords and None not in keywords and not (last == "urlopen" and len(node.args) > 2):
             facts.add("LINT008", node.lineno, name)
+        if last in ("ask", "unsafe_ask") and isinstance(node.func, ast.Attribute) and dotted(getattr(node.func.value, "func", None)).startswith("questionary."):
+            facts.cancellable.append((node.lineno, dotted(node.func.value.func)) if last == "ask" else None)
         if name in RAW_PROMPTS:
             facts.raw_prompts.append((node.lineno, name))
         if name == "values.get" and self.values and node.args and isinstance(node.args[0], ast.Constant):
@@ -257,6 +236,10 @@ class PythonReader(ast.NodeVisitor):
 def read_python(facts, source):
     tree = ast.parse(source)
     PythonReader(facts, tree).visit(tree)
+    checks_none = any(isinstance(node, ast.Compare) and any(isinstance(side, ast.Constant) and side.value is None for side in node.comparators)
+                      for node in ast.walk(tree))
+    for line, name in () if checks_none else filter(None, facts.cancellable):
+        facts.add("LINT014", line, name)
     for number, line in enumerate(source.splitlines(), 1):
         if "#" in line:
             facts.comment(line[line.index("#"):], number)
@@ -416,6 +399,7 @@ def read_javascript(facts, source):
     # Importado, recibido o definido en el archivo: puede traer su propio límite.
     declares_fetch = any(token.value == "fetch" and not is_sign(tokens, index - 1, ".")
                          and (not is_sign(tokens, index + 1, "(") or index and tokens[index - 1].value == "function") for index, token in enumerate(tokens))
+    uses_clack = any(token.kind == "text" and token.value == "@clack/prompts" for token in tokens) and "isCancel" not in names and "group" not in names
     has_values = bool(names & {"defineCli", "parseArgs"})
     depth = 0
     statement, outer, start_of_statement, is_entry = "", "", 0, False
@@ -478,10 +462,36 @@ def read_javascript(facts, source):
         if token.value in PROMPTS and chain.split(".")[-2:-1] and chain.split(".")[-2] in SESSIONS:
             if arguments[:1] and arguments[0].value == "{" and not any(argument.value in ("flag", "...") for argument in arguments):
                 facts.add("LINT006", token.line, chain)
+        if uses_clack and token.value in CLACK_PROMPTS and is_sign(arguments, 0, "{") and chain.split(".")[-2:-1] in ([], ["p"], ["clack"], ["prompts"]):
+            facts.add("LINT014", token.line, chain)
+        if token.value in ("for", "while"):
+            repeated_post(facts, tokens, index)
         if chain in RAW_PROMPTS and chain != "input":
             facts.raw_prompts.append((token.line, chain))
     if "commander" in {token.value for token in tokens if token.kind == "text"}:
         facts.passes_all = True  # commander entrega las opciones con nombres que elige cada acción
+
+
+def repeated_post(facts, tokens, index):
+    """Un `fetch` con POST dentro de un ciclo que atrapa el error y sigue, sin leer antes el estado real."""
+    opening = closing(tokens, index + 1) + 1
+    if not is_sign(tokens, opening, "{"):
+        return
+    body = tokens[opening:closing(tokens, opening) + 1]
+    called = {token.value for position, token in enumerate(body) if token.kind == "name" and is_sign(body, position + 1, "(")}
+    if any(READING.match(name) and name not in RESPONSE_READERS | {"fetch"} for name in called):
+        return
+    catches = [position for position, token in enumerate(body) if token.value == "catch" and token.kind == "name"]
+    for position, token in enumerate(body):
+        if token.value != "fetch" or not is_sign(body, position + 1, "("):
+            continue
+        arguments = body[position + 2:closing(body, position + 1)]
+        posts = any(argument.value == "method" and arguments[place + 2].value == "POST" for place, argument in enumerate(arguments[:-2]))
+        handler = next((place for place in catches if place > position), None)
+        if posts and handler is not None:
+            start = next(place for place in range(handler, len(body)) if is_sign(body, place, "{"))
+            if not {"throw", "return", "break"} & {item.value for item in body[start:closing(body, start)]}:
+                facts.add("LINT011", token.line, "fetch")
 
 
 def is_presence(tokens, start, end):
@@ -548,6 +558,23 @@ def relate(all_facts):
                 facts.add("LINT006", line, name)
 
 
+def reader_of(path):
+    """El lector que corresponde a la extensión o, en un ejecutable sin extensión, a su primera línea."""
+    if path.suffix == ".py":
+        return read_python
+    if path.suffix in JAVASCRIPT:
+        return read_javascript
+    if path.suffix in SHELL_SUFFIXES:
+        return read_shell
+    if path.suffix in POWERSHELL_SUFFIXES:
+        return read_powershell
+    if path.suffix:
+        return None
+    with path.open("rb") as file:
+        match = SHEBANG.match(file.read(SHEBANG_BYTES).split(b"\n")[0].decode("utf-8", "replace"))
+    return {"python": read_python, "python3": read_python, "node": read_javascript, "pwsh": read_powershell}.get(match[1], read_shell) if match else None
+
+
 def source_files(paths):
     """Devuelve los archivos que sabe leer y los que quedaron afuera."""
     files, unchecked = [], []
@@ -557,28 +584,44 @@ def source_files(paths):
         candidates = [path] if path.is_file() else sorted(item for item in path.rglob("*") if item.is_file()
                                                           and not SKIPPED_DIRECTORIES & set(item.relative_to(path).parts))
         for item in candidates:
-            if item.suffix in JAVASCRIPT or item.suffix == ".py":
+            if reader_of(item):
                 files.append(item)
-            elif item.suffix in (".sh", ".zsh", ".ps1", ".go", ".rs", ".tsx", ".jsx") or path.is_file():
+            elif item.suffix in UNREAD_SUFFIXES or path.is_file():
                 unchecked.append(str(item))
     return files, unchecked
 
 
+def read_kits(files):
+    """Los módulos de un kit no son código del proyecto: se revisa si están al día y no con las demás reglas."""
+    findings, unchecked, modules = [], [], set()
+    for copy in find_copies(path.parent for path in files):
+        modules |= {copy.directory / name for name in (*copy.current, *copy.outdated, *copy.modified)}
+        unchecked += [str(copy.directory / name) for name in copy.modified]
+        if copy.outdated:
+            total = len(copy.current) + len(copy.outdated) + len(copy.modified)
+            changed = f", {len(copy.modified)} modificados" if copy.modified else ""
+            findings.append(Finding("LINT016", str(copy.directory), 1, f"{copy.kit.name}: {len(copy.outdated)} de {total} módulos viejos{changed}"))
+    return findings, unchecked, modules
+
+
 def lint(paths):
     files, unchecked = source_files(paths)
+    kit_findings, modified, modules = read_kits(files)
+    files = [path for path in files if path not in modules]
+    unchecked += modified
     all_facts = []
     for path in files:
         facts = Facts(str(path))
         try:
             source = path.read_text(encoding="utf-8")
-            (read_python if path.suffix == ".py" else read_javascript)(facts, source)
+            reader_of(path)(facts, source)
         except (SyntaxError, UnicodeDecodeError) as error:
             raise ValueError(f"no pude leer {path}: {error}") from error
         facts.finish()
         all_facts.append(facts)
     relate(all_facts)
     findings = [finding for facts in all_facts for finding in facts.findings if finding.line not in facts.exceptions.get(finding.rule, ())]
-    return sorted(set(findings), key=lambda item: (item.file, item.line, item.rule)), [str(path) for path in files], unchecked
+    return sorted({*findings, *kit_findings}, key=lambda item: (item.file, item.line, item.rule)), [str(path) for path in files], unchecked
 
 
 def main():

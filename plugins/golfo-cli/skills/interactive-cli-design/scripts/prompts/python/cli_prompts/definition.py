@@ -380,6 +380,11 @@ def _describe_scope(scope, everything):
     return {**result, "examples": scope.examples}
 
 
+def error_codes(definition):
+    """Todos los valores que puede tener `error.code`."""
+    return list(dict.fromkeys([*USAGE_ERRORS, *RUN_ERRORS, *definition.errors]))
+
+
 def describe_cli(definition):
     """Datos de `--help --json`. Otro lenguaje puede emitir la misma forma y usar el mismo verificador."""
     return {
@@ -388,5 +393,5 @@ def describe_cli(definition):
         **_describe_scope(definition, definition.params),
         "commands": [{"name": entry.name, "description": entry.description,
                       **_describe_scope(entry, [*definition.params, *entry.params])} for entry in definition.commands],
-        "json": definition.json, "exit_codes": definition.exit_codes, "error_codes": list(dict.fromkeys([*USAGE_ERRORS, *RUN_ERRORS, *definition.errors])),
+        "json": definition.json, "exit_codes": definition.exit_codes, "error_codes": error_codes(definition),
     }
