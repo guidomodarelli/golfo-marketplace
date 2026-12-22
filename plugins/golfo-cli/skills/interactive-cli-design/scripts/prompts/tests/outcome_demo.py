@@ -11,6 +11,7 @@ import time
 import tty
 
 KIND, FAULT, ARGUMENTS = sys.argv[1], os.environ.get("OUTCOME_DEMO_FAULT", ""), sys.argv[2:]
+is_cancelling = False
 
 
 def write(text):
@@ -29,20 +30,28 @@ def search():
     return 1 if FAULT == "codigo" else 0
 
 
+def cancel_once(*_):
+    """El segundo Ctrl+C puede llegar en cualquier momento, también al cerrar Python: por eso se sale con `os._exit`."""
+    global is_cancelling
+    if not is_cancelling:
+        is_cancelling = True
+        raise KeyboardInterrupt
+
+
 def run_step():
     # El hijo ignora Ctrl+C y el cierre de la terminal: solo termina si el CLI lo corta.
     child = subprocess.Popen([sys.executable, "-c", "import signal, time; [signal.signal(number, signal.SIG_IGN) for number in (signal.SIGINT, signal.SIGHUP)]; time.sleep(20)"])
+    signal.signal(signal.SIGINT, cancel_once)
     write("⠋ Publicando")
     try:
         time.sleep(20)
     except KeyboardInterrupt:
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
         if FAULT != "hijos":
             child.kill()
             child.wait()
         write("\n" if FAULT == "spinner" else "\r\x1b[J")
         write("Cancelado.\n")
-        return 130
+        os._exit(130)
 
 
 def answer():

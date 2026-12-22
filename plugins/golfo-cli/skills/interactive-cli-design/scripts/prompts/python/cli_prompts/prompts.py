@@ -22,6 +22,7 @@ import queue
 import signal
 import sys
 import threading
+import time
 from types import SimpleNamespace
 from typing import Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
@@ -54,6 +55,7 @@ DEFAULT_COLUMNS = 80
 # A 46 columnas, un menú de captura con dos opciones, navegación y leyendas usa 13 filas y el cursor otra.
 MINIMUM_PROMPT_ROWS = 14
 KEY_WAIT_SECONDS = 0.05
+REPEATED_INTERRUPT_SECONDS = 0.5
 YES_ANSWERS = {"s", "si", "sí", "y", "yes"}
 BACK_PAIR = ("Esc", "volver")
 NO_ANSWERS = {"n", "no"}
@@ -258,6 +260,7 @@ class PromptSession:
         self._input_ended = False
         self._interrupt_requested = False
         self._closed = False
+        self._interrupted_at = -math.inf
         self._previous_handlers = {}
         self._keyboard = None if self.mode == "none" else Keyboard(self._dispatch, self._end_of_input, self.input_stream)
         if self._keyboard and self._header:
@@ -303,6 +306,8 @@ class PromptSession:
     def _watch_signals(self) -> None:
         if not self._previous_handlers and threading.current_thread() is threading.main_thread():
             self._install_handler(signal.SIGTERM, self._on_sigterm)
+            if signal.getsignal(signal.SIGINT) is signal.default_int_handler:
+                self._install_handler(signal.SIGINT, self._on_sigint)
             if hasattr(signal, "SIGBREAK"):
                 self._install_handler(signal.SIGBREAK, signal.default_int_handler)
 
@@ -327,6 +332,14 @@ class PromptSession:
     def _install_handler(self, signal_number, handler) -> None:
         self._previous_handlers[signal_number] = signal.signal(signal_number, handler)
 
+    def _on_sigint(self, _signal_number, _frame) -> None:
+        """Un segundo Ctrl+C pegado al primero no corta el cierre, que todavía no llegó a ignorarlo."""
+        now = time.monotonic()
+        is_repeated = now - self._interrupted_at < REPEATED_INTERRUPT_SECONDS
+        self._interrupted_at = now
+        if not is_repeated:
+            raise KeyboardInterrupt
+
     def _on_sigterm(self, _signal_number, _frame) -> None:
         raise PromptTerminated()
 
@@ -337,6 +350,7 @@ class PromptSession:
     def _cancel(self, code: int) -> None:
         if threading.current_thread() is threading.main_thread():
             signal.signal(signal.SIGINT, signal.SIG_IGN)  # desde el segundo Ctrl+C: ignorarlo mientras se cierra
+            self._previous_handlers.pop(signal.SIGINT, None)  # `close()` no lo restaura: falta escribir el aviso y salir
         notice = self.on_interrupt() if self.on_interrupt else None
         with self._lock:
             # También el paso en curso: su spinner quedaría congelado encima del aviso.
