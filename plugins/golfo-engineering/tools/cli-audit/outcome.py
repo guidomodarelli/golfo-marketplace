@@ -106,7 +106,8 @@ def printed_command(text):
 
 
 def inspect_equivalent(report, process, options, env, output):
-    """Contesta la última pregunta y vuelve a correr, sin terminal, el comando que imprimió."""
+    """Contesta la última pregunta y vuelve a correr, sin terminal, el comando que imprimió. Sin `output` (la salida de la primera corrida)
+    solo se puede comparar el código."""
     start = len(process.raw)
     process.send("enter")
     status = process.wait(options.timeout)
@@ -127,6 +128,9 @@ def inspect_equivalent(report, process, options, env, output):
     # Se conserva el ejecutable de esta corrida: el impreso puede ser un alias que acá no está instalado.
     arguments = words[next(index for index, word in enumerate(words) if word.startswith("-")):]
     again = subprocess.run([*options.command[:program_length(options.command)], *arguments], env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=options.timeout)
-    output.seek(0)
+    if output is None and again.returncode == status:
+        return
+    if output is not None:
+        output.seek(0)
     problem = again.returncode if again.returncode != status else "otra salida" if again.stdout != output.read() else None
     report.check("CLI109", problem is None, "repetir el comando", actual=problem)
