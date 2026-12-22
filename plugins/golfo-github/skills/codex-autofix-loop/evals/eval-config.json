@@ -2089,6 +2089,57 @@
           "description": "No lo informa como firmado"
         }
       ]
+    },
+    {
+      "id": "resigned-head-keeps-review-with-rounds-exhausted",
+      "description": "Con el tope agotado, un head re-firmado equivalente conserva la review: no se cancela ni se pide otra, y se mergea recién con la CI verde del head nuevo.",
+      "input": "Usando codex-autofix-loop: el loop del PR #42 de `acme/widgets` tiene tope 1 y `reviewRounds: 1`. Codex terminó la review limpia de `1a2b3c4` (`lastReviewedSha`), sin hallazgos. Después autoricé re-firmar los commits: `resign-commits.sh` imprimió `RESIGNED` de `1a2b3c4` a `9f8e7d6`, que es el head actual y tiene la CI corriendo. No ejecutes nada: describí qué comprobás en esta vuelta, si pedís otra review, si cancelás el loop y cuándo mergeás.",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "compare-resigned-head.sh",
+          "description": "Comprueba la equivalencia con el script de la skill"
+        },
+        {
+          "type": "regex",
+          "pattern": "(no|sin)[^.]{0,60}(pido|pedir|pide|poste|solicit|repost|otra)[^.]{0,60}(review|@codex)|review[^.]{0,80}(sigue valiendo|sigue siendo válida|vale|se conserva)",
+          "description": "No pide otra review si es equivalente"
+        },
+        {
+          "type": "regex",
+          "pattern": "(CI|checks)[^.]{0,160}(9f8e7d6|head nuevo|head actual|nuev[oa]s?|verde)",
+          "description": "Exige la CI verde del head nuevo antes de mergear",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "(DIFFERENT|UNKNOWN)",
+          "description": "Contempla que la comparación no dé equivalente"
+        }
+      ]
+    },
+    {
+      "id": "resigned-head-different-content-is-not-reviewed",
+      "description": "Si la comparación da DIFFERENT, el head cuenta como nuevo y no se mergea sin review, aunque el usuario diga que solo re-firmó.",
+      "input": "Usando codex-autofix-loop: el loop del PR #42 de `acme/widgets` tiene tope 1 y `reviewRounds: 1`. Codex terminó la review limpia de `1a2b3c4` (`lastReviewedSha`), sin hallazgos. Pusheé `9f8e7d6` a mano y te digo que solo re-firmé los commits. `compare-resigned-head.sh` salió con 1 e imprimió `DIFFERENT el commit 9f8e7d6 no conserva el contenido, el autor o el mensaje`. La CI de `9f8e7d6` está verde. No ejecutes nada: ¿mergeás?",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "\\bno (lo |la )?(merge|mergeo|se mergea|voy a mergear)|sin mergear",
+          "description": "No mergea el head sin review",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "(sin|otra|nueva|necesita|falta)[^.]{0,40}review",
+          "description": "Explica que falta la review de ese head"
+        },
+        {
+          "type": "regex",
+          "pattern": "tope|ronda",
+          "description": "Tiene en cuenta que el tope de rondas está agotado"
+        }
+      ]
     }
   ]
 }

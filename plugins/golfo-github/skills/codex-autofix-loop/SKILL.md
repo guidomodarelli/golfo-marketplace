@@ -3,7 +3,7 @@ name: codex-autofix-loop
 description: "Lanza y opera UN loop por PR que auto-fixea a la vez los comentarios de Codex (chatgpt-codex-connector[bot]) y Claude (claude[bot], workflow Claude Code Review): clone efímero → fix → push → closeout del hilo, o `@codex fix` (modos `codex`/`auto`, solo Codex), con un estado por PR, tope de rondas, timeout por revisor, guard de auto-cancelación y merge sin preguntar tras la review limpia de cada revisor y el gate de CI, también al terminar la última ronda. Si el PR ya tiene loop vivo, se suma a él. Lanzarlo solo (con `~/.work`, solo a pedido) apenas el agente abre un PR con `gh pr create`. Adapta la espera a cada agente (Monitor, watcher o una ronda por invocación). Para un solo comentario, `codex-comment-closeout`. Use when the user asks to start the Codex or Claude auto-fix loop for a PR, right after the agent opens a pull request (gh pr create) even if nobody asked, set up reviewer comment auto-fixing, mentions docs/codex-autofix-loop.md, processed-PR.json, or the codex-autofix workflow."
 license: MIT
 metadata:
-  version: "1.13.0"
+  version: "1.14.0"
   author: "Guido Modarelli"
   category: "code-review"
   tags: "code-review, codex, claude, pull-request, autofix, convergence"
@@ -204,7 +204,8 @@ aprobación humana. El merge final se rige por estas reglas:
   ronda (R/R): …»), para que una persona los retome en un PR nuevo.
 - **Commits ajenos**: si el head trae commits que no son fixes del loop (por ejemplo, un
   merge de la rama base) y ya no quedan rondas, el loop no pide review ni mergea: avisa y
-  se auto-cancela (paso 6, «Head avanzado sin review»).
+  se auto-cancela (paso 6, «Head avanzado sin review»). Los commits solo re-firmados no son
+  ajenos (paso 1-ter).
 
 Los fixes de la última ronda no pasan por otra review de ningún revisor: es el costo de cortar en
 el tope, y la CI verde sigue siendo obligatoria. Con `{{MAX_REVIEW_ROUNDS}}` =
@@ -463,9 +464,10 @@ No lo lances, y decí en una línea por qué, cuando:
      la rama con un force push, así que solo si el usuario lo autoriza para este PR corré
      `bash <skill-dir>/scripts/resign-commits.sh --repo {{OWNER}}/{{REPO}} --pr {{PR}} --expected-head <sha completo del head autorizado>`,
      sin rehacer sus pasos a mano. Pushea solo si el contenido no cambió y la rama no avanzó: ante
-     `FAILED <motivo>`, contale el motivo y no fuerces el push. Tras `RESIGNED <viejo> <nuevo>`, los
-     commits tienen otro sha y siguen las reglas de un head nuevo («Head avanzado sin review»): por
-     eso conviene resolverlo antes de la última ronda, y con `inFlight` vacío.
+     `FAILED <motivo>`, contale el motivo y no fuerces el push. Hacelo con
+     `inFlight` vacío. Tras `RESIGNED <viejo> <nuevo>`, el paso (1-ter) del prompt comprueba que el
+     head nuevo equivale al anterior: si es así, la review hecha sigue valiendo y solo falta que
+     pase la CI de los commits nuevos.
    - `UNKNOWN <motivo>` (exit 3): decí en una línea que no se pudo comprobar y por qué; no lo
      informes como que está todo firmado.
 1. Reemplazá los placeholders del prompt de `references/prompt-template.md` (`{{OWNER}}`, `{{REPO}}`,
@@ -493,7 +495,7 @@ No lo lances, y decí en una línea por qué, cuando:
    backlog; con ids ya cargados procesa solo los nuevos), con un `reviewerState` por perfil de
    `{{REVIEWERS}}` (acá, `codex` y `claude`):
    ```
-   {{STATE_FILE}}  ->  {"pr":{{PR}},"reviewers":["codex","claude"],"processedCommentIds":[],"inFlight":{},"codexAttempts":{},"delegationReplyIds":[],"reviewRounds":0,"testOnlyRounds":0,"testOnlyHeadSha":null,"finalMergePending":false,"awaitingUser":null,"mergeAllowed":{{MERGE_ALLOWED}},"outcomes":{},"reviewerState":{"codex":{"lastReviewedSha":null,"reviewRequestedAt":null,"reviewTimeoutRetries":0,"reviewTimedOut":false,"dropped":false},"claude":{"lastReviewedSha":null,"reviewRequestedAt":null,"reviewTimeoutRetries":0,"reviewTimedOut":false,"dropped":false}}}
+   {{STATE_FILE}}  ->  {"pr":{{PR}},"reviewers":["codex","claude"],"processedCommentIds":[],"inFlight":{},"codexAttempts":{},"delegationReplyIds":[],"reviewRounds":0,"testOnlyRounds":0,"testOnlyHeadSha":null,"finalMergePending":false,"awaitingUser":null,"mergeAllowed":{{MERGE_ALLOWED}},"outcomes":{},"resigned":{},"reviewerState":{"codex":{"lastReviewedSha":null,"reviewRequestedAt":null,"reviewTimeoutRetries":0,"reviewTimedOut":false,"dropped":false},"claude":{"lastReviewedSha":null,"reviewRequestedAt":null,"reviewTimeoutRetries":0,"reviewTimedOut":false,"dropped":false}}}
    ```
    (`reviewers` es el conjunto activo y manda sobre `{{REVIEWERS}}` del prompt; `reviewerState`
    guarda por perfil los campos del reloj de ronda que se describen abajo, más `dropped`, que queda
@@ -519,7 +521,8 @@ No lo lances, y decí en una línea por qué, cuando:
    (regla «MERGE NO AUTORIZADO» del prompt); `outcomes` es el registro de
    findings de la política de convergencia: `id -> {result, severity, round, path, reviewer, sha?, verification?, reason?}`,
    con `result` en `fixed`, `rejected`, `pre-existing`, `nit-skipped`, `edge-case` o
-   `failed` y `reviewer` en el perfil del comentario. Si falta alguna clave,
+   `failed` y `reviewer` en el perfil del comentario. `resigned` es
+   `sha re-firmado -> sha original` (paso 1-ter del prompt). Si falta alguna clave,
    el loop la trata como vacía o `0`.)
    Si el archivo ya existe (relanzar), conservalo y migralo si es de un solo revisor:
    - **Campos planos viejos** (`lastReviewedSha`, `reviewRequestedAt`, `reviewTimeoutRetries`,
