@@ -3,6 +3,7 @@
 - `pasos`: dos preguntas. Ctrl+A y Ctrl+S vuelven. Roto, deja en pantalla la respuesta vieja.
 - `otra`: «¿Agregar otra?». Roto, no titula el elemento nuevo.
 - `numerado`: un menú sin flechas. Roto, acepta cualquier número.
+- `numerados`: dos menús sin flechas seguidos.
 - `corto`: una lista que con menos de 12 filas pide un número.
 - `menus`: tres listas seguidas."""
 import os
@@ -55,15 +56,17 @@ def run_another():
         read_key()
 
 
-def run_numbered(question="Elegí una"):
+def run_numbered(question="Elegí una", is_last=True):
     write(f"{question}\n" + "".join(f"  {index}) {label}\n" for index, label in enumerate(OPTIONS, 1)) + "> ")
     typed = b""
     while True:
         key = read_key()
         if key != b"\r":
             typed += key
-        elif IS_BROKEN or typed in (b"1", b"2"):
+        elif IS_BROKEN or not is_last or typed in (b"1", b"2"):
             write("\nlisto\n")
+            if not is_last:
+                return
             typed = b""
         else:
             write(f"\nElegí un número entre 1 y {len(OPTIONS)}.\n> ")
@@ -77,6 +80,9 @@ try:
         run_steps()
     elif KIND == "otra":
         run_another()
+    elif KIND == "numerados":
+        run_numbered("Área", is_last=False)
+        run_numbered()
     elif KIND == "numerado" or KIND == "corto" and os.get_terminal_size(2).lines < 12:
         run_numbered("Zona" if KIND == "corto" else "Elegí una")
     else:
