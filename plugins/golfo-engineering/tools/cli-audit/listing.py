@@ -114,6 +114,12 @@ class ListView:
         above = sum(count for _, arrow, count in self.scrolls if arrow == "↑")
         return self.position == (above + self.matches.index(self.focused) + 1, self.total)
 
+    @property
+    def is_at_end(self):
+        """El foco está en la última opción, que puede ser «Volver», y no queda ninguna oculta debajo."""
+        last = max([*self.items, *self.navigation], key=lambda item: item.row, default=None)
+        return last is not None and last.is_focused and not any(arrow == "↓" for _, arrow, _ in self.scrolls)
+
     def highlighted(self, item):
         """Las letras marcadas como corresponde: inverso en la fila enfocada y subrayado en las demás. `None` si alguna usa el otro estilo."""
         marks = [(cell, getattr(cell, "inverse", False), getattr(cell, "underline", False)) for cell in self.cells(item) if cell != " "]

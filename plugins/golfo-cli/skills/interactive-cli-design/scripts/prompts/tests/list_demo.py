@@ -17,6 +17,7 @@ KIND = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("--") els
 LABELS = {"select": ["Crear recurso", "Modificar recurso", "Dar acceso a México", "Quitar permiso", "Producción"],
           "multi": ["billing", "search", "geolocation", "mobile"], "uno": ["Única"], "recent": ["norte", "sur", "este"],
           "detail": ["norte", "sur", "este"], "larga": [f"Zona {number}" for number in range(1, 21)]}[KIND]
+LABELS = ["Washington, DC", "Boston", "Lima", "Quito"] if "--comas" in sys.argv else LABELS
 QUESTION, ACCENT, RED, MUTED, RESET = "¿Qué hacemos?", "\x1b[1;38;2;94;196;182m", "\x1b[38;2;220;80;80m", "\x1b[2m", "\x1b[0m"
 WINDOW = 9
 KEYS = {"\x1b[A": "up", "\x1b[B": "down", "\x1b[H": "home", "\x1b[F": "end", "\x1b[3~": "delete", "\x1b": "escape", "\r": "enter",
@@ -90,9 +91,10 @@ class List:
         count = f" · {len(self.marks)} marcadas" if KIND == "multi" else ""
         typed = f" › {'' if BROKEN == 'escrito' else ACCENT}{self.query}{RESET}" if self.query else ""
         start, position = 0, ""
-        if KIND == "larga" and not (BROKEN == "sin-contador" and self.query) and (len(shown) > WINDOW or BROKEN == "contador"):
+        if KIND == "larga" and (len(shown) > WINDOW or BROKEN == "contador"):
             start = max(0, self.cursor - WINDOW + 1) if BROKEN == "ventana" else max(0, min(self.cursor - WINDOW // 2, len(shown) - WINDOW))
             position = f" · {self.cursor + 1}/{len(self.labels) if BROKEN == 'contador' else len(shown)} · PgUp/PgDn"
+        position = "" if BROKEN == "sin-contador" and self.query else position
         rows = [f"? {QUESTION}{count}{typed}{position}"]
         dim = "" if BROKEN == "avisos" else MUTED
         if start:
@@ -128,7 +130,7 @@ class List:
             self.cursor = 0
             self.query = "" if BROKEN == "inicio" else self.query
         elif name == "end":
-            self.cursor = max(0, len(shown) - 1)
+            self.cursor = self.cursor if BROKEN == "fin" else max(0, len(shown) - 1)
         elif name == "space" and KIND == "multi" and BROKEN != "espacio":
             value = self.cursor if BROKEN == "posicion" else shown[self.cursor]
             self.marks ^= {LABELS[value] if BROKEN == "posicion" else value}

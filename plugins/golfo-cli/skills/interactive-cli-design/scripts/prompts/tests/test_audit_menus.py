@@ -72,7 +72,7 @@ class MenuAuditTest(unittest.TestCase):
     def test_each_filter_failure_breaks_its_rule(self):
         self.check_failures((FILTER, "select", {
             "no-filtra": {"CLI071"}, "acentos": {"CLI079"}, "escapes": {"CLI077"}, "vacio-guardado": {"CLI075"}, "foco": {"CLI076"},
-            "digitos": {"CLI078"}, "resaltado": {"VIS042"}, "subrayado": {"VIS042"}, "escrito": {"VIS043"}, "inicio": {"CLI078", "CLI091"}}, FILTER_RULES))
+            "digitos": {"CLI078"}, "resaltado": {"VIS042"}, "subrayado": {"VIS042"}, "escrito": {"VIS043"}, "inicio": {"CLI078", "CLI091"}, "fin": {"CLI091"}}, FILTER_RULES))
 
     def test_order_initials_and_counter_need_their_own_query(self):
         self.check_failures(
@@ -83,9 +83,11 @@ class MenuAuditTest(unittest.TestCase):
 
     def test_each_mark_failure_breaks_its_rule(self):
         self.check_failures((MARKS, "multi", {"posicion": {"CLI082"}, "espacio": {"CLI082", "CLI083"}, "minimo": {"CLI083"},
-                                          "desordena": {"CLI083"}, "todas": {"CLI084"}}, {"CLI082", "CLI083", "CLI084", "CLI091"}))
+                                          "desordena": {"CLI083"}, "todas": {"CLI084"}, "fin": {"CLI091"}}, {"CLI082", "CLI083", "CLI084", "CLI091"}))
         demo = [sys.executable, TESTS / "list_demo.py", "multi", "--minimo", "3"]
         self.check([(("multiselect", "--query", "ge", "--minimum", "3", "--answer", "--at", LIST), demo, {"CLI082", "CLI083"}, ())])
+        commas, city = [sys.executable, TESTS / "list_demo.py", "multi", "--comas"], ("multiselect", "--query", "wash", "--answer", "--at", LIST)
+        self.check([(city, commas, {"CLI082", "CLI083"}, ()), (city, [*commas, "--roto", "desordena"], (), {"CLI083"})])
 
     def test_each_choice_failure_breaks_its_rule(self):
         self.check_failures(
@@ -105,6 +107,7 @@ class MenuAuditTest(unittest.TestCase):
         self.check([(arguments, [*demo, kind, *extra], () if extra else {rule}, {rule} if extra else ())
                     for arguments, kind, rule in cases for extra in ((), ("--roto",))]
                    + [(("search-all", "--at", LIST), [sys.executable, TESTS / "list_demo.py", "select"], (), {"CLI088"}),
+                      (("numbered", "--answer", "--step", "Área", "enter", "--at", "Elegí una"), [*demo, "numerados"], {"CLI089"}, ()),
                       (("short", "--at", "Zona"), [*demo, "corto"], (), {"CLI090"})])
         report = self.run_audit("--profile", "menu", "--step", "Área", "enter", "--step", "Equipo", "enter", "--at", "Zona",
                                 "--", *demo, "menus", status=1)
