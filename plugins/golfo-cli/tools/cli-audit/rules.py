@@ -257,10 +257,16 @@ def toggled(report, before, after, step):
 
 # Mouse, foco y pegado marcado.
 LEFT_ON_MODES = ("1000", "1002", "1003", "1004", "1006", "2004")
-SCROLL_REGION = re.compile(r"\x1b\[([\d;]*)r")
+SCROLL_REGION = re.compile(r"\x1b\[(\d*(?:;\d*)?)r")
 
 
-def terminal(report, raw):
+def is_full_region(parameters, rows):
+    """`\\x1b[r`, o los límites escritos a mano: del primer renglón al último o más allá."""
+    top, _, bottom = parameters.partition(";")
+    return int(top or 1) <= 1 and (int(bottom or 0) == 0 or int(bottom) >= rows)
+
+
+def terminal(report, raw, rows):
     for code, mode, start, end in (("VIS003", "25", "l", "h"), ("VIS004", "1049", "h", "l")):
         prefix = "\x1b[?" + mode
         if prefix + start in raw:
@@ -270,7 +276,7 @@ def terminal(report, raw):
             report.check("VIS048", raw.rfind(f"\x1b[?{mode}l") > raw.rfind(f"\x1b[?{mode}h"), "salida", actual=f"?{mode}")
     regions = SCROLL_REGION.findall(raw)
     if any(regions):
-        report.check("VIS048", not regions[-1], "salida", actual="región de desplazamiento")
+        report.check("VIS048", is_full_region(regions[-1], rows), "salida", actual="región de desplazamiento")
     if BEGIN in raw or END in raw:
         controls = re.findall(r"\x1b\[\?2026[hl]", raw)
         report.check("VIS005", controls == [BEGIN, END] * (len(controls) // 2), "salida")

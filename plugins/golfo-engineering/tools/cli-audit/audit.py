@@ -227,7 +227,7 @@ def interactive(report, options, env):
             if process is not None:
                 try:
                     inspect_equivalent(report, process, options, env, output if SEPARATES_STDOUT else None)
-                    terminal(report, process.raw)
+                    terminal(report, process.raw, process.rows)
                 finally:
                     process.close()
         return
@@ -239,7 +239,7 @@ def interactive(report, options, env):
             SessionAudit(report, process, options, SETTLE).inspect()
         if options.profile == "cancel":
             inspect_cancel(report, process, options)
-            terminal(report, process.raw)
+            terminal(report, process.raw, process.rows)
             return
         if options.profile == "search":
             inspect_search(report, process, options, SETTLE)
@@ -268,12 +268,12 @@ def interactive(report, options, env):
             plain(report, process.raw, options.columns, "NO_COLOR")
         elif options.profile == "builder":
             inspect_builder(process, report.check, timeout=options.timeout)  # sale con Esc y entrega el comando
-            terminal(report, process.raw)
+            terminal(report, process.raw, process.rows)
             return
         if options.answer and not process.is_running:
             # La respuesta era la última: el CLI ya terminó y no hay nada que cancelar.
             report.check("CLI010", process.wait(options.timeout) == options.exit, "salida", actual=process.exit_code)
-            terminal(report, process.raw)
+            terminal(report, process.raw, process.rows)
             return
         menu = options.profile == "menu"
         exit_key = "ctrl_c"
@@ -287,7 +287,7 @@ def interactive(report, options, env):
                          "salir" if menu else "cancelar", actual=process.exit_code)
         except AssertionError:
             report.check("CLI011", False, "cancelar")
-        terminal(report, process.raw)
+        terminal(report, process.raw, process.rows)
         if options.profile == "session" and sys.platform != "win32":
             inspect_restored(report, process)
             again = open_question(report, options, env)

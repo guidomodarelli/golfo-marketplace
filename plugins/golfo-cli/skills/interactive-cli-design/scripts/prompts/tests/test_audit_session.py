@@ -11,7 +11,7 @@ from test_lint import TOOLS
 
 sys.path.insert(0, str(TOOLS))
 from pty_harness import PtyProcess
-from rules import Report
+from rules import Report, terminal
 from session import SPLIT_PAUSE, SessionAudit
 
 TESTS = Path(__file__).resolve().parent
@@ -60,6 +60,13 @@ class SessionAuditTest(unittest.TestCase):
             self.assertEqual(audit.view().typed, "")
         finally:
             process.close()
+
+    def test_a_scroll_region_with_the_whole_screen_is_restored(self):
+        for ending, is_restored in (("\x1b[r", True), ("\x1b[1;40r", True), ("\x1b[;r", True), ("\x1b[1;30r", False), ("\x1b[2;40r", False), ("", False)):
+            with self.subTest(ending=ending):
+                report = Report("session")
+                terminal(report, "\x1b[2;10r" + ending, 40)
+                self.assertEqual("VIS048" in report.result()["passed"], is_restored)
 
     def test_the_whole_input_mode_is_compared(self):
         """Un Enter ignorado, otra tecla para interrumpir o una salida sin procesar también son una terminal mal devuelta."""
