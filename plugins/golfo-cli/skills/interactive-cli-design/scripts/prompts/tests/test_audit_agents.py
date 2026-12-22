@@ -2,16 +2,22 @@
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
+from types import SimpleNamespace
 import sys
 import tempfile
 import unittest
 
-from test_lint import PROMPTS, run_tool
+from test_lint import PROMPTS, TOOLS, run_tool
+
+sys.path.insert(0, str(TOOLS))
+from outcome import inspect_equivalent
+from pty_harness import PtyProcess
+from rules import Report
 
 TESTS = Path(__file__).resolve().parent
 AGENT_FAULTS = {
     "ayuda": "CLI110", "ayuda-tapada": "CLI111", "stdout": "CLI113", "stdout-tty": "CLI113", "abreviado": "CLI115", "traza": "CLI116", "senal": "CLI118",
-    "override": "CLI118", "valores": "CLI119", "reintento": "CLI119", "json": "CLI120", "json-faltantes": "CLI120", "paginador": "CLI124", "sigterm": "CLI125",
+    "override": "CLI118", "valores": "CLI119", "reintento": "CLI119", "resumen": "CLI119", "json": "CLI120", "json-faltantes": "CLI120", "json-malformado": "CLI120", "paginador": "CLI124", "sigterm": "CLI125",
     "avisos": "CLI126", "archivos": "CLI127", "emoji": "VIS053"}
 STEP = ("--profile", "cancel", "--at", "Publicando")
 COMMAND = ("--profile", "equivalent", "--answer", "--at", "Nombre")
@@ -53,6 +59,21 @@ class AgentAuditTest(unittest.TestCase):
         cases += [(COMMAND, [*demo, "comando"], {"OUTCOME_DEMO_FAULT": fault}, (), {rule})
                   for fault, rule in (("sin-comando", "CLI109"), ("incompleto", "CLI109"), ("pegado", "VIS049"))]
         self.check(cases)
+
+    def test_without_a_separate_stdout_only_the_exit_code_is_compared(self):
+        """En Windows la pseudoconsola junta stdout con la pantalla."""
+        command = [sys.executable, str(TESTS / "outcome_demo.py"), "comando"]
+        for fault, broken in (("", set()), ("incompleto", {"CLI109"})):
+            with self.subTest(fault=fault):
+                environment, report = {**os.environ, "OUTCOME_DEMO_FAULT": fault}, Report("equivalent")
+                process = PtyProcess(command, env=environment)
+                try:
+                    process.expect("Nombre")
+                    inspect_equivalent(report, process, SimpleNamespace(command=command, timeout=10, exit=0), environment, None)
+                finally:
+                    process.close()
+                self.assertEqual({finding["rule"] for finding in report.findings}, broken)
+                self.assertNotIn("CLI109", report.result()["passed"])
 
     def test_an_ambiguous_result_stays_unchecked(self):
         _, report, _ = run_tool("audit.py", "--profile", "empty", "--", sys.executable, TESTS / "outcome_demo.py", "vacio", "--json", env={"OUTCOME_DEMO_FAULT": "mixta"})

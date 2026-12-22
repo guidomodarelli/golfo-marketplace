@@ -79,6 +79,20 @@ def _subcommands(parser):
     return {name: child for action in parser._actions if isinstance(action, argparse._SubParsersAction) for name, child in action.choices.items()}
 
 
+def _split_short_options(parser, word):
+    """Separa `-vv` o `-vtVALOR` en los flags cortos y el valor pegado al último."""
+    if not re.match(r"-[^-]", word):
+        return "", "", ""
+    for index, letter in enumerate(word[1:], 1):
+        action = parser._option_string_actions.get(f"-{letter}")
+        if not action:
+            return "", "", ""
+        if action.nargs != 0:
+            value = word[index + 1:]
+            return word[:index + 1], "=" if value else "", value[1:] if value.startswith("=") else value
+    return word, "", ""
+
+
 class ParserExit(SystemExit):
     """Lo que lanza el parser ante un error de uso. Es un `SystemExit`, así que quien no lo atrapa sale con 2."""
 
@@ -112,8 +126,11 @@ class AgentArgumentParser(argparse.ArgumentParser):
         for word in arguments:
             name, separator, value = word.partition("=")
             action = parser._option_string_actions.get(name)
+            if not action and pending <= 0:
+                name, separator, value = _split_short_options(parser, word)
+                action = parser._option_string_actions.get(f"-{name[-1:]}")
             if action:
-                flag, pending = name, MAXIMUM_VALUES.get(action.nargs, action.nargs)
+                flag, pending = name if name in choices else f"-{name[-1]}", MAXIMUM_VALUES.get(action.nargs, action.nargs)
                 parts.append(name)
                 if not separator:
                     continue
@@ -193,6 +210,8 @@ def run_argparse(parser, run, *, argv=None, schema=None):
         if not as_json:
             print(error.usage, file=sys.stderr)
         result.show_error(error.message, error.error_code, **error.details)
+        if not as_json and "retry_command" in error.details:
+            print(f"Reintentá: {error.details['retry_command']}", file=sys.stderr)
         return finish(EXIT_USAGE)
     try:
         return finish(run(arguments, result) or EXIT_OK)

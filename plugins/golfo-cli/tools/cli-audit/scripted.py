@@ -19,6 +19,8 @@ EXTERNAL_PROGRAMS = ("PAGER", "GIT_PAGER", "MANPAGER", "EDITOR", "VISUAL", "BROW
 HELP_EXIT_CODES = ("0", "2", "130", "143")
 TRACE = re.compile(r"Traceback \(most recent|^\s+at .+:\d+:\d+\)?$|^goroutine \d+ \[|^Exception in thread", re.M)
 # «Corré tool --help» o el renglón de uso que argparse y otros parsers escriben con cada error.
+# El resumen de uso de argparse, con los renglones sangrados que lo siguen.
+USAGE_SUMMARY = re.compile(r"^[ \t]*(?:usage|uso):.*(?:\n[ \t]+\S.*)*", re.I | re.M)
 HELP_POINTER = re.compile(r"(?<![\w-])--help(?![\w-])|^(?:usage|uso):", re.I | re.M)
 CANCELLATION = re.compile(r"cancelad|cancell?ed|interrump|interrupted|aborted", re.I)
 # Emojis y el área privada donde viven los íconos de Nerd Fonts. ✓, ✗ y → son texto.
@@ -41,6 +43,11 @@ def files_under(directory):
 def cancelled_cleanly(text):
     """Un solo aviso y ninguna traza después de Ctrl+C."""
     return TRACE.search(text) is None and sum(bool(CANCELLATION.search(line)) for line in text.splitlines()) == 1
+
+
+def without_usage(text):
+    """El resumen de uso nombra todos los flags, pero no es un comando para reintentar."""
+    return USAGE_SUMMARY.sub("", text)
 
 
 class ScriptedUse:
@@ -111,7 +118,7 @@ class ScriptedUse:
         _, _, error = self.contract.run(*path, *self.contract.no_input)
         unexplained = [flag["flag"] for flag in required if not all(names_value(error, value) for value in closed_list(flag))]
         valued = [flag["flag"] for flag in required if flag["type"] != "toggle"]
-        retry = [line for line in error.splitlines() if all(self.names_flag(line, flag["flag"]) for flag in required)
+        retry = [line for line in without_usage(error).splitlines() if all(self.names_flag(line, flag["flag"]) for flag in required)
                  and all(re.search(re.escape(flag) + r"[ =][^\s,-]", line) for flag in valued)]
         # Con solo interruptores, el comando y la lista de faltantes se escriben igual.
         problem = ", ".join(unexplained) or (None if retry or not valued else "sin comando para reintentar")
@@ -142,10 +149,10 @@ class ScriptedUse:
         code, allowed = error.get("code"), self.schema.get("error_codes") or self.schema.get("errorCodes")
         codes = [entry.get("code") if isinstance(entry, dict) else entry for entry in allowed] if allowed else None
         entries = error.get("missing") if isinstance(error.get("missing"), list) else []
-        missing = {entry.get("flag") for entry in entries if isinstance(entry, dict)}
+        missing = [entry.get("flag") if isinstance(entry, dict) else None for entry in entries]
         problems = (("ok", document.get("ok") is not False),
                     ("error.code", not isinstance(code, str) or not SNAKE_CASE.fullmatch(code) or codes is not None and code not in codes),
-                    ("error.missing", not set(required) <= missing),
+                    ("error.missing", not all(isinstance(flag, str) for flag in missing) or any(flag not in missing for flag in required)),
                     ("error.retry_command", bool(required) and not all(self.names_flag(str(error.get("retry_command")), flag) for flag in required)),
                     ("código de salida distinto sin --json", status != plain_status))
         failed = ", ".join(name for name, broken in problems if broken)
