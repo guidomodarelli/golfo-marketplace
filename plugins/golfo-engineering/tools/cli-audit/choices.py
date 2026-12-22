@@ -98,6 +98,13 @@ def inspect_repetition(report, lines, options, first, step):
     report.check("CLI068", names != [ICON.sub("", previous)], step, options[0] + 1)
 
 
+def inspect_navigation(report, lines, step):
+    """Las opciones de navegación van separadas de la lista por un renglón en blanco: se buscan en toda la pantalla."""
+    for row, line in enumerate(lines):
+        if is_option(lines, row) and option_name(line) in NAVIGATION_LABELS:
+            report.check("VIS040", NAVIGATION_ICON.match(ROW.match(line)[1]), step, row + 1)
+
+
 def choices(report, current, step, accent=None):
     lines = current.viewport().splitlines()
     focus = next((index for index, line in enumerate(lines) if line.startswith(POINTER + " ")), None)
@@ -111,13 +118,12 @@ def choices(report, current, step, accent=None):
     start, end = min(options + titles), max(options)
     inspect_groups(report, lines, options, titles, step)
     inspect_repetition(report, lines, options, start, step)
+    inspect_navigation(report, lines, step)
     available_keys(report, lines, step)
     details = []
     for row in options:
         match = ROW.match(lines[row])
-        if option_name(lines[row]) in NAVIGATION_LABELS:
-            report.check("VIS040", NAVIGATION_ICON.match(match[1]), step, row + 1)
-        else:
+        if option_name(lines[row]) not in NAVIGATION_LABELS:
             report.check("VIS024", match and not match[1].startswith("🆕") and EMOJI.match(match[1]), step, row + 1)
         if match:
             gap = find_detail(match[1])

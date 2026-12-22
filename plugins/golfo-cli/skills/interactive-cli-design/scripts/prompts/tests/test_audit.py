@@ -428,9 +428,11 @@ finally:
 
     def test_navigation_uses_a_font_icon_and_never_an_emoji(self):
         for icon, valid in (("\uf060 ", True), ("← ", True), ("🔙", False), ("🔹", False)):
-            found, passed = self.findings_of(f"? ¿Qué hacés?\n❯ 🎁 Crear cupón\n  {icon} Volver atrás")
-            self.assertEqual(found, set() if valid else {"VIS040"}, icon)
-            self.assertIn("VIS024", passed)
+            for gap in ("\n", "\n\n"):  # los kits dejan un renglón en blanco antes de la navegación
+                found, passed = self.findings_of(f"? ¿Qué hacés?\n❯ 🎁 Crear cupón{gap}  {icon} Volver atrás\n\n Ctrl+A  Volver atrás")
+                self.assertEqual(found, set() if valid else {"VIS040"}, icon)
+                self.assertEqual("VIS040" in passed, valid)
+                self.assertIn("VIS024", passed)
 
     def test_announced_shortcuts_need_their_own_byte(self):
         for key, valid in (("Ctrl+T", True), ("Ctrl+C", True), ("Ctrl+H", False), ("⌃M", False), ("Ctrl+[", False)):
