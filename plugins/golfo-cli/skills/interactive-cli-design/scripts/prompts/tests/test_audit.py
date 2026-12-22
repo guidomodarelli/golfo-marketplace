@@ -455,6 +455,26 @@ with PromptSession('prompts-demo', version='1.0.0', description='Prueba', effect
             self.run_audit("--profile", "launcher", "--initial-from", saved, *command)
             self.run_audit("--profile", "launcher", "--initial-from", saved, "--initial-font", "original", *command, status=1)
 
+    def test_a_broken_launcher_file_only_stops_who_names_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            broken = Path(directory) / "launcher.json"
+            for content in ("{roto", "[]"):
+                broken.write_text(content, encoding="utf-8")
+
+                def audit(*args):
+                    return subprocess.run([sys.executable, ROOT / "golfo-cli" / AUDIT, "--json", *args], timeout=18, capture_output=True, encoding="utf-8",
+                                          env=dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=directory, PROMPTS_DEMO_AGENT="0", PYTHONPATH=str(PROMPTS / "python")))
+                self.assertEqual(audit("--profile", "json", "--", sys.executable, "-c", "print('{}')").returncode, 0)
+                if os.name != "nt":
+                    program = ("from cli_prompts import PromptSession\nwith PromptSession('prompts-demo', version='1.0.0', description='Prueba') as session:\n"
+                               "    session.confirm('¿Continuar?')")
+                    command = ("--profile", "launcher", "--at", "¿Continuar?", "--", sys.executable, "-c", program)
+                    current = audit(*command)
+                    self.assertEqual(current.returncode, 0, current.stdout + current.stderr)
+                    named = audit("--initial-from", broken, *command)
+                    self.assertEqual(named.returncode, 2)
+                    self.assertIn("launcher.json", named.stderr)
+
     @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
     def test_confirmation_matches_enter_to_both_button_defaults(self):
         python = """import sys

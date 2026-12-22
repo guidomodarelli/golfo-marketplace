@@ -193,14 +193,17 @@ export function physicalWindow(heights, cursor, capacity) {
 
 /**
  * Mide el espacio con los propios controles, tanto al abrir como al redibujar. `groups` son pares de posición y título:
- * si no entran junto con la lista completa, se muestra la lista sin títulos.
+ * si no entran junto con la lista completa, se muestra la lista sin títulos. `commands` son opciones fijas debajo de la
+ * lista: `cursor` y `targets` las cuentan después de `items`.
  * @returns {{content: object, size: number, fits: boolean}} Las teclas avanzan por opciones que entraron completas.
  */
 export function selectionPage(ui, width, rows, { heading, items, cursor, legend, navigation, error, empty,
-  minimum = 3, indent = 0, groups = [] }) {
+  minimum = 3, indent = 0, groups = [], commands = [] }) {
   const columns = Math.max(width, indent + 1);
   let title = ui.render(heading, columns);
-  const bottom = ui.render(Stack([navigation, error, legend]), columns);
+  const fixed = commands.map(item => ui.render(Wrap(item), columns));
+  const bottom = ui.render(Stack([fixed.length ? Stack(fixed.map(block => Lines(block)), { margin: { top: 1 } }) : null,
+    navigation, error, legend]), columns);
   const blocks = items.map((item, index) =>
     ui.render(Wrap(item, { continuation: index === cursor ? 'strong' : 'plain' }), columns));
   const capacity = rows - title.length - bottom.length;
@@ -219,13 +222,15 @@ export function selectionPage(ui, width, rows, { heading, items, cursor, legend,
   }
   const above = visible.hiddenAbove ? ui.render(More(visible.hiddenAbove, { above: true, margin: { left: indent } }), columns) : [];
   const body = blocks.slice(visible.start, visible.end).map((block, index) => ({ block, title: titles.get(index) ?? [] }));
-  // Qué opción ocupa cada renglón, para el mouse.
-  const targets = [...title, ...above].map(() => null).concat(
-    body.flatMap(({ block, title: group }, index) => [...group.map(() => null), ...block.map(() => visible.start + index)]));
-  const content = Stack([Lines(title), blocks.length ? null : empty,
-    Lines(above),
+  const placeholder = blocks.length || !empty ? [] : ui.render(empty, columns);
+  const below = visible.hiddenBelow ? ui.render(More(visible.hiddenBelow, { margin: { left: indent } }), columns) : [];
+  // Qué opción ocupa cada renglón, para el mouse. Las fijas van después de un renglón vacío.
+  const targets = [...title, ...placeholder, ...above].map(() => null).concat(
+    body.flatMap(({ block, title: group }, index) => [...group.map(() => null), ...block.map(() => visible.start + index)]),
+    below.map(() => null), fixed.length ? [null] : [], fixed.flatMap((block, index) => block.map(() => items.length + index)));
+  const content = Stack([Lines(title), Lines(placeholder), Lines(above),
     ...body.flatMap(({ block, title: group }) => [Lines(group), Lines(block)]),
-    visible.hiddenBelow ? More(visible.hiddenBelow, { margin: { left: indent } }) : null, Lines(bottom)]);
+    Lines(below), Lines(bottom)]);
   const required = heights.reduce((maximum, height) => Math.max(maximum, height), Math.min(minimum, items.length));
   return { content, size, targets, fits: capacity - 2 >= required };
 }

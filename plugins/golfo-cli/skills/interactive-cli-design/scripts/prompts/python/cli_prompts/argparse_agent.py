@@ -207,7 +207,10 @@ def _describe_action(action, required, values, exclusive):
         if kind == "text":
             result["type"] = "many" if isinstance(action, REPEATED_ACTIONS) or action.nargs in ("*", "+") else "choice"
     if action.default not in (None, argparse.SUPPRESS, [], ()):
-        result["default"] = action.default if kind == "toggle" else ",".join(map(str, action.default)) if isinstance(action.default, (list, tuple)) else str(action.default)
+        # En un interruptor, `default` dice si ese flag arranca puesto. Uno inverso, como `--no-cache` con `store_false`,
+        # arranca sin poner aunque su destino valga `True`. Solo puede arrancar puesto el que también tiene su `--no-`.
+        starts_on = action.default is True and f"--no-{name[2:]}" in action.option_strings
+        result["default"] = starts_on if kind == "toggle" else ",".join(map(str, action.default)) if isinstance(action.default, (list, tuple)) else str(action.default)
     others = [_shown_name(other) for group in exclusive if action in group for other in group if other is not action]
     if others:
         result["conflicts"] = others

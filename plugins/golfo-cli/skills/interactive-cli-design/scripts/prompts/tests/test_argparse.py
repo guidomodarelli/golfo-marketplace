@@ -65,6 +65,12 @@ class SchemaTest(unittest.TestCase):
         self.assertEqual((flags["--reason"]["required"], flags["--reason"]["when"]), (True, {"--site": ["BR"]}))
         self.assertTrue(document["json"])
 
+    def test_an_inverse_toggle_is_not_on_by_default(self):
+        parser = parser_with((("--no-cache",), {"action": "store_false", "dest": "cache"}), (("--force",), {"action": "store_true"}),
+                             (("--color",), {"action": argparse.BooleanOptionalAction, "default": True}))
+        self.assertEqual([(flag["flag"], flag["default"]) for flag in argparse_schema(parser, version="1.0.0")["flags"]],
+                         [("--no-cache", False), ("--force", False), ("--color", True)])
+
     def test_describes_subcommands_once_and_rejects_unknown_names(self):
         parser = AgentArgumentParser(prog="tool")
         commands = parser.add_subparsers(dest="command")
@@ -136,7 +142,9 @@ class RunTest(unittest.TestCase):
 
     def test_the_auditor_finds_positionals_in_the_help(self):
         positionals = ('parser.add_argument("file", help="archivo")\nparser.add_argument("zone", choices=["norte", "sur"])\n'
-                       'parser.add_argument("output", metavar="DESTINO", nargs="?")\n')
+                       'parser.add_argument("output", metavar="DESTINO", nargs="?")\n'
+                       'parser.add_argument("--no-cache", action="store_false", dest="cache", help="sin caché")\n'
+                       'parser.add_argument("--color", action=argparse.BooleanOptionalAction, default=True, help="con color")\n')
         self.script.write_text(CLI.replace('parser.add_argument("--version"', positionals + 'parser.add_argument("--version"'), encoding="utf-8")
         _, schema, _ = self.run_cli("--help", "--json")
         self.assertEqual([flag["flag"] for flag in json.loads(schema)["flags"] if flag.get("positional")], ["file", "zone", "DESTINO"])

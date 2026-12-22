@@ -259,7 +259,8 @@ def execute(report, options):
 def initial_values(options):
     """Valores esperados del encabezado: lo pasado por flag, el JSON del lanzador y, por último, los del kit.
 
-    El JSON es el de `--initial-from` o, si existe, el `launcher.json` de `VIVID_LAUNCHER_CONFIG_DIR`."""
+    El JSON es el de `--initial-from` o, si existe, el `launcher.json` de `VIVID_LAUNCHER_CONFIG_DIR`. El encabezado ignora
+    ese último cuando está roto y arranca con los valores del kit, así que acá también se ignora."""
     directory = os.environ.get("VIVID_LAUNCHER_CONFIG_DIR")
     source = options.initial_from or (Path(directory) / LAUNCHER_FILE if directory else None)
     saved = {}
@@ -267,9 +268,12 @@ def initial_values(options):
         try:
             saved = json.loads(source.read_text(encoding="utf-8"))
         except (OSError, ValueError) as error:
-            raise ValueError(f"no pude leer los valores iniciales de {source.name}: {type(error).__name__}") from error
+            if options.initial_from:
+                raise ValueError(f"no pude leer los valores iniciales de {source.name}: {type(error).__name__}") from error
         if not isinstance(saved, dict):
-            raise ValueError(f"{source.name} tiene que ser un objeto con effect, palette, font o mode")
+            if options.initial_from:
+                raise ValueError(f"{source.name} tiene que ser un objeto con effect, palette, font o mode")
+            saved = {}
     for kind, default in INITIAL_DEFAULTS.items():
         setattr(options, f"initial_{kind}", getattr(options, f"initial_{kind}") or str(saved.get(kind) or default))
 
@@ -351,7 +355,8 @@ def main():
             else:
                 plain(report, raw, options.columns, "captura")
         else:
-            initial_values(options)
+            if options.profile == "launcher":
+                initial_values(options)
             execute(report, options)
     except (subprocess.TimeoutExpired, AssertionError):
         report.check("CLI011", False, "ejecución")

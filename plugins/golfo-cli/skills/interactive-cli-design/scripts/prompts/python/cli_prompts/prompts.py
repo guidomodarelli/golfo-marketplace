@@ -798,10 +798,8 @@ class PromptSession:
                         checked=listed[index].value in marked if multiple else None,
                         description=listed[index].description, label_width=width if listed[index].description else 0)
                  for position, index in enumerate(shown)]
-        footer = None
-        if navigation:
-            footer = Stack(*(Wrap(item) for item in items[-len(navigation):]), margin={"top": 1})
-            items = items[:-len(navigation)]
+        boundary = len(items) - len(navigation)
+        items, fixed = items[:boundary], items[boundary:]
         empty = None
         if not items:
             hint = self.messages["no_matches_with_other"](query) if other else self.messages["no_matches"]
@@ -810,7 +808,7 @@ class PromptSession:
             prompt_ui(painter), self.columns - 1, self._available(),
             heading=ListHeading(message, painter=painter, query=query,
                                 marked=self.messages["marked"](len(marked)) if multiple else None),
-            items=items, cursor=cursor, navigation=footer, empty=empty, minimum=MINIMUM_VISIBLE_OPTIONS, indent=2, groups=groups,
+            items=items, cursor=cursor, commands=fixed, empty=empty, minimum=MINIMUM_VISIBLE_OPTIONS, indent=2, groups=groups,
             legend=self._legend("multiselect" if multiple else "select", before=1, query=query, can_leave=not query),
             error=Feedback(error, painter, margin={"left": 2}) if error else None)
 

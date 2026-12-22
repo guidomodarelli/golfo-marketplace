@@ -173,3 +173,30 @@ test('un valor suelto de un parámetro sensible múltiple tampoco aparece, igual
   assert.equal(node, 'Falló sin un motivo previsto (Error): Brasil rechazó ••••••, ••••••, •••••• y •••••• (true)');
   assert.equal(JSON.parse(python.stdout).replace('(Exception', '(Error'), node);
 });
+
+test('un valor sensible no aparece si su propia validación falla, en los dos', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'validador-'));
+  const tokenPath = join(folder, 'token');
+  writeFileSync(tokenPath, 'private-value\n');
+  const node = `import { defineCli, runCli, secret, text } from './node/index.mjs';
+const reject = value => { throw new Error('Rejected ' + value); };
+const cli = defineCli({ name: 'probar', version: '1.0.0', description: 'Prueba.', json: true, params: {
+  header: text({ description: 'Encabezado', sensitive: true }), token: secret({ description: 'Token', validate: (value, values) => reject(value + ' ' + values.header) }) } });
+await runCli(cli, { argv: process.argv.slice(1), run() {} });`;
+  const python = `import sys
+sys.path.insert(0, 'python')
+from cli_prompts import define_cli, run_cli, secret, text
+def reject(value, values): raise RuntimeError('Rejected ' + value + ' ' + values['header'])
+cli = define_cli(name='probar', version='1.0.0', description='Prueba.', json=True, params={
+    'header': text(description='Encabezado', sensitive=True), 'token': secret(description='Token', validate=reject)})
+run_cli(cli, lambda context: None)`;
+  try {
+    for (const [program, options] of [['node', ['--input-type=module', '-e', node, '--']], [programs.python[0], ['-c', python]]]) {
+      const result = spawnSync(program, [...options, '--header', 'other-private', '--token-file', tokenPath, '--json'], { cwd: directory, env, encoding: 'utf8' });
+      assert.match(result.stdout, /^\{"ok":false/, result.stderr);
+      assert.match(JSON.parse(result.stdout).error.message, /^Falló sin un motivo previsto \((?:Runtime)?Error\): Rejected •••••• ••••••$/);
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

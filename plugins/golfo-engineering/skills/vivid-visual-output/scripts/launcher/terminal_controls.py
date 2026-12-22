@@ -221,12 +221,14 @@ class Page(NamedTuple):
 
 
 def selection_page(ui, columns, rows, *, heading, items, cursor, legend, navigation=None, error=None,
-                   empty=None, minimum=3, indent=0, groups=()):
+                   empty=None, minimum=3, indent=0, groups=(), commands=()):
     """Calcula el espacio con los propios controles, tanto para abrir como para redibujar. `groups` son pares de posición
-    y título: si no entran junto con la lista completa, se muestra la lista sin títulos."""
+    y título: si no entran junto con la lista completa, se muestra la lista sin títulos. `commands` son opciones fijas
+    debajo de la lista: `cursor` y `targets` las cuentan después de `items`."""
     columns = max(columns, indent + 1)
     title = ui.render(heading, columns)
-    bottom = ui.render(Stack(navigation, error, legend), columns)
+    fixed = [ui.render(Wrap(item), columns) for item in commands]
+    bottom = ui.render(Stack(Stack(*map(Lines, fixed), margin={"top": 1}) if fixed else None, navigation, error, legend), columns)
     blocks = [ui.render(Wrap(item, continuation="strong" if index == cursor else "plain"), columns)
               for index, item in enumerate(items)]
     capacity = rows - len(title) - len(bottom)
@@ -244,14 +246,17 @@ def selection_page(ui, columns, rows, *, heading, items, cursor, legend, navigat
         title = ui.render(Fit(full, compact, Lines(title)), columns)
     above = ui.render(More(visible.hidden_above, above=True, margin={"left": indent}), columns) if visible.hidden_above else []
     body = [(titles.get(index, []), block) for index, block in enumerate(blocks[visible.start:visible.end])]
-    # Qué opción ocupa cada renglón, para el mouse.
-    targets = [None] * (len(title) + len(above))
+    placeholder = ui.render(empty, columns) if empty is not None and not blocks else []
+    below = ui.render(More(visible.hidden_below, margin={"left": indent}), columns) if visible.hidden_below else []
+    # Qué opción ocupa cada renglón, para el mouse. Las fijas van después de un renglón vacío.
+    targets = [None] * (len(title) + len(placeholder) + len(above))
     for index, (group, block) in enumerate(body, visible.start):
         targets += [None] * len(group) + [index] * len(block)
-    display = Stack(Lines(title), empty if not blocks else None,
-                    Lines(above), *(Lines(rows) for pair in body for rows in pair),
-                    More(visible.hidden_below, margin={"left": indent}) if visible.hidden_below else None,
-                    Lines(bottom))
+    targets += [None] * (len(below) + bool(fixed))
+    for index, block in enumerate(fixed, len(items)):
+        targets += [index] * len(block)
+    display = Stack(Lines(title), Lines(placeholder), Lines(above), *(Lines(rows) for pair in body for rows in pair),
+                    Lines(below), Lines(bottom))
     # Al abrir, reservar ambas flechas. Los textos largos se miden igual que durante la navegación.
     required = max(min(minimum, len(items)), max(heights, default=0))
     return Page(display, size, capacity - 2 >= required, targets)

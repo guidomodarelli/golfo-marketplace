@@ -52,6 +52,22 @@ class MouseTest(unittest.TestCase):
                 self.assertIn(json.dumps(["renombrar", ["este"], True, False], separators=(",", ":")), process.visible)
                 self.assertEqual(process.raw.count(MOUSE_ON), process.raw.count(MOUSE_OFF))
 
+    def test_click_reaches_the_navigation_options_of_a_capture(self):
+        for command in (["node", "tests/flow.mjs", "http://127.0.0.1:9"], [sys.executable, "tests/flow.py", "http://127.0.0.1:9"]):
+            env = environment(DEMO_AGENT="0", PYTHONPATH=str(Path(PROMPTS_DIRECTORY) / "python"))
+            process = PtyProcess(command, env=env, cwd=PROMPTS_DIRECTORY, rows=40, columns=100)
+            self.addCleanup(process.close)
+            process.expect("Sección")
+            process.click("Borrar")
+            process.expect("Código")
+            process.type_text("123")
+            process.send("enter")
+            process.expect("Revisar")
+            process.type_text("zzz")  # sin resultados, las opciones fijas siguen a la vista y se pueden elegir
+            process.click("🔙 Volver atrás")  # la leyenda también lo nombra
+            self.assertIn("Código", process.screen())
+            self.assertNotIn("Revisar", process.screen())
+
     def test_wheel_moves_the_focus_and_ctrl_c_releases_the_mouse(self):
         for process in self.each():
             process.send(WHEEL_DOWN, WHEEL_DOWN)

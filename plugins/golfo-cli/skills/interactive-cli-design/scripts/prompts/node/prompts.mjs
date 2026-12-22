@@ -777,13 +777,12 @@ export function createPromptSession({
       focused: position === cursor, painter, checked: multiple ? marked.has(listed[index].value) : null,
       description: listed[index].description, labelWidth: listed[index].description ? width : 0,
     }));
-    const navigation = footerCount
-      ? Stack(items.splice(-footerCount).map(item => Wrap(item)), { margin: { top: 1 } }) : null;
+    const fixed = footerCount ? items.splice(-footerCount) : [];
     const empty = items.length ? null
       : EmptyState(other ? messages.noMatchesWithOther(query) : messages.noMatches, { margin: { left: 2 } });
     return selectionPage(promptUI(painter), columns() - 1, available(), {
       heading: ListHeading(message, { painter, query, marked: multiple ? messages.marked(marked.size) : null }),
-      items, cursor, navigation, empty, groups, minimum: MINIMUM_VISIBLE_OPTIONS, indent: 2,
+      items, cursor, commands: fixed, empty, groups, minimum: MINIMUM_VISIBLE_OPTIONS, indent: 2,
       legend: legend({ kind: multiple ? 'multiselect' : 'select', query, canLeave: !query }, 1),
       error: error ? Feedback(error, painter, { margin: { left: 2 } }) : null,
     });
