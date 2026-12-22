@@ -67,6 +67,17 @@ test('acepta quitar la última entrada cuando todo se decide igual', () => {
   assert.deepEqual(ruleIds(run(alwaysZero, { inputs: {}, rules: [{ then: '5%' }] })), ['DT003']);
 });
 
+test('compara resultados con estructura sin mirar el orden de las claves, pero sí el de las listas', () => {
+  const structured = { inputs: { vip: [true, false] }, rules: [
+    { when: { vip: true }, then: { rate: 0, tax: { code: 'A', items: [1, 2] } } },
+    { when: { vip: false }, then: { tax: { items: [1, 2], code: 'A' }, rate: 0 } },
+  ] };
+  const unconditional = (items) => ({ inputs: {}, rules: [{ then: { tax: { items, code: 'A' }, rate: 0 } }] });
+  assert.deepEqual(run(structured).report.mergeable, [{ rules: [1, 2], input: 'vip' }]);
+  assert.equal(run(structured, unconditional([1, 2])).status, 0);
+  assert.deepEqual(ruleIds(run(structured, unconditional([2, 1]))), ['DT003']);
+});
+
 test('marca una versión simplificada que cambia una decisión', () => {
   const result = run(complete, { inputs, rules: [{ then: '0%' }] });
   assert.equal(result.status, 1);

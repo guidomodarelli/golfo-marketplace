@@ -15,6 +15,12 @@ import { pathToFileURL } from 'node:url';
 const MAX_COMBINATIONS = 100_000;
 const MAX_EXAMPLES = 10;
 
+/** Serializa un resultado con las claves ordenadas: el orden de un objeto no cambia la decisión. */
+const outcomeKey = (outcome) => JSON.stringify(outcome, (_key, value) =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([left], [right]) => (left < right ? -1 : 1)))
+    : value);
+
 /** Lista los valores que acepta una regla para una entrada. */
 const acceptedValues = (rule, input, domain) => {
   const condition = rule.when?.[input];
@@ -62,7 +68,7 @@ export function findMergeableRules(table) {
   const pairs = [];
   table.rules.forEach((rule, index) => {
     table.rules.slice(index + 1).forEach((other, offset) => {
-      if (JSON.stringify(rule.then) !== JSON.stringify(other.then)) return;
+      if (outcomeKey(rule.then) !== outcomeKey(other.then)) return;
       const different = Object.keys(table.inputs).filter((input) => signature(rule, input) !== signature(other, input));
       if (different.length <= 1) pairs.push({ rules: [index + 1, index + offset + 2], input: different[0] ?? null });
     });
@@ -95,7 +101,7 @@ export function checkTables(table, simplified) {
       }
     }
     const after = checkCoverage(simplified, 'tabla simplificada');
-    const outcomes = (target, rules) => [...new Set(rules.map((rule) => JSON.stringify(target.rules[rule - 1].then)))].sort().join();
+    const outcomes = (target, rules) => [...new Set(rules.map((rule) => outcomeKey(target.rules[rule - 1].then)))].sort().join();
     report('DT003', 'La versión simplificada decide distinto', before
       .filter(({ rules }, index) => outcomes(table, rules) !== outcomes(simplified, after[index].rules))
       .map(({ combination }) => combination));
