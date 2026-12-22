@@ -33,6 +33,7 @@ import { editedText, visibleWidth } from './text.mjs';
 
 export const EXIT_INTERRUPTED = 130;
 export const EXIT_TERMINATED = 143;
+const ignoreInterrupt = () => {};
 const ESCAPE = '\x1b[';
 const HIDE_CURSOR = `${ESCAPE}?25l`;
 const SHOW_CURSOR = `${ESCAPE}?25h`;
@@ -337,27 +338,30 @@ export function createPromptSession({
   const keyboard = mode === 'none' ? null : createKeyboard({ input, onKey: dispatchKey, onEnd: () => interrupt(EXIT_INTERRUPTED),
     onStart: () => header?.queryBackground() });
 
-  function restoreTerminal() {
+  function restoreTerminal(farewell = '') {
     try {
-      keyboard?.stop();
-    } finally {
       mouse.track(false);
       header?.unpin();
       if (mode === 'rich') write(SHOW_CURSOR);
+      if (farewell) write(farewell);
+    } finally {
+      // Al final: fuera del modo crudo, otro Ctrl+C descarta lo que la terminal todavía no mostró.
+      keyboard?.stop();
     }
   }
 
   function interrupt(code) {
     if (state.interrupting) return; // desde el segundo Ctrl+C: ignorarlo mientras se cierra
     state.interrupting = true;
+    // `close()` saca el handler de la sesión, y sin ninguno la señal mata el proceso antes de salir con su código.
+    if (!process.listeners('SIGINT').includes(ignoreInterrupt)) process.on('SIGINT', ignoreInterrupt);
     const notice = onInterrupt?.();
     // También el paso en curso: su spinner quedaría congelado encima del aviso.
     if ((state.activePrompt || state.hasLiveStep) && mode === 'rich') erasePrompt();
     else write('\n');
     state.activePrompt = null;
-    close();
     const fallback = code === EXIT_TERMINATED ? messages.terminated : messages.interrupted;
-    write(`${renderLine(Notice(typeof notice === 'string' && notice ? notice : fallback))}\n`);
+    close(`${renderLine(Notice(typeof notice === 'string' && notice ? notice : fallback))}\n`);
     exit(code);
   }
 
@@ -365,10 +369,10 @@ export function createPromptSession({
   const onSigterm = () => interrupt(EXIT_TERMINATED);
   const onExit = () => restoreTerminal();
 
-  function close() {
+  function close(farewell) {
     if (state.closed) return;
     state.closed = true;
-    restoreTerminal();
+    restoreTerminal(farewell);
     process.off('SIGINT', onSigint);
     process.off('SIGTERM', onSigterm);
     if (process.platform === 'win32') process.off('SIGBREAK', onSigint);
@@ -1025,7 +1029,7 @@ export function createPromptSession({
       redraw();
     },
     redraw,
-    close,
+    close: () => close(),
   };
 
   if (keyboard) {

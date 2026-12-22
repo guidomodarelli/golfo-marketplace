@@ -9,6 +9,7 @@ import time
 import tty
 
 FAULT = os.environ.get("AGENT_DEMO_FAULT", "")
+is_cancelling = False
 FLAGS = {"--environment": ["staging", "prod"], "--token": []}
 KNOWN = (*FLAGS, "--help", "--json", "--version", "--no-input")
 RETRY = f"publicar --environment <{'entorno' if FAULT == 'valores' else 'staging|prod'}> --token <texto>"
@@ -58,6 +59,14 @@ def fail(code, message, missing=()):
     sys.exit(2)
 
 
+def cancel_once(*_):
+    """El segundo Ctrl+C puede llegar en cualquier momento, también al cerrar Python: por eso se sale con `os._exit`."""
+    global is_cancelling
+    if not is_cancelling:
+        is_cancelling = True
+        raise KeyboardInterrupt
+
+
 def ask():
     """Una pregunta que solo se cancela. Un archivo por falla, para que cada una deje su propio rastro."""
     configuration = os.environ.get("XDG_CONFIG_HOME")
@@ -68,16 +77,18 @@ def ask():
     if FAULT != "sigterm":
         # `os.write` y no `sys.stderr`: la señal puede llegar mientras se vacía ese buffer y Python no admite reentrar.
         signal.signal(signal.SIGTERM, lambda *_: (os.write(2, b"\x1b[?25h\n"), os._exit(143)))
+    signal.signal(signal.SIGINT, cancel_once)
     tty.setcbreak(sys.stdin)
-    sys.stderr.write("\x1b[?25l? Entorno\n Enter  elegir")
-    sys.stderr.flush()
     try:
+        # Dentro del `try`: el Ctrl+C puede llegar apenas se ve la pregunta.
+        sys.stderr.write("\x1b[?25l? Entorno\n Enter  elegir")
+        sys.stderr.flush()
         while True:
             time.sleep(1)
     except KeyboardInterrupt:
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
         sys.stderr.write("\x1b[?25h\nCancelado.\n" * (2 if FAULT == "avisos" else 1))
-        sys.exit(130)
+        sys.stderr.flush()
+        os._exit(130)
 
 
 arguments = sys.argv[1:]

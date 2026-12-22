@@ -288,6 +288,10 @@ class PtyProcess:
                 signal.signal(signal.SIGINT, signal.SIG_IGN if ignores_interrupt else signal.SIG_DFL)
 
             master, slave = os.openpty()
+            # Al recibir Ctrl+C, la terminal descarta lo que todavía no se leyó: se perdería un aviso que el programa sí escribió.
+            modes = termios.tcgetattr(slave)
+            modes[3] |= termios.NOFLSH
+            termios.tcsetattr(slave, termios.TCSANOW, modes)
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
             self._master = master
             self.initial_mode = self.input_mode()

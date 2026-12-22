@@ -99,6 +99,7 @@ class ActionMenuTest(NavigationCase):
     def test_a_long_question_keeps_what_is_written_in_view(self):
         for process in self.each(rows=20, columns=30):
             process.send("enter", "enter", "abcdefghijklmnopqrstuvwxyz0123456789")
+            process.expect("9▏")
             lines = process.screen().splitlines()
             start = next(index for index, line in enumerate(lines) if line.startswith("? Nombre:"))
             self.assertIn("abcdefghijklmnopqrstuvwxyz0123456789▏", "".join(lines[start:start + 2]))
