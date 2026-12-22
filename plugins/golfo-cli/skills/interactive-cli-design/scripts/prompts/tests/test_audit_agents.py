@@ -11,7 +11,7 @@ from test_lint import PROMPTS, run_tool
 TESTS = Path(__file__).resolve().parent
 AGENT_FAULTS = {
     "ayuda": "CLI110", "ayuda-tapada": "CLI111", "stdout": "CLI113", "stdout-tty": "CLI113", "abreviado": "CLI115", "traza": "CLI116", "senal": "CLI118",
-    "override": "CLI118", "valores": "CLI119", "reintento": "CLI119", "json": "CLI120", "paginador": "CLI124", "sigterm": "CLI125",
+    "override": "CLI118", "valores": "CLI119", "reintento": "CLI119", "json": "CLI120", "json-faltantes": "CLI120", "paginador": "CLI124", "sigterm": "CLI125",
     "avisos": "CLI126", "archivos": "CLI127", "emoji": "VIS053"}
 STEP = ("--profile", "cancel", "--at", "Publicando")
 COMMAND = ("--profile", "equivalent", "--answer", "--at", "Nombre")
@@ -44,13 +44,19 @@ class AgentAuditTest(unittest.TestCase):
         demo = [sys.executable, TESTS / "outcome_demo.py"]
         cases = [(("--profile", "empty"), [*demo, "vacio", *extra], {}, {"CLI114"}, ()) for extra in ((), ("--json",))]
         cases += [(("--profile", "empty"), [*demo, "vacio"], {"OUTCOME_DEMO_FAULT": fault}, (), {"CLI114"}) for fault in ("codigo", "callado", "stdout")]
+        cases.append((("--profile", "empty"), [*demo, "vacio", "--json"], {"OUTCOME_DEMO_FAULT": "llena"}, (), {"CLI114"}))
         cases.append((STEP, [*demo, "paso"], {}, {"CLI126", *CLEAN_STEP}, ()))
         if CLEAN_STEP:
             cases += [(STEP, [*demo, "paso"], {"OUTCOME_DEMO_FAULT": fault}, (), {"CLI128"}) for fault in ("hijos", "spinner")]
         cases.append((COMMAND, [*demo, "comando"], {}, {"CLI109", "VIS049"}, ()))
+        cases += [(COMMAND, [sys.executable, *interpreter, demo[1], "comando"], {}, {"CLI109"}, ()) for interpreter in (("-u",), ("-X", "utf8", "-B"))]
         cases += [(COMMAND, [*demo, "comando"], {"OUTCOME_DEMO_FAULT": fault}, (), {rule})
                   for fault, rule in (("sin-comando", "CLI109"), ("incompleto", "CLI109"), ("pegado", "VIS049"))]
         self.check(cases)
+
+    def test_an_ambiguous_result_stays_unchecked(self):
+        _, report, _ = run_tool("audit.py", "--profile", "empty", "--", sys.executable, TESTS / "outcome_demo.py", "vacio", "--json", env={"OUTCOME_DEMO_FAULT": "mixta"})
+        self.assertIn("CLI114", report["unchecked"])
 
     def test_both_kits_repeat_the_command_and_cancel_a_step(self):
         with tempfile.TemporaryDirectory() as directory:

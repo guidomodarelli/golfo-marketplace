@@ -37,11 +37,12 @@ CONFIRMATIONS = {"force", "yes", "dryrun", "confirm", "confirms"}
 PROMPTS = {"select", "multiselect", "text", "secret", "confirm", "time", "typedConfirmation", "typed_confirmation"}
 SESSIONS = {"session", "prompts", "prompt"}
 RAW_PROMPTS = {"input", "getpass", "getpass.getpass", "rl.question", "readline.question"}
-# `mkdtemp`, `tmpDir` y `temporary`, pero no «attempt», «template», «temperature» ni «tempo».
 CAPABILITY_VARIABLES = {"CI", "FORCE_COLOR"}
 PYTHON_REQUESTS = {"requests.get", "requests.post", "requests.put", "requests.patch", "requests.delete", "requests.head", "requests.request",
                    "urllib.request.urlopen", "request.urlopen", "urlopen"}
 KIT_SESSIONS = {"PromptSession", "createPromptSession", "promptUI", "prompt_ui", "run_cli", "runCli"}
+BLOCK_KEYWORDS = {"if", "for", "while", "switch", "catch", "with", "await"}
+# `mkdtemp`, `tmpDir` y `temporary`, pero no «attempt», «template», «temperature» ni «tempo».
 TEMPORARY = re.compile(r"(?<!at)te?mp(?![lte]|o(?!r))|scratch", re.IGNORECASE)
 ENTRY_POINT = "main"
 COLLECTION_MEMBERS = {"map", "filter", "length", "forEach", "find", "some", "every", "includes", "join", "push", "slice", "reduce", "entries", "keys",
@@ -396,6 +397,18 @@ def javascript_keys(tokens, index):
     return [token for token in tokens[index + 2:end + 1] if token.kind == "text"]
 
 
+def opens_function(tokens, index):
+    """Si la llave abre el cuerpo de una función, un método o una flecha, y no un bloque ni un objeto."""
+    if is_sign(tokens, index - 1, "=>"):
+        return True
+    if not is_sign(tokens, index - 1, ")"):
+        return False
+    opening = index - 1
+    while opening >= 0 and not (is_sign(tokens, opening, "(") and closing(tokens, opening) == index - 1):
+        opening -= 1
+    return opening > 0 and tokens[opening - 1].value not in BLOCK_KEYWORDS
+
+
 def read_javascript(facts, source):
     tokens = tokenize(source, facts)
     names = {token.value for token in tokens if token.kind == "name"}
@@ -406,6 +419,7 @@ def read_javascript(facts, source):
     has_values = bool(names & {"defineCli", "parseArgs"})
     depth = 0
     statement, outer, start_of_statement, is_entry = "", "", 0, False
+    functions = []  # profundidad de cada función abierta
     for index, token in enumerate(tokens):
         previous = tokens[index - 1] if index else None
         if depth == 0 and (previous is None or previous.value in (";", "}") or previous.line < token.line and previous.kind != "sign"):
@@ -415,7 +429,11 @@ def read_javascript(facts, source):
                 outer = statement
                 # `function main(`, `async function main(` y `const main =`.
                 is_entry = any(item.value == ENTRY_POINT for item in tokens[start_of_statement:start_of_statement + 3])
+            if token.value == "{" and opens_function(tokens, index):
+                functions.append(depth)
             depth += (token.value in PAIRS) - (token.value in PAIRS.values())
+            if functions and token.value == "}" and depth <= functions[-1]:
+                functions.pop()
             continue
         if token.kind == "text":
             facts.mention(token.value)
@@ -444,7 +462,7 @@ def read_javascript(facts, source):
             continue
         arguments = tokens[index + 2:closing(tokens, index + 1)]
         first_text = arguments[0].value if arguments and arguments[0].kind == "text" else ""
-        if chain == "process.exit" and depth and not is_entry and outer in ("function", "async", "const", "let", "var", "class", "export"):
+        if chain == "process.exit" and depth and not (is_entry and len(functions) < 2) and outer in ("function", "async", "const", "let", "var", "class", "export"):
             facts.add("LINT002", token.line, chain)
         if chain in ("console.log", "console.info", "process.stdout.write") and STATUS.match(first_text):
             facts.add("LINT003", token.line, chain)

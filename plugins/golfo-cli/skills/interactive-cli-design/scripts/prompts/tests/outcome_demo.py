@@ -24,7 +24,8 @@ def search():
     if FAULT == "stdout":
         print("Nada")
     elif "--json" in ARGUMENTS:
-        print('{"ok": true, "data": {"items": []}}')
+        data = {"llena": '[{"id": 1}]', "mixta": '{"items": [{"id": 1}], "tags": []}'}.get(FAULT, '{"items": []}')
+        print(f'{{"ok": true, "data": {data}, "warnings": []}}')
     return 1 if FAULT == "codigo" else 0
 
 

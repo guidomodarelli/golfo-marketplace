@@ -38,6 +38,8 @@ CASES = {
     "LINT002": [
         ("a.mjs", "function publish() {\n  if (failed) process.exit(1);\n}", "main().then(code => { process.exit(code); });\nif (isMain) { process.exit(await main()); }"),
         ("a.mjs", "async function publish() {\n  process.exit(1);\n}", "async function main() {\n  if (failed) process.exit(1);\n}\nmain();"),
+        ("a.mjs", "function main() {\n  function publish() {\n    process.exit(1);\n  }\n  publish();\n}", "function main() {\n  function publish() {\n    return 1;\n  }\n  for (const item of items) {\n    if (publish()) {\n      process.exit(1);\n    }\n  }\n}"),
+        ("a.mjs", "const main = async () => {\n  items.forEach((item) => {\n    process.exit(1);\n  });\n};", "const main = async () => {\n  items.forEach((item) => {\n    send(item);\n  });\n  process.exit(1);\n};"),
         ("a.py", "def publish():\n    sys.exit(1)", "def main():\n    return 1\nif __name__ == '__main__':\n    sys.exit(main())"),
         ("a.py", "def main():\n    def stop():\n        sys.exit(1)", "def main():\n    if failed:\n        sys.exit(1)")],
     "LINT003": [
