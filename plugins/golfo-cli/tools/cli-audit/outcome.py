@@ -14,12 +14,23 @@ from scripted import INTERRUPTED, cancelled_cleanly
 FLAG = re.compile(r"(?<!\S)--?[A-Za-z][\w-]*")
 SPINNER = re.compile("[\u2801-\u28ff◐◓◑◒]")
 CHILD_GRACE = 1.0
+# Listas que acompañan al resultado y casi siempre están vacías.
+ENVELOPE_LISTS = {"warnings", "errors"}
+INTERPRETER = re.compile(r"(?:python|node|ruby|perl|php|bun|bash|zsh|sh)[\d.]*(?:\.exe)?")
+INTERPRETER_VALUES = {"-W", "-X", "-r", "--require", "--import", "--loader"}
+# Lo que sigue es el programa: un módulo o el código mismo.
+INTERPRETER_PROGRAMS = {"-m", "-c", "-e"}
 
 
-def has_empty_list(document):
-    """`[]`, o una lista vacía en el documento o en su `data`."""
-    scopes = [document, document.get("data")] if isinstance(document, dict) else [document]
-    return any(value == [] for scope in scopes for value in (scope, *(scope.values() if isinstance(scope, dict) else ())))
+def has_no_results(document):
+    """Si el resultado (`data` o, sin él, el documento) es una lista vacía o la contiene. `None` si no se sabe qué lista es la del resultado."""
+    result = document.get("data", document) if isinstance(document, dict) else document
+    if not isinstance(result, dict):
+        return result == []
+    lists = [value for key, value in result.items() if isinstance(value, list) and key not in ENVELOPE_LISTS]
+    if any(lists) and not all(lists):
+        return None
+    return bool(lists) and not any(lists)
 
 
 def inspect_empty(report, options, env):
@@ -29,10 +40,12 @@ def inspect_empty(report, options, env):
     is_empty = not output
     if output:
         try:
-            is_empty = has_empty_list(json.loads(output))
+            is_empty = has_no_results(json.loads(output))
         except json.JSONDecodeError:
             pass
-    problem = "salida" if result.returncode else "stdout" if not is_empty else "stderr" if not error else None
+    problem = "salida" if result.returncode else "stdout" if is_empty is False else "stderr" if not error else None
+    if is_empty is None and not problem:
+        return
     report.check("CLI114", problem is None, problem or "sin resultados", actual=result.returncode)
 
 
@@ -69,6 +82,17 @@ def inspect_cancel(report, process, options):
         report.check("CLI128", not alive and not has_spinner, "Ctrl+C en un paso", actual=f"{len(alive)} procesos vivos" if alive else "spinner" if has_spinner else None)
 
 
+def program_length(command):
+    """Cuántas palabras son el programa y sus subcomandos. Las opciones del intérprete (`python3 -u`) son parte del programa."""
+    index = 1 if Path(command[0]).name != "env" else next((index for index, word in enumerate(command) if INTERPRETER.fullmatch(Path(word).name)), 0) + 1
+    if INTERPRETER.fullmatch(Path(command[index - 1]).name):
+        while index < len(command) and command[index].startswith("-"):
+            index += 1 + (command[index] in INTERPRETER_VALUES | INTERPRETER_PROGRAMS)
+            if command[index - 2] in INTERPRETER_PROGRAMS:
+                break
+    return next((position for position in range(index, len(command)) if command[position].startswith("-")), len(command))
+
+
 def printed_command(text):
     """Los renglones del último comando con flags, unidos por ` \\` al final."""
     lines = [line.rstrip() for line in text.splitlines()]
@@ -102,8 +126,7 @@ def inspect_equivalent(report, process, options, env, output):
         return
     # Se conserva el ejecutable de esta corrida: el impreso puede ser un alias que acá no está instalado.
     arguments = words[next(index for index, word in enumerate(words) if word.startswith("-")):]
-    known = next((index for index, word in enumerate(options.command) if index and word.startswith("-")), len(options.command))
-    again = subprocess.run([*options.command[:known], *arguments], env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=options.timeout)
+    again = subprocess.run([*options.command[:program_length(options.command)], *arguments], env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=options.timeout)
     output.seek(0)
     problem = again.returncode if again.returncode != status else "otra salida" if again.stdout != output.read() else None
     report.check("CLI109", problem is None, "repetir el comando", actual=problem)

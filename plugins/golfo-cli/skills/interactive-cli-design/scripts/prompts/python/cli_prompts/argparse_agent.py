@@ -62,6 +62,9 @@ TRANSLATIONS = (
     (re.compile(ARGUMENT + r"(.+)", re.DOTALL), lambda match: ("invalid_value", f"{match[1]}: {match[2]}", {"flag": match[1]})),
 )
 
+# Cuántos valores puede tomar un flag según su `nargs`. Un número se toma como está.
+MAXIMUM_VALUES = {None: 1, "?": 1, "*": float("inf"), "+": float("inf"), argparse.REMAINDER: float("inf")}
+
 
 def translated_error(message):
     """Código estable, mensaje en español y campos extra de un error de `argparse`."""
@@ -70,6 +73,10 @@ def translated_error(message):
         if match:
             return translate(match)
     return "invalid_value", message, {}
+
+
+def _subcommands(parser):
+    return {name: child for action in parser._actions if isinstance(action, argparse._SubParsersAction) for name, child in action.choices.items()}
 
 
 class ParserExit(SystemExit):
@@ -101,18 +108,21 @@ class AgentArgumentParser(argparse.ArgumentParser):
         """Lo recibido más lo que falta, para completar. Un valor sin lista cerrada puede ser un secreto: va su lugar."""
         choices = {name: [str(choice) for choice in action.choices or ()] for action in self._all_actions()
                    for name in (*action.option_strings, _shown_name(action))}
-        commands = [name for action in self._actions if isinstance(action, argparse._SubParsersAction) for name in action.choices]
-        parts, flag = [self.prog], None
+        parser, parts, flag, pending = self, [self.prog], None, 0
         for word in arguments:
             name, separator, value = word.partition("=")
-            if name in choices and name.startswith("-"):
-                flag = name
+            action = parser._option_string_actions.get(name)
+            if action:
+                flag, pending = name, MAXIMUM_VALUES.get(action.nargs, action.nargs)
                 parts.append(name)
                 if not separator:
                     continue
                 word = value
-            is_known = word in choices.get(flag, ()) or flag is None and word in commands
-            parts.append(word if is_known else "<valor>")
+            is_value = action is not None or pending > 0
+            subcommands = {} if is_value else _subcommands(parser)
+            parts.append(word if word in subcommands or is_value and word in choices.get(flag, ()) else "<valor>")
+            parser = subcommands.get(word, parser)
+            pending = 0 if separator and action else pending - 1
         for name in missing:
             options = "|".join(choices.get(name, ()))
             parts.append(f"{name} <{options or name.lstrip('-')}>" if name.startswith("-") else f"<{options or name}>")

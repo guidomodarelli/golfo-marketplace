@@ -39,7 +39,7 @@ def is_agent():
 
 
 def fail(code, message, missing=()):
-    if "--json" in sys.argv:
+    if "--json" in sys.argv and not (FAULT == "json-faltantes" and missing):
         error = {"code": "Error raro" if FAULT == "json" else code, "message": message,
                  "missing": [{"flag": flag, "values": FLAGS[flag]} for flag in missing], "retry_command": RETRY}
         print(json.dumps({"ok": False, "error": error}))
