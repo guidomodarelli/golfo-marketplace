@@ -1,5 +1,5 @@
 /** Controles compuestos. El llamador conserva el foco, el filtro, las marcas y el desplazamiento. */
-import { cellSlice, physicalLines } from './terminal-text.mjs';
+import { cellSlice, physicalLines, stripAnsi } from './terminal-text.mjs';
 import { Button, Columns, Command, Counter, Detail, Feedback, Field, Fit, Inline, Key, KeyGroup, Layout, Legend, Lines,
   Option, Overlay, overlayWidth, Panel, Paragraph, Question, Row, Search, Shortcut, Stack, Text, Wrap } from './terminal-ui.mjs';
 
@@ -9,6 +9,9 @@ const NAVIGATION = new Map([
   ['\x1b[5~', 'pageUp'], ['\x1b[6~', 'pageDown'], ['\x1b[H', 'home'], ['\x1b[F', 'end'],
   ['\x1b', 'escape'], ['\r', 'enter'], ['\n', 'enter'], ['\x7f', 'backspace'], ['\b', 'backspace'],
 ]);
+
+/** Lo que ocupa `❯ ` delante del ícono de un botón. */
+const BUTTON_POINTER_COLUMNS = 2;
 
 /** Accept normalized keys from prompts and raw terminal sequences from the launcher. */
 export const navigationKey = sequence => NAVIGATION.get(sequence) ?? sequence;
@@ -76,6 +79,18 @@ export function ConfirmButtons(focused, { yes = 'sí', no = 'no', gap = 3, ...pr
   return Row([Button('✅ ' + yes, { selected: focused }), Button('❌ ' + no, { selected: !focused })], { gap, ...props });
 }
 
+/**
+ * Qué botón hay en una celda: `true` para sí, `false` para no y `null` fuera de los dos. `buttons` es el mismo
+ * `ConfirmButtons` que se dibujó, y `line` y `column` son relativos a su primer renglón.
+ */
+export function confirmButtonAt(ui, columns, buttons, line, column) {
+  const row = stripAnsi(ui.render(buttons, columns)[line] ?? '').trimEnd();
+  if (column < 0 || column >= ui.measure(row)) return null;
+  const noIcon = row.indexOf('❌');
+  if (noIcon < 0) return true;
+  return row.includes('✅') && column < ui.measure(row.slice(0, noIcon)) - BUTTON_POINTER_COLUMNS;
+}
+
 /** Enter confirma el botón enfocado y comparte su descripción con la tecla directa. */
 export function ConfirmLegend(focused, { yes = 'sí', no = 'no', extra = [], ...props } = {}) {
   return Legend([Shortcut(focused ? ['s', 'Enter'] : 's', yes),
@@ -92,15 +107,20 @@ export function TextPrompt(message, value, footer, { painter, placeholder, maske
     { error: problem ? Feedback(problem, painter, { margin: { left: indent } }) : null, ...props });
 }
 
+/** Título que separa opciones sin ser una de ellas. Va en la columna 0 para distinguirlo de una fila elegible. */
+export function GroupTitle(title, { tone = 'muted', ...props } = {}) {
+  return Text('── ' + title, { tone, clip: true, ...props });
+}
+
 /** La numeración sigue al cambiar de grupo y el ancho de las etiquetas se mide en celdas. */
 export function NumberedList(items, { indent = 0, ...props } = {}) {
   return Layout(ui => {
     const width = items.reduce((maximum, item) => Math.max(maximum, ui.measure(item.label)), 0);
     const digits = String(items.length).length;
-    return Stack(items.map(({ label, description, mark, before }, index) => Inline([
+    return Stack(items.flatMap(({ label, description, mark, before, group }, index) => [group ? GroupTitle(group, { margin: { top: Number(index > 0) } }) : null, Inline([
       Text(String(index + 1).padStart(digits) + ')'), Text(label, { minimum: description ? width : 0 }),
       description ? Text(description, { margin: { left: 1 } }) : null, mark ? Text(mark) : null,
-    ], { gap: 1, margin: { top: before ?? 0, left: indent } })));
+    ], { gap: 1, margin: { top: before ?? 0, left: indent } })]));
   }, props);
 }
 
@@ -172,19 +192,27 @@ export function physicalWindow(heights, cursor, capacity) {
 }
 
 /**
- * Mide el espacio con los propios controles, tanto al abrir como al redibujar.
+ * Mide el espacio con los propios controles, tanto al abrir como al redibujar. `groups` son pares de posición y título:
+ * si no entran junto con la lista completa, se muestra la lista sin títulos. `commands` son opciones fijas debajo de la
+ * lista: `cursor` y `targets` las cuentan después de `items`.
  * @returns {{content: object, size: number, fits: boolean}} Las teclas avanzan por opciones que entraron completas.
  */
 export function selectionPage(ui, width, rows, { heading, items, cursor, legend, navigation, error, empty,
-  minimum = 3, indent = 0 }) {
+  minimum = 3, indent = 0, groups = [], commands = [] }) {
   const columns = Math.max(width, indent + 1);
   let title = ui.render(heading, columns);
-  const bottom = ui.render(Stack([navigation, error, legend]), columns);
+  const fixed = commands.map(item => ui.render(Wrap(item), columns));
+  const bottom = ui.render(Stack([fixed.length ? Stack(fixed.map(block => Lines(block)), { margin: { top: 1 } }) : null,
+    navigation, error, legend]), columns);
   const blocks = items.map((item, index) =>
     ui.render(Wrap(item, { continuation: index === cursor ? 'strong' : 'plain' }), columns));
   const capacity = rows - title.length - bottom.length;
   const focus = Math.max(0, Math.min(cursor, blocks.length - 1));
   const heights = blocks.map(block => block.length);
+  const titles = new Map(groups.map(([position, title]) =>
+    [position, ui.render(GroupTitle(title, { margin: { top: Number(position > 0) } }), columns)]));
+  const rowsWithTitles = [...heights, ...[...titles.values()].map(title => title.length)].reduce((sum, height) => sum + height, 0);
+  if (rowsWithTitles > capacity) titles.clear();
   const visible = physicalWindow(heights, focus, Math.max(1, capacity));
   const size = Math.max(1, visible.end - visible.start);
   if (items.length > size && title.length === 1 && cursor < items.length) {
@@ -192,12 +220,19 @@ export function selectionPage(ui, width, rows, { heading, items, cursor, legend,
     const compact = Detail([Lines(title), Counter(cursor + 1, items.length)]);
     title = ui.render(Fit([full, compact, Lines(title)]), columns);
   }
-  const content = Stack([Lines(title), blocks.length ? null : empty,
-    visible.hiddenAbove ? More(visible.hiddenAbove, { above: true, margin: { left: indent } }) : null,
-    ...blocks.slice(visible.start, visible.end).map(block => Lines(block)),
-    visible.hiddenBelow ? More(visible.hiddenBelow, { margin: { left: indent } }) : null, Lines(bottom)]);
+  const above = visible.hiddenAbove ? ui.render(More(visible.hiddenAbove, { above: true, margin: { left: indent } }), columns) : [];
+  const body = blocks.slice(visible.start, visible.end).map((block, index) => ({ block, title: titles.get(index) ?? [] }));
+  const placeholder = blocks.length || !empty ? [] : ui.render(empty, columns);
+  const below = visible.hiddenBelow ? ui.render(More(visible.hiddenBelow, { margin: { left: indent } }), columns) : [];
+  // Qué opción ocupa cada renglón, para el mouse. Las fijas van después de un renglón vacío.
+  const targets = [...title, ...placeholder, ...above].map(() => null).concat(
+    body.flatMap(({ block, title: group }, index) => [...group.map(() => null), ...block.map(() => visible.start + index)]),
+    below.map(() => null), fixed.length ? [null] : [], fixed.flatMap((block, index) => block.map(() => items.length + index)));
+  const content = Stack([Lines(title), Lines(placeholder), Lines(above),
+    ...body.flatMap(({ block, title: group }) => [Lines(group), Lines(block)]),
+    Lines(below), Lines(bottom)]);
   const required = heights.reduce((maximum, height) => Math.max(maximum, height), Math.min(minimum, items.length));
-  return { content, size, fits: capacity - 2 >= required };
+  return { content, size, targets, fits: capacity - 2 >= required };
 }
 
 /** Ventana centrada de filas simples. La reserva evita que un panel salte al filtrar. */

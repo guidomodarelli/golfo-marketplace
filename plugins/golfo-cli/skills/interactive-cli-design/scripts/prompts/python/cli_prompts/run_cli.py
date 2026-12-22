@@ -1,6 +1,7 @@
 """Corre un CLI definido con `define_cli`: ayuda, versión, errores de uso, preguntas de lo que falta, secretos,
 comando equivalente, `--json` y códigos de salida. Todo cambio va también en `node/run-cli.mjs`."""
 
+import copy
 import json as json_format
 import os
 import sys
@@ -13,6 +14,7 @@ from .definition_help import cli_help, progress_report, usage_report
 from .interactive_help import can_open_help, open_help
 from .parameter_prompts import ask_parameter
 from .prompts import PromptSession, PromptUnavailableError, show_help
+from .safe_message import sensitive_values, unexpected_message
 from .terminal_controls import EquivalentCommand
 from .terminal_env import is_agent_session
 from .terminal_ui import Notice, Stack, TerminalUI, Text, prompt_ui
@@ -34,7 +36,7 @@ class _Cancelled(Exception):
     pass
 
 
-def _read_secret(item, path, values):
+def _read_secret(item, path, values, remember):
     flag = "--" + item.flag
     try:
         with open(path, encoding="utf-8") as secret_file:
@@ -42,19 +44,39 @@ def _read_secret(item, path, values):
     except (OSError, UnicodeError) as error:
         reason = getattr(error, "strerror", None) or "revisá la ruta y los permisos"
         raise UsageError([{"code": "invalid_value", "message": f"no pude leer {flag} ({reason}).", "flag": flag}]) from error
+    remember(item, value)
     problem = value_problem(item, value, values)
     if problem:
         raise UsageError([{"code": "invalid_value", "message": f"{flag}: {problem}", "flag": flag}])
     return value
 
 
-def _resolve_values(session, scope, parsed):
-    """Completa lo que falta en el orden de la definición."""
+def _resolve_values(session, scope, parsed, secrets):
+    """Completa lo que falta en el orden de la definición. Cada valor sensible se suma a `secrets` antes de pasar por código
+    del CLI: si una validación falla, el error ya sabe qué tapar."""
+    def remember(item, value):
+        secrets.extend(sensitive_values([item], {item.key: value}))
+
+    def watched(item):
+        def validate(value, others):
+            remember(item, value)
+            return item.validate(value, others)
+        if not item.validate:
+            return item
+        copied = copy.copy(item)
+        copied.validate = validate
+        return copied
+
+    scope = copy.copy(scope)
+    scope.params = [watched(item) for item in scope.params]
     values = with_defaults(scope, parsed.values)
+    for item in scope.params:
+        if item.kind != "secret":
+            remember(item, values.get(item.key))
     shown = dict(values)
     for item in scope.params:
         if item.kind == "secret" and values.get(item.key) is not None:
-            values[item.key] = _read_secret(item, values[item.key], values)
+            values[item.key] = _read_secret(item, values[item.key], values, remember)
     answered = []
     while True:
         item = next(iter(missing_parameters(scope, values)), None)
@@ -63,6 +85,7 @@ def _resolve_values(session, scope, parsed):
         answer = ask_parameter(session, item, values, destructive=scope.effects == "destroy")
         if item.confirms and answer is not True:
             raise _Cancelled
+        remember(item, answer)
         problem = value_problem(item, answer, values)
         if problem:
             # Un control propio puede devolver siempre lo mismo: repetirlo no terminaría.
@@ -134,6 +157,7 @@ def run_cli(definition, run, *, prepare=None, argv=None, session=None):
     # El encabezado se fija si va a preguntar. Con todo resuelto por flags alcanza con un renglón.
     fixed_header = bool(missing_parameters(scope, with_defaults(scope, parsed.values)))
     progress = SimpleNamespace(done=[], resume_command=None)
+    secrets = []
     cancellation = SimpleNamespace(happened=False, notice=None)
 
     def on_interrupt():
@@ -157,7 +181,7 @@ def run_cli(definition, run, *, prepare=None, argv=None, session=None):
         with prompt_session:
             if prepare:
                 prepare(prompt_session)
-            values, shown, asked = _resolve_values(prompt_session, scope, parsed)
+            values, shown, asked = _resolve_values(prompt_session, scope, parsed, secrets)
             result = run(SimpleNamespace(session=prompt_session, values=values, command=command, progress=progress)) or {}
     except SystemExit:
         # La sesión ya restauró la terminal y avisó: falta el documento.
@@ -184,9 +208,9 @@ def run_cli(definition, run, *, prepare=None, argv=None, session=None):
         else:
             report(Stack(Notice(f"error: {error}", mark="✗"), progress_report(done, resume_command)))
         return error.exit_code
-    except Exception:
+    except Exception as error:
         if as_json:
-            _write_document(_failure("unexpected", "Falló sin un motivo previsto. El detalle está en stderr.", progress.done, progress.resume_command))
+            _write_document(_failure("unexpected", unexpected_message(error, secrets), progress.done, progress.resume_command))
         else:
             report_progress()
         raise

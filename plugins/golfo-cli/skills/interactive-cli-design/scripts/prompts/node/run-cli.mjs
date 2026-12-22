@@ -11,6 +11,7 @@ import { cliHelp, progressReport, usageReport } from './definition-help.mjs';
 import { canOpenHelp, openHelp } from './interactive-help.mjs';
 import { askParameter } from './parameter-prompts.mjs';
 import { createPromptSession, PromptUnavailableError, showHelp } from './prompts.mjs';
+import { sensitiveValues, unexpectedMessage } from './safe-message.mjs';
 import { EquivalentCommand } from './terminal-controls.mjs';
 import { isAgentSession } from './terminal-env.mjs';
 import { createTerminalUI, Notice, promptUI, Stack, Text } from './terminal-ui.mjs';
@@ -31,7 +32,7 @@ export class CliError extends Error {
 
 class CancelledError extends Error {}
 
-function readSecret(item, path, values) {
+function readSecret(item, path, values, remember) {
   const flag = '--' + item.flag;
   let value;
   try {
@@ -39,22 +40,33 @@ function readSecret(item, path, values) {
   } catch (error) {
     throw new UsageError([{ code: 'invalid_value', message: 'no pude leer ' + flag + ' (' + (error.code ?? 'revisá la ruta y los permisos') + ').', flag }], { cause: error });
   }
+  remember(item, value);
   const problem = valueProblem(item, value, values);
   if (problem) throw new UsageError([{ code: 'invalid_value', message: flag + ': ' + problem, flag }]);
   return value;
 }
 
-/** Completa lo que falta en el orden de la definición. `given` son los flags que escribió la persona. */
-async function resolveValues(session, scope, parsed) {
+/**
+ * Completa lo que falta en el orden de la definición. `given` son los flags que escribió la persona. Cada valor sensible
+ * se suma a `secrets` antes de pasar por código del CLI: si una validación falla, el error ya sabe qué tapar.
+ */
+async function resolveValues(session, definedScope, parsed, secrets) {
+  const remember = (item, value) => secrets.push(...sensitiveValues([item], { [item.key]: value }));
+  const scope = { ...definedScope, params: definedScope.params.map(item => item.validate ? { ...item, validate(value, others) {
+    remember(item, value);
+    return item.validate(value, others);
+  } } : item) };
   let values = withDefaults(scope, parsed.values);
+  for (const item of scope.params) if (item.kind !== 'secret') remember(item, values[item.key]);
   const shown = { ...values };
   for (const item of scope.params.filter(candidate => candidate.kind === 'secret' && values[candidate.key] !== undefined)) {
-    values[item.key] = readSecret(item, values[item.key], values);
+    values[item.key] = readSecret(item, values[item.key], values, remember);
   }
   const answered = [];
   for (let item; (item = missingParameters(scope, values)[0]);) {
     const answer = await askParameter(session, item, values, { destructive: scope.effects === 'destroy' });
     if (item.confirms && answer !== true) throw new CancelledError();
+    remember(item, answer);
     const problem = valueProblem(item, answer, values);
     if (problem) {
       // Un control propio puede devolver siempre lo mismo: repetirlo no terminaría.
@@ -113,6 +125,7 @@ export async function runCli(definition, { run, prepare, argv = process.argv.sli
   // El encabezado se fija si va a preguntar. Con todo resuelto por flags alcanza con un renglón.
   const fixedHeader = missingParameters(scope, withDefaults(scope, parsed.values)).length > 0;
   const progress = { done: [], resumeCommand: null };
+  const secrets = [];
   const failure = (code, message, { done = progress.done, resumeCommand = progress.resumeCommand, ...details } = {}) =>
     ({ ok: false, error: { code, message, ...details }, done, resume_command: resumeCommand });
   let notice;
@@ -138,7 +151,7 @@ export async function runCli(definition, { run, prepare, argv = process.argv.sli
   }
   try {
     await prepare?.(session);
-    const { values, shown, asked } = await resolveValues(session, scope, parsed);
+    const { values, shown, asked } = await resolveValues(session, scope, parsed, secrets);
     const result = await run({ session, values, command, progress }) ?? {};
     const { columns } = session;
     session.close();
@@ -166,7 +179,7 @@ export async function runCli(definition, { run, prepare, argv = process.argv.sli
     }
     if (!(error instanceof CliError)) {
       const pending = progressReport(progress.done, progress.resumeCommand);
-      if (json) writeDocument(failure('unexpected', 'Falló sin un motivo previsto. El detalle está en stderr.'));
+      if (json) writeDocument(failure('unexpected', unexpectedMessage(error, secrets)));
       else if (pending) report(pending);
       throw error;
     }

@@ -162,6 +162,10 @@ class KeysTest(unittest.TestCase):
         from cli_prompts.keyboard import Keyboard
         if not hasattr(termios, "NOFLSH"):
             self.skipTest("La terminal no ofrece NOFLSH")
+        import signal
+        # Un proceso en segundo plano hereda SIGINT ignorada, y ahí el kit lee Ctrl+C como tecla, sin NOFLSH.
+        previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+        self.addCleanup(signal.signal, signal.SIGINT, previous)
         master, slave = os.openpty()
         self.addCleanup(os.close, master)
         with os.fdopen(slave, "r") as stream:

@@ -9,6 +9,8 @@ from .terminal_controls import IconLabel, Window, visible_window, physical_windo
 
 MAXIMUM_VISIBLE_OPTIONS = math.inf
 MINIMUM_VISIBLE_OPTIONS = 3
+# Con menos opciones, los títulos de grupo ocupan más de lo que ordenan.
+MINIMUM_GROUPED_OPTIONS = 6
 NAME_PREFIX_RANK, NAME_RANK, DESCRIPTION_RANK = 0, 1, 2
 
 
@@ -44,6 +46,16 @@ def display_label(choice: Choice, show_icons: bool) -> str:
         return choice.shown_label
     icon = (choice.icon or '').strip() or DEFAULT_CHOICE_ICON
     return TerminalUI().render(IconLabel(icon, choice.shown_label, icon_width=2), 1)[0]
+
+
+def option_groups(groups, total: int):
+    """Títulos que corresponde mostrar, como `(posición, título)`. Una lista corta o un solo grupo van sin títulos."""
+    previous = -1
+    for position, title in groups:
+        if type(position) is not int or position <= previous or position >= total or (previous < 0 and position != 0) or not (title or "").strip():
+            raise TypeError("select: groups lleva (posición, título), desde 0 y en orden creciente dentro de las opciones")
+        previous = position
+    return [] if total < MINIMUM_GROUPED_OPTIONS or len(groups) < 2 else list(groups)
 
 
 def rank_choices(choices: Sequence[Choice], query: str) -> List[int]:

@@ -3,12 +3,12 @@
 from typing import NamedTuple
 
 if __package__:
-    from .terminal_text import cell_slice, physical_lines
+    from .terminal_text import cell_slice, physical_lines, strip_ansi
     from .terminal_ui import (Button, Columns, Command, Counter, Detail, Feedback, Field, Fit, Inline, Key,
                               KeyGroup, Layout, Legend, Lines, Option, Overlay, Panel, Paragraph, Question, Row, Search,
                               Shortcut, Stack, Text, Wrap, overlay_width)
 else:
-    from terminal_text import cell_slice, physical_lines
+    from terminal_text import cell_slice, physical_lines, strip_ansi
     from terminal_ui import (Button, Columns, Command, Counter, Detail, Feedback, Field, Fit, Inline, Key,
                              KeyGroup, Layout, Legend, Lines, Option, Overlay, Panel, Paragraph, Question, Row, Search,
                              Shortcut, Stack, Text, Wrap, overlay_width)
@@ -87,6 +87,23 @@ def ConfirmButtons(focused, yes="sí", no="no", *, gap=3, **props):
     return Row(Button("✅ " + yes, focused), Button("❌ " + no, not focused), gap=gap, **props)
 
 
+# Lo que ocupa `❯ ` delante del ícono de un botón.
+BUTTON_POINTER_COLUMNS = 2
+
+
+def confirm_button_at(ui, columns, buttons, line, column):
+    """Qué botón hay en una celda: `True` para sí, `False` para no y `None` fuera de los dos. `buttons` es el mismo
+    `ConfirmButtons` que se dibujó, y `line` y `column` son relativos a su primer renglón."""
+    rows = ui.render(buttons, columns)
+    row = strip_ansi(rows[line]).rstrip() if 0 <= line < len(rows) else ""
+    if not 0 <= column < ui.measure(row):
+        return None
+    no_icon = row.find("❌")
+    if no_icon < 0:
+        return True
+    return "✅" in row and column < ui.measure(row[:no_icon]) - BUTTON_POINTER_COLUMNS
+
+
 def ConfirmLegend(focused, *, yes="sí", no="no", extra=(), **props):
     """Enter confirma el botón enfocado y comparte su descripción con la tecla directa."""
     return Legend([Shortcut(("s", "Enter") if focused else "s", yes),
@@ -105,17 +122,22 @@ def TextPrompt(message, value, footer, *, painter=None, placeholder="", masked=F
                   Stack(Text(hint, tone="muted") if hint else None, footer, margin={"top": 1}), **props)
 
 
+def GroupTitle(title, *, tone="muted", **props):
+    """Título que separa opciones sin ser una de ellas. Va en la columna 0 para distinguirlo de una fila elegible."""
+    return Text(f"── {title}", tone=tone, clip=True, **props)
+
+
 def NumberedList(items, *, indent=0, **props):
     """Etiqueta, descripción, marca y separación opcionales. La numeración sigue al cambiar de grupo."""
     def compose(ui, _columns):
         width = max((ui.measure(item["label"]) for item in items), default=0)
         digits = len(str(len(items)))
-        return Stack(*(Inline(
+        return Stack(*(row for index, item in enumerate(items, 1) for row in (
+            GroupTitle(item["group"], margin={"top": int(index > 1)}) if item.get("group") else None, Inline(
             Text(f"{index:>{digits}})"), Text(item["label"], minimum=width if item.get("description") else 0),
             Text(item["description"], margin={"left": 1}) if item.get("description") else None,
             Text(item["mark"]) if item.get("mark") else None, gap=1,
-            margin={"top": item.get("before", 0), "left": indent})
-            for index, item in enumerate(items, 1)))
+            margin={"top": item.get("before", 0), "left": indent}))))
     return Layout(compose, **props)
 
 
@@ -195,19 +217,26 @@ class Page(NamedTuple):
     content: object
     size: int
     fits: bool
+    targets: list = []  # qué opción ocupa cada renglón, para el mouse
 
 
 def selection_page(ui, columns, rows, *, heading, items, cursor, legend, navigation=None, error=None,
-                   empty=None, minimum=3, indent=0):
-    """Calcula el espacio con los propios controles, tanto para abrir como para redibujar."""
+                   empty=None, minimum=3, indent=0, groups=(), commands=()):
+    """Calcula el espacio con los propios controles, tanto para abrir como para redibujar. `groups` son pares de posición
+    y título: si no entran junto con la lista completa, se muestra la lista sin títulos. `commands` son opciones fijas
+    debajo de la lista: `cursor` y `targets` las cuentan después de `items`."""
     columns = max(columns, indent + 1)
     title = ui.render(heading, columns)
-    bottom = ui.render(Stack(navigation, error, legend), columns)
+    fixed = [ui.render(Wrap(item), columns) for item in commands]
+    bottom = ui.render(Stack(Stack(*map(Lines, fixed), margin={"top": 1}) if fixed else None, navigation, error, legend), columns)
     blocks = [ui.render(Wrap(item, continuation="strong" if index == cursor else "plain"), columns)
               for index, item in enumerate(items)]
     capacity = rows - len(title) - len(bottom)
     focus = max(0, min(cursor, len(blocks) - 1))
     heights = [len(block) for block in blocks]
+    titles = {position: ui.render(GroupTitle(title, margin={"top": int(position > 0)}), columns) for position, title in groups}
+    if sum(heights) + sum(map(len, titles.values())) > capacity:
+        titles = {}
     visible = physical_window(heights, focus, max(1, capacity))
     size = max(1, visible.end - visible.start)
     paged = len(blocks) > size
@@ -215,14 +244,22 @@ def selection_page(ui, columns, rows, *, heading, items, cursor, legend, navigat
         full = Detail(Lines(title), Pagination(cursor + 1, len(items)))
         compact = Detail(Lines(title), Counter(cursor + 1, len(items)))
         title = ui.render(Fit(full, compact, Lines(title)), columns)
-    display = Stack(Lines(title), empty if not blocks else None,
-                    More(visible.hidden_above, above=True, margin={"left": indent}) if visible.hidden_above else None,
-                    *(Lines(block) for block in blocks[visible.start:visible.end]),
-                    More(visible.hidden_below, margin={"left": indent}) if visible.hidden_below else None,
-                    Lines(bottom))
+    above = ui.render(More(visible.hidden_above, above=True, margin={"left": indent}), columns) if visible.hidden_above else []
+    body = [(titles.get(index, []), block) for index, block in enumerate(blocks[visible.start:visible.end])]
+    placeholder = ui.render(empty, columns) if empty is not None and not blocks else []
+    below = ui.render(More(visible.hidden_below, margin={"left": indent}), columns) if visible.hidden_below else []
+    # Qué opción ocupa cada renglón, para el mouse. Las fijas van después de un renglón vacío.
+    targets = [None] * (len(title) + len(placeholder) + len(above))
+    for index, (group, block) in enumerate(body, visible.start):
+        targets += [None] * len(group) + [index] * len(block)
+    targets += [None] * (len(below) + bool(fixed))
+    for index, block in enumerate(fixed, len(items)):
+        targets += [index] * len(block)
+    display = Stack(Lines(title), Lines(placeholder), Lines(above), *(Lines(rows) for pair in body for rows in pair),
+                    Lines(below), Lines(bottom))
     # Al abrir, reservar ambas flechas. Los textos largos se miden igual que durante la navegación.
     required = max(min(minimum, len(items)), max(heights, default=0))
-    return Page(display, size, capacity - 2 >= required)
+    return Page(display, size, capacity - 2 >= required, targets)
 
 
 def menu_page(ui, columns, rows, *, heading, items, cursor, legend, empty, reserve=0):

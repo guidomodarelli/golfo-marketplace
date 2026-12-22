@@ -116,20 +116,25 @@ status_label() {
 }
 
 # mawk, el awk por defecto de Debian y Ubuntu, cuenta bytes aunque el locale sea UTF-8: length y substr
-# partirían una ñ. Estas funciones cuentan caracteres en los dos casos.
+# partirían una ñ. El de macOS también. Estas funciones cuentan caracteres en los dos casos.
 AWK_TEXT_HELPERS='
-    # Se arma en ejecución: gawk en UTF-8 rechaza este rango de bytes si está escrito en el programa.
-    function continuation_bytes() { return sprintf("[%c-%c]", 128, 191) }
-    function text_length(text, copy) {
+    # Los bytes que siguen al primero de un carácter. Se buscan con index: el awk de macOS falla con un rango de
+    # bytes en una expresión regular, y gawk en UTF-8 lo rechaza si está escrito en el programa.
+    function is_continuation(byte, code) {
+      if (continuation == "") for (code = 128; code <= 191; code++) continuation = continuation sprintf("%c", code)
+      return index(continuation, byte) > 0
+    }
+    function text_length(text, position, characters) {
       if (length("ñ") == 1) return length(text)
-      copy = text
-      return length(text) - gsub(continuation_bytes(), "", copy)
+      characters = 0
+      for (position = 1; position <= length(text); position++) if (!is_continuation(substr(text, position, 1))) characters++
+      return characters
     }
     function text_units(text, count, position, seen) {
       if (length("ñ") == 1) return count
       seen = 0
       for (position = 1; position <= length(text); position++) {
-        if (substr(text, position, 1) !~ continuation_bytes() && ++seen > count) return position - 1
+        if (!is_continuation(substr(text, position, 1)) && ++seen > count) return position - 1
       }
       return length(text)
     }
@@ -295,7 +300,8 @@ SHIMMER_FRAME_SECONDS=0.04
 # "frames", el ciclo del brillo (barrido y descanso); con "settled", solo el degradé. Sale con 1 si algún
 # carácter no está en la fuente, y con "width", imprime el ancho del wordmark.
 wordmark_frames() { # profundidad, nombre, modo (width, settled o frames)
-  awk -v depth="$1" -v name="$2" -v mode="$3" -v esc="$ESC" -v font="$WORDMARK_FONT" \
+  # El awk de macOS no admite un salto de línea en -v: los renglones de la fuente se unen con ;.
+  awk -v depth="$1" -v name="$2" -v mode="$3" -v esc="$ESC" -v font="$(printf '%s' "$WORDMARK_FONT" | tr '\n' ';')" \
     -v from="$GRADIENT_FROM" -v to="$GRADIENT_TO" -v highlight="$SHIMMER_HIGHLIGHT" \
     -v band="$SHIMMER_BAND_COLUMNS" -v step="$SHIMMER_STEP_COLUMNS" -v rest="$SHIMMER_REST_FRAMES" \
     -v accent_code="$(color_code accent "$1")" '
@@ -324,7 +330,7 @@ wordmark_frames() { # profundidad, nombre, modo (width, settled o frames)
     function frame(center) { return esc "[2K" paint_row(top, 0, center) "\\n" esc "[2K" paint_row(bottom, 1, center) }
     BEGIN {
       split(from, from_rgb, ";"); split(to, to_rgb, ";"); split(highlight, highlight_rgb, ";")
-      glyph_count = split(font, entries, /[;\n]/)
+      glyph_count = split(font, entries, ";")
       for (entry = 1; entry <= glyph_count; entry++) {
         split(entries[entry], parts, " ")
         top_of[parts[1]] = parts[2]; bottom_of[parts[1]] = parts[3]

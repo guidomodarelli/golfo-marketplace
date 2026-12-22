@@ -1,0 +1,17 @@
+{
+  "sameByte": {
+    "Ctrl+M": "es el mismo byte que Enter",
+    "Ctrl+J": "es un salto de línea y se lee como Enter",
+    "Ctrl+I": "es el mismo byte que Tab",
+    "Ctrl+H": "es Backspace en muchas terminales",
+    "Ctrl+[": "es el mismo byte que Esc"
+  },
+  "signals": {
+    "Ctrl+C": "cancela la corrida",
+    "Ctrl+Z": "suspende el proceso",
+    "Ctrl+\\": "termina el proceso"
+  },
+  "editing": {
+    "Ctrl+U": "vacía el campo"
+  }
+}

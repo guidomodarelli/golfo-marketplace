@@ -16,7 +16,14 @@ RULES = {
     "LINT004": ("El máximo de intentos está escrito a mano en el mensaje", "Mostrá la misma constante que limita el reintento. Con defineCli, waitNote."),
     "LINT005": ("Borra datos y no ofrece confirmar ni ensayar", "Agregá --dry-run y un flag que confirme, como --yes o --force."),
     "LINT006": ("Una pregunta no nombra su flag", "Pasá el flag equivalente para que la corrida se pueda repetir sin terminal."),
+    "LINT007": ("Un atajo usa una tecla que ya significa otra cosa", "Elegí otra letra: la terminal o el campo de texto ya usan esa combinación."),
 }
+CONTROL_KEYS = {key.lower(): reason for group in json.loads((Path(__file__).resolve().parents[1] / "terminal-ui" / "control-keys.json")
+                                                            .read_text(encoding="utf-8")).values() for key, reason in group.items()}
+CONTROL_OFFSET = 0x40
+NAVIGATION_KEYS = {"navigationKeys", "navigation_keys"}
+ESCAPED_CONTROL = re.compile(r"\\(?:x([0-9a-fA-F]{2})|u00([0-9a-fA-F]{2})|([rntb]))")
+ESCAPED_LETTERS = {"r": "\r", "n": "\n", "t": "\t", "b": "\b"}
 JAVASCRIPT = {".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"}
 SKIPPED_DIRECTORIES = {"node_modules", ".git", "dist", "build", "coverage", "__pycache__", ".venv", "venv"}
 EXCEPTION = re.compile(r"cli-lint: permitir (LINT\d{3})(.*)")
@@ -69,6 +76,12 @@ class Facts:
         if WRITTEN_LIMIT.search(text):
             self.add("LINT004", line, text.replace(HOLE, "…").strip()[:60])
 
+    def shortcut(self, key, line):
+        """`key` es un nombre como `ctrl+m` o el byte que manda."""
+        name = f"ctrl+{chr(ord(key) + CONTROL_OFFSET).lower()}" if len(key) == 1 and ord(key) < 0x20 else key.lower()
+        if name in CONTROL_KEYS:
+            self.add("LINT007", line, f"{name}: {CONTROL_KEYS[name]}")
+
     def comment(self, text, line):
         match = EXCEPTION.search(text)
         if match and match[2].strip(" */#:-"):
@@ -98,6 +111,12 @@ def text_of(node):
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format":
         return text_of(node.func.value)
     return ""
+
+
+def python_keys(node):
+    """Los textos de una tupla de teclas o los valores de un diccionario, sin sus claves."""
+    items = node.values if isinstance(node, ast.Dict) else node.elts if isinstance(node, (ast.Tuple, ast.List)) else [node]
+    return [item for item in items if isinstance(item, ast.Constant) and isinstance(item.value, str)]
 
 
 class PythonReader(ast.NodeVisitor):
@@ -163,6 +182,11 @@ class PythonReader(ast.NodeVisitor):
                 if isinstance(key, ast.Constant):
                     confirms = isinstance(value, ast.Call) and any(keyword.arg == "confirms" for keyword in value.keywords)
                     facts.declare(key.value, key.lineno, confirms)
+        registered = [keywords[key] for key in NAVIGATION_KEYS & keywords.keys()]
+        if last == "Shortcut":
+            registered += [keywords["keys"]] if "keys" in keywords else node.args[:1]
+        for constant in (item for value in registered for item in python_keys(value)):
+            facts.shortcut(constant.value, constant.lineno)
         if self.depth and name in ("sys.exit", "os._exit", "exit", "quit"):
             facts.add("LINT002", node.lineno, name)
         if name == "vars" or any(keyword.arg is None and dotted(keyword.value) in self.values for keyword in node.keywords):
@@ -306,6 +330,27 @@ def is_sign(tokens, index, value):
     return 0 <= index < len(tokens) and tokens[index].kind == "sign" and tokens[index].value == value
 
 
+def unescaped(text):
+    """El tokenizador conserva los escapes como están escritos."""
+    return ESCAPED_CONTROL.sub(lambda match: ESCAPED_LETTERS[match[3]] if match[3] else chr(int(match[1] or match[2], 16)), text).replace("\\\\", "\\")
+
+
+def javascript_keys(tokens, index):
+    """Textos de `navigationKeys: { … }`, o de `keys: [ … ]` cuando el mismo objeto declara una `action`."""
+    if not is_sign(tokens, index + 1, ":") or index + 2 >= len(tokens):
+        return []
+    if tokens[index].value == "keys":
+        opening = index - 1
+        while opening >= 0 and not (is_sign(tokens, opening, "{") and closing(tokens, opening) > index):
+            opening -= 1
+        if opening < 0 or not any(key.value == "action" for key, _ in object_entries(tokens, opening)):
+            return []
+    elif tokens[index].value not in NAVIGATION_KEYS:
+        return []
+    end = closing(tokens, index + 2) if tokens[index + 2].value in PAIRS else index + 2
+    return [token for token in tokens[index + 2:end + 1] if token.kind == "text"]
+
+
 def read_javascript(facts, source):
     tokens = tokenize(source, facts)
     names = {token.value for token in tokens if token.kind == "name"}
@@ -328,6 +373,8 @@ def read_javascript(facts, source):
         if token.kind != "name":
             continue
         facts.mention(token.value)
+        for key in javascript_keys(tokens, index):
+            facts.shortcut(unescaped(key.value), key.line)
         chain = token.value
         start = index
         while start >= 2 and tokens[start - 1].value in (".", "?.") and tokens[start - 2].kind == "name":

@@ -349,6 +349,37 @@
         "plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-kit-shell.test.mjs",
         "plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-kit-parity.test.mjs"
       ]
+    },
+    {
+      "name": "prompts/keys",
+      "files": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/keys.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/python/cli_prompts/keys.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/logic.test.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/test_logic.py"
+      ]
+    },
+    {
+      "name": "prompts/mouse",
+      "files": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/mouse.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/python/cli_prompts/mouse.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/test_mouse.py"
+      ]
+    },
+    {
+      "name": "prompts/safe-message",
+      "files": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/safe-message.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/python/cli_prompts/safe_message.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/run-cli.test.mjs"
+      ]
     }
   ]
 }

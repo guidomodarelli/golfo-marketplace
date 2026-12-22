@@ -37,6 +37,12 @@ CASES = {
     "LINT006": [
         ("a.mjs", "await session.select({ message: '¿Dónde?', choices });", "await session.select({ message: '¿Dónde?', choices, flag: '--environment' });"),
         ("a.py", "name = input('¿Nombre? ')", "session.text('¿Nombre?', flag='--name')\nsession.select('¿Dónde?', choices, None, None, '--environment')")],
+    "LINT007": [
+        ("a.mjs", "createPromptSession({ navigationKeys: { menu: 'ctrl+m' } });", "createPromptSession({ navigationKeys: { back: 'ctrl+t', menu: 'ctrl+l' } });"),
+        ("a.mjs", "const shortcuts = [{ keys: ['\\x08'], legend: ['Ctrl+H', 'historial'], action: open }];",
+         "const shortcuts = [{ keys: ['f2', '\\x14'], action: open }];\nconst table = { keys: ['\\r'] };"),
+        ("a.py", "PromptSession('demo', navigation_keys={'back': 'ctrl+j'})", "PromptSession('demo', navigation_keys={'back': 'ctrl+t'})"),
+        ("a.py", "shortcuts = [Shortcut(('\\t',), toggle, ('Ctrl+I', 'info'))]", "shortcuts = [Shortcut(('f2', '\\x14'), toggle, ('F2', 'info'))]")],
 }
 # Su primer interruptor viene activo: la ayuda y el armador lo nombran con el flag que lo apaga.
 NEGATED_CLI = '''

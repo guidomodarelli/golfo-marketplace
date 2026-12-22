@@ -2,6 +2,8 @@
 import re
 import unicodedata
 
+from rules import available_keys
+
 POINTER = "❯"
 ROW = re.compile(r"^(?:❯ |  )(?:[◯◉] )?(\S.*)$")
 EMOJI = re.compile(
@@ -10,6 +12,13 @@ EMOJI = re.compile(
 SCROLL = re.compile(r"^\s*([↑↓]) (\d+) más\s*$")
 COUNTER = re.compile(r"\b(\d+)(?:/| de )(\d+)\b")
 DETAIL = re.compile(r" {2,}(?=\S)")
+GROUP_TITLE = re.compile(r"^── \S")
+ANSWERED = re.compile(r"^\s*[✓✔+] .+? › (.+?)\s*$")
+ICON = re.compile(r"^[^\w¿(]+ +")
+# Los comandos de la captura no son respuestas de la pregunta.
+NAVIGATION_LABELS = {"Volver atrás", "Volver al menú principal"}
+MINIMUM_GROUPED_OPTIONS = 6
+MINIMUM_GROUPS = 2
 
 
 def width(label):
@@ -30,6 +39,54 @@ def width(label):
     return cells
 
 
+def is_option(lines, row):
+    return 0 <= row < len(lines) and bool(ROW.match(lines[row])) and not SCROLL.match(lines[row])
+
+
+def is_title(lines, row):
+    return 0 <= row < len(lines) and bool(GROUP_TITLE.match(lines[row]))
+
+
+def list_rows(lines, focus):
+    """Filas de las opciones y de los títulos de grupo alrededor del foco. Un título, o un renglón en blanco pegado a un
+    título, no corta la lista."""
+    options, titles = [focus], []
+    for direction in (-1, 1):
+        row = focus + direction
+        while True:
+            if is_option(lines, row):
+                options.append(row)
+            elif is_title(lines, row):
+                titles.append(row)
+            elif not (0 <= row < len(lines) and not lines[row].strip() and (is_title(lines, row + direction) or is_title(lines, row - direction))):
+                break
+            row += direction
+    return sorted(options), sorted(titles)
+
+
+def inspect_groups(report, lines, options, titles, step):
+    """Los títulos separan grupos reales: al menos dos, cada uno con opciones y con aire arriba salvo el primero."""
+    if not titles:
+        return
+    report.check("VIS039", len(titles) >= MINIMUM_GROUPS and len(options) >= MINIMUM_GROUPED_OPTIONS, step, titles[0] + 1)
+    for index, row in enumerate(titles):
+        report.check("VIS039", is_option(lines, row + 1) and (index == 0 or not lines[row - 1].strip()), step, row + 1)
+
+
+def option_name(line):
+    """La etiqueta sin foco, marca, ícono ni descripción."""
+    return ICON.sub("", DETAIL.split(ROW.match(line)[1])[0]).strip()
+
+
+def inspect_repetition(report, lines, options, first, step):
+    """Una pregunta con una sola respuesta que repite la anterior no decide nada."""
+    previous = next((match[1] for line in reversed(lines[:first]) if (match := ANSWERED.match(line))), None)
+    if previous is None:
+        return
+    names = [name for name in (option_name(lines[row]) for row in options) if name not in NAVIGATION_LABELS]
+    report.check("CLI068", names != [ICON.sub("", previous)], step, options[0] + 1)
+
+
 def choices(report, current, step, accent=None):
     lines = current.viewport().splitlines()
     focus = next((index for index, line in enumerate(lines) if line.startswith(POINTER + " ")), None)
@@ -39,13 +96,13 @@ def choices(report, current, step, accent=None):
     if accent:
         style = getattr(current.screen[focus][0], "style", None)
         report.check("VIS026", style and style[0] == accent, step, focus + 1)
-    start = end = focus
-    while start and ROW.match(lines[start - 1]) and not SCROLL.match(lines[start - 1]):
-        start -= 1
-    while end + 1 < len(lines) and ROW.match(lines[end + 1]) and not SCROLL.match(lines[end + 1]):
-        end += 1
+    options, titles = list_rows(lines, focus)
+    start, end = min(options + titles), max(options)
+    inspect_groups(report, lines, options, titles, step)
+    inspect_repetition(report, lines, options, start, step)
+    available_keys(report, lines, step)
     details = []
-    for row in range(start, end + 1):
+    for row in options:
         match = ROW.match(lines[row])
         report.check("VIS024", match and not match[1].startswith("🆕") and EMOJI.match(match[1]), step, row + 1)
         if match:
@@ -62,7 +119,7 @@ def choices(report, current, step, accent=None):
     line = lines[heading] if heading >= 0 else ""
     # Un indicador del asistente como [1/3] no cuenta opciones ni implica páginas.
     counter = COUNTER.search(re.sub(r"\[\d+/\d+\]", "", line))
-    visible = end - start + 1
+    visible = len(options)
     if not (above or below or counter):
         return None
     report.check("CLI017", counter and "PgUp" in line and "PgDn" in line, step)
@@ -73,5 +130,5 @@ def choices(report, current, step, accent=None):
     after = int(below[2]) if below else 0
     report.check("CLI018", (not above or above[1] == "↑" and before > 0)
                  and (not below or below[1] == "↓" and after > 0)
-                 and total == before + visible + after and position == before + focus - start + 1, step)
+                 and total == before + visible + after and position == before + options.index(focus) + 1, step)
     return position, total, visible

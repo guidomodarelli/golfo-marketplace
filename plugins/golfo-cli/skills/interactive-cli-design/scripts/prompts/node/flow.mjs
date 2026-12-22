@@ -1,11 +1,36 @@
 import { detailPanel } from './terminal-controls.mjs';
 import { promptUI } from './terminal-ui.mjs';
+import { controlSequence, describeKey } from './keys.mjs';
 export { pageSize } from './terminal-controls.mjs';
 
-export const navigation = new Map([
-  ['ctrl+k', { value: ':atras', label: 'Volver atrás', icon: '↩️' }],
-  ['ctrl+l', { value: ':menu', label: 'Volver al menú principal', icon: '🏠' }],
-]);
+/** Los dos comandos de la captura, en el orden en que se ofrecen. */
+export const COMMANDS = Object.freeze({
+  back: { value: ':atras', label: 'Volver atrás', icon: '🔙' },
+  menu: { value: ':menu', label: 'Volver al menú principal', icon: '🏠' },
+});
+export const DEFAULT_NAVIGATION_KEYS = Object.freeze({ back: 'ctrl+k', menu: 'ctrl+l' });
+
+/**
+ * Asocia cada tecla de navegación con su comando. Falla al abrir la sesión si una no se puede usar o ya tiene dueño.
+ * @param {{ back?: string, menu?: string }} [keys] Lo que cambia el proyecto.
+ * @param {{ keys: string[] }[]} [shortcuts] Atajos globales ya registrados.
+ * @returns {Map<string, { value: string, label: string, icon: string, key: string }>} Por secuencia.
+ */
+export function navigationByKey(keys = {}, shortcuts = []) {
+  const unknown = Object.keys(keys).find(name => !Object.hasOwn(COMMANDS, name));
+  if (unknown) throw new TypeError(`navigationKeys: «${unknown}» no existe. Usá back o menu`);
+  const taken = new Set(shortcuts.flatMap(shortcut => shortcut.keys));
+  const navigation = new Map();
+  for (const [name, command] of Object.entries(COMMANDS)) {
+    const key = keys[name] ?? DEFAULT_NAVIGATION_KEYS[name];
+    const sequence = controlSequence(key);
+    if (navigation.has(sequence) || taken.has(sequence) || taken.has(describeKey(sequence).name)) {
+      throw new TypeError(`navigationKeys: ${key} ya tiene otra acción. Elegí otra tecla para «${command.label}»`);
+    }
+    navigation.set(sequence, { ...command, key: 'Ctrl+' + key.slice(-1).toUpperCase() });
+  }
+  return navigation;
+}
 
 export class Navigate extends Error {}
 

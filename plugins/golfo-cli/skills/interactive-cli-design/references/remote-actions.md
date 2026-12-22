@@ -9,6 +9,7 @@ Para un CLI que crea o cambia recursos llamando a APIs (usuarios de prueba, ento
 3. [Pasos opcionales](#pasos-opcionales)
 4. [Releer después de cambiar](#releer-después-de-cambiar)
 5. [Reintentos](#reintentos) · [POST no idempotente: releer antes de reintentar](#post-no-idempotente-releer-antes-de-reintentar)
+   [Lotes que rechazan todo](#lotes-que-rechazan-todo)
 6. [Esperas de propagación](#esperas-de-propagación)
 7. [Errores sin datos sensibles](#errores-sin-datos-sensibles)
 8. [Registro de lo creado](#registro-de-lo-creado)
@@ -213,6 +214,16 @@ def remaining(read_current, wanted, post_error):
 ```
 
 La relectura que falla propaga el error del POST, no el suyo, porque es el que explica qué no se pudo hacer; el de la relectura va al log de `--debug`. El 424 entra como pasajero solo en este flujo: es el «todavía no veo la dependencia» de una API que tarda en enterarse de un alta anterior ([Esperas de propagación](#esperas-de-propagación)).
+
+## Lotes que rechazan todo
+
+Un endpoint que recibe varios elementos y rechaza el pedido entero sin decir cuál falló («expected 2, found 1») no deja corregir nada. Si además no hay un catálogo vivo contra el cual [validar antes](#valores-de-una-fuente-viva):
+
+- **Mandar un elemento por request**, en el orden pedido. Antes, comprobar en la documentación o en un entorno de prueba que repetir uno ya aplicado no lo duplica.
+- **Ante un error pasajero, releer** antes de repetir ese elemento ([POST no idempotente](#post-no-idempotente-releer-antes-de-reintentar)).
+- **El error nombra el rechazado y lista los aplicados:** «El tipo `moto` no existe en BR. Quedaron aplicados: auto, bici». Con `--json`, los aplicados van en `done` y, si la corrida termina bien con parte omitida, en `data.applied_<elementos>`.
+
+Si el endpoint sí nombra el inválido, conservar el lote: es un solo request y no deja nada a medias.
 
 ## Esperas de propagación
 

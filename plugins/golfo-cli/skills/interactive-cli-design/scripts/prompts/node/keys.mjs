@@ -8,6 +8,9 @@ import { readFileSync } from 'node:fs';
 import { splitSequences } from './terminal-keyboard.mjs';
 
 const { actions } = JSON.parse(readFileSync(new URL('./header-controls.json', import.meta.url), 'utf8'));
+const UNAVAILABLE_CONTROL_KEYS = Object.assign({}, ...Object.values(JSON.parse(readFileSync(new URL('./control-keys.json', import.meta.url), 'utf8'))));
+const CONTROL_KEY = /^ctrl\+([a-z[\\])$/iu;
+const CONTROL_MASK = 0x1f;
 
 /** Secuencias de cada tecla con nombre. F1 y F2 cambian según la terminal (xterm, VT220, consola de Linux). */
 export const KEY_SEQUENCES = Object.freeze({
@@ -46,6 +49,20 @@ export const KEY_SEQUENCES = Object.freeze({
 const NAME_BY_SEQUENCE = new Map(
   Object.entries(KEY_SEQUENCES).flatMap(([name, sequences]) => sequences.map((sequence) => [sequence, name])),
 );
+
+/**
+ * El byte que manda un atajo como `ctrl+t`. Rechaza los que la terminal no distingue de otra tecla, los que son una
+ * señal y los que el kit usa al editar (`control-keys.json`).
+ * @param {string} key
+ * @returns {string}
+ */
+export function controlSequence(key) {
+  const letter = CONTROL_KEY.exec(key)?.[1].toUpperCase();
+  if (!letter) throw new TypeError(`controlSequence: «${key}» no es un atajo de Control, como ctrl+t`);
+  const reason = UNAVAILABLE_CONTROL_KEYS[`Ctrl+${letter}`];
+  if (reason) throw new TypeError(`controlSequence: Ctrl+${letter} no se puede usar como atajo: ${reason}`);
+  return String.fromCharCode(letter.charCodeAt(0) & CONTROL_MASK);
+}
 
 /**
  * @typedef {object} Key
