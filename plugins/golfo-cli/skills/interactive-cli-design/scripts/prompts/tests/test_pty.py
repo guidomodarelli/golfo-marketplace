@@ -554,6 +554,7 @@ print('respuesta=' + str(answer).lower())
 """
 
 
+@unittest.skipIf(PTY_UNAVAILABLE_REASON, PTY_UNAVAILABLE_REASON or "")
 class PresentationScenarios(unittest.TestCase):
     start = InlineProgramScenarios.start
 
