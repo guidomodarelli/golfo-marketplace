@@ -41,6 +41,8 @@ const DEFAULT_COLUMNS = 80;
 // A 46 columnas, un menú de captura con dos opciones, navegación y leyendas usa 13 filas y el cursor otra.
 const MINIMUM_PROMPT_ROWS = 14;
 const OTHER_VALUE = Symbol('other');
+/** «Volver atrás» en el menú numerado de una lista auxiliar. */
+const LEAVE_VALUE = ':volver';
 const YES_ANSWERS = new Set(['s', 'si', 'sí', 'y', 'yes']);
 const BACK_PAIR = ['Esc', 'volver'];
 const NO_ANSWERS = new Set(['n', 'no']);
@@ -872,10 +874,15 @@ export function createPromptSession({
     const options = { message, choices: state.navigable ? [...choices, ...commands] : choices,
       defaultValue, other, multiple: false, minimum: 0, details, transient, initialText,
       groups: optionGroups(groups, choices.length), subgroups: optionSubgroups(subgroups, choices.length) };
+    // Con flechas, de una lista auxiliar se sale con Esc. El menú numerado no lo tiene y lleva una opción para volver.
+    const leave = { value: LEAVE_VALUE, label: messages.back };
+    const numbered = state.nested ? [...choices, leave, ...options.choices.slice(choices.length).filter((choice) => choice.value !== ':atras')]
+      : options.choices;
     for (;;) {
       const { value, isRich } = await withMenuRoom(options, async (hasRoom) => ({
-        isRich: hasRoom, value: await (hasRoom ? richList(options) : plainList(options)),
+        isRich: hasRoom, value: await (hasRoom ? richList(options) : plainList({ ...options, choices: numbered })),
       }));
+      if (value === LEAVE_VALUE) return undefined;
       if (isCommand(value)) throw new Navigate(value);
       if (isRich && !transient && choices.some((choice) => choice.value === value)) rememberChoices(message, [value]);
       if (isRich || !details || !Object.hasOwn(details, value)) return value;
@@ -907,14 +914,6 @@ export function createPromptSession({
   }
 
   // ── Menú de acciones ────────────────────────────────────────────────────────────────────────────────────────
-  /** Con flechas vuelve Esc. El menú numerado no lo tiene y lleva una opción para volver. */
-  async function selectOrBack(message, choices, groups = []) {
-    if (mode !== 'plain') return nested(() => select({ message, choices, groups }));
-    const back = { value: ':atras', label: messages.back };
-    const value = await select({ message, choices: [...choices, back], groups, transient: true });
-    return value === back.value ? undefined : value;
-  }
-
   /** Todas las acciones en una lista. `undefined` si se vuelve a las secciones. */
   async function searchActions(sections) {
     const { choices, groups, subgroups } = allActions(sections);
@@ -933,10 +932,10 @@ export function createPromptSession({
   async function browseActions(message, sections) {
     const section = sections[Number(await select({ message, choices: sectionChoices(sections), transient: true }))];
     const { choices, groups } = sectionActions(section);
-    let value = await selectOrBack(section.title, choices, groups);
+    let value = await nested(() => select({ message: section.title, choices, groups }));
     const action = section.actions.find((candidate) => candidate.value === value);
     if (!action) return undefined;
-    if (action.searches?.length) value = await selectOrBack(action.label, action.searches);
+    if (action.searches?.length) value = await nested(() => select({ message: action.label, choices: action.searches }));
     return allActions([section]).choices.find((choice) => choice.value === value);
   }
 

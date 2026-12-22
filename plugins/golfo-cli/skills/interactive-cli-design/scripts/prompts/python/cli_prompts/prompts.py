@@ -59,6 +59,8 @@ BACK_PAIR = ("Esc", "volver")
 NO_ANSWERS = {"n", "no"}
 SECRET_SUMMARY = "••••••"
 OTHER_VALUE = object()
+# «Volver atrás» en el menú numerado de una lista auxiliar.
+LEAVE_VALUE = ":volver"
 
 DEFAULT_MESSAGES = {
     "interrupted": "Cancelado: no se cambió nada.",
@@ -776,8 +778,14 @@ class PromptSession:
                 if not transient and any(choice.value == value for choice in choices):
                     self._remember(message, [value])
                 return value
+        # Con flechas, de una lista auxiliar se sale con Esc. El menú numerado no lo tiene y lleva una opción para volver.
+        if self._nested:
+            listed = [*choices, Choice(LEAVE_VALUE, self.messages["back"]),
+                      *(choice for choice in listed[len(choices):] if choice.value != ":atras")]
         while True:
             value = self._plain_list(message, listed, default, other, multiple=False, minimum=0, groups=groups, subgroups=subgroups)
+            if value == LEAVE_VALUE:
+                return None
             if self.navigable and value in (":atras", ":menu"):
                 raise Navigate(value)
             if not details or value not in details:
@@ -847,21 +855,13 @@ class PromptSession:
         """Sección, acción y, si tiene, su submenú. `None` si se vuelve a las secciones."""
         section = sections[int(self.select(message, section_choices(sections), transient=True))]
         listed = section_actions(section)
-        value = self._select_or_back(section.title, listed.choices, listed.groups)
+        value = self.nested(lambda: self.select(section.title, listed.choices, groups=listed.groups))
         action = next((action for action in section.actions if action.value == value), None)
         if action is None:
             return None
         if action.searches:
-            value = self._select_or_back(action.label, list(action.searches))
+            value = self.nested(lambda: self.select(action.label, list(action.searches)))
         return next((choice for choice in all_actions([section]).choices if choice.value == value), None)
-
-    def _select_or_back(self, message, choices, groups=()):
-        """Con flechas vuelve Esc. El menú numerado no lo tiene y lleva una opción para volver."""
-        if self.mode == "plain":
-            back = Choice(":atras", self.messages["back"])
-            value = self.select(message, [*choices, back], groups=groups, transient=True)
-            return None if value == back.value else value
-        return self.nested(lambda: self.select(message, choices, groups=groups))
 
     def _report_answer(self, summary):
         """Deja el resumen de una respuesta que llevó varias listas."""

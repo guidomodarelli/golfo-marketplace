@@ -96,6 +96,22 @@ class ActionMenuTest(NavigationCase):
             process.send("enter", "enter")
             self.assertIn("? Nombre: ▏", process.screen())
 
+    def test_a_long_question_keeps_what_is_written_in_view(self):
+        for process in self.each(rows=20, columns=30):
+            process.send("enter", "enter", "abcdefghijklmnopqrstuvwxyz0123456789")
+            lines = process.screen().splitlines()
+            start = next(index for index, line in enumerate(lines) if line.startswith("? Nombre:"))
+            self.assertIn("abcdefghijklmnopqrstuvwxyz0123456789▏", "".join(lines[start:start + 2]))
+
+    def test_the_numbered_menu_of_a_tiny_terminal_can_go_back(self):
+        for process in self.each(rows=3, columns=80):
+            process.expect("Número [1-2]")
+            process.send("1", "enter")
+            process.expect("5) 🔹 Volver atrás")
+            process.send("5", "enter")
+            position = process.expect("Volver atrás\r\n")
+            process.expect("Número [1-2]", after=position)
+
     def test_the_numbered_menu_can_go_back(self):
         for process in self.each(NO_COLOR="1"):
             process.send("1", "enter")

@@ -27,14 +27,18 @@ export const PATH_SEPARATOR = ' › ';
 /** @typedef {{ choices: import('./matching.mjs').Choice[], groups: [number, string][], subgroups: [number, string][] }} ActionList */
 
 /**
- * Cada valor identifica una sola acción: es lo que recibe el CLI, venga de la sección o de la búsqueda.
+ * Cada valor identifica una sola acción: es lo que recibe el CLI, venga de la sección o de la búsqueda. El de una acción
+ * con submenú no lo recibe nadie, pero la distingue dentro de su sección.
  * @param {MenuSection[]} sections
  */
 export function validateSections(sections) {
   const seen = new Set();
   for (const { title, actions } of sections) {
     if (!actions.length) throw new RangeError(`menu: la sección «${title}» no tiene acciones`);
+    const siblings = new Set();
     for (const { value, searches = [] } of actions) {
+      if (siblings.has(value)) throw new RangeError(`menu: el valor «${value}» se repite`);
+      siblings.add(value);
       for (const candidate of searches.length ? searches.map(choice => choice.value) : [value]) {
         if (seen.has(candidate)) throw new RangeError(`menu: el valor «${candidate}» se repite`);
         seen.add(candidate);

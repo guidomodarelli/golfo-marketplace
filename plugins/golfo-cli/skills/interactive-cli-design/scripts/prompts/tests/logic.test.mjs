@@ -23,6 +23,7 @@ import {
   visibleWindow,
   windowSize,
 } from '../node/index.mjs';
+import { validateSections } from '../node/action-menu.mjs';
 
 const terminal = { isTTY: true, setRawMode() {} };
 const pipe = { isTTY: false };
@@ -269,5 +270,15 @@ describe('capacidades', () => {
       return true;
     });
     session.close();
+  });
+});
+
+describe('menú de acciones', () => {
+  const find = (label, searches) => ({ value: 'buscar', label, searches: searches.map((value) => ({ value })) });
+
+  it('no acepta dos acciones con el mismo valor en una sección, aunque sus submenús difieran', () => {
+    const actions = [find('Buscar A', ['a']), find('Buscar B', ['b'])];
+    assert.throws(() => validateSections([{ title: 'Recursos', actions }]), /«buscar» se repite/);
+    assert.doesNotThrow(() => validateSections(actions.map((action, index) => ({ title: `Sección ${index}`, actions: [action] }))));
   });
 });

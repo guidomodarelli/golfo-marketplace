@@ -34,12 +34,17 @@ class ActionList(NamedTuple):
 
 
 def validate_sections(sections):
-    """Cada valor identifica una sola acción: es lo que recibe el CLI, venga de la sección o de la búsqueda."""
+    """Cada valor identifica una sola acción: es lo que recibe el CLI, venga de la sección o de la búsqueda. El de una
+    acción con submenú no lo recibe nadie, pero la distingue dentro de su sección."""
     seen = set()
     for section in sections:
         if not section.actions:
             raise ValueError(f"menu: la sección «{section.title}» no tiene acciones")
+        siblings = set()
         for action in section.actions:
+            if action.value in siblings:
+                raise ValueError(f"menu: el valor «{action.value}» se repite")
+            siblings.add(action.value)
             for value in [choice.value for choice in action.searches] or [action.value]:
                 if value in seen:
                     raise ValueError(f"menu: el valor «{value}» se repite")

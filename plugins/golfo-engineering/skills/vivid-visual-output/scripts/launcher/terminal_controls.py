@@ -127,11 +127,12 @@ def Prompt(heading, body, footer, *, error=None, **props):
 
 
 def TextPrompt(message, value, footer, *, painter=None, masked=False, problem="", hint="", value_tone="accent", **props):
-    """La pregunta y lo escrito van solos en su renglón. Debajo, la pista o el aviso que la reemplaza, y la leyenda."""
+    """La pregunta y lo escrito van solos en su renglón, que sigue en el de abajo si no entran. Después, la pista o el aviso
+    que la reemplaza, y la leyenda."""
     field = Field(value, painter, masked=masked, pointer=False, value_tone=value_tone)
     below = {"top": 1, "left": 2}
     note = Feedback(problem, painter, margin=below) if problem else Paragraph(hint, tone="muted", margin=below) if hint else None
-    return Prompt(Inline(Question(field_label(message), painter), field, gap=1), note, Stack(footer, margin={"top": 1}), **props)
+    return Prompt(Wrap(Inline(Question(field_label(message), painter), field, gap=1)), note, Stack(footer, margin={"top": 1}), **props)
 
 
 def GroupTitle(title, *, tone="muted", **props):

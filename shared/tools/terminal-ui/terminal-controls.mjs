@@ -108,12 +108,12 @@ export function Prompt(heading, body, footer, { error, ...props } = {}) {
   return Stack([heading, body, error, footer], props);
 }
 
-/** La pregunta y lo escrito van solos en su renglón. Debajo, la pista o el aviso que la reemplaza, y la leyenda. */
+/** La pregunta y lo escrito van solos en su renglón, que sigue en el de abajo si no entran. Después, la pista o el aviso que la reemplaza, y la leyenda. */
 export function TextPrompt(message, value, footer, { painter, masked, problem, hint, valueTone = 'accent', ...props } = {}) {
   const field = Field(value, painter, { masked, pointer: false, valueTone });
   const below = { top: 1, left: 2 };
   const note = problem ? Feedback(problem, painter, { margin: below }) : hint ? Paragraph(hint, { tone: 'muted', margin: below }) : null;
-  return Prompt(Inline([Question(fieldLabel(message), painter), field], { gap: 1 }), note, Stack([footer], { margin: { top: 1 } }), props);
+  return Prompt(Wrap(Inline([Question(fieldLabel(message), painter), field], { gap: 1 })), note, Stack([footer], { margin: { top: 1 } }), props);
 }
 
 /** Título que separa opciones sin ser una de ellas. Va en la columna 0 para distinguirlo de una fila elegible. */

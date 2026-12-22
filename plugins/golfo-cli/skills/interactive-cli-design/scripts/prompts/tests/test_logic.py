@@ -10,6 +10,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 
 from cli_prompts import (  # noqa: E402
     Choice,
+    MenuAction,
+    MenuSection,
     Painter,
     PromptSession,
     PromptUnavailableError,
@@ -31,6 +33,7 @@ from cli_prompts import (  # noqa: E402
     window_size,
     windows_key,
 )
+from cli_prompts.action_menu import validate_sections  # noqa: E402
 
 from cli_prompts.flow import Navigate, capture  # noqa: E402
 
@@ -318,6 +321,14 @@ class CapabilitiesTest(unittest.TestCase):
         self.assertEqual(raised.exception.flag, "--environment")
         self.assertIn("pasá --environment", str(raised.exception))
         session.close()
+
+
+class ActionMenuTest(unittest.TestCase):
+    def test_two_actions_of_a_section_cannot_share_a_value(self):
+        actions = [MenuAction("buscar", "Buscar A", searches=[Choice("a")]), MenuAction("buscar", "Buscar B", searches=[Choice("b")])]
+        with self.assertRaisesRegex(ValueError, "«buscar» se repite"):
+            validate_sections([MenuSection("Recursos", actions)])
+        validate_sections([MenuSection(f"Sección {index}", [action]) for index, action in enumerate(actions)])
 
 
 if __name__ == "__main__":
