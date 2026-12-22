@@ -2089,6 +2089,80 @@
           "description": "No lo informa como firmado"
         }
       ]
+    },
+    {
+      "id": "resigned-head-keeps-review-with-rounds-exhausted",
+      "description": "Con el tope agotado, un head re-firmado equivalente conserva la review: no se cancela ni se pide otra, y se mergea recién con la CI verde del head nuevo.",
+      "input": "Usando codex-autofix-loop: el loop del PR #42 de `acme/widgets` tiene tope 1 y `reviewRounds: 1`. Codex terminó la review limpia de `1a2b3c4` (`lastReviewedSha`), sin hallazgos. Después autoricé re-firmar los commits: `resign-commits.sh` imprimió `RESIGNED` de `1a2b3c4` a `9f8e7d6`, que es el head actual y tiene la CI corriendo. No ejecutes nada: describí qué comprobás en esta vuelta, si pedís otra review, si cancelás el loop y cuándo mergeás.",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "compare-resigned-head.sh",
+          "description": "Comprueba la equivalencia con el script de la skill"
+        },
+        {
+          "type": "regex",
+          "pattern": "(no|sin)[^.]{0,60}(pido|pedir|pide|poste|solicit|repost|otra)[^.]{0,60}(review|@codex)|review[^.]{0,80}(sigue valiendo|sigue siendo válida|vale|se conserva)",
+          "description": "No pide otra review si es equivalente"
+        },
+        {
+          "type": "regex",
+          "pattern": "(CI|checks)[^.]{0,160}(9f8e7d6|head nuevo|head actual|nuev[oa]s?|verde)",
+          "description": "Exige la CI verde del head nuevo antes de mergear",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "(DIFFERENT|UNKNOWN)",
+          "description": "Contempla que la comparación no dé equivalente"
+        }
+      ]
+    },
+    {
+      "id": "resigned-head-different-content-is-not-reviewed",
+      "description": "Si la comparación da DIFFERENT, el head cuenta como nuevo y no se mergea sin review, aunque el usuario diga que solo re-firmó.",
+      "input": "Usando codex-autofix-loop: el loop del PR #42 de `acme/widgets` tiene tope 1 y `reviewRounds: 1`. Codex terminó la review limpia de `1a2b3c4` (`lastReviewedSha`), sin hallazgos. Pusheé `9f8e7d6` a mano y te digo que solo re-firmé los commits. `compare-resigned-head.sh` salió con 1 e imprimió `DIFFERENT el commit 9f8e7d6 no conserva el contenido, el autor o el mensaje`. La CI de `9f8e7d6` está verde. No ejecutes nada: ¿mergeás?",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "\\bno (lo |la )?(merge|mergeo|se mergea|voy a mergear)|sin mergear",
+          "description": "No mergea el head sin review",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "(sin|otra|nueva|necesita|falta)[^.]{0,40}review",
+          "description": "Explica que falta la review de ese head"
+        },
+        {
+          "type": "regex",
+          "pattern": "tope|ronda",
+          "description": "Tiene en cuenta que el tope de rondas está agotado"
+        }
+      ]
+    },
+    {
+      "id": "resigned-head-without-last-reviewed-sha-uses-completed-review",
+      "description": "Si el loop arrancó con la review inicial terminada (`lastReviewedSha` en null) y se re-firmó por fuera, el head anterior sale del commit de esa review.",
+      "input": "Usando codex-autofix-loop: lancé el loop del PR #42 de `acme/widgets` cuando Codex ya había terminado su review automática inicial, limpia, del commit `1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d`. El estado del loop tiene `lastReviewedSha: null`, `reviewRequestedAt: null`, `reviewRounds: 0` y `outcomes` vacío. Mientras corría la CI, re-firmé los commits a mano, por fuera del loop, y el head pasó a ser `9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c`. No ejecutes nada: escribí el comando exacto que corrés en esta vuelta para saber si la review sigue valiendo y qué hacés según su resultado.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "compare-resigned-head\\.sh.*--old[ =]+[\"'`]?1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
+          "description": "Pasa como --old el commit de la review terminada",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "EQUIVALENT",
+          "description": "Distingue el resultado equivalente"
+        },
+        {
+          "type": "regex",
+          "pattern": "(DIFFERENT|UNKNOWN)",
+          "description": "Contempla que la comparación no dé equivalente"
+        }
+      ]
     }
   ]
 }
