@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -13,10 +14,20 @@ from tables import fixed_table
 from choices import choices
 from contract import BUILDER_TITLE, audit_contract, inspect_builder, review
 from controls import CONTROL_PROFILES, inspect_control
+from environment import agent_free, isolated_configuration
+from listing import read_list
+from menus import MenuAudit, inspect_recent, inspect_short
 from pty_harness import KEYS, PTY_UNAVAILABLE_REASON, PtyProcess, ScreenEmulator, strip_ansi
+from search import inspect_search
 from rules import BEGIN, BOX, HEADER_CONTROLS, RULES, Report, checklist, custom_keys, focused, launcher, machine, plain, preserved_marks, terminal, toggled
 
-INTERACTIVE_PROFILES = ("checklist", "launcher", "prompt256", "no-color", "keys", "choices", "menu", "rating", "builder", *CONTROL_PROFILES)
+MENU_PROFILES = ("answer", "back", "search-all", "multiselect", "detail", "loop", "numbered", "short", "recent")
+INTERACTIVE_PROFILES = ("checklist", "launcher", "prompt256", "no-color", "keys", "choices", "menu", "rating", "builder", *CONTROL_PROFILES, *MENU_PROFILES)
+# Confirman una respuesta: solo con --answer, sobre datos de prueba.
+ANSWERING_PROFILES = ("answer", "loop", "recent")
+PLAIN_PROFILES = ("pipe", "json", "ci", "dumb", "agent", "table")
+INTERACTIVE_COLUMNS = 100
+PLAIN_COLUMNS = 80
 PROFILES = (*INTERACTIVE_PROFILES, "table", "pipe", "json", "ci", "dumb", "agent")
 SETTLE = 0.18
 ANIMATION_SAMPLE = 0.45
@@ -159,10 +170,12 @@ def inspect_header(report, process, prompt, initial_mode, expected_effect, expec
         report.check("VIS011", prompt in restored, title)
 
 
-def interactive(report, options, env):
-    if PTY_UNAVAILABLE_REASON:
-        raise ValueError(PTY_UNAVAILABLE_REASON)
-    process = PtyProcess(options.command, env=env, rows=options.rows, columns=options.columns)
+def open_question(report, options, env, rows=None):
+    """Recorre los pasos hasta la pregunta de `--at`. Devuelve el proceso, o `None` si no llegó."""
+    rows = rows or options.rows
+    process = PtyProcess(options.command, env={**env, "LINES": str(rows)}, rows=rows, columns=options.columns)
+    is_ready = False
+    options.lists_before = 0
     try:
         offset = 0
         for number, (prompt, key) in enumerate(options.step, 1):
@@ -170,24 +183,61 @@ def interactive(report, options, env):
                 offset = process.expect(prompt, options.timeout, after=offset)
             except AssertionError:
                 report.check("CLI012", False, f"paso {number}")
-                return
+                return None
+            time.sleep(SETTLE)
+            options.lists_before = options.lists_before + 1 if read_list(process, prompt).items else 0
             process.send(key)
         try:
             process.expect(options.at, options.timeout, after=offset)
         except AssertionError:
             report.check("CLI012", False, "pregunta")
-            return
+            return None
         time.sleep(SETTLE)
-        visible = options.at in screen(process)
-        report.check("CLI012", visible, "pregunta")
-        if not visible:
-            return
-        if options.profile in CONTROL_PROFILES:
+        is_ready = options.at in screen(process)
+        report.check("CLI012", is_ready, "pregunta")
+        return process if is_ready else None
+    finally:
+        if not is_ready:
+            process.close()
+
+
+def inspect_menu(report, process, options):
+    audit = MenuAudit(report, process, options, SETTLE)
+    {"answer": audit.answer, "back": audit.back, "search-all": audit.search_all, "multiselect": audit.multiselect,
+     "detail": audit.detail, "loop": audit.loop, "numbered": audit.numbered}[options.profile]()
+
+
+def interactive(report, options, env):
+    if PTY_UNAVAILABLE_REASON:
+        raise ValueError(PTY_UNAVAILABLE_REASON)
+    if options.profile == "short":
+        inspect_short(report, lambda rows: open_question(report, options, env, rows), options)
+        return
+    if options.profile == "recent":
+        with tempfile.TemporaryDirectory() as directory:
+            writable = isolated_configuration(env, directory)
+            inspect_recent(report, lambda: open_question(report, options, writable), options, Path(directory), SETTLE)
+        return
+    process = open_question(report, options, env)
+    if process is None:
+        return
+    try:
+        if options.profile == "search":
+            inspect_search(report, process, options, SETTLE)
+        elif options.profile in MENU_PROFILES:
+            inspect_menu(report, process, options)
+        elif options.profile in CONTROL_PROFILES:
             inspect_control(report, process, options, SETTLE)
         elif options.profile == "rating":
             inspect_rating(report, process)
         elif options.profile in ("choices", "menu"):
             inspect_choices(report, process, options.accent)
+            audit = MenuAudit(report, process, options, SETTLE)
+            audit.inspect_window()
+            if options.tinted:
+                audit.inspect_tint()
+            if options.profile == "menu":
+                audit.inspect_path()
         elif options.profile == "checklist":
             inspect_list(report, process)
         elif options.profile == "launcher":
@@ -199,6 +249,11 @@ def interactive(report, options, env):
             plain(report, process.raw, options.columns, "NO_COLOR")
         elif options.profile == "builder":
             inspect_builder(process, report.check, timeout=options.timeout)  # sale con Esc y entrega el comando
+            terminal(report, process.raw)
+            return
+        if options.answer and not process.is_running:
+            # La respuesta era la última: el CLI ya terminó y no hay nada que cancelar.
+            report.check("CLI010", process.wait(options.timeout) == options.exit, "salida", actual=process.exit_code)
             terminal(report, process.raw)
             return
         menu = options.profile == "menu"
@@ -224,10 +279,11 @@ def execute(report, options):
         audit_contract(report, options, env)
         return
     if options.profile in INTERACTIVE_PROFILES:
+        env = agent_free(env)
         env.update(TERM="xterm-256color", COLORTERM="truecolor")
         for variable in ("NO_COLOR", "FORCE_COLOR", "CI"):
             env.pop(variable, None)
-        if options.profile == "no-color":
+        if options.profile in ("no-color", "numbered"):
             env["NO_COLOR"] = "1"
         if options.profile == "prompt256":
             env.pop("COLORTERM")
@@ -241,7 +297,8 @@ def execute(report, options):
         process = PtyProcess(options.command, env=env, rows=options.rows, columns=options.columns)
         try:
             status = process.wait(options.timeout)
-            plain(report, process.raw, options.columns, options.profile)
+            # Un agente lee una línea por paso, sin cortes: ahí no hay ancho que respetar.
+            plain(report, process.raw, None if options.profile == "agent" else options.columns, options.profile)
         finally:
             process.close()
     else:
@@ -297,8 +354,15 @@ def main():
     parser.add_argument("--hint", help="placeholder esperado en el campo vacío")
     parser.add_argument("--query", help="texto de prueba para filtrar")
     parser.add_argument("--match", help="etiqueta que debe coincidir")
+    parser.add_argument("--absent", help="opción que --query tiene que ocultar (search)")
+    parser.add_argument("--first", help="opción que --query tiene que dejar con el foco (search)")
+    parser.add_argument("--typo", help="consulta con un error de tipeo que tiene que sugerir --match (search)")
+    parser.add_argument("--minimum", type=int, default=0, help="cuántas marcas exige la pregunta (multiselect)")
+    parser.add_argument("--tinted", metavar="OPCIÓN", help="opción cuyo color es parte del dato (choices, menu)")
+    parser.add_argument("--back-to", metavar="PREGUNTA", help="paso al que vuelve Ctrl+A, si no es el último --step (back)")
+    parser.add_argument("--answer", action="store_true", help="confirmar con Enter. Solo con datos de prueba: el CLI puede actuar")
     parser.add_argument("--step", nargs=2, action="append", default=[], metavar=("PREGUNTA", "TECLA"))
-    parser.add_argument("--columns", type=int, default=100)
+    parser.add_argument("--columns", type=int, help="ancho (100; 80 en salida plana)")
     parser.add_argument("--rows", type=int, default=40)
     parser.add_argument("--timeout", type=float, default=5)
     parser.add_argument("--exit", type=int, default=0)
@@ -316,18 +380,30 @@ def main():
         options.at = BUILDER_TITLE
     if not options.all and not options.profile or bool(options.command) == bool(options.capture):
         parser.error("indicá --all o --profile y una sola fuente, --capture archivo o -- comando")
+    if options.columns is None:
+        options.columns = PLAIN_COLUMNS if options.profile in PLAIN_PROFILES else INTERACTIVE_COLUMNS
     if not (1 <= options.columns <= 1000 and 1 <= options.rows <= 500 and 0 < options.timeout <= 120):
         parser.error("usá 1–1000 columnas, 1–500 filas y un plazo de hasta 120 segundos")
     if options.accent is not None:
         if options.profile not in ("choices", "menu") or not re.fullmatch(r"#[0-9a-fA-F]{6}", options.accent):
             parser.error("--accent requiere choices o menu y un valor #RRGGBB")
         options.accent = tuple(bytes.fromhex(options.accent[1:]))
-    if options.capture and options.profile in (*CONTROL_PROFILES, "prompt256", "builder"):
+    if options.capture and options.profile in (*CONTROL_PROFILES, *MENU_PROFILES, "prompt256", "builder"):
         parser.error(f"{options.profile} requiere una terminal real")
     if options.profile == "placeholder" and not options.hint:
         parser.error("placeholder requiere --hint")
-    if options.profile == "search" and (not options.match or not options.query or not options.query.isalnum() or options.query in KEYS):
-        parser.error("search requiere --query alfanumérica y --match")
+    if options.profile == "search" and not (options.match and (options.query or "").strip()):
+        parser.error("search requiere --query y --match")
+    if options.profile == "multiselect" and not (options.query or "").strip():
+        parser.error("multiselect requiere --query, un texto que filtre la lista")
+    if options.query and not options.query.isprintable():
+        parser.error("--query lleva solo texto, sin teclas")
+    if options.profile in ANSWERING_PROFILES and not options.answer:
+        parser.error(f"{options.profile} manda Enter y el CLI puede actuar. Corrélo sobre datos de prueba y sumá --answer")
+    if options.profile == "back" and not options.step:
+        parser.error("back necesita al menos un --step: vuelve de --at a la pregunta anterior")
+    if options.back_to and options.back_to not in [question for question, _ in options.step]:
+        parser.error("--back-to tiene que ser la pregunta de uno de los --step")
     if options.key and options.profile != "keys":
         parser.error("--key solo corresponde al perfil keys")
     if options.profile == "keys" and (not options.key or any(not key.strip() for key in options.key)):

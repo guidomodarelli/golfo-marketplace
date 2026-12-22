@@ -1,5 +1,6 @@
 """El linter estático y los casos generados desde el esquema, con un CLI correcto y otro que rompe cada regla."""
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -51,6 +52,27 @@ sys.path.insert(0, {package!r})
 from cli_prompts import define_cli, run_cli, toggle
 sys.exit(run_cli(define_cli(name="compilar", version="1.0.0", description="Compila.", params={{"cache": toggle(default=True, description="Usa la caché")}}),
         lambda context: None))
+'''
+# Un parser corriente: no conoce --no-input, `--site` es parte del nombre de `--site-id` y la variante elige qué hace con un error.
+STRICT_CLI = '''
+import json, sys
+VARIANT, WIDE = {variant!r}, {wide!r}
+KNOWN = ("--site", "--site-id", "--help", "--json", "--version")
+FLAGS = [{{"flag": "--site", "type": "text", "required": True}}, {{"flag": "--site-id", "type": "text", "required": True}}]
+arguments = sys.argv[1:]
+if "--help" in arguments:
+    if "--json" in arguments: print(json.dumps({{"name": "estricto", "version": "1.0.0", "json": True, "flags": FLAGS}}))
+    else: print("estricto 1.0.0\\n  --site <valor>\\n  --site-id <valor>\\n  --version\\n  --help\\n  --json" + WIDE)
+    sys.exit(0)
+if "--version" in arguments: print("1.0.0"); sys.exit(0)
+unknown = next((argument for argument in arguments if argument.startswith("--") and argument not in KNOWN), None)
+problem = f"No conozco {{unknown}}. Mirá --help." if unknown else "Falta --site-id." if VARIANT == "prefijo" else "Faltan --site y --site-id."
+if "--json" in arguments:
+    if VARIANT == "sin-causa": print(json.dumps({{"ok": False}}))
+    elif VARIANT == "no-json": print("roto")
+    else: print(json.dumps({{"schemaVersion": 1, "ok": False, "error": {{"message": problem}}}}))
+else: print(problem, file=sys.stderr)
+sys.exit(1 if VARIANT == "codigo" and "--json" in arguments else 2)
 '''
 FAULTY_CLI = '''
 import json, sys
@@ -155,6 +177,19 @@ class ContractTest(unittest.TestCase):
             status, report, error = self.audit(sys.executable, path)
             self.assertEqual(status, 0, error or report["findings"])
             self.assertTrue({"CLI057", "CLI063", "CLI064", "CLI065", "CLI066"} <= set(report["passed"]))
+
+    def test_each_contract_fault_names_its_own_rule(self):
+        cases = {"": set(), "prefijo": {"CLI060"}, "no-json": {"CLI009"}, "codigo": {"CLI010"}, "sin-causa": {"CLI070"}, "ancha": {"VIS002"}}
+        with tempfile.TemporaryDirectory() as directory, ThreadPoolExecutor(len(cases)) as pool:
+            def audit(variant):
+                path = Path(directory) / f"estricto-{variant}.py"
+                path.write_text(STRICT_CLI.format(variant=variant, wide="\\n" + "ayuda " * 20 if variant == "ancha" else ""), encoding="utf-8")
+                return self.audit(sys.executable, path)
+            for (variant, expected), (status, report, error) in zip(cases.items(), pool.map(audit, cases)):
+                with self.subTest(variant=variant):
+                    self.assertIn(status, (0, 1), error)
+                    # Sin preguntas propias, CLI062 y sus vecinas no dicen nada de estos casos.
+                    self.assertEqual({item["rule"] for item in report["findings"]} - {"CLI062"}, expected, report["findings"])
 
     def test_a_cli_that_ignores_its_schema_fails_each_case(self):
         with tempfile.TemporaryDirectory() as directory:

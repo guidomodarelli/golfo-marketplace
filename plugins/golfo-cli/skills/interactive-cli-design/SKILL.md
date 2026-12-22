@@ -3,7 +3,7 @@ name: interactive-cli-design
 description: "Diseña e implementa CLIs con encabezado fijo, flags y modo interactivo. Decide el modo según argumentos, TTY y CI, da paridad entre flags y preguntas, elige el control según el dato (confirm, radio, lista con búsqueda, multiselect, hora, input, secreto) y verifica exit codes, stdout/stderr, Ctrl+C, modo agente y --json en una pseudoconsola real. Usar siempre, sin pedido explícito (con `~/.work`, solo a pedido), al crear o modificar un CLI, subcomando, script con argumentos, wizard, instalador o menú que reciba o pregunte datos, en Node, Python, Go, Rust, bash, zsh o PowerShell, aunque el pedido solo diga agregar un flag, «que pregunte si falta un dato», «hacelo interactivo» o «que lo pueda usar un agente». Siempre carga vivid-visual-output, dueña de cómo se ve la salida (color, spinner, tablas): retocar solo eso no dispara esta skill. Tampoco en TUIs de pantalla completa, scripts sin entradas ni slash commands de agentes."
 license: MIT
 metadata:
-  version: "1.24.0"
+  version: "1.25.0"
   author: "Guido Modarelli"
   category: "developer-experience"
   tags: "cli, flags, interactive, prompts, wizard, tty, exit-codes, node, python, go, rust, shell"
@@ -141,7 +141,7 @@ run(valores)            → actúa
 - **Una pregunta que repite la anterior no se hace.** Si queda una sola respuesta posible, seguí con ella («Cupones › Cupones» no decide nada).
 - **Loops de «agregar otro».** La pregunta nombra el elemento con su género («¿Agregar otra invitación?»), la respuesta queda a la vista y cada elemento nuevo abre con su encabezado («Invitación 2»). Una confirmación con la respuesta oculta se lee como una pregunta repetida.
 - **Mouse.** Con los módulos, un clic elige y la rueda mueve el foco. El teclado alcanza siempre para todo: [mouse](references/native-prompts.md#mouse).
-- **Listas interactivas.** Aplicar los perfiles `choices` y `menu` del [contrato compartido](../../tools/cli-audit/README.md#controles-interactivos), incluida la alineación y los emojis. Para casillas sumar `checklist`.
+- **Listas interactivas.** Aplicar los perfiles `choices` y `menu` del [contrato compartido](../../tools/cli-audit/README.md#controles-interactivos), incluida la alineación y los emojis. Para casillas sumar `checklist` y `multiselect`. Lo que hacen las teclas (filtrar, volver, buscar en todo, responder) se prueba con los perfiles de [filtros, respuestas y menús](../../tools/cli-audit/README.md#filtros-respuestas-y-menús).
 - **Cada respuesta queda en una sola línea,** `✓ pregunta › respuesta`, con unidad o «sin límite», y la leyenda muestra solo las teclas que valen en ese estado. Los módulos ya lo hacen; con otra librería, seguí [preguntas y teclado](references/output-contract.md#preguntas-y-teclado).
 - **Sin librería de prompts** (o cuando la del proyecto no filtra ni dibuja en stderr): **usar los módulos de [`scripts/prompts/`](scripts/prompts/)**, no reescribirlos. Se copia la carpeta del stack, Node (ESM) o Python (3.8+), y se parte de su ejemplo: [uso y garantías](references/native-prompts.md#módulos-listos). En otro lenguaje, ese archivo es el contrato a cumplir. Aplicá el selector también a menús de acciones sin subcomandos. En PTY real, probá ↑, ↓ y Enter sin escribir números; comprobá que quedó elegida la acción esperada y que Ctrl+C restaura cursor y modo de entrada.
 - **Un secreto se pide recién cuando hace falta**, no al arrancar, desde la terminal y sin eco. Caché, llavero y wrappers: [secretos](references/native-prompts.md#secretos).

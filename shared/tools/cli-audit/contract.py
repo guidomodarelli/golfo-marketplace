@@ -9,6 +9,7 @@ import re
 import subprocess
 import time
 
+from rules import has_unbreakable_overflow, visible_width
 from pty_harness import PTY_UNAVAILABLE_REASON, PtyProcess, ScreenEmulator, strip_ansi
 
 UNKNOWN_FLAG = "--cli-audit-desconocido"
@@ -17,6 +18,7 @@ BUILDER_TITLE = "Armá tu comando"
 WORKERS = 6
 SETTLE = 0.2
 USAGE = 2
+HELP_COLUMNS = 80
 # Tipos cuyo valor inválido se puede deducir. Una lista abierta o un texto acepta casi todo.
 CLOSED_TYPES = ("choice", "many", "number", "time")
 TERMINAL = {"TERM": "xterm-256color", "COLORTERM": "truecolor"}
@@ -45,6 +47,11 @@ def shown_flag(flag):
     return "--no-" + flag["flag"][2:] if flag["type"] == "toggle" and flag.get("default") is True else flag["flag"]
 
 
+def names_flag(text, flag):
+    """El flag entero: `--site` no está en `--site-id`."""
+    return re.search(r"(?<![\w-])" + re.escape(flag) + r"(?![\w-])", text) is not None
+
+
 def agent_variable(name):
     return re.sub(r"[^A-Z0-9]+", "_", name.upper()) + "_AGENT"
 
@@ -56,9 +63,13 @@ class Contract:
         self.human = {**clean, **TERMINAL, agent_variable(schema["name"]): "0"}
         self.agent = {**clean, **TERMINAL, "AI_AGENT": "1"}
         self.agent.pop(agent_variable(schema["name"]), None)
+        # El esquema no lista los flags que agrega el kit, así que se lee de la ayuda. Un CLI que no lo tiene lo rechaza.
+        self.no_input = ["--no-input"] if names_flag(self.run("--help")[1], "--no-input") else []
 
     def run(self, *arguments):
-        result = subprocess.run([*self.command, *arguments], env=self.human, stdin=subprocess.DEVNULL, capture_output=True, timeout=self.options.timeout)
+        # argparse y otros parsers cortan la ayuda según COLUMNS, también por pipe.
+        environment = {**self.human, "COLUMNS": str(HELP_COLUMNS)}
+        result = subprocess.run([*self.command, *arguments], env=environment, stdin=subprocess.DEVNULL, capture_output=True, timeout=self.options.timeout)
         return result.returncode, result.stdout.decode("utf-8", errors="replace"), result.stderr.decode("utf-8", errors="replace")
 
     def process(self, *arguments, env=None):
@@ -78,9 +89,15 @@ class Contract:
     # Cada caso devuelve una lista de (regla, pasó, paso, dato). Una lista vacía deja la regla sin evaluar.
     def help_names_flags(self, path, flags):
         status, output, _ = self.run(*path, "--help")
-        missing = [shown_flag(flag) for flag in flags if shown_flag(flag) not in output and not self.shows_positional_choices(flag, output)]
+        missing = [shown_flag(flag) for flag in flags if not names_flag(output, shown_flag(flag)) and not self.shows_positional_choices(flag, output)]
         return [("CLI010", status == 0, "ayuda", status), ("CLI057", not missing, "ayuda", ", ".join(missing) or None),
-                ("VIS001", "\x1b" not in output, "ayuda", None)]
+                ("VIS001", "\x1b" not in output, "ayuda", None), *self.help_width(output)]
+
+    @staticmethod
+    def help_width(output):
+        wide = next(((row, visible_width(line)) for row, line in enumerate(output.expandtabs(8).splitlines(), 1)
+                     if visible_width(line) > HELP_COLUMNS and not has_unbreakable_overflow(line, HELP_COLUMNS)), None)
+        return [("VIS002", wide is None, "ayuda" if wide is None else f"ayuda, renglón {wide[0]}", wide and wide[1])]
 
     @staticmethod
     def shows_positional_choices(flag, output):
@@ -92,7 +109,7 @@ class Contract:
         return [("CLI058", status == 0 and self.schema["version"] in output, "--version", output.strip()[:40])]
 
     def unknown_flag(self, path):
-        status, output, error = self.run(*path, "--no-input", UNKNOWN_FLAG)
+        status, output, error = self.run(*path, *self.no_input, UNKNOWN_FLAG)
         return [("CLI059", status == USAGE and not output and UNKNOWN_FLAG in error, UNKNOWN_FLAG, status)]
 
     def json_error(self, path):
@@ -105,8 +122,9 @@ class Contract:
             document = None
         error = document.get("error") if isinstance(document, dict) else None
         message = error.get("message") if isinstance(error, dict) else None
-        found = [("CLI009", status == USAGE and error, "--json con un error", status)]
-        if error:
+        # Que no sea JSON, que salga con otro código y que no diga la causa se corrigen en lugares distintos.
+        found = [("CLI009", isinstance(document, dict), "--json con un error", None), ("CLI010", status == USAGE, "--json con un error", status)]
+        if isinstance(document, dict):
             found.append(("CLI070", isinstance(message, str) and UNKNOWN_FLAG in message and "stderr" not in message, "--json con un error", None))
         return found
 
@@ -114,14 +132,14 @@ class Contract:
         required = self.required(flags)
         if not required:
             return []
-        status, output, error = self.run(*path, "--no-input")
-        unnamed = [flag for flag in required if flag not in error]
+        status, output, error = self.run(*path, *self.no_input)
+        unnamed = [flag for flag in required if not names_flag(error, flag)]
         return [("CLI060", status == USAGE and not output and not unnamed, "faltantes", ", ".join(unnamed) or status)]
 
     def invalid_value(self, path, flag):
-        status, output, error = self.run(*path, "--no-input", flag["flag"], INVALID_VALUE)
+        status, output, error = self.run(*path, *self.no_input, flag["flag"], INVALID_VALUE)
         values = [option["value"] for option in flag.get("values", [])]
-        explained = flag["flag"] in error and (not values or values[0] in error)
+        explained = names_flag(error, flag["flag"]) and (not values or values[0] in error)
         return [("CLI061", status == USAGE and not output and explained, flag["flag"], status)]
 
     def agent_never_asks(self, path, flags):
@@ -150,7 +168,10 @@ class Contract:
                 return [("CLI062", False, "primera pregunta", None)]
             process.send("ctrl_c")
             status = process.wait(self.options.timeout)
-            return [("CLI062", True, "primera pregunta", None), ("CLI008", status == 130, "Ctrl+C", status)]
+            # Quien no lo oculta no tiene nada que restaurar.
+            hidden, shown = process.raw.rfind("\x1b[?25l"), process.raw.rfind("\x1b[?25h")
+            return [("CLI062", True, "primera pregunta", None), ("CLI008", status == 130, "Ctrl+C", status),
+                    ("VIS003", hidden <= shown, "Ctrl+C", None)]
         except AssertionError:
             return [("CLI011", False, "Ctrl+C", None)]
         finally:
@@ -222,8 +243,8 @@ def inspect_builder(process, check, schema=None, timeout=5):
 # Qué fila de «Revisión antes de entregar» acredita cada regla. El resto se comprueba con su perfil o a mano.
 REVIEW = {
     "R1": (("CLI059", "CLI060", "CLI061"), "sin terminal falla con todos los flags que faltan"),
-    "R3": (("CLI008", "CLI062"), "pregunta lo que falta y Ctrl+C sale con 130"),
-    "R6": (("CLI057", "CLI058", "VIS001"), "ayuda completa y plana por pipe"),
+    "R3": (("CLI008", "CLI062", "VIS003"), "pregunta lo que falta y Ctrl+C sale con 130"),
+    "R6": (("CLI057", "CLI058", "VIS001", "VIS002"), "ayuda completa, plana por pipe y de hasta 80 columnas"),
     "R10": (("CLI011",), "un agente nunca recibe una pregunta"),
 }
 MANUAL = {"R2": "comparar teclas y flags", "R4": "perfiles choices, radio o checklist", "R5": "respuestas en una línea", "R7": "cierre de un lote",

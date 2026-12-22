@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 ROOT = Path(__file__).resolve().parents[6]
 ENGINEERING = ROOT / "golfo-engineering"
@@ -549,6 +550,46 @@ session.close();"""
                 result = self.run_audit("--profile", profile, "--at", "Pregunta activa",
                                         "--", sys.executable, "-c", program, status=1)
                 self.assertIn(expected, [item["rule"] for item in result["findings"]])
+
+    def test_the_table_is_the_only_block_that_aligns_columns(self):
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "tabla"
+            table = "Nombre    Total\nSol           3\nLuna         15\n"
+            capture.write_text(f"Origen  prueba\n\n{table}\nTotal  18\n", encoding="utf-8")
+            self.run_audit("--profile", "table", "--capture", capture)
+            capture.write_text(f"Origen  prueba\n\n{table.replace('Luna  ', 'Luna ')}", encoding="utf-8")
+            report = self.run_audit("--profile", "table", "--capture", capture, status=1)
+            self.assertEqual([item["rule"] for item in report["findings"]], ["VIS034"])
+
+    def test_plain_output_measures_80_columns_and_keeps_urls_whole(self):
+        url = "https://ejemplo.test/" + "a" * 80
+        for text, profile, expected in [("a " * 45, "pipe", ["VIS002"]), ("a " * 45, "agent", []), (url, "pipe", []),
+                                        (f"  Ver {url}", "pipe", []), ("palabra" * 13, "pipe", ["VIS002"])]:
+            with self.subTest(text=text[:12], profile=profile):
+                report = self.run_audit("--profile", profile, "--", sys.executable, "-c", f"print({text!r})", status=int(bool(expected)))
+                self.assertEqual([item["rule"] for item in report["findings"]], expected)
+
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_interactive_profiles_hide_the_agent_that_runs_them(self):
+        program = ("import os, sys, time\nif any(name in os.environ for name in ('CLAUDECODE', 'AI_AGENT', 'CODEX_THREAD_ID')): sys.exit(2)\n"
+                   "print('Pregunta activa', flush=True)\ntry: time.sleep(15)\nexcept KeyboardInterrupt: sys.exit(130)")
+        with unittest.mock.patch.dict(os.environ, CLAUDECODE="1", AI_AGENT="1", CODEX_THREAD_ID="1"):
+            report = self.run_audit("--profile", "no-color", "--at", "Pregunta activa", "--", sys.executable, "-c", program)
+        self.assertIn("CLI012", report["passed"])
+
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_states_accept_the_glyphs_of_both_skills(self):
+        for glyphs, colors, expected in [("✓–↻!✗", (32, 90, 36, 33, 31), 0), ("✔↷~!✖", (32, 90, 36, 33, 31), 0), ("✔↷~!✖", (32,) * 5, 1)]:
+            lines = "\\n".join(f"\\x1b[{color}m{glyph}\\x1b[0m {word}" for glyph, color, word in zip(glyphs, colors, ("Hecho", "Omitido", "Cambio", "Aviso", "Error")))
+            program = f"import sys, time\nsys.stderr.write('Estados\\n{lines}\\n'); sys.stderr.flush()\ntry: time.sleep(15)\nexcept KeyboardInterrupt: sys.exit(130)"
+            with self.subTest(glyphs=glyphs, colors=colors):
+                report = self.run_audit("--profile", "states", "--at", "Estados", "--", sys.executable, "-c", program, status=expected)
+                self.assertEqual([item["rule"] for item in report["findings"]], ["VIS028"] if expected else [])
+
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_a_select_is_an_exclusive_choice_without_marks(self):
+        demo = Path(__file__).with_name("list_demo.py")
+        self.assertIn("CLI039", self.run_audit("--profile", "radio", "--at", "¿Qué hacemos?", "--", sys.executable, demo, "select")["passed"])
 
     def test_wizard_step_is_not_a_page_counter(self):
         with tempfile.TemporaryDirectory() as directory:

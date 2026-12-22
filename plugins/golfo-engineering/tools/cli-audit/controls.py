@@ -18,6 +18,11 @@ ANSI_GRAY = 90
 # Un gris: canales parecidos y ni casi blanco ni casi negro.
 GRAY_SPREAD = 64
 GRAY_RANGE = (60, 200)
+NAVIGATION_OPTIONS = 2
+ERROR_GLYPH = re.compile("[✗✖]")
+# Los glifos de la galería y los que define `vivid-visual-output` (`references/terminal.md`, «Estados»).
+STATES = [re.compile(rf"\s*([{glyphs}]) (?:{words})", re.IGNORECASE) for glyphs, words in (
+    ("✓✔", "hecho"), ("–↷", "omitido|saltado"), ("↻~", "cambio|cambiado"), ("!▲⚠", "aviso"), ("✗✖", "error"))]
 TIME_UNITS = json.loads((Path(__file__).resolve().parents[1] / "terminal-ui" / "time-units.json").read_text(encoding="utf-8"))
 TIME_LIMITS = {unit["symbol"]: unit["maximum"] for unit in TIME_UNITS.values()}
 
@@ -199,8 +204,8 @@ def inspect_control(report, process, options, settle):
         send("12")
         invalid = send("enter")
         corrected = send("34")
-        report.check("CLI040", "✗" in invalid and "12" + EMPTY in invalid
-                     and "1234" + EMPTY in corrected and "✗" not in corrected, profile)
+        report.check("CLI040", ERROR_GLYPH.search(invalid) and "12" + EMPTY in invalid
+                     and "1234" + EMPTY in corrected and not ERROR_GLYPH.search(corrected), profile)
     elif profile == "secret":
         masked = send(TEST_SECRET)
         report.check("CLI025", "•" * len(TEST_SECRET) in masked
@@ -285,12 +290,14 @@ def inspect_control(report, process, options, settle):
         error = send("enter")
         report.check("CLI030", ("No coincide" in error or "no coincide" in error)
                      and (profile != "production" or "incorrecta" not in strip_ansi(process.raw[offset:])), profile)
-    elif profile == "search":
-        filtered = send(options.query)
-        report.check("CLI031", options.match in filtered and options.match in send("escape"), profile)
     elif profile == "other":
-        send("end")
-        report.check("CLI032", "Otro" in text and "volver a la lista" in send("enter"), profile)
+        reached = send("end")
+        # Dentro de una captura, «Volver atrás» y «Volver al menú principal» cierran la lista después de «Otro…».
+        for _ in range(NAVIGATION_OPTIONS):
+            if re.search(r"^❯ .*Otro", reached, re.M):
+                break
+            reached = send("up")
+        report.check("CLI032", "Otro" in text and re.search(r"^❯ .*Otro", reached, re.M) and "volver a la lista" in send("enter"), profile)
         inspect_field(report, snapshot(process), options.at, profile)
     elif profile == "calendar":
         def calendar_view(key):
@@ -390,7 +397,7 @@ def inspect_control(report, process, options, settle):
         if heading is not None and heading + 3 < len(lines):
             column = lines[heading].index("[Duración ↑]")
             styles = [getattr(current.screen[row][column], "style", None) for row in range(heading, heading + 4)]
-            highlighted = all(styles) and len({style[0] for style in styles}) == 1
+            highlighted = all(style and style[0] for style in styles) and len({style[0] for style in styles}) == 1
         report.check("VIS033", highlighted and "6 filas · 5 columnas" in current.viewport()
                      and "1–3 de 6 · Columna 2/5" in first, profile)
         send("page_down")
@@ -428,16 +435,18 @@ def inspect_control(report, process, options, settle):
     elif profile == "states":
         current = snapshot(process)
         colors = set()
-        for symbol, label in (("✓", "Hecho"), ("–", "Omitido"), ("↻", "Cambio"), ("!", "Aviso"), ("✗", "Error")):
+        for state in STATES:
             for row, line in enumerate(current.viewport().splitlines()):
-                if line.strip().startswith(f"{symbol} {label}"):
-                    style = getattr(current.screen[row][line.index(symbol)], "style", None)
-                    if style:
-                        colors.add(style[0])
+                match = state.match(line)
+                if match:
+                    cell = current.screen[row][match.start(1)]
+                    style = getattr(cell, "style", None)
+                    if style and (style[0] or cell.faint):
+                        colors.add(style[0] or "atenuado")
         report.check("VIS028", len(colors) == 5, profile)
     elif profile == "summary":
         current = snapshot(process).viewport()
-        report.check("VIS029", all(marker in current for marker in ("╭─", "─╮", "╰─", "─╯", "✓"))
+        report.check("VIS029", all(marker in current for marker in ("╭─", "─╮", "╰─", "─╯")) and re.search("[✓✔]", current)
                      and len(re.findall(r"│ [\U0001f300-\U0001faff\u2300-\u27bf]", current)) >= 2, profile)
     elif profile == "progress":
         # Solo los cuadros reales del proceso. Evitar capturar un porcentaje del encabezado o de otra tarea.
@@ -454,11 +463,21 @@ def inspect_control(report, process, options, settle):
         report.check("CLI038", len(set(percentages)) > 2 and percentages == sorted(percentages)
                      and percentages[-1] == 100 and {step[0] for step in steps} == {"1", "2", "3"}
                      and len({step[2] for step in steps}) >= 3 and len({step[1] for step in steps}) >= 3
-                     and "\n".join(view()).count("✓") >= 3, profile)
+                     and len(re.findall("[✓✔]", "\n".join(view()))) >= 3, profile)
     elif profile == "radio":
         def marks():
             return re.findall(r"^([❯ ]) ([◯◉]) (.+)$", "\n".join(view()), re.M)
         before = marks()
+        if not before:
+            # Un select también es una selección exclusiva: el foco es la única marca y Enter la confirma.
+            pointers = lambda: [line for line in view() if line.startswith("❯ ")]  # noqa: E731
+            first = pointers()
+            send("down")
+            moved = pointers()
+            send("up")
+            returned = pointers()
+            report.check("CLI039", len(first) == len(moved) == 1 and first != moved and returned == first, profile)
+            return
         send("down")
         moved = marks()
         send("space")

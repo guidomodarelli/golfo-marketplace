@@ -38,7 +38,7 @@ RULES = {
     "CLI028": ("No se conserva el orden", "Mové la opción enfocada con ←/→ y conservá su foco."),
     "CLI029": ("Confirmación ambigua", "Indicá qué opción está enfocada y mantenela al rechazar respuestas inválidas."),
     "CLI030": ("Confirmación exacta incorrecta", "Rechazá la entrada incorrecta sin continuar y enmascará la de producción."),
-    "CLI031": ("Filtro incorrecto", "Buscá sin distinguir mayúsculas ni tildes y limpiá con Esc."),
+    "CLI031": ("Filtro incorrecto", "Mostrá la opción que coincide y recuperá la lista completa con Esc."),
     "CLI032": ("Falta el valor libre", "Agregá Otro… con entrada editable y Esc para volver."),
     "CLI033": ("Calendario sin navegación jerárquica", "Permití elegir año, mes y día con las flechas y Enter."),
     "VIS027": ("Muestras de color incompletas", "Usá una muestra distinta por fila con nombre visible y un único foco."),
@@ -47,7 +47,7 @@ RULES = {
     "CLI036": ("Orden parcial o sin indicador", "Ordená la tabla completa antes de paginar e indicá la dirección en el encabezado."),
     "CLI037": ("El árbol pierde el estado", "Plegá solo la rama enfocada. Conservá las demás y restaurá los hijos al abrir."),
     "CLI038": ("Progreso incompleto", "Mostrá etapa, spinner, texto y porcentaje creciente. Al 100 % dejá la lista de etapas terminadas."),
-    "CLI039": ("Selección exclusiva incorrecta", "Separá el foco de la marca. Espacio selecciona una única opción en el grupo de radio."),
+    "CLI039": ("Selección exclusiva incorrecta", "En un select, ↑/↓ mueven un único ❯ y Enter elige. Si además hay marcas ◯ y ◉, separalas del foco y dejá una sola."),
     "VIS028": ("Estados indistinguibles", "Combiná un símbolo, una palabra y un color por estado."),
     "VIS029": ("Resumen incompleto", "Destacá el resultado en el borde de una sola caja y alineá las métricas con íconos."),
     "VIS030": ("Leyenda sí/no incompleta", "Incluí s sí, n no y el valor de Enter según el foco."),
@@ -80,7 +80,7 @@ RULES = {
     "VIS025": ("Las descripciones no están alineadas", "Medí las etiquetas con emoji en celdas visibles y alineá el inicio de las descripciones."),
     "VIS026": ("El foco no usa el acento esperado", "Aplicá el color solicitado al puntero activo en truecolor."),
     "VIS001": ("Decoración en salida plana", "Desactivá ANSI, animaciones y movimientos del cursor cuando el stream no admite color."),
-    "VIS002": ("Fila demasiado ancha", "Medí el ancho visible, acortá la descripción o apilá los datos antes de llegar al borde."),
+    "VIS002": ("Fila demasiado ancha", "Medí el ancho visible, acortá la descripción o apilá los datos antes de llegar al borde. Una URL, un mail o un ID van enteros aunque se pasen."),
     "VIS003": ("El cursor quedó oculto", "Restaurá la visibilidad del cursor en finally, también ante Ctrl+C."),
     "VIS004": ("Pantalla alternativa sin restaurar", "Devolvé la pantalla original al salir con unpin() en finally."),
     "VIS005": ("Cuadro sin cerrar", "Emparejá cada apertura DEC 2026 con su cierre en la misma escritura."),
@@ -113,12 +113,43 @@ RULES = {
     "VIS039": ("Títulos de grupo incorrectos", "Usá al menos dos grupos y seis opciones, cada título en la columna 0 sobre su primera opción y con un renglón en blanco antes, salvo el primero. Un subgrupo va con dos espacios de sangría sobre su primera opción."),
     "VIS040": ("La navegación no usa el ícono de la fuente", "En «Volver atrás» y «Volver al menú principal» usá nf-fa-arrow_left (U+F060) y nf-fa-home (U+F015), o ← y ⌂ con NERD_FONT=0. Sin emoji."),
     "VIS041": ("Texto atenuado o leyenda al lado de un campo", "En el renglón de la pregunta dejá solo lo que se escribe. La pista, el valor por defecto y la leyenda van debajo, con un renglón en blanco antes de la leyenda."),
+    "CLI071": ("El filtro no oculta lo que no coincide", "Al escribir dejá solo las opciones que coinciden. Probalo con una consulta que deje afuera alguna."),
+    "CLI072": ("La mejor coincidencia no queda primera", "Ordená por relevancia: inicio de palabra, medio, iniciales, términos sueltos y, al final, la descripción. El foco va a la primera."),
+    "CLI073": ("No encuentra por iniciales o términos sueltos", "Aceptá las iniciales de las palabras y los términos en cualquier orden, no solo el texto seguido."),
+    "CLI074": ("Un error de tipeo no sugiere nada", "Si nada coincide, ofrecé lo parecido bajo el título «¿Quisiste decir?». La búsqueda difusa no tolera errores de tipeo."),
+    "CLI075": ("El estado sin resultados es incorrecto", "Mostrá una fila atenuada que lo diga, no elijas nada con Enter y volvé a calcular la lista al borrar."),
+    "CLI076": ("El foco se pierde al filtrar", "Al escribir enfocá la primera coincidencia y al limpiar conservá el elemento enfocado."),
+    "CLI077": ("El filtro compara los códigos de color", "Sacá los escapes de la etiqueta antes de comparar."),
+    "CLI078": ("Una tecla de edición no deja el texto esperado", "Letras y dígitos se escriben. Backspace borra uno, Ctrl+W una palabra y Ctrl+U todo. Supr, Inicio y Tab no cambian el texto."),
+    "CLI079": ("La búsqueda distingue mayúsculas o acentos", "Compará en NFD, sin marcas y en minúsculas, tanto la etiqueta como lo escrito."),
+    "CLI080": ("El contador no sigue al filtro", "Mostrá posición y total de las coincidencias y actualizalo con cada tecla."),
+    "CLI081": ("Un operador de búsqueda devuelve otra cosa", "Hacé que ^inicio y !excluir funcionen y nombralos en la ayuda, o buscá el texto literal."),
+    "CLI082": ("Las marcas no siguen al valor", "Guardá la marca por valor y no por posición. Espacio marca sin sumarse al filtro."),
+    "CLI083": ("La respuesta de la selección múltiple es incorrecta", "Abrí sin marcas, avisá «Marcá al menos N.» sin confirmar y resumí los valores en el orden de la lista."),
+    "CLI084": ("Marcar todo alcanza lo que el filtro oculta", "Aplicalo solo a las opciones a la vista."),
+    "CLI085": ("Enter no elige la opción enfocada", "Movete con ↑/↓ y confirmá con Enter la fila que tiene ❯. No pidas un número."),
+    "CLI086": ("La respuesta deja restos", "Borrá la lista, la leyenda y los errores, y dejá un solo renglón: ✓ pregunta › respuesta."),
+    "CLI087": ("No se puede volver", "Ctrl+A reabre el paso anterior y Ctrl+S el menú principal, sin dejar respuestas viejas en el historial."),
+    "CLI088": ("Buscar en todo no funciona", "Ctrl+R abre una lista agrupada con todas las acciones y Esc vuelve. Con texto escrito no hace nada y la leyenda no la nombra."),
+    "CLI089": ("El menú numerado no valida", "Numerá desde 1, repetí la pregunta con el rango válido ante otro número o dígitos que no son ASCII, y elegí con Enter el valor (por defecto)."),
+    "CLI090": ("La lista se rinde con pocas filas", "Achicá el encabezado, los títulos y la leyenda antes de pasar al menú numerado."),
+    "CLI091": ("Inicio o Fin pierden el filtro o las marcas", "Llevá el foco a los extremos sin tocar lo escrito ni lo marcado."),
+    "CLI092": ("Pregunta con una sola respuesta posible", "Usá ese valor, informalo y seguí."),
+    "CLI093": ("No recuerda lo elegido", "Ofrecé primero y con el foco lo último elegido, marcado «último usado». Si el archivo no se puede leer, avisá y preguntá igual."),
+    "CLI094": ("El elemento nuevo no se distingue del anterior", "Dejá la respuesta a la vista y abrí cada elemento con su encabezado, como «Invitación 2»."),
+    "CLI095": ("Demasiados menús antes del formulario", "Usá dos niveles como máximo y separá las acciones con títulos."),
+    "VIS042": ("Las letras que coinciden no se distinguen", "Marcá esas letras, y ninguna otra, con inverso en la fila enfocada y subrayado en las demás. El color solo no alcanza."),
+    "VIS043": ("Lo escrito en el filtro no se ve en la pregunta", "Mostralo después de ›, en el acento y en negrita. La leyenda no lleva «Filtrar»."),
+    "VIS044": ("La ventana de opciones no se lee bien", "Atenuá ↑ N más y ↓ N más, cada uno en su fila, y dejá el foco en el centro mientras se pueda."),
+    "VIS045": ("El panel de detalle está mal ubicado o pierde la lista", "Centralo con dos celdas de margen y hasta 56 de ancho. Enter y Esc vuelven al mismo filtro y foco."),
+    "VIS046": ("El foco pisa un color que es parte del dato", "Conservá el color de la etiqueta y marcá la fila con ❯ y negrita."),
     "CLI067": ("El esquema de la ayuda está incompleto", "Devolvé name, version y flags, cada uno con flag y type, en --help --json."),
 }
 
 BOX = re.compile(r"^\s*(?:[❯>›→]\s*)?(\[[ xX✓]\]|[☑☐☒□■●○◉◯])\s+")
 FOCUS = re.compile(r"^\s*❯\s+([◯◉])\s+(.+)$")
 COUNT = re.compile(r"\b(\d+)\s+marcadas?\b", re.I)
+INDIVISIBLE = re.compile(r"://|@|^[^\W_]*\d[\w-]{15,}$|^/\S+/")
 BEGIN, END = "\x1b[?2026h", "\x1b[?2026l"
 
 
@@ -155,7 +186,9 @@ def checklist(report, current):
     report.check("CLI003", all(key in screen for key in ("↑", "↓", "Espacio", "Enter")), "lista")
     counter = COUNT.search(screen)
     report.check("CLI004", counter is not None, "lista")
-    if counter and boxes and not re.search(r"[↑↓] \d+ más|›", screen):
+    # Con una ventana o un filtro hay marcas que no se ven. Un `›` más arriba es una respuesta anterior.
+    heading = next((line for line in screen.splitlines() if COUNT.search(line)), "")
+    if counter and boxes and not re.search(r"[↑↓] \d+ más", screen) and "›" not in heading:
         report.check("CLI015", int(counter[1]) == boxes.count("◉"), "lista", actual=int(counter[1]))
     for row, line in enumerate(screen.splitlines()):
         match = FOCUS.match(line)
@@ -286,12 +319,24 @@ def launcher(report, raw, current, settled=None):
     report.check("VIS006", not re.search(r"\x1b\[2J|\x1b\[\d+;1H\x1b\[2K", raw), "animación")
 
 
+def visible_width(text):
+    return sum(0 if unicodedata.combining(char) else 2 if unicodedata.east_asian_width(char) in "WF" else 1 for char in text)
+
+
+def has_unbreakable_overflow(line, columns):
+    """Una URL, un mail o un ID que no entra se deja entero: partido no se puede copiar."""
+    indent = len(line) - len(line.lstrip())
+    return any(INDIVISIBLE.search(word) and indent + visible_width(word) > columns for word in line.split())
+
+
 def plain(report, output, columns, step):
+    """`columns=None` no controla el ancho."""
     report.check("VIS001", "\x1b" not in output and "\r" not in output.replace("\r\n", ""), step)
     for row, line in enumerate(strip_ansi(output).splitlines(), 1):
-        width = sum(0 if unicodedata.combining(char) else 2 if unicodedata.east_asian_width(char) in "WF" else 1
-                    for char in line.expandtabs(8))
-        report.check("VIS002", width <= columns, step, row, width)
+        line = line.expandtabs(8)
+        width = visible_width(line)
+        if columns:
+            report.check("VIS002", width <= columns or has_unbreakable_overflow(line, columns), step, row, width)
 
 
 def machine(report, output):
