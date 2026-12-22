@@ -89,8 +89,8 @@ class RankChoicesTest(unittest.TestCase):
         self.assertEqual(rank_choices(painted, "MEXICO"), [1])
         self.assertEqual(rank_choices(painted, "3"), [])
 
-    def test_keeps_original_order_and_returns_all_without_query(self):
-        self.assertEqual(rank_choices(self.choices, "bil"), [3, 4])
+    def test_the_whole_word_goes_first_and_returns_all_without_query(self):
+        self.assertEqual(rank_choices(self.choices, "bil"), [4, 3])
         self.assertEqual(rank_choices(self.choices, ""), [0, 1, 2, 3, 4])
 
 
@@ -122,16 +122,25 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(tuple(visible_window(2, 3, 8)), (0, 3, 0, 0))
 
     def test_size_comes_from_the_terminal_height(self):
-        self.assertEqual(window_size(40, 6), 34)
-        self.assertEqual(window_size(12, 6), 6)
-        self.assertEqual(window_size(9, 6), 3)
-        self.assertEqual(window_size(math.inf, 6), math.inf)
+        self.assertEqual(window_size([1] * 50, 34), 32, "dos filas son para los indicadores")
+        self.assertEqual(window_size([1] * 10, 10), 10, "una lista que entra entera no los lleva")
+        self.assertLess(window_size([1] * 50, 34, [0, 20]), 32, "los títulos ocupan filas")
 
-    def test_zero_means_numbered_menu_when_not_even_three_fit(self):
-        self.assertEqual(window_size(8, 6), 0)
-        self.assertEqual(window_size(5, 6), 0)
-        self.assertEqual(window_size(8, 6, total=2), 2)
-        self.assertEqual(window_size(7, 6, total=2), 0)
+    def test_zero_when_the_minimum_or_the_whole_list_do_not_fit(self):
+        self.assertEqual(window_size([1] * 9, 4), 0)
+        self.assertEqual(window_size([3] * 9, 5), 0, "cada opción ocupa tres filas")
+        self.assertEqual(window_size([1, 1], 2), 2)
+        self.assertEqual(window_size([1, 1], 1), 0)
+
+
+class SearchKeyTest(unittest.TestCase):
+    def test_the_search_key_can_change_but_never_take_a_used_one(self):
+        from cli_prompts.flow import navigation_by_key, search_key
+        navigation = navigation_by_key({"search": "ctrl+t"})
+        self.assertEqual(search_key({"search": "ctrl+t"}, (), navigation), ("\x14", "Ctrl+T"))
+        self.assertEqual(search_key(None, (), navigation), ("\x12", "Ctrl+R"))
+        with self.assertRaisesRegex(TypeError, "ctrl\\+a ya tiene otra acción"):
+            search_key({"search": "ctrl+a"}, (), navigation)
 
 
 class KeysTest(unittest.TestCase):
@@ -213,7 +222,7 @@ class KeysTest(unittest.TestCase):
     def test_controls_and_printable_text(self):
         self.assertEqual(describe_key("\x03").name, "interrupt")
         self.assertEqual(describe_key("\x7f").name, "backspace")
-        self.assertEqual(describe_key("\b").name, "backspace")
+        self.assertEqual(describe_key("\b").name, "deleteWord")
         self.assertEqual(describe_key(" ").text, " ")
         self.assertEqual(describe_key("ñ").text, "ñ")
         self.assertEqual(describe_key("\x1b[3~").text, "")

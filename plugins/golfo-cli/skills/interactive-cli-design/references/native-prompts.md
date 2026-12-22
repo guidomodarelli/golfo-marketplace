@@ -5,7 +5,7 @@ Para cuando el proyecto no tiene librería de prompts y no conviene sumar una, o
 ## Índice
 
 1. [Módulos listos](#módulos-listos) · [Uso en Node](#uso-en-node) · [Uso en Python](#uso-en-python) · [Un componente por vez](#un-componente-por-vez) · [Qué garantizan](#qué-garantizan) · [Adaptarlos al proyecto](#adaptarlos-al-proyecto)
-2. [Contrato del menú con flechas y filtro](#contrato-del-menú-con-flechas-y-filtro) · [Ventana de opciones](#ventana-de-opciones) · [Títulos de grupo](#títulos-de-grupo) · [Mouse](#mouse) · [Leyenda de teclas](#leyenda-de-teclas) · [Multiselect con filtro](#multiselect-con-filtro) · [Opción «Otro…»](#opción-otro) · [Confirm, input y secreto](#confirm-input-y-secreto) · [Menú numerado de respaldo](#menú-numerado-de-respaldo)
+2. [Contrato del menú con flechas y filtro](#contrato-del-menú-con-flechas-y-filtro) · [Ventana de opciones](#ventana-de-opciones) · [Títulos de grupo](#títulos-de-grupo) · [Menú de acciones y búsqueda en todo](#menú-de-acciones-y-búsqueda-en-todo) · [Mouse](#mouse) · [Leyenda de teclas](#leyenda-de-teclas) · [Multiselect con filtro](#multiselect-con-filtro) · [Opción «Otro…»](#opción-otro) · [Confirm, input y secreto](#confirm-input-y-secreto) · [Menú numerado de respaldo](#menú-numerado-de-respaldo)
 3. [Teclas globales: una sola sesión de teclado](#teclas-globales-una-sola-sesión-de-teclado) · [Elegir un atajo](#elegir-un-atajo)
 4. [Trampas del menú](#trampas-del-menú)
 5. [Recordar respuestas](#recordar-respuestas)
@@ -16,7 +16,7 @@ Para cuando el proyecto no tiene librería de prompts y no conviene sumar una, o
 
 | Carpeta | Qué hay |
 |---|---|
-| `scripts/prompts/node/` | `index.mjs` (lo que se importa), `prompts.mjs` (la sesión y los prompts), `keyboard.mjs` (modo crudo único), `keys.mjs` (teclas), `mouse.mjs` (clic y rueda), `matching.mjs` (filtro y grupos), `legend.mjs`, `flow.mjs` (captura), `definition.mjs`, `command-line.mjs`, `definition-help.mjs` y `run-cli.mjs` ([definición única](definition.md)), `terminal-ui.mjs`, `terminal-controls.mjs`, `terminal-time.mjs`, `terminal-reports.mjs` y `terminal-text.mjs` ([componentes](../../../tools/terminal-ui/README.md)), `style.mjs` (capacidades y tema), `text.mjs` (ancho visible) y `example.mjs`. Incluye el encabezado, sus recursos JSON y `time-demo.mjs` |
+| `scripts/prompts/node/` | `index.mjs` (lo que se importa), `prompts.mjs` (la sesión y los prompts), `keyboard.mjs` (modo crudo único), `keys.mjs` (teclas), `mouse.mjs` (clic y rueda), `filtering.mjs` (búsqueda), `matching.mjs` (opciones y grupos), `action-menu.mjs` (menú de acciones), `recent-choices.mjs` (lo elegido antes), `legend.mjs`, `flow.mjs` (captura), `definition.mjs`, `command-line.mjs`, `definition-help.mjs` y `run-cli.mjs` ([definición única](definition.md)), `terminal-ui.mjs`, `terminal-controls.mjs`, `terminal-time.mjs`, `terminal-reports.mjs` y `terminal-text.mjs` ([componentes](../../../tools/terminal-ui/README.md)), `style.mjs` (capacidades y tema), `text.mjs` (ancho visible) y `example.mjs`. Incluye el encabezado, sus recursos JSON y `time-demo.mjs` |
 | `scripts/prompts/python/` | El paquete `cli_prompts/` con los mismos módulos, `argparse_agent.py` ([CLIs con `argparse`](definition.md#un-cli-que-ya-usa-argparse)) y los ejemplos `example.py` y `time_demo.py` |
 | `scripts/prompts/tests/` | Lógica pura (`logic.test.mjs`, `test_logic.py`) y escenarios en PTY real contra los dos ejemplos (`test_pty.py`, con `tools/cli-audit/pty_harness.py` del plugin) |
 
@@ -46,7 +46,7 @@ try {
   const services = values.services ?? await session.multiselect({ message: '¿Qué servicios?', choices: serviceChoices, minimum: 1, flag: '--services' });
   const tag = values.tag ?? await session.select({ message: '¿Etiqueta?', choices: tags, other: { validate: validateTag, placeholder: '2.3.0-rc1' }, flag: '--tag' });
   const token = await session.secret({ message: 'Token', validate: validateToken, flag: '--token-file' });
-  if (environment === 'produccion') await session.typedConfirmation({ message: `Escribí «${services[0]}» para seguir`, expected: services[0], flag: '--confirm' });
+  if (environment === 'produccion') await session.typedConfirmation({ message: 'Nombre del primer servicio', expected: services[0], flag: '--confirm' });
   const accepted = await session.confirm({ message: '¿Publico?', defaultValue: false, flag: '--yes' });
   // …efectos…
 } finally {
@@ -79,7 +79,7 @@ Mismos prompts y nombres en `snake_case` (`typed_confirmation`, `set_theme`, `bl
 
 La sesión decide qué preguntar y qué hacer con la respuesta. Para cambiar cómo se ve, seguí la [API declarativa](../../../tools/terminal-ui/README.md#preguntas-selectores-y-ayuda). Las vistas pasan propiedades a `TextPrompt`, `ListHeading`, `Option`, `EmptyState` y `Legend`. En Python distinguí `cli_prompts.Shortcut`, que registra una acción global, de `cli_prompts.terminal_ui.Shortcut`, que participa en la leyenda.
 
-Para una lista nueva con filtro que deba integrarse al controlador, usá `selection_page` o `selectionPage`. Le pasás el título, las opciones, el foco, la navegación y el pie. Presentá `content` y usá `size` para avanzar de página y `fits` para pasar al menú numerado. El alto incluye las opciones de varias líneas. Al retroceder, `History` recibe solo las respuestas vigentes.
+Para una lista nueva con filtro que deba integrarse al controlador, usá `selection_page` o `selectionPage`. Le pasás el título, las opciones, el foco, la navegación y el pie. Pasale `groups`, `subgroups` y `matches` de `filter_choices` o `filterChoices`. Presentá `content` y usá `size` para avanzar de página y `fits` para pasar al menú numerado. El alto incluye las opciones de varias líneas. Al retroceder, `History` recibe solo las respuestas vigentes.
 
 Cada fila se copia tal cual dentro del `try`/`finally` (Node) o el `with session:` (Python) de arriba. TTY, `NO_COLOR`, agente, CI, Windows y Ctrl+C ya los resuelve la sesión: no hay que pasar flags ni chequearlos en cada pregunta. Para elegir entre extender un control o componer uno nuevo, aplicá la [regla de la biblioteca](../scripts/prompts/AGENTS.md).
 
@@ -91,7 +91,7 @@ Cada fila se copia tal cual dentro del `try`/`finally` (Node) o el `with session
 | Una opción o texto libre | `await session.select({ message: '¿Etiqueta?', choices: [{ value: 'latest' }], other: { validate: validateTag, placeholder: '2.3.0-rc1' }, flag: '--tag' })` | `session.select("¿Etiqueta?", [Choice("latest")], other=Other(validate_tag, "2.3.0-rc1"), flag="--tag")` |
 | Texto | `await session.text({ message: 'Mensaje', placeholder: 'en una línea', validate: validateMessage, flag: '--message' })` | `session.text("Mensaje", placeholder="en una línea", validate=validate_message, flag="--message")` |
 | Secreto | `await session.secret({ message: 'Token', validate: validateToken, flag: '--token-file' })` | `session.secret("Token", validate=validate_token, flag="--token-file")` |
-| Escribir el nombre para confirmar | `await session.typedConfirmation({ message: 'Escribí «billing» para borrar', expected: 'billing', flag: '--confirm billing' })` | `session.typed_confirmation("Escribí «billing» para borrar", "billing", flag="--confirm billing")` |
+| Escribir el nombre para confirmar | `await session.typedConfirmation({ message: 'Nombre del servicio', expected: 'billing', flag: '--confirm billing' })` | `session.typed_confirmation("Nombre del servicio", "billing", flag="--confirm billing")` |
 | Atajo global | `createPromptSession({ toolName, shortcuts: [{ keys: ['f2'], legend: ['F2', 'tema'], action: nextTheme }] })` | `PromptSession(tool_name, shortcuts=[Shortcut(("f2",), next_theme, ("F2", "tema"))])` |
 
 `validate` devuelve el error o nada y comparte la validación del flag. `flag` identifica el dato faltante. Usá `icon` para el emoji de cada opción.
@@ -101,7 +101,7 @@ Cada fila se copia tal cual dentro del `try`/`finally` (Node) o el `with session
 - Agrupar el menú principal largo por recurso («¿Qué sección querés abrir?»). Enfocar la primera acción al entrar. Usar nombres de acciones legibles. En el catálogo técnico ordenar GET, PATCH, POST, PUT y DELETE, anteponiendo el método si identifica la operación.
 - `session.capture(step)` llama a `step(respuestas)` por cada pregunta. En Node esperar la promesa. Elegir la siguiente pregunta según las respuestas vigentes, incluso en ramas anidadas. Terminar devolviendo `None` o `undefined`. Ejecutar fuera de la captura. Ver los ejemplos ejecutables en `scripts/prompts/tests/flow.py` y `flow.mjs`.
 - Ctrl+A reabre el paso anterior y descarta desde esa respuesta. Ctrl+S vuelve al menú principal sin borrar preferencias. Usar siempre estas dos teclas, para que todos los CLIs se manejen igual. Se cambian con `navigationKeys: { back: 'ctrl+t', menu: 'ctrl+g' }` o `navigation_keys={"back": "ctrl+t", "menu": "ctrl+g"}`, y la leyenda los sigue. La sesión rechaza una tecla que [no se puede usar](#elegir-un-atajo) o que ya tiene dueño. Ofrecer Volver atrás y Volver al menú principal en ese orden, sin destinos duplicados. Los módulos les ponen el [ícono de la fuente](../../../tools/cli-audit/README.md#controles-interactivos), no un emoji; con `NERD_FONT=0` van `←` y `⌂`. En plano aceptar `:atras` y `:menu` y conservar lo impreso. Al iniciar una escritura retirar comandos y atajos.
-- En `text` usar `local=True` o `local: true` con `validate` solo para validación pura. Mostrar el formato en `placeholder` y el error junto al campo mientras escribe. Conservar cursor, texto y respuestas previas. Validar rutas, archivos o red al aceptar. Mostrar el valor aceptado (ID, correo, fecha o código). Usar `secret` para credenciales y ocultarlas también en los errores.
+- En `text` usar `local=True` o `local: true` con `validate` solo para validación pura. Pasar el formato en `placeholder`: se ve [debajo de la pregunta](#confirm-input-y-secreto), y el error lo reemplaza mientras escribe. Conservar cursor, texto y respuestas previas. Validar rutas, archivos o red al aceptar. Mostrar el valor aceptado (ID, correo, fecha o código). Usar `secret` para credenciales y ocultarlas también en los errores.
 - En `select` pasar `details` como mapa de valor a texto para plan, contrato, requisitos, ayuda, historial o predeterminados. Enter abre una consulta, ↑/↓ y PgUp/PgDn recorren todas las filas. Enter o Esc vuelven al mismo filtro y foco. En plano imprimir todo. Para componer un detalle propio usá `detail_panel` o `detailPanel`. La [capa superpuesta](../../../tools/terminal-ui/README.md#una-tecla-un-atajo-y-una-leyenda) resuelve el tamaño, el espacio antes del cierre y la restauración del fondo. `transient` evita fijar una decisión auxiliar. Una consulta nunca ejecuta ni confirma.
 - Para datos persistentes seguir [Predeterminados por operación](flags-and-config.md#predeterminados-por-operación). Para peticiones seguir [Antes del primer efecto](remote-actions.md#antes-del-primer-efecto).
 
@@ -133,14 +133,20 @@ Flechas solo si se puede preguntar y hay color (sin `NO_COLOR`, `TERM` distinto 
 | ↑ / ↓ | Mueve el resaltado dentro de lo visible, en círculo |
 | Enter | Elige la resaltada. Si el filtro no dejó nada, no hace nada (o abre «Otro…» con lo escrito) |
 | Letras o texto pegado | Se suman al filtro. Sin mayúsculas ni acentos: `mexico` encuentra `México`. Los dígitos también son texto: no saltan a una opción |
-| Backspace | Borra la última letra del filtro |
+| Backspace | Borra la última letra |
+| Ctrl+W, ⌥⌫ (macOS), Ctrl+⌫ o Alt+⌫ (Windows y Linux) | Borra la última palabra |
+| Ctrl+U, ⌘⌫ (macOS), Ctrl+Inicio (Windows) | Borra todo lo escrito |
 | Esc | Limpia el filtro |
+| Ctrl+R | [Busca en todas las acciones](#menú-de-acciones-y-búsqueda-en-todo), si el CLI usa `menu` |
 | Ctrl+C | Cancela: exit 130 |
 
-- **Orden del filtro:** primero las opciones cuyo nombre (etiqueta o valor) empieza con lo escrito, después las que lo contienen y al final las que solo lo tienen en la descripción; dentro de cada grupo, el orden original. Sin ese orden, en un menú de subcomandos escribir `s` deja resaltado `up` porque su descripción dice «hasta», y no `status`.
+- **Orden del filtro:** primero lo que coincide al inicio de una palabra, después en el medio, las iniciales (`vdr` encuentra «Ver documentación del recurso»), las palabras sueltas en cualquier orden (`rec cre`) y al final lo que solo está en la descripción. A igual relevancia va antes lo elegido hace poco y después el orden original. Sin ese orden, en un menú de subcomandos escribir `s` deja resaltado `up` porque su descripción dice «hasta», y no `status`.
 - **Se filtra y se mide sin escapes:** si no, `m` o un dígito coinciden con el código de color de la etiqueta.
 - **Lo tipeado va en el renglón de la pregunta**, después de `›`, en el acento y en negrita.
+- **Las letras que coinciden se marcan:** en vídeo inverso en la fila enfocada y subrayadas en las demás. Dos marcas distintas del color, para que el foco se siga distinguiendo.
+- **Error de tipeo:** si nada coincide pero algo se parece (`crera`), se ofrece bajo el título `── ¿Quisiste decir?`.
 - **Filtro sin resultados:** una fila atenuada `nada coincide. Probá con otro filtro.`, nunca una lista vacía.
+- **Lo elegido antes** se guarda con las preferencias del encabezado, como huellas: ni la pregunta ni la opción se leen en el archivo. Un secreto o un texto libre no se guardan.
 - **El resaltado vuelve a la primera coincidencia** cada vez que cambia el filtro.
 - **Las teclas de navegación se atienden antes que el filtro** y nunca caen en él: el lector las devuelve con nombre (`enter`, `up`).
 - **La marca va antes de la descripción** (`status  (último usado) …`): al cortar la fila a `columnas - 1` se pierde el final de la descripción y no la marca.
@@ -164,7 +170,8 @@ Mostrar toda la lista cuando cabe. Si desborda, desplazar la ventana con el foco
 - **Selección múltiple** con ◯ libre y ◉ marcada, y un puntero independiente para el foco. Al recorrer la lista con Inicio, Fin, PgUp o PgDn se conservan las marcas. En listas largas, mostrar posición y total. Al limpiar el filtro conservar el resultado enfocado o, sin resultados, la posición previa.
 - **El resaltado queda en el medio** mientras se puede, y la ventana se pega al principio o al final en los bordes.
 - **`↑ N más` y `↓ N más` van en su propia fila**, atenuados, solo si hay opciones de ese lado, y cuentan en las filas que el redibujo sube.
-- Restar del alto físico el encabezado fijo actual, la pregunta, los errores, la leyenda y los separadores. Medir cada opción envuelta por celdas. Reservar indicadores solo al paginar. Recalcular al cambiar tamaño o filtro. Si no entran tres opciones o la lista corta completa, imprimir el menú numerado.
+- Restar del alto físico el encabezado fijo actual, la pregunta, los errores, la leyenda y los separadores. Medir cada opción envuelta por celdas. Los títulos y los indicadores también ocupan filas. Recalcular al cambiar tamaño o filtro.
+- **Antes de rendirse, hacer lugar:** si no entran tres opciones, el encabezado se achica o se oculta (`reserve_free_rows` o `reserveFreeRows`) y vuelve al responder. Si sigue sin alcanzar, se sacan los títulos y la leyenda y queda una opción a la vista. El menú numerado es solo para cuando ni eso entra.
 - **En el menú numerado no hay ventana:** se listan todas.
 
 ### Títulos de grupo
@@ -182,9 +189,52 @@ Mostrar toda la lista cuando cabe. Si desborda, desplazar la ventana con el foco
 `select` recibe `groups`, con la posición de la primera opción de cada grupo y su título: `groups: [[0, 'Crear'], [2, 'Modificar']]` o `groups=[(0, "Crear"), (2, "Modificar")]`.
 
 - **El título no es una opción:** va en la columna 0, sin foco, número ni filtro, y las flechas lo saltean.
-- **Se omiten solos** con menos de seis opciones, con un solo grupo, al filtrar y si no entran junto con la lista completa. Ahí separar no ordena: ocupa renglones.
+- **Siguen a la ventana y al filtro:** cada página empieza con el título de su grupo, y al filtrar queda solo el de los grupos con resultados.
+- **Se omiten solos** con menos de seis opciones o con un solo grupo en la lista entera. Ahí separar no ordena: ocupa renglones.
+- **Segundo nivel:** `subgroups`, con la misma forma, agrega títulos con dos espacios de sangría dentro de cada grupo. Lo usa la búsqueda en todo; en un menú común alcanza con un nivel.
 - **Agrupar por lo que la acción hace** (crear, modificar, consultar) o por recurso, en el orden de uso. Reemplaza a un submenú, no se le suma.
 - `VIS039` del perfil `choices` revisa los títulos y sigue la lista a través de ellos.
+
+### Menú de acciones y búsqueda en todo
+
+Para un CLI con muchas acciones, `session.menu` reemplaza a los `select` encadenados de sección, acción y submenú. Devuelve el valor de la acción elegida.
+
+```js
+const action = await session.menu({ message: '¿Qué querés hacer?', sections: [
+  { title: 'Recursos', icon: '📦', actions: [
+    { value: 'create', label: 'Crear recurso', task: 'Crear', icon: '➕' },
+    { value: 'find', label: 'Buscar recursos', task: 'Consultar', searches: [
+      { value: 'by-id', label: 'Por código' }, { value: 'by-name', label: 'Por nombre' }] }] },
+  { title: 'Accesos', icon: '🔑', actions: [{ value: 'grant', label: 'Dar acceso', task: 'Crear' }] },
+], flag: '--action' });
+```
+
+```python
+from cli_prompts import Choice, MenuAction, MenuSection
+
+action = session.menu("¿Qué querés hacer?", [
+    MenuSection("Recursos", [
+        MenuAction("create", "Crear recurso", "Crear", icon="➕"),
+        MenuAction("find", "Buscar recursos", "Consultar", searches=[Choice("by-id", "Por código"), Choice("by-name", "Por nombre")]),
+    ], icon="📦"),
+    MenuSection("Accesos", [MenuAction("grant", "Dar acceso", "Crear")], icon="🔑"),
+], flag="--action")
+```
+
+```text
+? Buscar en todo › rec
+── Recursos
+  ── Crear
+❯ ➕ Crear recurso
+  ── Consultar
+  🔹 Buscar recursos › Por código
+```
+
+- **Ctrl+R abre una lista con todas las acciones**, con la sección como grupo y la tarea como subgrupo. Un submenú (`searches`) aparece ya resuelto: «Buscar recursos › Por código». Esc vuelve a donde estaba.
+- **También desde una pregunta posterior,** si `menu` es la primera de una `session.capture` y todavía no se escribió nada. Elegir otra acción descarta las respuestas anteriores. Con texto escrito, la tecla no hace nada, para no perderlo.
+- **La leyenda la anuncia solo donde funciona.** Con flags, por pipe o bajo un agente no existe.
+- **La tecla se cambia** con `navigationKeys: { search: 'ctrl+t' }` o `navigation_keys={"search": "ctrl+t"}`.
+- **Cada valor es único** entre todas las secciones y submenús: es el mismo que recibe el flag. `menu` rechaza un valor repetido o una sección vacía.
 
 ### Mouse
 
@@ -199,7 +249,7 @@ En una terminal de Linux o macOS con color, un clic elige la opción de un `sele
 ### Leyenda de teclas
 
 - **Cómo se ve** (chip de la tecla, acción atenuada, columnas alineadas, forma sin color `[Espacio] marcar`) lo define `vivid-visual-output` (`references/terminal.md`, «Bloques que se reutilizan», fila «Leyenda de teclas»).
-- **Va debajo de la lista**, en su renglón y con uno en blanco antes, y cuenta en las filas que el redibujo sube.
+- **Va debajo de la lista o del campo**, en su renglón y con uno en blanco antes, nunca al lado de la pregunta, y cuenta en las filas que el redibujo sube.
 - `ConfirmButtons` y `ConfirmLegend` reciben el mismo foco. Las teclas que comparten acción se agrupan con una barra, por ejemplo `n / Enter` junto a «no». Mostrar Espacio solo para marcar y Backspace y Esc cuando haya algo que borrar o limpiar. Conservar la búsqueda por escritura sin anunciar «Filtrar».
 - **El contador va en el encabezado** (`· 2 marcadas`), no en la leyenda.
 - **En una terminal angosta se parte por pares**, nunca dentro de uno, y un renglón nuevo no empieza con el separador.
@@ -226,9 +276,21 @@ Cuando la lista sugiere valores pero cualquier otro también vale (una etiqueta,
 
 - **Confirmación.** Mostrar el efecto antes de preguntar. Sí y No con iconos en una fila, ←/→ mueven el foco, Enter lo acepta y S/N contestan directamente. En plano indicar el valor inicial en mayúscula. Usar `destructive` (foco en No) solo para lo puramente destructivo: borrar, vencer o quitar. Una operación mixta arranca en Sí y dice qué pierde: «¿Reemplazo los vehículos? (quita 2 y carga 3)». `transient` retira ambos resultados de decisiones auxiliares, nunca el de una pregunta que cambia lo que sigue.
 - **Loop de lista.** «¿Agregar otra invitación?», sin `transient`, con el género del elemento. Si contesta que sí, imprimir antes de la primera pregunta un encabezado con `session.print` («Invitación 2»).
-- **Input:** la validación es la misma función que la del flag; el error va debajo del campo sin cerrarlo.
+- **Todo campo que se escribe se ve igual** (texto, secreto, «Otro…» y confirmación escribiendo), porque es el mismo `TextField`. En el renglón de la pregunta va solo lo escrito; un texto gris ahí se confunde con un valor cargado. `VIS041` lo revisa.
+
+```text
+? Código del recurso: ▏
+
+  entero positivo · Enter usa 100
+
+ Enter  confirmar
+```
+
+- **Debajo, en este orden:** la pista (`placeholder`) y el valor por defecto, un renglón en blanco y la leyenda. El aviso de validación reemplaza a la pista mientras dura, valide con cada tecla o con Enter. «Enter usa 100» se retira al escribir, porque deja de ser cierto.
+- **En plano** (`NO_COLOR` o `TERM=dumb`) no se puede dibujar debajo: la pista y los comandos (`:atras`, `:menu`) van en un renglón propio antes de la pregunta.
+- **Input:** la validación es la misma función que la del flag.
 - **Secreto:** se lee con el mismo lector, sin eco, y se resume como `••••••`, sin mostrar su largo en la línea final ni en el comando equivalente.
-- **Confirmación escribiendo el nombre:** para una acción grave; el error dice qué escribir (`No coincide: escribí «billing».`).
+- **Confirmación escribiendo el nombre:** para una acción grave. La pregunta dice qué dato es («Nombre del servicio») y la instrucción sale sola debajo («Escribí «billing» para confirmar»): no repetirla en el mensaje. El error también dice qué escribir (`No coincide: escribí «billing».`).
 
 ### Menú numerado de respaldo
 
@@ -256,11 +318,13 @@ La inicial de la acción, siempre que no esté en esta tabla. Si está, la de un
 |---|---|
 | Ctrl+M, Ctrl+J | Son el byte de Enter (`0x0D`) y el salto de línea (`0x0A`) |
 | Ctrl+I | Es Tab (`0x09`) |
-| Ctrl+H | Es Backspace (`0x08`) en muchas terminales |
+| Ctrl+H | Es Backspace (`0x08`) en muchas terminales, y Ctrl+Backspace en otras: borra una palabra |
 | Ctrl+[ | Es Esc (`0x1B`) |
 | Ctrl+C, Ctrl+Z, Ctrl+\ | Son señales: cancelar, suspender y terminar |
 | Ctrl+D | Fin de la entrada fuera del modo crudo |
 | Ctrl+U | Vacía el campo |
+| Ctrl+W | Borra una palabra |
+| Ctrl+R | Reservada por `menu`: buscar en todo |
 | Ctrl+A, Ctrl+S | Reservadas por la captura: volver atrás y volver al menú principal |
 | Ctrl+Q | Control de flujo si IXON sigue prendido, por ejemplo por SSH o en un multiplexor |
 | Ctrl+B | Prefijo de tmux: la primera pulsación no llega |
@@ -279,7 +343,7 @@ Los módulos ya las resuelven; quedan como contrato para revisar un cambio o esc
 - **Varias teclas en una lectura:** Abajo y Enter llegan como `"\x1b[B\r"`; un texto pegado con Enter trae el salto. Separar una tecla por vez, y guardar lo que quedó cortado para la lectura siguiente.
 - **Teclas perdidas o con eco (POSIX):** `tty.setcbreak` usa `TCSAFLUSH` por default y tira lo ya tecleado: pasarle `termios.TCSANOW` y entrar una sola vez.
 - **Secuencias que el menú no usa** (Supr, Inicio, F1) se ignoran; al filtro solo se suman caracteres imprimibles.
-- **Windows (`msvcrt`):** las flechas y las F llegan en dos partes (`\xe0` o `\x00` y un código: `H` arriba, `P` abajo, `<` F2); Backspace es `\x08` y Esc un `\x1b` suelto. ConPTY traduce las secuencias VT que escribe un test a esas teclas.
+- **Windows (`msvcrt`):** las flechas y las F llegan en dos partes (`\xe0` o `\x00` y un código: `H` arriba, `P` abajo, `<` F2); Backspace es `\x08`, Ctrl+Backspace `\x7f` (al revés que en una terminal VT: el lector los traduce), Ctrl+Inicio `\xe0w` y Esc un `\x1b` suelto. ConPTY traduce las secuencias VT que escribe un test a esas teclas.
 - **Ctrl+C como señal en Windows no es confiable:** un proceso padre que ignora Ctrl+C deja la señal ignorada en todos sus hijos. Leerlo como tecla (modo crudo en Node, `ENABLE_PROCESSED_INPUT` apagado en Python) lo hace independiente de eso.
 - **Fin de la entrada:** `os.read` vacío o el `end` de stdin cuentan como cancelación, no como Enter.
 - **Letras como atajos:** con filtro, `j` y `k` son texto. Si el proyecto los usaba, avisarlo en el cambio.

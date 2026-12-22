@@ -23,6 +23,7 @@ from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 if __package__:
     from .effects import DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LAUNCHER_EFFECTS, create_animation, physical_rows, visible_width
     from .terminal_env import is_continuous_integration
+    from .header_colors import BACKGROUND_QUERY, reported_background, terminal_background
     from .header_palette import CUSTOM_PALETTE, PALETTE_NAMES, PaletteEditor, palette_theme, resolve_palette
     from .header_canvas import DEFAULT_FONT, HEADER_FONTS, LARGEST_SIZE, header_canvas
     from .console import is_terminal
@@ -31,6 +32,7 @@ if __package__:
 else:
     from effects import DEFAULT_THEME, EFFECTS, ESCAPE, FRAME_MS, LAUNCHER_EFFECTS, create_animation, physical_rows, visible_width
     from terminal_env import is_continuous_integration
+    from header_colors import BACKGROUND_QUERY, reported_background, terminal_background
     from header_palette import CUSTOM_PALETTE, PALETTE_NAMES, PaletteEditor, palette_theme, resolve_palette
     from header_canvas import DEFAULT_FONT, HEADER_FONTS, LARGEST_SIZE, header_canvas
     from console import is_terminal
@@ -59,6 +61,8 @@ RESIZE_SETTLE_MS = 70
 TRANSCRIPT_MAXIMUM_LINES = 1000
 CONFIG_FILE_NAME = "launcher.json"
 PRIVATE_FILE_MODE = 0o600
+# El hilo lector guarda el efecto y el principal, las opciones recientes.
+_PREFERENCES_LOCK = threading.Lock()
 
 SEQUENCES = {
     "hide_cursor": f"{ESCAPE}?25l",
@@ -244,7 +248,7 @@ def _error_code(error: OSError) -> str:
     return errno.errorcode.get(error.errno, str(error)) if error.errno else str(error)
 
 
-def _preferences(config_file, on_warning=lambda message: None):
+def read_preferences(config_file, on_warning=lambda message: None):
     """Acepta también archivos anteriores que solo tienen el efecto."""
     if not config_file:
         return {}
@@ -264,7 +268,7 @@ def _preferences(config_file, on_warning=lambda message: None):
 def read_saved_effect(config_file: str, effects: Sequence[str] = LAUNCHER_EFFECTS,
                       on_warning: Callable[[str], None] = lambda message: None) -> Optional[str]:
     """Devuelve solo efectos disponibles en la terminal actual."""
-    saved = _preferences(config_file, on_warning).get("effect")
+    saved = read_preferences(config_file, on_warning).get("effect")
     if saved in effects:
         return saved
     if saved is not None:
@@ -273,12 +277,23 @@ def read_saved_effect(config_file: str, effects: Sequence[str] = LAUNCHER_EFFECT
 
 
 def save_effect(config_file: str, effect_name: str, **settings) -> None:
-    """Guarda el efecto con escritura atómica (temporal + rename): una corrida cortada no deja un JSON roto."""
+    """Guarda el efecto y lo demás que se eligió con él."""
+    save_preferences(config_file, **settings, effect=effect_name)
+
+
+def save_preferences(config_file: str, **settings) -> None:
+    """Cambia solo `settings` y conserva lo demás. Escritura atómica (temporal + rename): una corrida cortada no deja un
+    JSON roto."""
+    with _PREFERENCES_LOCK:
+        _write_preferences(config_file, settings)
+
+
+def _write_preferences(config_file, settings):
     os.makedirs(os.path.dirname(config_file) or ".", exist_ok=True)
     temporary_file = f"{config_file}.{os.getpid()}.tmp"
     descriptor = os.open(temporary_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, PRIVATE_FILE_MODE)
     with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as temporary:
-        temporary.write(json.dumps({**_preferences(config_file), **settings, "effect": effect_name}, indent=2) + "\n")
+        temporary.write(json.dumps({**read_preferences(config_file), **settings}, indent=2) + "\n")
     os.replace(temporary_file, config_file)
 
 
@@ -306,11 +321,12 @@ class PinnedHeader:
         self.name = name
         self.short_name = short_name
         self._minimum_scroll_rows = max(MINIMUM_SCROLL_ROWS, minimum_scroll_rows)
+        self._reserved_free_rows = 0
         self.version = version
         self.description = description
         self.config_file = config_file
         self.theme = theme if theme is not None else DEFAULT_THEME
-        self._ui = launcher_ui(self.theme, measure=visible_width)
+        self._background = terminal_background(env)
         self.effects = tuple(effects)
         self.stream = _as_terminal(stream)
         self.env = env
@@ -318,11 +334,12 @@ class PinnedHeader:
         # Reemplaza a random.random en los efectos con partículas: con seeded_random los cuadros se repiten (test de paridad).
         self.random = random
         self._paused = False
-        saved = _preferences(config_file, on_warning)
+        saved = read_preferences(config_file, on_warning)
         if "effect" in saved and saved["effect"] not in self.effects:
             on_warning(f"Efecto no disponible en {config_file}: {saved['effect']}")
         self._automatic = saved.get("mode") == "auto" if automatic is None else automatic
         self._palette, self._custom = resolve_palette(palette, saved, on_warning)
+        self._apply_palette()
         self._font = font if font is not None else saved.get("font", DEFAULT_FONT)
         if self._font not in HEADER_FONTS:
             on_warning("Fuente no disponible. Se usa la original.")
@@ -456,6 +473,10 @@ class PinnedHeader:
     def handle_picker_key(self, sequence: str) -> bool:
         """Mientras se elige, la pregunta conserva su filtro y su foco. Solo Enter guarda la elección."""
         with self._lock:
+            reported = reported_background(sequence)
+            if reported:
+                self._use_background(reported)
+                return True
             if not self._picker:
                 return False
             action = self._picker.input(sequence)
@@ -479,7 +500,7 @@ class PinnedHeader:
             if self._picker:
                 self._write_live("")
             else:
-                self._relayout(measure=False)
+                self._relayout(measure=self._reserved_free_rows > 0)
             return True
 
     def _overlay(self) -> str:
@@ -539,6 +560,25 @@ class PinnedHeader:
         return tail
 
     # ── Efectos ───────────────────────────────────────────────────────────────────────────────────────────────
+    def query_background(self):
+        """Le pregunta a la terminal su color de fondo. Llamarlo con el teclado en modo crudo: la respuesta llega a
+        `handle_picker_key`. Con `VIVID_BACKGROUND` no hace falta."""
+        if self._pinned and not self.env.get("VIVID_BACKGROUND"):
+            self.stream.write(BACKGROUND_QUERY)
+
+    def _use_background(self, background):
+        if background == self._background:
+            return
+        self._background = background
+        if self._pinned and self._load(self._effect_name):
+            self._relayout(measure=False)
+
+    def _apply_palette(self):
+        """Los textos y las teclas del encabezado usan la misma paleta que el nombre."""
+        active_theme = palette_theme(self._palette, self._custom, self.theme, self._background)
+        self._ui = launcher_ui(active_theme, measure=visible_width)
+        return active_theme
+
     def _load(self, effect_name: str, requested_size: Optional[int] = None) -> bool:
         """Carga el efecto en el tamaño pedido, o en el más grande que entre a lo ancho. False si el nombre no entra
         ni en tamaño 1. Cambiar de efecto conserva el tamaño; solo `_relayout`, con la pantalla limpia, lo vuelve a
@@ -563,7 +603,7 @@ class PinnedHeader:
         if effect_name != self._effect_name or self._animation is None:
             self._started_at = self.now()
         self._effect_name = effect_name
-        active_theme = palette_theme(self._palette, self._custom, self.theme)
+        active_theme = self._apply_palette()
         self._settled = create_animation("quieto", canvas, active_theme, self.random)
         # Al arrastrar, el degradado quieto evita iniciar ttfx para cada ancho intermedio.
         self._animation = self._settled if self._settle_pending else create_animation(effect_name, canvas, active_theme, self.random)
@@ -655,13 +695,24 @@ class PinnedHeader:
                 self._set_scroll_region()
             self._draw(self._animation.frame(self.now() - self._started_at))
 
+    def reserve_free_rows(self, rows: int) -> None:
+        """Una pregunta que no entra pide `rows` filas libres: el encabezado se achica al tamaño más grande que las deja, o se
+        oculta entero. Con 0 las devuelve y vuelve a su tamaño."""
+        with self._lock:
+            if rows == self._reserved_free_rows:
+                return
+            self._reserved_free_rows = rows
+            if self._wanted:
+                self._relayout()
+
     def _load_largest_fitting(self) -> bool:
-        """El tamaño más grande que entra a lo ancho y deja MINIMUM_SCROLL_ROWS filas libres; False si ninguno."""
+        """El tamaño más grande que entra a lo ancho y deja libres las filas mínimas y las reservadas; False si ninguno."""
+        free_rows = max(self._minimum_scroll_rows, self._reserved_free_rows)
         size = LARGEST_SIZE
         while size >= 1:
             if not self._load(self._effect_name, size):
                 return False
-            if (self.stream.rows or 0) - self._rows >= self._minimum_scroll_rows:
+            if (self.stream.rows or 0) - self._rows >= free_rows:
                 self._size = self._loaded_size
                 return True
             size = min(size, self._loaded_size or size) - 1
@@ -824,6 +875,7 @@ def create_launcher(keyboard, name: str, version: str, description: str, project
         effect = resolve_effect("", project_effect, requested, options.get("effects", LAUNCHER_EFFECTS), on_warning)
     header = create_pinned_header(name, version, description, effect, project_effect=project_effect, on_warning=on_warning, **options)
     keyboard.intercept_key = header.handle_picker_key
+    keyboard.on_start = header.query_background
     for shortcut in header.shortcuts:
         keyboard.add_shortcuts(shortcut["keys"], shortcut["action"])
     return header

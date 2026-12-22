@@ -2,8 +2,9 @@
 Cada kit decide qué hace con cada secuencia. Todo cambio va también en `terminal-keyboard.mjs`.
 
 Lee en un hilo, así un atajo anda también mientras el principal trabaja. En Windows usa `msvcrt`, apaga
-`ENABLE_PROCESSED_INPUT` mientras dura la sesión (Ctrl+C llega como `\\x03`, aunque un proceso padre la ignore) y
-traduce las teclas especiales a sus secuencias VT."""
+`ENABLE_PROCESSED_INPUT` mientras dura la sesión (Ctrl+C llega como `\\x03`, aunque un proceso padre la ignore) y pide las
+secuencias VT. Una consola que no las tiene manda sus propios códigos, que se traducen acá: el resto del kit ve las mismas
+teclas en todos los sistemas."""
 
 import codecs
 import os
@@ -21,6 +22,7 @@ IDLE_TIMEOUT_SECONDS = 0.1
 STOP_TIMEOUT_SECONDS = 0.5
 WINDOWS_STANDARD_INPUT_HANDLE = -10
 WINDOWS_ENABLE_PROCESSED_INPUT = 0x0001
+WINDOWS_ENABLE_VIRTUAL_TERMINAL_INPUT = 0x0200
 # `msvcrt.getwch` entrega las teclas especiales como un prefijo y un código.
 WINDOWS_EXTENDED_PREFIXES = ("\x00", "\xe0")
 WINDOWS_SEQUENCES = {
@@ -28,11 +30,29 @@ WINDOWS_SEQUENCES = {
     "I": "\x1b[5~", "Q": "\x1b[6~", "R": "\x1b[2~", "S": "\x1b[3~",
     ";": "\x1bOP", "<": "\x1bOQ", "=": "\x1bOR", ">": "\x1bOS", "?": "\x1b[15~",
     "U": "\x1b[1;2Q", "W": "\x1b[1;2S", "_": "\x1b[1;5Q", "a": "\x1b[1;5S",
+    "w": "\x1b[1;5H", "\x0e": "\x1b\x7f",
+}
+# La consola clásica de Windows cruza Backspace (`^H`) con Ctrl+Backspace (`DEL`).
+WINDOWS_CONSOLE_KEYS = {"\b": "\x7f", "\x7f": "\b", "\x1b\b": "\x1b\x7f"}
+# Las teclas que borran. Backspace manda `DEL` y Ctrl+Backspace, `^H`: una terminal configurada para mandar `^H` con
+# Backspace borra de a una palabra. ⌘⌫ llega como `^U` y Ctrl+Inicio es su equivalente en Windows.
+EDITING_SEQUENCES = {
+    "backspace": ("\x7f",),
+    "deleteWord": ("\x17", "\x1b\x7f", "\x1b\b", "\b"),
+    "clearLine": ("\x15", "\x1b[1;5H", "\x1b[1;5~"),
 }
 
-# F de la consola de Linux, CSI, SS3, Alt+tecla, Esc suelto o un carácter.
-_SEQUENCE = re.compile(r"\x1b\[\[[A-E]|\x1b\[[0-9;?<]*[@-~]|\x1bO[0-9;]*[A-Za-z]|\x1b[^\x1b\[O]|\x1b|[^\x1b]")
-_INCOMPLETE_AT_END = re.compile(r"\x1b(?:\[\[?|\[[0-9;?<]+|O[0-9;]*)?\Z")
+
+def editing_labels(platform):
+    """Las teclas que borran una palabra y la línea, con el nombre que llevan en cada sistema."""
+    if platform == "darwin":
+        return {"deleteWord": "⌥⌫/Ctrl+W", "clearLine": "⌘⌫/Ctrl+U"}
+    return {"deleteWord": "Ctrl+⌫/Alt+⌫/Ctrl+W", "clearLine": "Ctrl+Inicio/Ctrl+U" if platform == "win32" else "Ctrl+U"}
+
+
+# Respuesta de la terminal (OSC), F de la consola de Linux, CSI, SS3, Alt+tecla, Esc suelto o un carácter.
+_SEQUENCE = re.compile(r"\x1b\]\d[^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[\[[A-E]|\x1b\[[0-9;?<]*[@-~]|\x1bO[0-9;]*[A-Za-z]|\x1b[^\x1b\[O]|\x1b|[^\x1b]")
+_INCOMPLETE_AT_END = re.compile(r"\x1b(?:\](?:\d[^\x07\x1b]*\x1b?)?|\[\[?|\[[0-9;?<]+|O[0-9;]*)?\Z")
 
 
 def split_sequences(data, flush=False):
@@ -49,6 +69,11 @@ def windows_sequence(prefix, code):
     return WINDOWS_SEQUENCES.get(code) if prefix in WINDOWS_EXTENDED_PREFIXES else None
 
 
+def console_sequence(sequence):
+    """La secuencia que mandaría una terminal VT por esa tecla de la consola clásica de Windows."""
+    return WINDOWS_CONSOLE_KEYS.get(sequence, sequence)
+
+
 def _windows_console_mode(new_mode=None):
     """Lee el modo de la consola de entrada y, si se pasa `new_mode`, lo cambia. Devuelve el modo anterior o `None`."""
     try:
@@ -60,7 +85,8 @@ def _windows_console_mode(new_mode=None):
         if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
             return None
         if new_mode is not None:
-            kernel32.SetConsoleMode(handle, new_mode)
+            if not kernel32.SetConsoleMode(handle, new_mode):
+                return None
         return mode.value
     except (AttributeError, OSError):
         return None
@@ -95,6 +121,7 @@ class SequenceReader:
     """`start()` toma el teclado y cada secuencia llega a `on_sequence` desde el hilo lector."""
 
     def __init__(self, on_sequence, on_end=lambda: None, input_stream=None, escape_timeout_ms=ESCAPE_TIMEOUT_MS, keep_signals=False):
+        self.on_start = lambda: None  # consultas a la terminal: sin el modo crudo, la respuesta se vería en pantalla
         self.on_sequence, self.on_end = on_sequence, on_end
         self.input_stream = input_stream or sys.stdin
         self.escape_timeout_ms, self.keep_signals = escape_timeout_ms, keep_signals
@@ -105,6 +132,7 @@ class SequenceReader:
         self._thread = None
         self._previous_mode = None
         self._previous_windows_mode = None
+        self._sends_vt = False
 
     @property
     def active(self):
@@ -136,12 +164,17 @@ class SequenceReader:
         if sys.platform == "win32":
             current = _windows_console_mode()
             if current is not None:
-                self._previous_windows_mode = _windows_console_mode(current & ~WINDOWS_ENABLE_PROCESSED_INPUT)
+                raw = current & ~WINDOWS_ENABLE_PROCESSED_INPUT
+                self._previous_windows_mode = _windows_console_mode(raw | WINDOWS_ENABLE_VIRTUAL_TERMINAL_INPUT)
+                self._sends_vt = self._previous_windows_mode is not None
+                if not self._sends_vt:
+                    self._previous_windows_mode = _windows_console_mode(raw)
         else:
             self._previous_mode = _enter_raw_mode(self.input_stream.fileno(), self.keep_signals)
         self._stop.clear()
         self._thread = threading.Thread(target=self._read_windows if sys.platform == "win32" else self._read_posix, name="terminal-keyboard", daemon=True)
         self._thread.start()
+        self.on_start()
 
     def stop(self):
         """Restaura el modo anterior. Se puede llamar varias veces y desde una tecla."""
@@ -190,11 +223,20 @@ class SequenceReader:
     def _read_windows(self):
         import msvcrt
 
+        waited = 0.0
         while not self._stop.is_set():
             if not msvcrt.kbhit():
                 time.sleep(POLL_INTERVAL_SECONDS)
+                waited += POLL_INTERVAL_SECONDS
+                if self._pending and waited * 1000 >= self.escape_timeout_ms:
+                    self._receive("", flush=True)
                 continue
+            waited = 0.0
             character = msvcrt.getwch()
-            sequence = windows_sequence(character, msvcrt.getwch()) if character in WINDOWS_EXTENDED_PREFIXES else character
+            if self._sends_vt:
+                self._receive(character)
+                continue
+            is_extended = character in WINDOWS_EXTENDED_PREFIXES
+            sequence = windows_sequence(character, msvcrt.getwch()) if is_extended else console_sequence(character)
             if sequence and not self._stop.is_set():
                 self.on_sequence(sequence)

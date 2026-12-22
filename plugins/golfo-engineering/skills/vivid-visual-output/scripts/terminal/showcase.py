@@ -168,8 +168,8 @@ class Showcase:
         state = {"value": "", "error": ""}
 
         def render():
-            footer = PromptFooter([("Enter", "confirmar")], problem=state["error"], margin={"top": 1})
-            return InlineQuestion(question, state["value"], footer, placeholder=placeholder)
+            return InlineQuestion(question, state["value"], PromptFooter([("Enter", "confirmar")]),
+                                  placeholder=placeholder, problem=state["error"])
 
         def on_key(key, finish):
             if key in ENTER_KEYS:

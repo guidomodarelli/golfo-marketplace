@@ -21,7 +21,7 @@ def launcher_ui(theme, *, measure=None):
         return lambda text: prefix + text + RESET
 
     return TerminalUI(
-        key=lambda label: keycap(label, foreground(theme["highlight"])),
+        key=lambda label: keycap(label, foreground(theme.get("key", theme["highlight"]))),
         muted=color(theme["muted"]), accent=color(theme["accent"]),
         tones={"strong": color(theme["accent"], True), "highlight": color(theme["highlight"]),
                "favorite": color(FAVORITE_COLOR), "done": color(SUCCESS_COLOR), "warning": color(WARNING_COLOR)},

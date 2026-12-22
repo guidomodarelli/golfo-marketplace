@@ -11,6 +11,9 @@ export const COMMANDS = Object.freeze({
 /** Nerd Fonts (nf-fa-arrow_left y nf-fa-home) y su respaldo. Son roles fijos de la interfaz, no valores: sin emoji. */
 const NAVIGATION_ICONS = Object.freeze({ back: ['\uf060', '←'], menu: ['\uf015', '⌂'] });
 export const DEFAULT_NAVIGATION_KEYS = Object.freeze({ back: 'ctrl+a', menu: 'ctrl+s' });
+/** Como la búsqueda en el historial de la shell. Solo se activa con `session.menu`. */
+const DEFAULT_SEARCH_KEY = 'ctrl+r';
+export const SEARCH_COMMAND = ':buscar';
 
 /**
  * Las opciones de navegación, con el ícono de la fuente o, con `NERD_FONT=0`, el respaldo.
@@ -24,14 +27,14 @@ export function navigationCommands(env) {
 
 /**
  * Asocia cada tecla de navegación con su comando. Falla al abrir la sesión si una no se puede usar o ya tiene dueño.
- * @param {{ back?: string, menu?: string }} [keys] Lo que cambia el proyecto.
+ * @param {{ back?: string, menu?: string, search?: string }} [keys] Lo que cambia el proyecto.
  * @param {{ keys: string[] }[]} [shortcuts] Atajos globales ya registrados.
  * @returns {Map<string, { value: string, label: string, key: string }>} Por secuencia.
  */
 export function navigationByKey(keys = {}, shortcuts = []) {
-  const unknown = Object.keys(keys).find(name => !Object.hasOwn(COMMANDS, name));
-  if (unknown) throw new TypeError(`navigationKeys: «${unknown}» no existe. Usá back o menu`);
-  const taken = new Set(shortcuts.flatMap(shortcut => shortcut.keys));
+  const unknown = Object.keys(keys).find(name => !Object.hasOwn(COMMANDS, name) && name !== 'search');
+  if (unknown) throw new TypeError(`navigationKeys: «${unknown}» no existe. Usá back, menu o search`);
+  const taken = takenKeys(shortcuts);
   const navigation = new Map();
   for (const [name, command] of Object.entries(COMMANDS)) {
     const key = keys[name] ?? DEFAULT_NAVIGATION_KEYS[name];
@@ -42,6 +45,25 @@ export function navigationByKey(keys = {}, shortcuts = []) {
     navigation.set(sequence, { ...command, key: 'Ctrl+' + key.slice(-1).toUpperCase() });
   }
   return navigation;
+}
+
+const takenKeys = shortcuts => new Set(shortcuts.flatMap(shortcut => shortcut.keys));
+
+/**
+ * La secuencia y el nombre de la tecla que busca en todas las acciones. Falla si ya tiene dueño.
+ * @param {{ search?: string }} [keys]
+ * @param {{ keys: string[] }[]} shortcuts
+ * @param {Map<string, object>} navigation
+ * @returns {{ sequence: string, key: string }}
+ */
+export function searchKey(keys = {}, shortcuts, navigation) {
+  const key = keys.search ?? DEFAULT_SEARCH_KEY;
+  const sequence = controlSequence(key);
+  const taken = takenKeys(shortcuts);
+  if (navigation.has(sequence) || taken.has(sequence) || taken.has(describeKey(sequence).name)) {
+    throw new TypeError(`navigationKeys: ${key} ya tiene otra acción. Elegí otra tecla para buscar en todo (search)`);
+  }
+  return { sequence, key: 'Ctrl+' + key.slice(-1).toUpperCase() };
 }
 
 export class Navigate extends Error {}
@@ -65,12 +87,14 @@ export async function capture(state, nextStep, print) {
         state.history.push(state.pendingSummary);
       } catch (error) {
         if (!(error instanceof Navigate)) throw error;
-        answers.splice(error.message === ':menu' ? 0 : -1);
+        state.searchRequested = error.message === SEARCH_COMMAND;
+        answers.splice(error.message === COMMANDS.back.value ? -1 : 0);
         state.history.length = answers.length;
       }
     }
   } finally {
-    state.navigable = false;
+    state.navigable = state.searchRequested = false;
+    state.searchShortcut = null;
     state.history = null;
     state.pendingSummary = '';
   }

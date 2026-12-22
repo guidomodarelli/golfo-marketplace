@@ -23,6 +23,7 @@ Usá este encabezado en sesiones, tareas con pasos y ayudas. Los informes y coma
 | `header-motion.mjs` | Animaciones configuradas en `header-motion.json` |
 | `header-canvas.mjs` | Fuentes del título de `display-font.json` y escalado según el espacio disponible |
 | `header-palette.mjs` | Editor y degradados de `palettes.json` y `omarchy.json` |
+| `header-colors.mjs` | Ajusta cada paleta al [fondo claro u oscuro](../../../tools/terminal-ui/README.md#fondo-claro-u-oscuro) para que se lea con cualquier efecto y fuente |
 | `screensaver.mjs` | Adaptador opcional de [ttfx](https://github.com/omacom/ttfx). Descubre el catálogo local y devuelve cuadros, sin entregar el control de la terminal al proceso hijo |
 | `gallery.mjs` | La galería interactiva para elegir el efecto del proyecto. `gallery-views.mjs` contiene el menú, el reproductor y el resumen |
 | `terminal-ui.mjs`, `terminal-text.mjs`, `terminal-controls.mjs`, `terminal-time.mjs`, `time-units.json`, `terminal-page.mjs`, `terminal-env.mjs`, `terminal-keyboard.mjs`, `header-controls.json` y `terminal-reports.mjs` | [Biblioteca declarativa](../../../tools/terminal-ui/README.md). Los módulos de Python usan guion bajo y extensión `.py` |

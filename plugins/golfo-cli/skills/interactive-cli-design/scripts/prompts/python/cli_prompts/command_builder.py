@@ -8,14 +8,21 @@ from .command_line import (command_parts, cross_problems, excluded_by, missing_p
                            split_command, with_defaults)
 from .definition import _as_list, applies, listed, matches, scope_of, write_value
 from .definition_help import _word, parameter_note, shown_flag
-from .matching import Choice, choices_show_icons, display_label
+from .filtering import filter_choices
+from .matching import Choice, choices_show_icons, display_label, shown_characters
 from .terminal_controls import selection_page
 from .terminal_ui import (Command, Counter, CountLabel, Detail, EmptyState, Feedback, Legend, Notice, Option,
                           Paragraph, Question, Search, Stack, Text, Wrap)
-from .text import normalize_for_match
+from .terminal_keyboard import editing_labels
+from .text import edited_text
 
 COMMAND_ROW = SimpleNamespace(key="", kind="command", flag="subcomando", description="Qué acción armar.", icon=None, sensitive=None)
 MAXIMUM_UNDO = 100
+
+
+def _searchable(item):
+    label = item.flag if item is COMMAND_ROW else "--" + shown_flag(item)
+    return Choice(label, None, item.description, item.icon or "")
 
 
 def _action(name, item=None):
@@ -90,10 +97,18 @@ class CommandBuilder:
         return "" if other is None else f"no va con {flag_of(other)}"
 
     @property
+    def items(self):
+        """Todas las filas, sin filtrar."""
+        return ([COMMAND_ROW] if self.definition.commands else []) + self.scope.params
+
+    def found(self):
+        """La búsqueda sobre el flag y su descripción, con la misma relevancia y las mismas sugerencias que un select."""
+        return filter_choices([_searchable(item) for item in self.items], self.query)
+
+    @property
     def rows(self):
-        items = ([COMMAND_ROW] if self.definition.commands else []) + self.scope.params
-        words = normalize_for_match(self.query).split()
-        return [item for item in items if all(word in normalize_for_match(f"{shown_flag(item)} {item.description}") for word in words)]
+        items = self.items
+        return [items[index] for index in self.found().indexes]
 
     @property
     def focused(self):
@@ -171,7 +186,7 @@ class CommandBuilder:
             elif key.name == "escape":
                 self.leave_search()
             else:
-                self.query = self.query[:-1] if key.name == "backspace" else "" if key.name == "clearLine" else self.query + key.text
+                self.query = self.query + key.text if key.text else edited_text(self.query, key.name)
                 self.cursor = 0
             return None
         item, letter = self.focused, key.text.lower()
@@ -210,7 +225,8 @@ class CommandBuilder:
 
     def legend(self, shortcuts):
         if self.is_searching:
-            return Legend([("↑/↓", "mover"), ("Enter", "listo"), ("Backspace", "borrar"), ("Esc", "limpiar")], gap=3)
+            return Legend([("↑/↓", "mover"), ("Enter", "listo"), ("Backspace", "borrar"),
+                           (editing_labels(sys.platform)["deleteWord"], "borrar palabra"), ("Esc", "limpiar")], gap=3)
         item, pairs = self.focused, []
         if item and item is not COMMAND_ROW:
             pairs.append(("Espacio", "quitar" if item.key in self.values else "sumar"))
@@ -226,18 +242,19 @@ class CommandBuilder:
 
     def view(self, *, ui, columns, rows, painter=None, shortcuts=()):
         """Compone la página. En una ventana baja omite primero la explicación y después el comando."""
-        items, missing, focused = self.rows, self.missing, self.focused
-        choices = [Choice(item.key, item.flag if item is COMMAND_ROW else "--" + shown_flag(item), icon=item.icon or "") for item in items]
+        items, missing, focused, found = self.rows, self.missing, self.focused, self.found()
+        choices = [_searchable(item) for item in items]
         labels = [display_label(option, choices_show_icons(choices, True)) for option in choices]
         label_width = max(map(ui.measure, labels), default=0)
         options = [Option(labels[index], index == self.cursor, painter, label_width=label_width,
+                          matched=shown_characters(labels[index], choices[index], found.characters.get(found.indexes[index], ())),
                           checked=self.command is not None if item is COMMAND_ROW else item.key in self.values,
                           description=self.describe(item)) for index, item in enumerate(items)]
         pending = Text(f"falta{'n' if len(missing) > 1 else ''} {len(missing)}", tone="accent") if missing else None
         total = len(self.scope.params) + bool(self.definition.commands)
         heading = Stack(
             Detail(Question("Armá tu comando", painter), CountLabel(len(self.selected), "flag", "flags", tone="muted"), pending),
-            Search(self.query, placeholder="nombre o descripción", count=Counter(len(items), total)) if self.is_searching or self.query else None)
+            Search(self.query, placeholder="nombre o descripción", count=Counter(found.matches, total)) if self.is_searching or self.query else None)
         note = Paragraph(parameter_note(self.scope, focused), tone="muted", margin={"top": 1, "left": 2}) if focused and focused is not COMMAND_ROW else None
         command = Wrap(Command(self.parts(), multiline=self.shell == "posix"), margin={"top": 1, "left": 2})
         message, is_problem = self.notice or ("", False)
@@ -252,6 +269,7 @@ class CommandBuilder:
             status = Notice(f"Falta {names}", mark="▲", margin={"left": 2})
         for extra in ((note, command, status), (command, status), (status,)):
             page = selection_page(ui, columns, rows, heading=heading, items=options, cursor=self.cursor, indent=2, navigation=Stack(*extra),
+                                  groups=found.groups,
                                   legend=Stack(self.legend(shortcuts), margin={"top": 1}),
                                   empty=EmptyState("Ningún flag coincide.", margin={"left": 2}))
             if page.fits:

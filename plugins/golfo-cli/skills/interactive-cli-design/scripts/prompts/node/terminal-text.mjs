@@ -9,6 +9,8 @@
 const ANSI_ESCAPE_PATTERN = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[78]/g;
 const ANSI_ESCAPE_AT_START = /^(?:\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[78])/;
 const RESET = '\x1b[0m';
+/** Marcas de la búsqueda. 27 y 24 apagan solo su marca: el color y la negrita siguen. */
+const MATCH_MARKS = { inverse: ['\x1b[7m', '\x1b[27m'], underline: ['\x1b[4m', '\x1b[24m'] };
 const ELLIPSIS = '…';
 const WIDE_CODE_POINT_RANGES = [
   [0x1100, 0x115f], [0x2e80, 0x303e], [0x3041, 0x33ff], [0x3400, 0x4dbf], [0x4e00, 0x9fff], [0xa000, 0xa4cf],
@@ -32,6 +34,76 @@ export function stripAnsi(text) {
  */
 export function normalizeForMatch(text) {
   return stripAnsi(text).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
+/**
+ * Lo escrito después de una tecla de borrado: `backspace` (la letra), `deleteWord` (la palabra) o `clearLine`.
+ * @param {string} text
+ * @param {string} key
+ * @returns {string}
+ */
+export function editedText(text, key) {
+  if (key === 'backspace') return Array.from(text).slice(0, -1).join('');
+  if (key === 'deleteWord') return text.trimEnd().replace(/\S*$/u, '');
+  return key === 'clearLine' ? '' : text;
+}
+
+/** Cada escape y cada carácter visible, en orden. */
+function visibleTokens(text) {
+  const tokens = [];
+  let position = 0;
+  for (const match of text.matchAll(ANSI_ESCAPE_PATTERN)) {
+    for (const character of text.slice(position, match.index)) tokens.push({ token: character, isEscape: false });
+    tokens.push({ token: match[0], isEscape: true });
+    position = match.index + match[0].length;
+  }
+  for (const character of text.slice(position)) tokens.push({ token: character, isEscape: false });
+  return tokens;
+}
+
+const resetsStyle = escape => escape === '\x1b[m' || escape === RESET || escape.startsWith('\x1b[0;');
+
+/**
+ * Marca los caracteres visibles de `positions` y conserva los colores propios del texto. Si un reinicio interno apaga la
+ * marca, la próxima letra marcada la vuelve a encender, sin pares vacíos.
+ * @param {string} text
+ * @param {Set<number>} positions Contadas en caracteres completos, no en unidades UTF-16.
+ * @param {'inverse' | 'underline'} [mark]
+ * @returns {string}
+ */
+export function highlightCharacters(text, positions, mark = 'inverse') {
+  const [on, off] = MATCH_MARKS[mark];
+  let result = '';
+  let lit = false;
+  let index = 0;
+  for (const { token, isEscape } of visibleTokens(String(text))) {
+    if (isEscape) lit = lit && !resetsStyle(token);
+    else {
+      if (positions.has(index) !== lit) {
+        lit = !lit;
+        result += lit ? on : off;
+      }
+      index += 1;
+    }
+    result += token;
+  }
+  return result + (lit ? off : '');
+}
+
+/** Las posiciones que marcó `highlightCharacters`, para volver a marcarlas al partir una línea. */
+export function highlightedCharacters(text, mark = 'inverse') {
+  const [on, off] = MATCH_MARKS[mark];
+  const positions = new Set();
+  let lit = false;
+  let index = 0;
+  for (const { token, isEscape } of visibleTokens(String(text))) {
+    if (isEscape) lit = token === on || (lit && token !== off && !resetsStyle(token));
+    else {
+      if (lit) positions.add(index);
+      index += 1;
+    }
+  }
+  return positions;
 }
 
 /**
@@ -118,6 +190,18 @@ export function physicalLines(text, width) {
     }
   }
   return lines;
+}
+
+/** `physicalLines` de una sola línea, con el resaltado de la búsqueda en cada parte. */
+export function highlightedLines(text, width) {
+  const marked = Object.keys(MATCH_MARKS).map(mark => [mark, [...highlightedCharacters(text, mark)]]);
+  let start = 0;
+  return physicalLines(text, width).map(line => {
+    const highlighted = marked.reduce((current, [mark, positions]) =>
+      highlightCharacters(current, new Set(positions.map(position => position - start)), mark), line);
+    start += Array.from(line).length;
+    return highlighted;
+  });
 }
 
 /**

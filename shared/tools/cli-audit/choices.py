@@ -13,6 +13,9 @@ SCROLL = re.compile(r"^\s*([↑↓]) (\d+) más\s*$")
 COUNTER = re.compile(r"\b(\d+)(?:/| de )(\d+)\b")
 DETAIL = re.compile(r" {2,}(?=\S)")
 GROUP_TITLE = re.compile(r"^── \S")
+SUBGROUP_TITLE = re.compile(r"^  ── \S")
+# Lo escrito en el filtro va después de la pregunta: `? Acción › cop`.
+FILTERED = re.compile(r"^\? .+ › \S")
 ANSWERED = re.compile(r"^\s*[✓✔+] .+? › (.+?)\s*$")
 ICON = re.compile(r"^[^\w¿(]+ +")
 # Los comandos de la captura no son respuestas de la pregunta.
@@ -42,17 +45,21 @@ def width(label):
 
 
 def is_option(lines, row):
-    return 0 <= row < len(lines) and bool(ROW.match(lines[row])) and not SCROLL.match(lines[row])
+    return 0 <= row < len(lines) and bool(ROW.match(lines[row])) and not SCROLL.match(lines[row]) and not is_subtitle(lines, row)
 
 
 def is_title(lines, row):
     return 0 <= row < len(lines) and bool(GROUP_TITLE.match(lines[row]))
 
 
+def is_subtitle(lines, row):
+    return 0 <= row < len(lines) and bool(SUBGROUP_TITLE.match(lines[row]))
+
+
 def list_rows(lines, focus):
-    """Filas de las opciones y de los títulos de grupo alrededor del foco. Un título, o un renglón en blanco pegado a un
-    título, no corta la lista."""
-    options, titles = [focus], []
+    """Filas de las opciones, de los títulos de grupo y de los de subgrupo alrededor del foco. Un título, o un renglón en
+    blanco pegado a uno de grupo, no corta la lista."""
+    options, titles, subtitles = [focus], [], []
     for direction in (-1, 1):
         row = focus + direction
         while True:
@@ -60,19 +67,24 @@ def list_rows(lines, focus):
                 options.append(row)
             elif is_title(lines, row):
                 titles.append(row)
+            elif is_subtitle(lines, row):
+                subtitles.append(row)
             elif not (0 <= row < len(lines) and not lines[row].strip() and (is_title(lines, row + direction) or is_title(lines, row - direction))):
                 break
             row += direction
-    return sorted(options), sorted(titles)
+    return sorted(options), sorted(titles), sorted(subtitles)
 
 
-def inspect_groups(report, lines, options, titles, step):
-    """Los títulos separan grupos reales: al menos dos, cada uno con opciones y con aire arriba salvo el primero."""
-    if not titles:
-        return
-    report.check("VIS039", len(titles) >= MINIMUM_GROUPS and len(options) >= MINIMUM_GROUPED_OPTIONS, step, titles[0] + 1)
+def inspect_groups(report, lines, options, titles, subtitles, is_partial, step):
+    """Los títulos separan grupos reales: cada uno con opciones o subgrupos debajo, y con aire arriba salvo el primero. La
+    lista entera tiene al menos dos grupos; una página o un filtro (`is_partial`) pueden mostrar uno solo."""
+    if titles and not is_partial:
+        report.check("VIS039", len(titles) >= MINIMUM_GROUPS and len(options) >= MINIMUM_GROUPED_OPTIONS, step, titles[0] + 1)
     for index, row in enumerate(titles):
-        report.check("VIS039", is_option(lines, row + 1) and (index == 0 or not lines[row - 1].strip()), step, row + 1)
+        has_content = is_option(lines, row + 1) or is_subtitle(lines, row + 1)
+        report.check("VIS039", has_content and (index == 0 or not lines[row - 1].strip()), step, row + 1)
+    for row in subtitles:
+        report.check("VIS039", is_option(lines, row + 1), step, row + 1)
 
 
 def find_detail(text):
@@ -114,9 +126,13 @@ def choices(report, current, step, accent=None):
     if accent:
         style = getattr(current.screen[focus][0], "style", None)
         report.check("VIS026", style and style[0] == accent, step, focus + 1)
-    options, titles = list_rows(lines, focus)
-    start, end = min(options + titles), max(options)
-    inspect_groups(report, lines, options, titles, step)
+    options, titles, subtitles = list_rows(lines, focus)
+    start, end = min(options + titles + subtitles), max(options)
+    above = SCROLL.match(lines[start - 1]) if start else None
+    below = SCROLL.match(lines[end + 1]) if end + 1 < len(lines) else None
+    heading = start - 1 - int(bool(above))
+    line = lines[heading] if heading >= 0 else ""
+    inspect_groups(report, lines, options, titles, subtitles, bool(above or below or FILTERED.match(line)), step)
     inspect_repetition(report, lines, options, start, step)
     inspect_navigation(report, lines, step)
     available_keys(report, lines, step)
@@ -133,10 +149,6 @@ def choices(report, current, step, accent=None):
         for row, column in details:
             report.check("VIS025", column == details[0][1], step, row + 1, column + 1)
 
-    above = SCROLL.match(lines[start - 1]) if start else None
-    below = SCROLL.match(lines[end + 1]) if end + 1 < len(lines) else None
-    heading = start - 1 - int(bool(above))
-    line = lines[heading] if heading >= 0 else ""
     # Un indicador del asistente como [1/3] no cuenta opciones ni implica páginas.
     counter = COUNTER.search(re.sub(r"\[\d+/\d+\]", "", line))
     visible = len(options)

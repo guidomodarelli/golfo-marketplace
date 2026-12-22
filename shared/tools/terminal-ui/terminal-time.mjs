@@ -5,6 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { navigationKey, Prompt } from './terminal-controls.mjs';
+import { editedText } from './terminal-text.mjs';
 import { Feedback, Field, Inline, Legend, Question, Row, Stack, Text, Wrap } from './terminal-ui.mjs';
 
 /** @typedef {{hours?: number, minutes?: number, seconds?: number}} TimeValue */
@@ -101,8 +102,8 @@ export class TimeSelection {
       if (this.error) return;
       this.value[this.focus] = Number(this.draft);
       this.draft = null;
-    } else if (key === 'backspace') {
-      this.draft = this.draft.slice(0, -1);
+    } else if (['backspace', 'deleteWord', 'clearLine'].includes(key)) {
+      this.draft = editedText(this.draft, key);
     } else if ([...key].length === 1 && !/[\x00-\x1f\x7f-\x9f]/.test(key)) {
       // Preserve invalid input and one excess character so a paste like -5 or 123 never commits as 5 or 12.
       if (this.draft.length <= digits(this.focus)) this.draft += /^[ -~]$/.test(key) ? key : '?';

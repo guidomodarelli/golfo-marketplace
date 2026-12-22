@@ -1,8 +1,10 @@
 /** Gradient presets, custom colors and the transient Ctrl+P editor. No terminal or file writes. */
 import { readFileSync } from 'node:fs';
 import { gradientColor, gradientStops } from './effects.mjs';
+import { readableTheme } from './header-colors.mjs';
 import { Swatches } from './launcher-ui.mjs';
 import { navigationKey } from './terminal-controls.mjs';
+import { editedText } from './terminal-text.mjs';
 import { Button, Columns, Counter, Field, Fit, Inline, Key, Layout, Legend, Shortcut, Stack, Text } from './terminal-ui.mjs';
 
 const catalog = JSON.parse(readFileSync(new URL('./palettes.json', import.meta.url), 'utf8'));
@@ -41,12 +43,17 @@ export function resolvePalette(requested, saved, warn) {
   return { palette: catalog.default, custom };
 }
 
-/** Derives all three ember colors even for a gradient with only two stops. */
-export function paletteTheme(name, custom, project) {
-  if (name === catalog.project) return project;
+/**
+ * El tema de una paleta, con todos sus colores legibles sobre el fondo. El acento es su color más vivo: el del proyecto
+ * desentona sobre otra paleta. El efecto de brasas consume tres colores, incluso si el degradado solo tiene dos.
+ */
+export function paletteTheme(name, custom, project, background = 'dark') {
+  if (name === catalog.project) return readableTheme(project, background);
   const gradient = (name === CUSTOM_PALETTE ? custom : named[name]).map(toRgb);
   const ember = gradient.length < 3 ? [gradient[0], gradientColor(gradient, 0.5), gradient[1]] : gradient.slice(-3);
-  return { ...project, gradient, ember };
+  const vividness = color => Math.max(...color) - Math.min(...color);
+  const accent = gradient.reduce((chosen, color) => (vividness(color) > vividness(chosen) ? color : chosen));
+  return readableTheme({ ...project, gradient, accent, ember }, background);
 }
 
 const EDIT_KEYS = [['Enter', 'guardar'], ['Esc', 'cancelar']];
@@ -106,8 +113,7 @@ export class PaletteEditor {
       return 'redraw';
     }
     if (key === 'space') key = ' ';
-    if (key === 'backspace') this.draft = this.draft.slice(0, -1);
-    else if (key === 'clearLine' || key === '\x15') this.draft = '';
+    if (['backspace', 'deleteWord', 'clearLine'].includes(key)) this.draft = editedText(this.draft, key);
     else if ([...key].length === 1 && key >= ' ') {
       if (this.replace) this.draft = '';
       if (this.draft.length <= catalog.inputLimit) this.draft += /^[ -~]$/.test(key) ? key : '?';

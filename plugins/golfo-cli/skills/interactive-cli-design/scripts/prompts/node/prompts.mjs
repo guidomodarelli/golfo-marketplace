@@ -1,5 +1,6 @@
 import { createMouse, mouseAvailable, wheelKey } from './mouse.mjs';
-import { capture, Navigate, navigationByKey, navigationCommands, pageSize, panel } from './flow.mjs';
+import { allActions, sectionActions, sectionChoices, validateSections } from './action-menu.mjs';
+import { capture, Navigate, navigationByKey, navigationCommands, pageSize, panel, searchKey, SEARCH_COMMAND } from './flow.mjs';
 /**
  * Sesión de prompts para un CLI: confirm, select con filtro y ventana, multiselect con filtro y mínimo, opción
  * «✎ Otro…», input, secreto, confirmación escribiendo el nombre y menú numerado de respaldo.
@@ -20,12 +21,14 @@ import { parseTime, TimePrompt, TimeSelection, timeInput, timeLabel, timePattern
 import { createKeyboard } from './keyboard.mjs';
 import { describeKey } from './keys.mjs';
 import { Answer, EmptyState, Feedback, Inline, Legend, Lines, Notice, Option, Paragraph, promptUI, Question, Stack, Text, Wrap } from './terminal-ui.mjs';
-import { CommandPrompt, Confirmation, ConfirmButtons, ConfirmLegend, History, IconLabel, InputLabel, ListHeading,
+import { Confirmation, ConfirmButtons, ConfirmLegend, History, IconLabel, InputGuide, InputLabel, ListHeading,
   NumberedList, confirmButtonAt, Prompt, selectionPage, TextPrompt } from './terminal-controls.mjs';
 import { legendPairs } from './legend.mjs';
-import { choicesShowIcons, displayLabel, MINIMUM_VISIBLE_OPTIONS, optionGroups, rankChoices } from './matching.mjs';
+import { filterChoices, SUGGESTIONS_TITLE } from './filtering.mjs';
+import { choicesShowIcons, displayLabel, MINIMUM_VISIBLE_OPTIONS, optionGroups, optionSubgroups, shownCharacters } from './matching.mjs';
+import { createRecentChoices } from './recent-choices.mjs';
 import { createPainter, DEFAULT_THEME, detectColorDepth, promptAvailability } from './style.mjs';
-import { visibleWidth } from './text.mjs';
+import { editedText, visibleWidth } from './text.mjs';
 
 export const EXIT_INTERRUPTED = 130;
 export const EXIT_TERMINATED = 143;
@@ -51,6 +54,10 @@ export const DEFAULT_MESSAGES = Object.freeze({
   no: 'no',
   none: 'ninguna',
   marked: (count) => `${count} ${count === 1 ? 'marcada' : 'marcadas'}`,
+  searchAll: 'Buscar en todo',
+  back: 'Volver atrás',
+  suggestions: SUGGESTIONS_TITLE,
+  recentUnsaved: (path, reason) => `No pude recordar la opción elegida en ${path} (${reason}).`,
   noMatches: 'nada coincide. Probá con otro filtro.',
   noMatchesWithOther: (query) => `nada coincide. Podés usar «${query}» como otro valor.`,
   otherLabel: 'Otro…',
@@ -65,6 +72,8 @@ export const DEFAULT_MESSAGES = Object.freeze({
   currentMark: '(elegida)',
   otherPrompt: 'Valor',
   defaultMark: '(por defecto)',
+  usesDefault: (value) => `Enter usa ${value}`,
+  typedHint: (expected) => `Escribí «${expected}» para confirmar`,
   typedMismatch: (expected) => `No coincide: escribí «${expected}».`,
   blockers: {
     'no-input': 'se pasó --no-input',
@@ -111,6 +120,7 @@ export class PromptUnavailableError extends Error {
  * @property {(options: SelectOptions) => Promise<string>} select
  * @property {(options: MultiselectOptions) => Promise<string[]>} multiselect
  * @property {(options: { message: string, initial: import('./terminal-time.mjs').TimeValue, flag?: string }) => Promise<import('./terminal-time.mjs').TimeValue>} time
+ * @property {(options: { message: string, sections: import('./action-menu.mjs').MenuSection[], flag?: string }) => Promise<string>} menu
  * @property {(step: () => Promise<unknown>) => Promise<unknown>} nested Preguntas auxiliares: Esc vuelve y no queda resumen.
  * @property {(options: { message: string, view: (frame: object) => object, handleKey: (key: object) => unknown }) => Promise<unknown>} custom
  * @property {(component: object) => void} print Agrega una vista al historial del encabezado.
@@ -130,7 +140,8 @@ export class PromptUnavailableError extends Error {
  * @property {string} message
  * @property {import('./matching.mjs').Choice[]} choices
  * @property {[number, string][]} [groups] Títulos no elegibles: posición de la primera opción de cada grupo y su texto.
- *   Se omiten con menos de seis opciones, al filtrar o si no entran con la lista completa.
+ *   Siguen a la vista al desplazarse y al filtrar, y se omiten con menos de seis opciones.
+ * @property {[number, string][]} [subgroups] Títulos de segundo nivel dentro de cada grupo, con las mismas reglas.
  * @property {string} [defaultValue] Resaltado al abrir; en el menú numerado, lo que elige Enter vacío.
  * @property {{ placeholder?: string, validate?: (value: string) => string | undefined }} [other] Suma «✎ Otro…»
  *   al final; `validate` es la misma función que valida el flag.
@@ -180,7 +191,7 @@ export function showHelp(component, { toolName, version, description, shortName,
  * @param {string} [options.shortName] Nombre que entra en terminales angostas.
  * @param {boolean} [options.noInput] Valor de `--no-input`.
  * @param {Shortcut[]} [options.shortcuts]
- * @param {{ back?: string, menu?: string }} [options.navigationKeys] Teclas de la captura, como `{ back: 'ctrl+t' }`.
+ * @param {{ back?: string, menu?: string, search?: string }} [options.navigationKeys] Teclas de la captura, como `{ back: 'ctrl+t' }`.
  * @param {boolean} [options.mouse] Con `false` no toma el mouse. También lo apaga `PROMPT_MOUSE=0`.
  * @param {{live: (lines: string[]) => void, print: (text: string) => void}} [options.surface] Superficie compartida con los modales del encabezado.
  * @param {(key: string) => boolean} [options.interceptKey] Consume teclas mientras se usa un selector del encabezado.
@@ -230,9 +241,11 @@ export function createPromptSession({
   const mode = !availability.allowed ? 'none' : painter.plain ? 'plain' : 'rich';
   // Una superficie del llamador ya administra su encabezado y conserva su ciclo de vida.
   const ownsHeader = !surface && !reservedRows && !interceptKey && presentation;
+  const configFile = launcherConfigFile(toolName, { env, overrideDirectory: env.VIVID_LAUNCHER_CONFIG_DIR });
+  const recentChoices = createRecentChoices(mode === 'rich' ? configFile : null, { readOnly: env.GOLFO_LAUNCHER_READ_ONLY === '1' });
   const header = mode === 'rich' && ownsHeader && fixedHeader ? createPinnedHeader({
     name: toolName, shortName, version, description, effect, font, palette, stream: output, env, minimumScrollRows: MINIMUM_PROMPT_ROWS,
-    configFile: launcherConfigFile(toolName, { env, overrideDirectory: env.VIVID_LAUNCHER_CONFIG_DIR }),
+    configFile,
   }) : null;
   if (header) {
     surface = header.handlePickerKey.surface;
@@ -240,7 +253,9 @@ export function createPromptSession({
     shortcuts = [...header.shortcuts, ...shortcuts];
   }
   const navigation = navigationByKey(navigationKeys, shortcuts);
-  const state = { nested: false, activePrompt: null, drawnLines: 0, closed: false, interrupting: false };
+  const state = { nested: false, activePrompt: null, drawnLines: 0, closed: false, interrupting: false,
+    // `searchShortcut` existe mientras se puede buscar en todas las acciones.
+    searchShortcut: null, searchRequested: false };
   const write = (text) => output.write(text);
   const mouse = createMouse({ enabled: wantsMouse && mode === 'rich' && mouseAvailable(env), write });
   const columns = () => (output.isTTY && output.columns ? output.columns : DEFAULT_COLUMNS);
@@ -280,13 +295,14 @@ export function createPromptSession({
     else draw(render());
   }
   const answeredLine = (message, answer) => renderLine(Answer(message, answer, painter));
-  const available = () => Math.max(1, (output.rows || 24) - (surface?.rows ?? reservedRows) - 1);
+  /** Filas libres para la pregunta. Debajo del encabezado fijo el bloque no termina en un salto y usa hasta la última. */
+  const available = () => Math.max(1, (output.rows || 24) - (surface?.rows || (surface ? 1 : reservedRows + 1)));
   const commands = navigationCommands(env);
   const isCommand = value => state.navigable && commands.some(command => command.value === value);
-  function navigationLegend() {
-    if (!state.navigable) return null;
-    const actions = [...navigation.values()].map(({ key, label }) => [key, label]);
-    return Legend(actions, { gap: 3, margin: { top: 1 } });
+  function navigationLegend(canSearch = true) {
+    const actions = state.navigable ? [...navigation.values()].map(({ key, label }) => [key, label]) : [];
+    if (state.searchShortcut && canSearch) actions.push([state.searchShortcut.key, messages.searchAll]);
+    return actions.length ? Legend(actions, { gap: 3, margin: { top: 1 } }) : null;
   }
   function legend(legendState, before = 0) {
     const back = state.nested && legendState.canLeave !== false ? [BACK_PAIR] : [];
@@ -295,7 +311,7 @@ export function createPromptSession({
     const controls = legendState.kind === 'confirm'
       ? ConfirmLegend(legendState.defaultYes, { yes: messages.yes, no: messages.no, extra: shown, gap: 3 })
       : Legend([...pairs, ...shown], { gap: 3 });
-    return Stack([controls, navigationLegend()], { margin: { top: before } });
+    return Stack([controls, navigationLegend(legendState.canLeave !== false)], { margin: { top: before } });
   }
 
   // ── Teclado ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -312,7 +328,8 @@ export function createPromptSession({
     }
     return state.activePrompt?.handleKey(key);
   }
-  const keyboard = mode === 'none' ? null : createKeyboard({ input, onKey: dispatchKey, onEnd: () => interrupt(EXIT_INTERRUPTED) });
+  const keyboard = mode === 'none' ? null : createKeyboard({ input, onKey: dispatchKey, onEnd: () => interrupt(EXIT_INTERRUPTED),
+    onStart: () => header?.queryBackground() });
 
   function restoreTerminal() {
     try {
@@ -385,11 +402,13 @@ export function createPromptSession({
         handleKey(key) {
           const click = mouse.read(key.sequence, lineCount);
           if (click && (click.line === undefined || !canClick() || activeOverlay())) return undefined;
-          if (state.navigable && navigation.has(key.sequence) && !activeOverlay()) {
+          let command = state.navigable ? navigation.get(key.sequence)?.value : undefined;
+          if (state.searchShortcut?.sequence === key.sequence && canLeave()) command = SEARCH_COMMAND;
+          if (command && !activeOverlay()) {
             state.activePrompt = null;
             mouse.track(false);
             erasePrompt();
-            return reject(new Navigate(navigation.get(key.sequence).value));
+            return reject(new Navigate(command));
           }
           const isLeaving = state.nested && key.name === 'escape' && canLeave();
           const outcome = isLeaving ? { value: undefined } : click ? handleClick(click.line, click.column) : handleKey(key);
@@ -413,9 +432,11 @@ export function createPromptSession({
     });
   }
 
-  /** Renglón editable sin redibujo (modo plano): eco de lo tipeado, salvo en un secreto. */
-  function readLine(prompt, { masked = false } = {}) {
-    write(renderLine(CommandPrompt(state.navigable ? commands.map(command => command.value) : [], prompt)));
+  /** Renglón editable sin redibujo (modo plano): eco de lo tipeado, salvo en un secreto. La pista y los comandos van antes. */
+  function readLine(prompt, { masked = false, hint = '' } = {}) {
+    const guide = [hint, ...(state.navigable ? commands.map(command => command.value) : [])].filter(Boolean);
+    if (guide.length) write(renderLine(InputGuide(guide)) + '\n');
+    write(prompt);
     return new Promise((resolve, reject) => {
       let value = '';
       state.activePrompt = {
@@ -425,30 +446,30 @@ export function createPromptSession({
             state.activePrompt = null;
             if (isCommand(value)) reject(new Navigate(value));
             else resolve(value);
-          } else if (key.name === 'backspace' && value) {
-            value = Array.from(value).slice(0, -1).join('');
-            if (!masked) write('\b \b');
-          } else if (key.name === 'clearLine') {
-            if (!masked) write('\b \b'.repeat(Array.from(value).length));
-            value = '';
-          } else if (key.text) {
-            value += key.text;
-            if (!masked) write(key.text);
+          } else {
+            const edited = editText(value, key);
+            if (!masked) write(key.text || '\b \b'.repeat(Array.from(value).length - Array.from(edited).length));
+            value = edited;
           }
         },
       };
     });
   }
 
-  async function readValidLine(prompt, { masked = false, validate = () => undefined, defaultValue } = {}) {
+  async function readValidLine(prompt, { masked = false, validate = () => undefined, defaultValue, hint = '' } = {}) {
     for (;;) {
-      const typed = await readLine(prompt, { masked });
+      const typed = await readLine(prompt, { masked, hint });
       const value = typed === '' && defaultValue !== undefined ? defaultValue : typed;
       const problem = validate(value);
       if (!problem) return value;
       write(`${renderLine(Feedback(problem, painter))}\n`);
+      hint = ''; // el aviso la reemplaza
     }
   }
+
+  /** Pista y valor por defecto en un solo texto. */
+  const fieldHint = (placeholder, defaultValue) =>
+    [placeholder, defaultValue === undefined ? '' : messages.usesDefault(defaultValue)].filter(Boolean).join(' · ');
 
   /** Las claves de initial determinan los campos visibles y la forma del resultado. */
   async function time({ message, initial, flag, ...props }) {
@@ -457,9 +478,9 @@ export function createPromptSession({
     const summary = value => answeredLine(message, timeLabel(value));
     if (mode === 'plain') {
       const defaultValue = timeInput(initial);
-      const label = renderLine(InputLabel(message, { placeholder: timePattern(initial), defaultValue }));
+      let hint = fieldHint(timePattern(initial), defaultValue);
       for (;;) {
-        const typed = await readLine(label);
+        const typed = await readLine(renderLine(InputLabel(message)), { hint });
         try {
           const value = parseTime(typed || defaultValue, initial);
           write(summary(value) + '\n');
@@ -467,12 +488,13 @@ export function createPromptSession({
         } catch (error) {
           if (!(error instanceof RangeError)) throw error;
           print(Feedback(error.message, painter));
+          hint = '';
         }
       }
     }
     return runRich({
       render: () => renderView(TimePrompt(message, selection, {
-        ...props, painter, extra: state.nested ? [BACK_PAIR, ...legendShortcuts] : legendShortcuts, navigation: navigationLegend(),
+        ...props, painter, extra: state.nested ? [BACK_PAIR, ...legendShortcuts] : legendShortcuts, navigation: navigationLegend(selection.draft === null),
       })),
       canLeave: () => selection.draft === null,
       handleKey(key) {
@@ -538,52 +560,54 @@ export function createPromptSession({
 
   // ── Texto, secreto y confirmación escribiendo ───────────────────────────────────────────────────────────────
   function editText(current, key) {
-    if (key.name === 'backspace') return Array.from(current).slice(0, -1).join('');
-    if (key.name === 'clearLine') return '';
-    return key.text ? current + key.text : current;
+    return key.text ? current + key.text : editedText(current, key.name);
   }
 
-  async function askText({ message, placeholder, defaultValue, initialValue = '', validate = () => undefined, flag, local = false }, { masked = false } = {}) {
-    ensureCanPrompt(message, flag);
-    const summaryOf = (value) => (masked ? SECRET_SUMMARY : value);
-    if (mode === 'plain') {
-      const prompt = renderLine(InputLabel(message, { placeholder, defaultValue: masked ? undefined : defaultValue }));
-      const value = await readValidLine(prompt, { masked, validate, defaultValue });
-      write(`${answeredLine(message, summaryOf(value))}\n`);
-      return value;
-    }
-    let value = initialValue;
-    let error = '';
-    const canLeave = () => value === '' || value === initialValue;
-    return runRich({
+  /** El único campo que se escribe: texto, secreto, «Otro…» y confirmación escribiendo. `live` valida con cada tecla. */
+  function textField({ message, placeholder, defaultValue, initialValue = '', validate = () => undefined, masked = false, live = false, kind = 'text' }) {
+    const canLeave = () => kind === 'text' && ['', initialValue].includes(field.value);
+    const field = {
+      value: initialValue,
+      error: '',
       canLeave,
-      render: () => renderView(TextPrompt(message, value, legend({ kind: 'text', value, canLeave: canLeave() }), {
-        painter, placeholder: placeholder || (masked ? '' : defaultValue), masked, problem: error,
-        hint: local && value ? placeholder : '', indent: 2,
-      })),
-      handleKey: (key) => {
-        error = '';
+      render() {
+        // Con algo escrito, Enter ya no usa el valor por defecto. En un secreto no se muestra.
+        const hint = fieldHint(placeholder, masked || field.value ? undefined : defaultValue);
+        return renderView(TextPrompt(message, field.value, legend({ kind, value: field.value, canLeave: canLeave() }),
+          { painter, masked, problem: field.error, hint }));
+      },
+      handleKey(key) {
+        field.error = '';
         if (key.name === 'enter') {
-          const candidate = value === '' && defaultValue !== undefined ? defaultValue : value;
+          const candidate = field.value === '' && defaultValue !== undefined ? defaultValue : field.value;
           const problem = validate(candidate);
-          if (problem) {
-            if (masked) value = '';
-            error = problem;
-            return undefined;
-          }
-          return { value: candidate, summary: answeredLine(message, summaryOf(candidate)) };
+          if (!problem) return { value: candidate, summary: answeredLine(message, masked ? SECRET_SUMMARY : candidate) };
+          field.error = problem;
+          if (masked) field.value = '';
+          return undefined;
         }
-        value = key.name === 'escape' ? '' : editText(value, key);
-        if (local && !masked && value) error = validate(value) || '';
+        field.value = key.name === 'escape' ? '' : editText(field.value, key);
+        if (live && field.value) field.error = validate(field.value) || '';
         return undefined;
       },
-    });
+    };
+    return field;
+  }
+
+  async function askText({ local = false, flag, ...options }, { masked = false } = {}) {
+    const { message, placeholder, defaultValue, validate } = options;
+    ensureCanPrompt(message, flag);
+    if (mode !== 'plain') return runRich(textField({ ...options, masked, live: local && !masked }));
+    const hint = fieldHint(placeholder, masked ? undefined : defaultValue);
+    const value = await readValidLine(renderLine(InputLabel(message)), { masked, validate, defaultValue, hint });
+    write(`${answeredLine(message, masked ? SECRET_SUMMARY : value)}\n`);
+    return value;
   }
 
   const text = (options) => askText(options);
   const secret = (options) => askText(options, { masked: true });
   async function typedConfirmation({ message, expected, flag }) {
-    await askText({ message, flag, validate: (value) => (value === expected ? undefined : messages.typedMismatch(expected)) });
+    await askText({ message, flag, placeholder: messages.typedHint(expected), validate: (value) => (value === expected ? undefined : messages.typedMismatch(expected)) });
     return true;
   }
 
@@ -594,7 +618,7 @@ export function createPromptSession({
     return (choice) => displayLabel(choice, showIcons);
   };
 
-  async function plainList({ message, choices, defaultValue, other, multiple, minimum, groups = [] }) {
+  async function plainList({ message, choices, defaultValue, other, multiple, minimum, groups = [], subgroups = [] }) {
     const otherChoice = other ? [{ value: OTHER_VALUE,
       label: painter.plain ? renderLine(IconLabel(painter.glyphs.other, messages.otherLabel)) : messages.otherLabel,
       icon: '📝', description: messages.otherDescription }] : [];
@@ -602,8 +626,9 @@ export function createPromptSession({
     const labelOf = labelerFor(choices);
     const current = multiple ? choices.map(choice => choice.value).filter(value => defaultValue.includes(value)) : [];
     const titles = new Map(groups);
+    const subtitles = new Map(subgroups);
     const items = listed.map((choice, index) => ({
-      group: titles.get(index),
+      group: titles.get(index), subgroup: subtitles.get(index),
       label: labelOf(choice), description: choice.description, before: Number(choice === commands[0]),
       mark: multiple ? (current.includes(choice.value) ? messages.currentMark : '')
         : defaultValue !== undefined && choice.value === defaultValue ? messages.defaultMark : '',
@@ -637,20 +662,21 @@ export function createPromptSession({
       }
       const choice = listed[index];
       const value = choice.value === OTHER_VALUE
-        ? await readValidLine(renderLine(InputLabel(messages.otherPrompt, { placeholder: other.placeholder })), { validate: other.validate })
+        ? await readValidLine(renderLine(InputLabel(messages.otherPrompt)), { validate: other.validate, hint: other.placeholder })
         : choice.value;
       write(`${answeredLine(message, choice.value === OTHER_VALUE ? value : labelOf(choice))}\n`);
       return value;
     }
   }
 
-  function richList({ message, choices, defaultValue, other, multiple, minimum, details, transient, initialText = null, groups = [] }) {
+  function richList({ message, choices, defaultValue, other, multiple, minimum, details, transient, initialText = null, groups = [], subgroups = [] }) {
     const otherChoice = other ? { value: OTHER_VALUE, label: messages.otherLabel, icon: '📝', description: messages.otherDescription } : null;
     const footerCount = state.navigable && !multiple ? commands.length : 0;
     const listed = [...choices];
     if (otherChoice) listed.splice(listed.length - footerCount, 0, otherChoice);
     const labels = listed.map(labelerFor(listed));
     const searchable = listed.map((choice) => (choice === otherChoice ? { ...choice, value: messages.otherLabel } : choice));
+    const otherField = value => textField({ message, placeholder: other.placeholder, validate: other.validate, initialValue: value, kind: 'other' });
     const view = {
       detail: null, offset: 0,
       query: '',
@@ -660,13 +686,21 @@ export function createPromptSession({
       targets: [],
       beforeSearch: 0,
       error: '',
-      otherText: initialText, // texto de «Otro…» mientras se escribe
+      otherField: initialText === null ? null : otherField(initialText), // «Otro…» mientras se escribe
     };
     const boundary = listed.length - footerCount;
-    const shownIndexes = () => {
-      const matches = rankChoices(searchable.slice(0, boundary), view.query);
-      return matches.concat(Array.from({ length: footerCount }, (_, index) => boundary + index));
-    };
+    const recent = recentChoices.of(message, choices.slice(0, choices.length - footerCount).map((choice) => choice.value));
+    let filteredBy = null;
+    let found = null;
+    /** Lo que coincide con lo escrito. Se calcula una vez por consulta. */
+    function filtered() {
+      if (filteredBy !== view.query) {
+        filteredBy = view.query;
+        found = filterChoices(searchable.slice(0, boundary), view.query, { groups, subgroups, recent, suggestionsTitle: messages.suggestions });
+      }
+      return found;
+    }
+    const shownIndexes = () => filtered().indexes.concat(Array.from({ length: footerCount }, (_, index) => boundary + index));
 
     function overlay(background) {
       const page = panel(background, view.detail.label ?? view.detail.value, details[view.detail.value],
@@ -676,29 +710,14 @@ export function createPromptSession({
     }
 
     function render() {
-      if (view.otherText !== null) {
-        return renderView(TextPrompt(message, view.otherText, legend({ kind: 'other', value: view.otherText, canLeave: false }),
-          { painter, placeholder: other.placeholder, problem: view.error, indent: 2 }));
+      if (view.otherField) {
+        return view.otherField.render();
       }
-      const page = listPage({ listed, labels, shown: shownIndexes(), multiple, footerCount, other, message, groups: view.query ? [] : groups, ...view });
+      const { groups: titles, subgroups: subtitles, characters, matches } = filtered();
+      const { page } = listPage({ listed, labels, shown: shownIndexes(), multiple, footerCount, other, message, groups: titles, subgroups: subtitles, characters, matches, ...view });
       view.pageSize = page.size;
       view.targets = page.targets;
       return renderView(page.content);
-    }
-
-    function handleOtherKey(key) {
-      view.error = '';
-      if (key.name === 'enter') {
-        const problem = other.validate?.(view.otherText);
-        if (problem) {
-          view.error = problem;
-          return undefined;
-        }
-        return { value: view.otherText, summary: answeredLine(message, view.otherText) };
-      }
-      if (key.name === 'escape') view.otherText = view.otherText ? '' : null;
-      else view.otherText = editText(view.otherText, key);
-      return undefined;
     }
 
     function handleKey(key) {
@@ -708,10 +727,14 @@ export function createPromptSession({
         view.offset += ({ up: -1, down: 1, pageUp: -size, pageDown: size })[key.name] ?? 0;
         return;
       }
-      if (view.otherText !== null) return handleOtherKey(key);
+      if (view.otherField) {
+        if (key.name !== 'escape' || view.otherField.value) return view.otherField.handleKey(key);
+        view.otherField = null;
+        return undefined;
+      }
       const shown = shownIndexes();
       view.error = '';
-      if (key.name === 'up' && shown.length) view.cursor = (view.cursor - 1 + shown.length) % shown.length;
+      if (key.name === 'up' && shown.length) view.cursor = (Math.max(view.cursor, 0) - 1 + shown.length) % shown.length;
       else if (key.name === 'down' && shown.length) view.cursor = (view.cursor + 1) % shown.length;
       else if (key.name === 'home' && shown.length) view.cursor = 0;
       else if (key.name === 'end' && shown.length) view.cursor = shown.length - 1;
@@ -731,12 +754,12 @@ export function createPromptSession({
           return { value: values, summary: answeredLine(message, values.length ? values.join(', ') : messages.none) };
         }
         if (!shown.length || view.cursor < 0) {
-          if (otherChoice) view.otherText = view.query;
+          if (otherChoice) view.otherField = otherField(view.query);
           return undefined;
         }
         const choice = listed[shown[view.cursor]];
         if (choice === otherChoice) {
-          view.otherText = '';
+          view.otherField = otherField('');
           return undefined;
         }
         if (details && Object.hasOwn(details, choice.value)) {
@@ -745,12 +768,12 @@ export function createPromptSession({
           return;
         }
         return { value: choice.value, summary: transient || isCommand(choice.value) ? '' : answeredLine(message, labels[shown[view.cursor]]) };
-      } else if (key.name === 'backspace' || key.name === 'escape' || key.name === 'clearLine' || key.text) {
+      } else if (['backspace', 'deleteWord', 'clearLine', 'escape'].includes(key.name) || key.text) {
         if (!view.query) view.beforeSearch = view.cursor;
         view.query = key.name === 'escape' ? '' : editText(view.query, key);
         // Al salir de la búsqueda, conservar el elemento enfocado en su posición original.
         view.cursor = view.query ? 0 : (shown[view.cursor] ?? view.beforeSearch);
-        if (otherChoice && view.query && shownIndexes().length === footerCount) view.cursor = -1;
+        if (otherChoice && view.query && !filtered().matches) view.cursor = -1;
       }
       return undefined;
     }
@@ -763,53 +786,99 @@ export function createPromptSession({
       return handleKey(describeKey(multiple ? ' ' : '\r'));
     }
 
-    const canLeave = () => !view.query && !view.detail && view.otherText === null;
-    return runRich({ render, handleKey, handleClick, canClick: () => view.otherText === null, canLeave, activeOverlay: () => view.detail ? overlay : null });
+    const canLeave = () => !view.query && !view.detail && !view.otherField;
+    return runRich({ render, handleKey, handleClick, canClick: () => !view.otherField, canLeave, activeOverlay: () => view.detail ? overlay : null });
   }
 
   function validateChoices(message, choices) {
     if (!Array.isArray(choices) || choices.length === 0) throw new TypeError(`PromptSession: «${message}» necesita al menos una opción`);
   }
 
-  /** La decisión de mostrar el menú usa los mismos componentes que la página activa. */
-  function listPage({ message, listed, shown, multiple, footerCount, other, cursor = 0, marked = new Set(),
-    query = '', error = '', groups = [], labels = listed.map(labelerFor(listed)) }) {
+  /**
+   * La página activa y la decisión de mostrar el menú usan los mismos componentes. Si no entra ni una opción, pasa al modo
+   * compacto: sin leyenda ni títulos, y con los comandos de navegación al final de la lista.
+   */
+  function listPage({ message, listed, shown, multiple, footerCount, other, cursor = 0, marked = new Set(), query = '', error = '',
+    groups = [], subgroups = [], characters = new Map(), matches = shown.length - footerCount, labels = listed.map(labelerFor(listed)), rows = available() }) {
     const width = labels.reduce((maximum, label) => Math.max(maximum, visibleWidth(label)), 0);
     const items = shown.map((index, position) => Option(labels[index], {
-      focused: position === cursor, painter, checked: multiple ? marked.has(listed[index].value) : null,
+      focused: position === cursor, painter, matched: shownCharacters(labels[index], listed[index], characters.get(index)),
+      checked: multiple ? marked.has(listed[index].value) : null,
       description: listed[index].description, labelWidth: listed[index].description ? width : 0,
     }));
-    const fixed = footerCount ? items.splice(-footerCount) : [];
-    const empty = items.length ? null
+    const boundary = items.length - footerCount;
+    const empty = matches || (boundary && !other) ? null
       : EmptyState(other ? messages.noMatchesWithOther(query) : messages.noMatches, { margin: { left: 2 } });
-    return selectionPage(promptUI(painter), columns() - 1, available(), {
+    const shared = {
       heading: ListHeading(message, { painter, query, marked: multiple ? messages.marked(marked.size) : null }),
-      items, cursor, commands: fixed, empty, groups, minimum: MINIMUM_VISIBLE_OPTIONS, indent: 2,
-      legend: legend({ kind: multiple ? 'multiselect' : 'select', query, canLeave: !query }, 1),
+      cursor, empty, minimum: 1, indent: 2,
       error: error ? Feedback(error, painter, { margin: { left: 2 } }) : null,
+    };
+    const ui = promptUI(painter);
+    const page = selectionPage(ui, columns() - 1, rows, {
+      ...shared, items: items.slice(0, boundary), commands: items.slice(boundary), groups, subgroups,
+      legend: legend({ kind: multiple ? 'multiselect' : 'select', query, canLeave: !query }, 1),
     });
+    if (page.fits) return { page, isCompact: false };
+    return { page: selectionPage(ui, columns() - 1, rows, { ...shared, items }), isCompact: true };
   }
 
-  function arrowMenuFits({ choices, other, multiple, message }) {
-    if (mode !== 'rich') return false;
+  /**
+   * Corre `ask(entra)` con el lugar que consiguió el menú con flechas. Antes de rendirse al numerado le pide filas al
+   * encabezado fijo, que las recupera al terminar.
+   */
+  async function withMenuRoom({ choices, other, multiple, message, groups, subgroups }, ask) {
+    if (mode !== 'rich') return ask(false);
     const footerCount = state.navigable && !multiple ? commands.length : 0;
     const listed = [...choices];
     if (other) listed.splice(listed.length - footerCount, 0, {
       value: OTHER_VALUE, label: messages.otherLabel, icon: '📝', description: messages.otherDescription,
     });
-    return listPage({ message, listed, shown: listed.map((_, index) => index), multiple, footerCount, other }).fits;
+    const wanted = Math.min(MINIMUM_VISIBLE_OPTIONS, listed.length - footerCount);
+    const measure = (rows) => listPage({ message, listed, shown: listed.map((_, index) => index), multiple, footerCount, other, groups, subgroups, rows });
+    const isEnough = (rows) => {
+      const { page, isCompact } = measure(rows);
+      return !isCompact && page.size >= wanted;
+    };
+    const yieldsHeader = Boolean(surface?.reserveFreeRows && surface.rows) && !isEnough();
+    if (yieldsHeader) {
+      let rows = available() + 1;
+      while (rows <= output.rows && !isEnough(rows)) rows += 1;
+      surface.reserveFreeRows(rows);
+    }
+    try {
+      const { page } = measure();
+      if (yieldsHeader && !page.fits) surface.reserveFreeRows(0);
+      return await ask(page.fits);
+    } finally {
+      if (yieldsHeader && !state.closed) surface.reserveFreeRows(0);
+    }
   }
 
-  async function select({ message, choices, defaultValue, other, flag, details, transient, initialText, groups = [] }) {
+  /** Recordar es una comodidad: si el archivo no se puede escribir, avisa una vez y sigue. */
+  function rememberChoices(message, values) {
+    try {
+      recentChoices.remember(message, values);
+    } catch (error) {
+      if (!error.code) throw error;
+      recentChoices.stop();
+      print(Notice(messages.recentUnsaved(configFile, error.code)));
+    }
+  }
+
+  async function select({ message, choices, defaultValue, other, flag, details, transient, initialText, groups = [], subgroups = [] }) {
     ensureCanPrompt(message, flag);
     validateChoices(message, choices);
     const options = { message, choices: state.navigable ? [...choices, ...commands] : choices,
       defaultValue, other, multiple: false, minimum: 0, details, transient, initialText,
-      groups: optionGroups(groups, choices.length) };
+      groups: optionGroups(groups, choices.length), subgroups: optionSubgroups(subgroups, choices.length) };
     for (;;) {
-      const value = await (arrowMenuFits(options) ? richList(options) : plainList(options));
+      const { value, isRich } = await withMenuRoom(options, async (hasRoom) => ({
+        isRich: hasRoom, value: await (hasRoom ? richList(options) : plainList(options)),
+      }));
       if (isCommand(value)) throw new Navigate(value);
-      if (!details || !Object.hasOwn(details, value)) return value;
+      if (isRich && !transient && choices.some((choice) => choice.value === value)) rememberChoices(message, [value]);
+      if (isRich || !details || !Object.hasOwn(details, value)) return value;
       write(renderLine(Text(details[value])) + '\n');
     }
   }
@@ -818,7 +887,12 @@ export function createPromptSession({
     ensureCanPrompt(message, flag);
     validateChoices(message, choices);
     const options = { message, choices, defaultValue, multiple: true, minimum };
-    return arrowMenuFits(options) ? richList(options) : plainList(options);
+    return withMenuRoom(options, async (hasRoom) => {
+      if (!hasRoom) return plainList(options);
+      const values = await richList(options);
+      if (values) rememberChoices(message, values);
+      return values;
+    });
   }
 
   /** Preguntas auxiliares de una vista: no dejan resumen y Esc devuelve `undefined` sin cambiar nada. */
@@ -829,6 +903,78 @@ export function createPromptSession({
       return await step();
     } finally {
       state.nested = previous;
+    }
+  }
+
+  // ── Menú de acciones ────────────────────────────────────────────────────────────────────────────────────────
+  /** Con flechas vuelve Esc. El menú numerado no lo tiene y lleva una opción para volver. */
+  async function selectOrBack(message, choices, groups = []) {
+    if (mode !== 'plain') return nested(() => select({ message, choices, groups }));
+    const back = { value: ':atras', label: messages.back };
+    const value = await select({ message, choices: [...choices, back], groups, transient: true });
+    return value === back.value ? undefined : value;
+  }
+
+  /** Todas las acciones en una lista. `undefined` si se vuelve a las secciones. */
+  async function searchActions(sections) {
+    const { choices, groups, subgroups } = allActions(sections);
+    // Buscar otra vez dentro de la búsqueda no lleva a ningún lado.
+    const shortcut = state.searchShortcut;
+    state.searchShortcut = null;
+    try {
+      const value = await nested(() => select({ message: messages.searchAll, choices, groups, subgroups }));
+      return choices.find((choice) => choice.value === value);
+    } finally {
+      state.searchShortcut = shortcut;
+    }
+  }
+
+  /** Sección, acción y, si tiene, su submenú. `undefined` si se vuelve a las secciones. */
+  async function browseActions(message, sections) {
+    const section = sections[Number(await select({ message, choices: sectionChoices(sections), transient: true }))];
+    const { choices, groups } = sectionActions(section);
+    let value = await selectOrBack(section.title, choices, groups);
+    const action = section.actions.find((candidate) => candidate.value === value);
+    if (!action) return undefined;
+    if (action.searches?.length) value = await selectOrBack(action.label, action.searches);
+    return allActions([section]).choices.find((choice) => choice.value === value);
+  }
+
+  /** Deja el resumen de una respuesta que llevó varias listas. En modo plano cada lista ya dejó el suyo. */
+  function reportAnswer(summary) {
+    if (mode === 'plain') return;
+    if (state.history) state.pendingSummary = summary;
+    else if (surface) surface.print(summary + '\n');
+    else write(summary + '\n');
+  }
+
+  /**
+   * El menú de un CLI con muchas acciones. Devuelve el valor de la acción elegida. La tecla de búsqueda (Ctrl+R) abre una
+   * lista con las acciones de todas las secciones. Si el menú es la primera pregunta de una captura, también vale en las
+   * siguientes, mientras no se haya escrito nada.
+   */
+  async function menu({ message, sections, flag }) {
+    ensureCanPrompt(message, flag);
+    validateSections(sections);
+    if (mode === 'rich') state.searchShortcut = searchKey(navigationKeys, shortcuts, navigation);
+    let isSearching = state.searchRequested;
+    state.searchRequested = false;
+    try {
+      for (;;) {
+        try {
+          const chosen = await (isSearching ? searchActions(sections) : browseActions(message, sections));
+          if (chosen) {
+            reportAnswer(answeredLine(message, chosen.label ?? chosen.value));
+            return chosen.value;
+          }
+          isSearching = false;
+        } catch (error) {
+          if (!(error instanceof Navigate) || error.message !== SEARCH_COMMAND) throw error;
+          isSearching = true;
+        }
+      }
+    } finally {
+      if (!state.history) state.searchShortcut = null;
     }
   }
 
@@ -864,6 +1010,7 @@ export function createPromptSession({
     confirm,
     select,
     multiselect,
+    menu,
     nested,
     custom,
     text,

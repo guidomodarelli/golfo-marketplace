@@ -4,7 +4,9 @@ proyecto y usar `PromptSession`; el resto se exporta para tests y para armar wid
 from .keys import KEY_SEQUENCES, Key, control_sequence, describe_key, split_keys, windows_key
 from .legend import LEGEND_PAIRS, LEGEND_SEPARATOR, layout_legend, legend_pairs, shortcut_columns
 from .matching import (MAXIMUM_VISIBLE_OPTIONS, MINIMUM_GROUPED_OPTIONS, MINIMUM_VISIBLE_OPTIONS, Choice, choices_show_icons, display_label,
-                       option_groups, rank_choices, visible_window, window_size)
+                       option_groups, option_subgroups, visible_window, window_size)
+from .action_menu import MenuAction, MenuSection
+from .filtering import FilteredChoices, FilterMatch, edit_distance, filter_choices, filter_match, rank_choices, suggestion_match
 from .prompts import (
     DEFAULT_MESSAGES,
     EXIT_INTERRUPTED,
@@ -32,6 +34,7 @@ from .run_cli import CliError, run_cli
 from .argparse_agent import AgentArgumentParser, CommandResult, ParserExit, argparse_schema, run_argparse
 
 __all__ = [
+    "MenuAction", "MenuSection", "option_subgroups",
     "AgentArgumentParser", "CommandResult", "ParserExit", "argparse_schema", "run_argparse",
     "CliError", "ask_parameter", "cli_help", "run_cli",
     "UsageError", "command_parts", "missing_error", "parse_command_line", "quote_argument", "split_command", "usage_document",
@@ -40,7 +43,8 @@ __all__ = [
     "toggle", "wait_note",
     "KEY_SEQUENCES", "Key", "control_sequence", "describe_key", "split_keys", "windows_key",
     "LEGEND_PAIRS", "LEGEND_SEPARATOR", "layout_legend", "legend_pairs", "shortcut_columns",
-    "MAXIMUM_VISIBLE_OPTIONS", "MINIMUM_GROUPED_OPTIONS", "MINIMUM_VISIBLE_OPTIONS", "Choice", "choices_show_icons", "display_label", "option_groups", "rank_choices", "visible_window", "window_size",
+    "MAXIMUM_VISIBLE_OPTIONS", "MINIMUM_GROUPED_OPTIONS", "MINIMUM_VISIBLE_OPTIONS", "Choice", "choices_show_icons", "display_label", "option_groups", "rank_choices",
+    "FilteredChoices", "FilterMatch", "edit_distance", "filter_choices", "filter_match", "suggestion_match", "visible_window", "window_size",
     "DEFAULT_MESSAGES", "EXIT_INTERRUPTED", "EXIT_TERMINATED", "Other", "PromptSession", "PromptTerminated",
     "PromptUnavailableError", "Shortcut", "show_help",
     "DEFAULT_THEME", "Painter", "agent_override_variable", "detect_color_depth", "is_agent_session",

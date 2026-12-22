@@ -45,9 +45,10 @@ NEUTRAL = 128
 NEUTRAL_HEX = "808080"
 TOKEN = re.compile(r"\x1b\[([0-9;]*)m|.")
 GRAY = re.compile(r"38;2;(\d+);\1;\1")
+OWN_COLOR = re.compile(r"38;2;(\d+);(\d+);(\d+)")
 
 
-def _tint(line, palette):
+def _tint(line, palette, fade, ink, adapt):
     column = 0
 
     def paint(token):
@@ -57,19 +58,23 @@ def _tint(line, palette):
             column += 1
             return token[0]
         match = GRAY.fullmatch(codes)
+        own_color = None if match else OWN_COLOR.fullmatch(codes)
+        if own_color:
+            return f"\x1b[38;2;{';'.join(map(str, adapt(tuple(map(int, own_color.groups())))))}m"
         if not match or column >= len(palette):
             return token[0]
         light = int(match[1])
-        channels = [int(0.5 + (channel * light / NEUTRAL if light <= NEUTRAL else
-                              channel + (255 - channel) * (light - NEUTRAL) / (255 - NEUTRAL)))
-                    for channel in palette[column]]
+        channels = [int(0.5 + (off + (channel - off) * light / NEUTRAL if light <= NEUTRAL else
+                              channel + (full - channel) * (light - NEUTRAL) / (255 - NEUTRAL)))
+                    for channel, off, full in zip(palette[column], fade, ink)]
         return f"\x1b[38;2;{';'.join(map(str, channels))}m"
 
     return TOKEN.sub(paint, line)
 
 
-def screensaver_animation(name, text, rows, columns, color_at):
-    """Devuelve una función de tiempo a filas. Solo admite SGR y texto dentro del lienzo."""
+def screensaver_animation(name, text, rows, columns, color_at, *, fade=(0, 0, 0), ink=(255, 255, 255), adapt=tuple):
+    """Devuelve una función de tiempo a filas. Solo admite SGR y texto dentro del lienzo. La luz del efecto va de `fade`, el
+    fondo, a `ink`. `adapt` ajusta los colores que trae el efecto (el fuego, los rayos)."""
     arguments = [ENGINE, "--frame-rate", "0", "--seed", "1", "--ignore-terminal-dimensions", "--no-eol", "--no-restore-cursor",
                  "--canvas-width", str(columns), "--canvas-height", str(rows), "--anchor-text", "c", name]
     # La dirección del color es independiente del movimiento del efecto.
@@ -98,6 +103,6 @@ def screensaver_animation(name, text, rows, columns, color_at):
             plain = re.sub(r"\x1b\[[0-9;]*m", "", line)
             if re.search(r"[\x00-\x1f\x7f-\x9f]", plain) or len(plain) > columns:
                 return None
-        return [_tint(line, palette[row]) for row, line in enumerate(lines)]
+        return [_tint(line, palette[row], fade, ink, adapt) for row, line in enumerate(lines)]
 
     return frame

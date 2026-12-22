@@ -1,4 +1,5 @@
 /** Controles compuestos. El llamador conserva el foco, el filtro, las marcas y el desplazamiento. */
+import { EDITING_SEQUENCES } from './terminal-keyboard.mjs';
 import { cellSlice, physicalLines, stripAnsi } from './terminal-text.mjs';
 import { Button, Columns, Command, Counter, Detail, Feedback, Field, Fit, Inline, Key, KeyGroup, Layout, Legend, Lines,
   Option, Overlay, overlayWidth, Panel, Paragraph, Question, Row, Search, Shortcut, Stack, Text, Wrap } from './terminal-ui.mjs';
@@ -7,8 +8,12 @@ const NAVIGATION = new Map([
   ['\x1b[A', 'up'], ['\x1bOA', 'up'], ['\x1b[B', 'down'], ['\x1bOB', 'down'],
   ['\x1b[C', 'right'], ['\x1bOC', 'right'], ['\x1b[D', 'left'], ['\x1bOD', 'left'],
   ['\x1b[5~', 'pageUp'], ['\x1b[6~', 'pageDown'], ['\x1b[H', 'home'], ['\x1b[F', 'end'],
-  ['\x1b', 'escape'], ['\r', 'enter'], ['\n', 'enter'], ['\x7f', 'backspace'], ['\b', 'backspace'],
+  ['\x1b', 'escape'], ['\r', 'enter'], ['\n', 'enter'],
+  ...Object.entries(EDITING_SEQUENCES).flatMap(([name, sequences]) => sequences.map(sequence => [sequence, name])),
 ]);
+
+/** Con menos opciones a la vista, la lista le pide lugar al encabezado. */
+export const MINIMUM_VISIBLE_OPTIONS = 3;
 
 /** Lo que ocupa `❯ ` delante del ícono de un botón. */
 const BUTTON_POINTER_COLUMNS = 2;
@@ -67,12 +72,14 @@ export function EquivalentCommand(parts, {
   return Stack([heading, command], props);
 }
 
-export function InputLabel(message, { placeholder, defaultValue, ...props } = {}) {
-  const hints = [placeholder ? '(' + placeholder + ')' : '', defaultValue != null ? '[' + defaultValue + ']' : ''];
-  return Text([message, ...hints].filter(Boolean).join(' ') + ': ', props);
-}
+/** La pregunta de un campo termina en dos puntos, salvo que ya cierre con un signo. */
+const fieldLabel = message => /[?:]$/.test(message) ? message : message + ':';
 
-export const CommandPrompt = (commands, prompt, props) => Text([...commands, prompt].join(' · '), props);
+/** Pregunta de un campo sin redibujo. La pista va antes, con `InputGuide`: nunca al lado de lo que se escribe. */
+export const InputLabel = (message, props) => Text(fieldLabel(message) + ' ', props);
+
+/** Pista, valor por defecto y comandos en un renglón propio, para cuando no se puede dibujar debajo. */
+export const InputGuide = (parts, props) => Text(parts.filter(Boolean).join(' · '), props);
 export const Confirmation = (defaultYes, props) => Text(defaultYes ? '[S/n]' : '[s/N]', props);
 
 export function ConfirmButtons(focused, { yes = 'sí', no = 'no', gap = 3, ...props } = {}) {
@@ -101,10 +108,12 @@ export function Prompt(heading, body, footer, { error, ...props } = {}) {
   return Stack([heading, body, error, footer], props);
 }
 
-export function TextPrompt(message, value, footer, { painter, placeholder, masked, problem, hint, indent = 0, ...props } = {}) {
-  return Prompt(Question(message, painter), Field(value, painter, { placeholder, masked, margin: { left: indent } }),
-    Stack([hint ? Text(hint, { tone: 'muted' }) : null, footer], { margin: { top: 1 } }),
-    { error: problem ? Feedback(problem, painter, { margin: { left: indent } }) : null, ...props });
+/** La pregunta y lo escrito van solos en su renglón. Debajo, la pista o el aviso que la reemplaza, y la leyenda. */
+export function TextPrompt(message, value, footer, { painter, masked, problem, hint, valueTone = 'accent', ...props } = {}) {
+  const field = Field(value, painter, { masked, pointer: false, valueTone });
+  const below = { top: 1, left: 2 };
+  const note = problem ? Feedback(problem, painter, { margin: below }) : hint ? Paragraph(hint, { tone: 'muted', margin: below }) : null;
+  return Prompt(Inline([Question(fieldLabel(message), painter), field], { gap: 1 }), note, Stack([footer], { margin: { top: 1 } }), props);
 }
 
 /** Título que separa opciones sin ser una de ellas. Va en la columna 0 para distinguirlo de una fila elegible. */
@@ -117,7 +126,9 @@ export function NumberedList(items, { indent = 0, ...props } = {}) {
   return Layout(ui => {
     const width = items.reduce((maximum, item) => Math.max(maximum, ui.measure(item.label)), 0);
     const digits = String(items.length).length;
-    return Stack(items.flatMap(({ label, description, mark, before, group }, index) => [group ? GroupTitle(group, { margin: { top: Number(index > 0) } }) : null, Inline([
+    return Stack(items.flatMap(({ label, description, mark, before, group, subgroup }, index) => [
+      group ? GroupTitle(group, { margin: { top: Number(index > 0) } }) : null,
+      subgroup ? GroupTitle(subgroup, { margin: { left: indent } }) : null, Inline([
       Text(String(index + 1).padStart(digits) + ')'), Text(label, { minimum: description ? width : 0 }),
       description ? Text(description, { margin: { left: 1 } }) : null, mark ? Text(mark) : null,
     ], { gap: 1, margin: { top: before ?? 0, left: indent } })]));
@@ -175,30 +186,94 @@ export function visibleWindow(cursor, total, size) {
   return { start, end, hiddenAbove: start, hiddenBelow: total - end };
 }
 
-/** Centra por filas físicas. Los indicadores solo ocupan lugar si hay desborde. */
-export function physicalWindow(heights, cursor, capacity) {
-  if (heights.reduce((sum, height) => sum + height, 0) <= capacity) {
-    return visibleWindow(cursor, heights.length, heights.length);
+/**
+ * Los títulos de una lista: grupos y, dentro de cada uno, subgrupos. Arriba de la ventana van los vigentes, uno por
+ * renglón. Adentro, un grupo ocupa dos (el renglón en blanco y el título) y un subgrupo, uno.
+ */
+function headingsOf(count, titleStarts, subtitleStarts) {
+  const groups = new Set(titleStarts);
+  const subgroups = new Set(subtitleStarts);
+  const context = [];
+  const innerRows = [];
+  let group = null;
+  let subgroup = null;
+  for (let index = 0; index < count; index += 1) {
+    if (groups.has(index)) [group, subgroup] = [index, null];
+    if (subgroups.has(index)) subgroup = index;
+    context.push([group, subgroup]);
+    innerRows.push(2 * Number(groups.has(index)) + Number(subgroups.has(index)));
   }
-  let start = cursor;
-  let end = cursor + 1;
-  let remaining = capacity - 2 - heights[cursor];
-  while (remaining > 0) {
-    if (start && heights[start - 1] <= remaining) remaining -= heights[--start];
-    else if (end >= heights.length || heights[end] > remaining) break;
-    if (end < heights.length && heights[end] <= remaining) remaining -= heights[end++];
-  }
-  return { start, end, hiddenAbove: start, hiddenBelow: heights.length - end };
+  /** Los comienzos de grupo y de subgrupo cuyo título va encima de esa opción, o `null`. */
+  const at = (index, isFirst) => context[index].map(position => (isFirst || position === index ? position : null));
+  return { context, innerRows, at };
+}
+
+/** Sumas parciales: `[0, a, a + b, …]`. */
+function accumulate(values) {
+  const totals = [0];
+  for (const value of values) totals.push(totals.at(-1) + value);
+  return totals;
+}
+
+/** Cuenta las filas de cualquier tramo de la lista, con sus títulos. */
+function rowsCounter(heights, titleStarts, subtitleStarts) {
+  const { context, innerRows } = headingsOf(heights.length, titleStarts, subtitleStarts);
+  const options = accumulate(heights);
+  const titles = accumulate(innerRows);
+  return (start, end) => {
+    if (start >= end) return 0;
+    const sticky = context[start].filter(position => position !== null).length;
+    return options[end] - options[start] + titles[end] - titles[start + 1] + sticky;
+  };
 }
 
 /**
- * Mide el espacio con los propios controles, tanto al abrir como al redibujar. `groups` son pares de posición y título:
- * si no entran junto con la lista completa, se muestra la lista sin títulos. `commands` son opciones fijas debajo de la
- * lista: `cursor` y `targets` las cuentan después de `items`.
- * @returns {{content: object, size: number, fits: boolean}} Las teclas avanzan por opciones que entraron completas.
+ * Opciones que entran a la vez en `listRows` filas físicas. Si la lista no entra entera, reserva «↑ N más» y «↓ N más» y
+ * devuelve la ventana más grande que entra en cualquier posición, o 0 si no entran ni `minimum` opciones.
+ * @param {number[]} rowCounts Alto de cada opción.
+ * @param {number} listRows
+ * @param {Iterable<number>} [titleStarts] Dónde empieza cada grupo con título.
+ * @param {number} [minimum]
+ * @param {Iterable<number>} [subtitleStarts] Dónde empieza cada subgrupo con título.
+ * @returns {number}
+ */
+export function windowSize(rowCounts, listRows, titleStarts = [], minimum = MINIMUM_VISIBLE_OPTIONS, subtitleStarts = []) {
+  const count = rowCounts.length;
+  const rowsBetween = rowsCounter(rowCounts, titleStarts, subtitleStarts);
+  if (rowsBetween(0, count) <= listRows) return count;
+  const budget = listRows - 2;
+  const smallest = Math.max(1, Math.min(minimum, count));
+  for (let size = Math.min(count - 1, Math.max(0, budget)); size >= smallest; size -= 1) {
+    let start = 0;
+    while (start <= count - size && rowsBetween(start, start + size) <= budget) start += 1;
+    if (start > count - size) return size;
+  }
+  return 0;
+}
+
+/** La ventana de `windowSize` con el foco en el medio, más las opciones que todavía entran: primero abajo y después arriba. */
+export function physicalWindow(heights, cursor, capacity, titleStarts = [], subtitleStarts = []) {
+  const count = heights.length;
+  const size = windowSize(heights, capacity, titleStarts, 1, subtitleStarts);
+  const window = visibleWindow(cursor, count, Math.max(1, size));
+  if (size === 0 || size === count) return window;
+  const rowsBetween = rowsCounter(heights, titleStarts, subtitleStarts);
+  let { start, end } = window;
+  const fits = (first, last) => rowsBetween(first, last) + Number(first > 0) + Number(last < count) <= capacity;
+  while (end < count && fits(start, end + 1)) end += 1;
+  while (start > 0 && fits(start - 1, end)) start -= 1;
+  return { start, end, hiddenAbove: start, hiddenBelow: count - end };
+}
+
+/**
+ * Mide el espacio con los propios controles, tanto al abrir como al redibujar. `groups` y `subgroups` son pares de posición
+ * y título: con la lista desplazada, los vigentes para la primera opción a la vista quedan arriba. `commands` son opciones fijas debajo de la lista:
+ * `cursor` y `targets` las cuentan después de `items`. `empty` se ve sin opciones o sin foco (`cursor` en -1).
+ * @returns {{content: object, size: number, fits: boolean}} `size` son las opciones que entran en cualquier posición:
+ *   cuánto avanzan las teclas de página. En pantalla puede haber más.
  */
 export function selectionPage(ui, width, rows, { heading, items, cursor, legend, navigation, error, empty,
-  minimum = 3, indent = 0, groups = [], commands = [] }) {
+  minimum = MINIMUM_VISIBLE_OPTIONS, indent = 0, groups = [], subgroups = [], commands = [] }) {
   const columns = Math.max(width, indent + 1);
   let title = ui.render(heading, columns);
   const fixed = commands.map(item => ui.render(Wrap(item), columns));
@@ -206,24 +281,32 @@ export function selectionPage(ui, width, rows, { heading, items, cursor, legend,
     navigation, error, legend]), columns);
   const blocks = items.map((item, index) =>
     ui.render(Wrap(item, { continuation: index === cursor ? 'strong' : 'plain' }), columns));
-  const capacity = rows - title.length - bottom.length;
+  const placeholder = empty && (!blocks.length || cursor < 0) ? ui.render(empty, columns) : [];
+  const capacity = rows - title.length - bottom.length - placeholder.length;
   const focus = Math.max(0, Math.min(cursor, blocks.length - 1));
   const heights = blocks.map(block => block.length);
-  const titles = new Map(groups.map(([position, title]) =>
-    [position, ui.render(GroupTitle(title, { margin: { top: Number(position > 0) } }), columns)]));
-  const rowsWithTitles = [...heights, ...[...titles.values()].map(title => title.length)].reduce((sum, height) => sum + height, 0);
-  if (rowsWithTitles > capacity) titles.clear();
-  const visible = physicalWindow(heights, focus, Math.max(1, capacity));
-  const size = Math.max(1, visible.end - visible.start);
-  if (items.length > size && title.length === 1 && cursor < items.length) {
+  const titles = new Map(groups);
+  const subtitles = new Map(subgroups);
+  const starts = [...titles.keys()];
+  const subStarts = [...subtitles.keys()];
+  const fits = windowSize(heights, capacity, starts, minimum, subStarts) > 0;
+  const visible = physicalWindow(heights, focus, capacity, starts, subStarts);
+  const room = windowSize(heights, capacity, starts, 1, subStarts);
+  if (visible.end - visible.start < items.length && title.length === 1 && cursor >= 0 && cursor < items.length) {
     const full = Detail([Lines(title), Pagination(cursor + 1, items.length)]);
     const compact = Detail([Lines(title), Counter(cursor + 1, items.length)]);
     title = ui.render(Fit([full, compact, Lines(title)]), columns);
   }
-  const above = visible.hiddenAbove ? ui.render(More(visible.hiddenAbove, { above: true, margin: { left: indent } }), columns) : [];
-  const body = blocks.slice(visible.start, visible.end).map((block, index) => ({ block, title: titles.get(index) ?? [] }));
-  const placeholder = blocks.length || !empty ? [] : ui.render(empty, columns);
-  const below = visible.hiddenBelow ? ui.render(More(visible.hiddenBelow, { margin: { left: indent } }), columns) : [];
+  // Si no entra ni una opción con sus indicadores, queda solo la enfocada.
+  const above = visible.hiddenAbove && room ? ui.render(More(visible.hiddenAbove, { above: true, margin: { left: indent } }), columns) : [];
+  const headings = headingsOf(blocks.length, starts, subStarts);
+  const body = blocks.slice(visible.start, visible.end).map((block, index) => {
+    const [group, subgroup] = headings.at(visible.start + index, index === 0);
+    const names = Stack([group === null ? null : GroupTitle(titles.get(group), { margin: { top: Number(index > 0) } }),
+      subgroup === null ? null : GroupTitle(subtitles.get(subgroup), { margin: { left: indent } })]);
+    return { block, title: ui.render(names, columns) };
+  });
+  const below = visible.hiddenBelow && room ? ui.render(More(visible.hiddenBelow, { margin: { left: indent } }), columns) : [];
   // Qué opción ocupa cada renglón, para el mouse. Las fijas van después de un renglón vacío.
   const targets = [...title, ...placeholder, ...above].map(() => null).concat(
     body.flatMap(({ block, title: group }, index) => [...group.map(() => null), ...block.map(() => visible.start + index)]),
@@ -231,8 +314,7 @@ export function selectionPage(ui, width, rows, { heading, items, cursor, legend,
   const content = Stack([Lines(title), Lines(placeholder), Lines(above),
     ...body.flatMap(({ block, title: group }) => [Lines(group), Lines(block)]),
     Lines(below), Lines(bottom)]);
-  const required = heights.reduce((maximum, height) => Math.max(maximum, height), Math.min(minimum, items.length));
-  return { content, size, targets, fits: capacity - 2 >= required };
+  return { content, size: Math.max(1, room), targets, fits: capacity >= 0 && (fits || !blocks.length) };
 }
 
 /** Ventana centrada de filas simples. La reserva evita que un panel salte al filtrar. */
@@ -278,9 +360,9 @@ export function PromptFooter(actions, { problem, gap = 0, ...props } = {}) {
   return Stack([problem ? Feedback(problem) : Legend(actions, { layout: 'row', gap })], props);
 }
 
+/** `TextPrompt` con el valor sin color, para el lanzador. */
 export function InlineQuestion(message, value, footer, { placeholder, ...props } = {}) {
-  const field = Field(value, null, { pointer: false, placeholder, valueTone: 'plain' });
-  return Prompt(Inline([Question(message), field], { gap: 1 }), null, footer, props);
+  return TextPrompt(message, value, footer, { hint: placeholder, valueTone: 'plain', ...props });
 }
 
 /** La lista conserva su límite visual aunque el filtro reduzca los resultados. */

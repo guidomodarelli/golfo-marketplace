@@ -69,8 +69,10 @@ def inspect_choices(report, process, accent):
         position, total, count = state
         process.send(key, pause=SETTLE)
         state = choices(report, snapshot(), key, accent)
-        expected = min(total, max(1, position + direction * count))
-        report.check("CLI019", state and state[:2] == (expected, total), key)
+        # Los títulos de grupo ocupan filas: una página muestra más o menos opciones según dónde caiga.
+        moved = (state[0] - position) * direction if state else 0
+        at_edge = position == (total if direction > 0 else 1)
+        report.check("CLI019", state and state[1] == total and (moved == 0 if at_edge else 1 <= moved <= count), key)
         if not state:
             return
 

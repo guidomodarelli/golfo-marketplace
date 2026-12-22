@@ -24,6 +24,7 @@ export function createKeyboard({ input, onInterrupt, escapeTimeoutMs } = {}) {
   const shortcuts = new Map();
   let activePrompt = null;
   let interceptKey;
+  let startHandler;
 
   function dispatchKey(key) {
     if (key === INTERRUPT_KEY) {
@@ -39,7 +40,7 @@ export function createKeyboard({ input, onInterrupt, escapeTimeoutMs } = {}) {
     activePrompt?.onKey(key);
   }
 
-  const reader = createSequenceReader({ input, onSequence: dispatchKey, escapeTimeoutMs });
+  const reader = createSequenceReader({ input, onSequence: dispatchKey, onStart: () => startHandler?.(), escapeTimeoutMs });
   return {
     /** Entrega un bloque ya leído. Para las pruebas y para quien lee stdin por su cuenta. */
     feed: reader.feed,
@@ -50,6 +51,8 @@ export function createKeyboard({ input, onInterrupt, escapeTimeoutMs } = {}) {
       for (const key of keys) shortcuts.set(key, action);
     },
     setInterceptor(handler) { interceptKey = handler; },
+    /** Corre al tomar el teclado: es el momento de consultar a la terminal. */
+    setStartHandler(handler) { startHandler = handler; },
     setActivePrompt(prompt) {
       activePrompt = prompt;
     },

@@ -16,6 +16,7 @@ DEFAULT_FONT = HEADER_FONTS[0]
 DISPLAY_SIZES = ((4, 1, 3), (7, 1.5, 6), (10, 3, 9))
 LARGEST_SIZE = len(DISPLAY_SIZES) + 1
 DISPLAY_LIMIT = 180
+MINIMUM_STYLED_PIXELS = 8
 DISPLAY_MARGIN = 2
 
 
@@ -133,7 +134,10 @@ def header_canvas(name, effect, stream, requested_size, font=DEFAULT_FONT):
     letters = [alphabet[letter] for letter in name.lower()]
     source = ["0".join(values) for values in zip(*letters)]
     style = face.get("style", "plain")
-    if style == "inverse" and canvas.pixel_height >= 8:
+    # Una trama, un corte o una sombra necesitan más puntos de los que hay en dos filas: ahí queda la letra lisa.
+    if canvas.pixel_height < MINIMUM_STYLED_PIXELS:
+        style = face.get("smallStyle", style)
+    if style == "inverse":
         border = "0" * (len(source[0]) + 2)
         source = [border, *("0" + line + "0" for line in source), border]
     return _rasterize(source, canvas.pixel_width, canvas.pixel_height // 2, canvas.size, canvas.margin_columns, style)

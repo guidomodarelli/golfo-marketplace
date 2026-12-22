@@ -7,7 +7,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
 from cli_prompts import Painter
 from cli_prompts.terminal_controls import (Checklist, CloseLegend, ConfirmButtons, ConfirmLegend, EquivalentCommand, Filter, FilterSelect, Flag, Help,
-                                         History, IconLabel, InlineQuestion, ListHeading, More, NumberedList, PromptFooter,
+                                         History, IconLabel, InlineQuestion, InputGuide, InputLabel, ListHeading, More, NumberedList, PromptFooter,
                                          TextPrompt, detail_panel, menu_page, selection_page)
 from cli_prompts.terminal_ui import (Answer, AppTitle, Button, Checkbox, Columns, Command, CountLabel, Counter, Detail, EmptyState, Favorite, Feedback, Key, Layout, Legend,
                                    Lines, Metadata, Notice, Option, Paragraph, Progress, Question, ResultTitle, Search, Shortcut, Spinner, Stack, Step, StepDetails, Text,
@@ -52,8 +52,9 @@ def draw(case):
         Wrap(Text(word * 10)), Text(word * 20, clip=True, margin={"left": 1}),
         Metadata("1.2", word + " versión de prueba " + word),
         Metadata("1", "\x1b[1mtexto\x1b[0m  " + word * 15 + "\x1b[0m"), ConfirmButtons(bool(focus)),
-        ConfirmLegend(bool(focus), gap=2), TextPrompt("Clave", "secreto", footer, masked=True, problem="Repetí", indent=2),
-        InlineQuestion("Buscar", "", footer, placeholder=word),
+        ConfirmLegend(bool(focus), gap=2), TextPrompt("Clave", "secreto", footer, masked=True, problem="Repetí"),
+        TextPrompt("¿Con qué etiqueta?", "", footer, hint="por ejemplo, 2.3 · Enter usa " + word),
+        InputLabel("Valor"), InputLabel("¿Cuál?"), InputGuide("m:s", "", ":menu"), InlineQuestion("Buscar", "", footer, placeholder=word),
         FilterSelect("País", options, focus, footer, query=word, total=10, limit=4, placeholder="", empty=empty),
         Checklist("Elegí", options[:3], 1, footer), NumberedList(options[:3], indent=2), menu.content,
         History(["Inicio", word, "Destino"], page.content, rows), Text(f"{page.size} {int(page.fits)} {menu.size} {start}"),

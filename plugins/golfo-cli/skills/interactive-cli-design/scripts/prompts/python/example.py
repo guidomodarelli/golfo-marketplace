@@ -51,7 +51,7 @@ def ask_environment(session, _values):
 
 def ask_service_name(session, values):
     expected = values["services"][0]
-    session.typed_confirmation(f"Escribí «{expected}» para publicar en producción", expected, flag=f"--confirm {expected}")
+    session.typed_confirmation("Nombre del primer servicio", expected, flag=f"--confirm {expected}")
     return expected
 
 

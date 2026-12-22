@@ -1,4 +1,4 @@
-import { cellSlice, normalizeLineBreaks, physicalLines, truncateToWidth, visibleWidth, wordLines } from './terminal-text.mjs';
+import { cellSlice, highlightCharacters, highlightedLines, normalizeLineBreaks, truncateToWidth, visibleWidth, wordLines } from './terminal-text.mjs';
 
 export const plainKey = label => '[' + label + ']';
 
@@ -120,7 +120,7 @@ function renderer(theme, overrides) {
     }
     if (kind === 'wrap') {
       return render(content, columns).flatMap(line => measure(line) <= columns
-        ? [line] : physicalLines(line, columns).map(part => tone(props.continuation)(part)));
+        ? [line] : highlightedLines(line, columns).map(part => tone(props.continuation)(part)));
     }
     if (kind === 'columns') {
       const at = size(props.at);
@@ -300,12 +300,14 @@ export function Checkbox(checked, painter, props = {}) {
 
 /** El mismo renglón admite casilla o favorito y alinea la descripción por celdas. */
 export function Option(label, { focused, painter, checked, description, alignment = 0, leading,
-  labelWidth = 0, highlight = true, gap = 1, ...props }) {
+  labelWidth = 0, highlight = true, matched, gap = 1, ...props }) {
+  // Lo que coincide con la búsqueda: fondo invertido en la opción enfocada, subrayado en las demás, sin marca si no hay color.
+  const shownLabel = matched?.size && !painter?.plain ? highlightCharacters(label, matched, focused ? 'inverse' : 'underline') : label;
   const strong = painter ? text => painter.accent(text, { bold: true }) : 'strong';
   const pointer = painter?.glyphs.pointer ?? '❯';
   const marker = Text(focused ? pointer : ' ', { tone: focused ? strong : 'plain' });
   const box = checked != null ? Checkbox(checked, painter) : null;
-  const title = Text(label, { tone: focused && highlight ? strong : 'plain', minimum: labelWidth });
+  const title = Text(shownLabel, { tone: focused && highlight ? strong : 'plain', minimum: labelWidth });
   const detail = description ? Text(description, { tone: 'muted', margin: { left: alignment + 1 } }) : null;
   return Inline([marker, leading, box, title, detail], { gap, ...props });
 }

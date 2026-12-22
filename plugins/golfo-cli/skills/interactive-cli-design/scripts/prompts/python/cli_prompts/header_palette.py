@@ -6,13 +6,17 @@ from pathlib import Path
 
 if __package__:
     from .effects import gradient_color, gradient_stops
+    from .header_colors import readable_theme
     from .launcher_ui import Swatches
     from .terminal_controls import navigation_key
+    from .terminal_text import edited_text
     from .terminal_ui import Button, Columns, Counter, Field, Fit, Inline, Key, Layout, Legend, Shortcut, Stack, Text
 else:
     from effects import gradient_color, gradient_stops
+    from header_colors import readable_theme
     from launcher_ui import Swatches
     from terminal_controls import navigation_key
+    from terminal_text import edited_text
     from terminal_ui import Button, Columns, Counter, Field, Fit, Inline, Key, Layout, Legend, Shortcut, Stack, Text
 
 _CATALOG = json.loads(Path(__file__).with_name("palettes.json").read_text(encoding="utf-8"))
@@ -54,13 +58,15 @@ def _rgb(colors):
     return [tuple(bytes.fromhex(color[1:])) for color in colors]
 
 
-def palette_theme(name, custom, project):
-    """El efecto de brasas consume tres colores, incluso si el degradado solo tiene dos."""
+def palette_theme(name, custom, project, background="dark"):
+    """El tema de una paleta, con todos sus colores legibles sobre el fondo. El acento es su color más vivo: el del proyecto
+    desentona sobre otra paleta. El efecto de brasas consume tres colores, incluso si el degradado solo tiene dos."""
     if name == _CATALOG["project"]:
-        return project
+        return readable_theme(project, background)
     gradient = _rgb(custom if name == CUSTOM_PALETTE else _NAMED[name])
     ember = [gradient[0], gradient_color(gradient, 0.5), gradient[1]] if len(gradient) < 3 else gradient[-3:]
-    return {**project, "gradient": gradient, "ember": ember}
+    accent = max(gradient, key=lambda color: max(color) - min(color))
+    return readable_theme({**project, "gradient": gradient, "accent": accent, "ember": ember}, background)
 
 
 _EDIT_KEYS = (("Enter", "guardar"), ("Esc", "cancelar"))
@@ -122,10 +128,8 @@ class PaletteEditor:
             return "redraw"
         if key == "space":
             key = " "
-        if key == "backspace":
-            self.draft = self.draft[:-1]
-        elif key in ("clearLine", "\x15"):
-            self.draft = ""
+        if key in ("backspace", "deleteWord", "clearLine"):
+            self.draft = edited_text(self.draft, key)
         elif len(key) == 1 and key >= " ":
             if self.replace:
                 self.draft = ""

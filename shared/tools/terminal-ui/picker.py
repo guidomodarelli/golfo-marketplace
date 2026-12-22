@@ -7,12 +7,14 @@ if __package__:
     from .header_palette import CUSTOM_PALETTE
     from .effects import visible_width
     from .terminal_controls import menu_page, navigation_key
+    from .terminal_text import edited_text
     from .terminal_ui import (Button, Counter, Detail, EmptyState, Inline, Legend, Overlay, Panel,
                              TerminalUI, Text, overlay_width)
 else:
     from header_palette import CUSTOM_PALETTE
     from effects import visible_width
     from terminal_controls import menu_page, navigation_key
+    from terminal_text import edited_text
     from terminal_ui import (Button, Counter, Detail, EmptyState, Inline, Legend, Overlay, Panel,
                              TerminalUI, Text, overlay_width)
 
@@ -59,8 +61,9 @@ class Picker:
             return "cancel"
         if key == "enter":
             return "confirm" if self.matches else "ignore"
-        if key == "backspace" or (len(key) == 1 and key.isascii() and (key.isalnum() or key in "_-")):
-            self.query = self.query[:-1] if key == "backspace" else (self.query + key.lower())[:32]
+        erases = key in ("backspace", "deleteWord", "clearLine")
+        if erases or (len(key) == 1 and key.isascii() and (key.isalnum() or key in "_-")):
+            self.query = edited_text(self.query, key) if erases else (self.query + key.lower())[:32]
             self.matches = [name for name in self.options if self.query in name.lower()]
             self.index = 0
         elif self.matches:

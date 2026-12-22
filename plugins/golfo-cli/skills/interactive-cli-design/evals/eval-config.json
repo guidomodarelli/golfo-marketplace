@@ -1817,13 +1817,13 @@
       "assertions": [
         {
           "type": "regex",
-          "pattern": "groups[[:space:]]*=",
-          "description": "Agrupa con groups del kit."
+          "pattern": "groups[[:space:]]*=|MenuSection",
+          "description": "Agrupa con groups o con el menú de acciones del kit."
         },
         {
           "type": "regex",
-          "pattern": "navigation_keys",
-          "description": "Cambia la tecla con la opción de la sesión."
+          "pattern": "navigation_keys|Ctrl\\+S",
+          "description": "Usa la tecla estándar o la cambia con la opción de la sesión."
         },
         {
           "type": "regex",
@@ -1832,7 +1832,7 @@
         },
         {
           "type": "regex",
-          "pattern": "[Dd]os (niveles|menús)|tercer (menú|nivel)",
+          "pattern": "[Dd]os (niveles|menús)|tercer (menú|nivel)|session\\.menu",
           "description": "Deja como máximo dos menús."
         }
       ]
@@ -1915,6 +1915,65 @@
           "type": "regex",
           "pattern": "(dos|segundo) clic|primer(o)? (clic|solo)",
           "description": "El borrado pide un segundo clic."
+        }
+      ]
+    },
+    {
+      "id": "campo-pista-debajo",
+      "description": "La pista, el valor por defecto y la leyenda van debajo de la pregunta.",
+      "input": "En mi CLI de Python con PromptSession pregunto el ID de un recurso, con 100 por defecto, y antes de borrar pido escribir el nombre. Un usuario pensó que el gris al lado de la pregunta ya era un valor cargado. Mostrame cómo queda la pantalla de cada campo, las llamadas y qué cambia con NO_COLOR. Sin editar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(debajo|abajo)",
+          "description": "La pista va debajo."
+        },
+        {
+          "type": "regex",
+          "pattern": "Enter usa .?100",
+          "description": "Anuncia el valor por defecto."
+        },
+        {
+          "type": "regex",
+          "pattern": "placeholder[[:space:]]*=",
+          "description": "Usa el parámetro del kit."
+        },
+        {
+          "type": "regex",
+          "pattern": "typed_confirmation",
+          "description": "Usa la confirmación escribiendo."
+        },
+        {
+          "type": "regex",
+          "pattern": "(renglón|línea)[^.]*antes|antes de la pregunta",
+          "description": "En plano la pista va antes."
+        }
+      ]
+    },
+    {
+      "id": "buscar-en-todas-las-acciones",
+      "description": "Un CLI con muchas acciones usa session.menu y Ctrl+R.",
+      "input": "Mi CLI de Node con createPromptSession tiene 4 secciones, unas 25 acciones y «Buscar recursos» con dos submenús. La gente no encuentra las cosas y si ya entró a una acción tiene que volver para atrás. Quiero buscar una acción desde cualquier lado. ¿Qué código escribo y cuándo no funciona la tecla? Sin editar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "session\\.menu",
+          "description": "Usa el menú del kit."
+        },
+        {
+          "type": "regex",
+          "pattern": "searches",
+          "description": "Declara los submenús."
+        },
+        {
+          "type": "regex",
+          "pattern": "Ctrl\\+R",
+          "description": "Nombra la tecla."
+        },
+        {
+          "type": "regex",
+          "pattern": "(escrib|texto)",
+          "description": "Con texto escrito no salta."
         }
       ]
     }
