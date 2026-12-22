@@ -14,6 +14,8 @@ Correr el CLI real, no una versión escrita para el chequeo. La herramienta de s
 
 ## Matriz
 
+Los perfiles de [filtros, respuestas y menús](../../../tools/cli-audit/README.md#filtros-respuestas-y-menús) mandan las teclas de estos casos y completan parte de la fila: `aaa`, `eee` y `lll` (`search`, `answer`), `iii` (`answer`, `short`), `nav` (`back`), `todo` (`search-all`), `otro` (`loop`), `grupos` (`menu`) y los de casillas (`multiselect`). Corré el perfil primero y a mano solo lo que `unchecked` deje afuera.
+
 | # | Caso | Dónde | Pasa si |
 |---|---|---|---|
 | a | `--help`, `-h`, `--version` | Sin y con terminal | Exit 0, salida en stdout, sin preguntas. La ayuda lista todas las flags en dos columnas alineadas. Con terminal, comandos y flags con estilos distintos (acento, negrita o atenuación), sin teñir la descripción; a pipe, a 40 columnas o con `NO_COLOR=1`, sin escapes, las mismas columnas y ninguna descripción cortada |

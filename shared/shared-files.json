@@ -107,7 +107,11 @@
     { "source": "tools/cli-audit/contract.py", "plugins": ["golfo-cli", "golfo-engineering"] },
     { "source": "tools/cli-audit/controls.py", "plugins": ["golfo-cli", "golfo-engineering"] },
     { "source": "tools/cli-audit/tables.py", "plugins": ["golfo-cli", "golfo-engineering"] },
+    { "source": "tools/cli-audit/environment.py", "plugins": ["golfo-cli", "golfo-engineering"] },
     { "source": "tools/cli-audit/lint.py", "plugins": ["golfo-cli", "golfo-engineering"] },
+    { "source": "tools/cli-audit/listing.py", "plugins": ["golfo-cli", "golfo-engineering"] },
+    { "source": "tools/cli-audit/menus.py", "plugins": ["golfo-cli", "golfo-engineering"] },
+    { "source": "tools/cli-audit/search.py", "plugins": ["golfo-cli", "golfo-engineering"] },
     { "source": "tools/cli-audit/pty_harness.py", "plugins": ["golfo-cli", "golfo-engineering"] },
     { "source": "tools/cli-audit/rules.py", "plugins": ["golfo-cli", "golfo-engineering"] },
     {

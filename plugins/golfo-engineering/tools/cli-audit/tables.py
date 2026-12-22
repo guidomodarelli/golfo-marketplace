@@ -21,15 +21,23 @@ def columns(line):
     return spans
 
 
+def blocks(lines):
+    """Las filas con varias columnas, separadas por renglones en blanco. La tabla es el bloque con más filas: un resumen
+    como `Total  3` en otro párrafo no es una fila."""
+    found = [[]]
+    for row, line in enumerate(lines, 1):
+        if not line.strip():
+            found.append([])
+        elif not DIVIDER.fullmatch(line):
+            cells = columns(line)
+            if len(cells) > 1:
+                found[-1].append((row, cells))
+    return found
+
+
 def fixed_table(report, raw):
     """Acepta una tabla con encabezado y filas alineadas a izquierda o derecha, sin exigir interacción."""
-    matrix = []
-    for row, line in enumerate(strip_ansi(raw).expandtabs(8).splitlines(), 1):
-        if not line.strip() or DIVIDER.fullmatch(line):
-            continue
-        cells = columns(line)
-        if len(cells) > 1:
-            matrix.append((row, cells))
+    matrix = max(blocks(strip_ansi(raw).expandtabs(8).splitlines()), key=len, default=[])
     report.check("CLI049", len(matrix) >= 2, "tabla")
     if len(matrix) < 2:
         return

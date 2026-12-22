@@ -30,7 +30,7 @@ Lee `--help --json` y prueba, por cada subcomando, la ayuda, la versión, un fla
 ## Protocolo para agentes
 
 1. Inventariar las pantallas y los comandos seguros. Ejecutar antes y después de editar con los mismos argumentos y dimensiones. Para un programa que pueda publicar, borrar o cobrar, usar fixtures aisladas, un modo de simulación o una captura. Una PTY ejecuta de verdad el comando. El linter no añade flags ni conoce los efectos de cada tecla.
-2. Elegir los perfiles aplicables y agregar `--json`. Cada invocación prueba una sola ruta. Usar `--step "texto de la pregunta" enter` por cada paso previo, en orden. El linter espera `--at` antes de probar la pantalla. No usar secretos como argumentos ni como marcadores. En las pruebas interactivas de una herramienta que detecta agentes, usar el override propio de esa herramienta solo sobre el proceso de prueba.
+2. Elegir los perfiles aplicables y agregar `--json`. Cada invocación prueba una sola ruta. Usar `--step "texto de la pregunta" enter` por cada paso previo, en orden. El linter espera `--at` antes de probar la pantalla. No usar secretos como argumentos ni como marcadores. Los perfiles interactivos quitan del proceso de prueba las señales de agente (`CLAUDECODE`, `AI_AGENT` y similares), para que el CLI pregunte. Si la herramienta detecta agentes de otra forma, usar su override solo sobre ese proceso.
 3. Agrupar `findings` por `rule` y corregir el componente que genera la salida. Cada hallazgo entrega `step`, `row` (desde 1 cuando corresponde), `actual` si el dato es seguro, `message` y `fix`. Listar las reglas con `python3 tools/cli-audit/audit.py --rules`.
 4. Repetir. 0 indica que pasaron las reglas evaluadas, 1 que hubo hallazgos y 2 que no se pudo hacer la prueba. Reportar los perfiles corridos y los límites. `unchecked` no acredita conformidad. La captura de una pantalla estática no prueba el comportamiento del teclado. La visibilidad, el color y el ancho son aproximaciones basadas en VT y Unicode, no una medición del contraste del monitor ni de la fuente.
 
@@ -87,9 +87,9 @@ Son reglas para quien diseña o edita una CLI. Elegí los controles pertinentes 
 | `choices` | Cada opción interactiva con color lleva emoji y etiqueta. Usá un emoji específico o 🔹 como respaldo. «Volver atrás» y «Volver al menú principal» son la excepción: llevan el ícono de la fuente o su respaldo (`VIS040`). Alineá las descripciones por el ancho visible de la etiqueta más larga del conjunto, incluido el emoji. Sin color conservá texto legible sin emojis. En listas largas, posición/total y PgUp/PgDn junto a la pregunta. La ventana sigue al foco e indica ↑ N más y ↓ N más solo donde hay filas ocultas. Los saltos de página conservan el filtro y las marcas. Los títulos de grupo (`── Crear`) y de subgrupo (con dos espacios de sangría) no cortan la lista: `VIS039` pide dos grupos y seis opciones como mínimo en la lista entera, y opciones debajo de cada título también en una página o al filtrar. Un salto de página avanza a lo sumo una ventana. `CLI068` marca una pregunta cuya única respuesta repite la anterior y `CLI069`, un atajo a la vista que llega como Enter, Tab, Backspace o Esc. |
 | `menu` | Además de `choices`, F1 visible sale desde el índice con código 0 y restaura el cursor. En subpantallas F1 vuelve al índice. El verde agua `#5EC4B6` es el acento de referencia para el foco y los títulos cuando no hay una paleta propia. Comprobarlo con `--accent '#5EC4B6'`. |
 | `checklist` | Casillas independientes. Espacio marca o desmarca, el total de marcadas incluye las ocultas. Separá ese total de la posición 9/10. Usá también `choices` para inspeccionar emojis y ventana. |
-| `radio` | Una única marca. Las flechas mueven el foco, Espacio selecciona y Enter confirma. |
+| `radio` | Una única marca. Las flechas mueven el foco, Espacio selecciona y Enter confirma. También vale un `select` sin ◯ ni ◉, donde ↑/↓ mueven un único ❯. |
 | `switches` | Ajustes independientes con Sí/No, posición y color. Espacio alterna solo el interruptor enfocado. |
-| `search` | Para catálogos como ciudades, filtrar sin distinguir mayúsculas ni acentos. Ejemplo con `--query cordo --match Córdoba`. Esc limpia. |
+| `search` | Para catálogos como ciudades, filtrar sin distinguir mayúsculas ni acentos. Ejemplo con `--query cordo --match Córdoba`. Esc limpia. Ver «Filtros, respuestas y menús». |
 | `other` | Si se acepta un valor fuera de la lista, incluir «Otro…» al final. Permitir escribirlo, validarlo y volver con Esc. |
 | `placeholder` | Mostrar la pista debajo de la pregunta y dejarla a la vista al escribir. Usar `--hint mi-proyecto`. El ejemplo no cuenta como respuesta ni reemplaza al valor por defecto, que se anuncia en el mismo renglón («Enter usa 100»). En todos los perfiles de campo (`placeholder`, `validation`, `secret`, `digits`, `integer`, `phrase`, `production` y `other`), `VIS041` falla si hay texto atenuado al lado de la pregunta o si la leyenda no está debajo. |
 | `digits`, `integer` | Mostrar la pista «Solo números · 0–9» y, en enteros, «y - al inicio». La leyenda anuncia Backspace borrar (un carácter) y Esc vaciar (todo, incluido el signo). Rechazar letras (incluidas E y N) al escribir y pegar, avisar de inmediato sin alterar el valor válido. Conservar ceros en códigos. `integer` admite además un solo signo menos al principio y nunca confirma el signo solo. |
@@ -110,9 +110,35 @@ Son reglas para quien diseña o edita una CLI. Elegí los controles pertinentes 
 | `table-pages` | **Exclusivo de la galería.** Usar `cli-demo tabla` con 100 filas. T abre segmentos de tamaño y «Otro…» acepta un entero personalizado. ↑/↓ desplazan la vista dentro de la página si no caben todas las filas. El tamaño lógico se conserva al redimensionar. |
 | `tree` | Plegar la rama enfocada conserva las otras ramas y el estado de sus descendientes. Ocultar los hijos plegados de la navegación. |
 | `progress` | [paso/total], spinner y texto por etapa. Si se conoce el total, porcentaje creciente y barra sincronizada. Al terminar, 100 % y etapas completadas con tilde. La demo simula tres etapas, con pausa y reinicio. Usar `--timeout 10`. |
-| `states`, `summary` | Estados con ícono, texto y color semántico. El resumen final puede agrupar resultado y métricas en una sola caja con título, emojis, valores alineados y acentos de color. |
+| `states`, `summary` | Estados con ícono, texto y color semántico. Valen los glifos `✓ – ↻ ! ✗` y los de `vivid-visual-output` (`✔ ↷ ~ ! ✖`). El resumen final puede agrupar resultado y métricas en una sola caja con título, emojis, valores alineados y acentos de color. |
 
 La galería se comprueba con los recorridos de `scripts/cli-demo/tests` de `system-config`. En las pruebas de capturas, `choices`, `menu` y `rating` solo analizan la parte estática. Los perfiles que requieren teclas rechazan capturas. Las pruebas de filtrado, modos y persistencia complementan lo que el linter puede observar en una pantalla.
+
+## Filtros, respuestas y menús
+
+Estos perfiles mandan varias teclas seguidas y comparan la pantalla antes y después. Cada regla se evalúa solo si el escenario puede probarla, y si no queda en `unchecked`: elegí la consulta pensando en qué querés comprobar.
+
+| Perfil | Qué manda | Reglas |
+|---|---|---|
+| `search` | Escribe `--query`, la borra, prueba cada tecla de edición, operadores y mayúsculas y acentos sobre `--match` | `CLI031`, `CLI071` a `CLI081`, `CLI091`, `VIS042`, `VIS043` |
+| `multiselect` | Filtra con `--query`, marca con Espacio, limpia y marca otra. `--minimum N` si la pregunta exige una cantidad | `CLI082` a `CLI084`, `CLI091` |
+| `answer` | ↓ ↑ ↓ Enter | `CLI085`, `CLI086` |
+| `back` | Ctrl+A y Ctrl+S después de uno o más `--step`. Si Ctrl+A saltea listas intermedias de un menú, indicá a qué pregunta vuelve con `--back-to` | `CLI087` |
+| `search-all` | Ctrl+R, y Ctrl+R con texto escrito | `CLI088` |
+| `numbered` | Corre con `NO_COLOR` y contesta un número fuera de rango y `²`. Con `--answer`, también Enter vacío | `CLI089` |
+| `short` | Abre la misma lista en 6 y en 10 filas | `CLI090` |
+| `recent` | Elige la segunda opción, vuelve a abrir y rompe el archivo guardado. Usa una configuración temporal | `CLI093` |
+| `loop` | `s` en «¿Agregar otra…?» | `CLI094` |
+| `detail` | Enter abre el detalle. Enter y Esc lo cierran | `VIS045` |
+| `choices`, `menu` (con el CLI en vivo) | Inicio, Fin y ↓ hasta el medio de la lista. `--tinted OPCIÓN` para un color que es parte del dato | `CLI091`, `CLI092`, `VIS044`, `VIS046` y, en `menu`, `CLI095` |
+
+- **`--answer` es el permiso para confirmar.** `answer`, `loop` y `recent` no corren sin ese flag, porque mandan Enter y el CLI puede actuar. En `multiselect`, `search` y `numbered` suma las reglas que necesitan confirmar. Usalo solo con datos de prueba. `recent` termina la corrida dos veces: la pregunta de `--at` tiene que ser la última.
+- **Qué consulta prueba qué.** Un tramo seguido de la etiqueta prueba el filtro. Las iniciales (`vdr` para «Ver documentación del recurso») prueban `CLI073`. Con `--absent` se controla una opción que tiene que ocultarse, con `--first` la que tiene que quedar primera y con `--typo` un error de tipeo que tiene que sugerir `--match`. Para `CLI080` hace falta una lista más larga que la ventana.
+
+```bash
+python3 tools/cli-audit/audit.py --json --profile search --at 'Región' --query mex --match México --absent Perú --first México --typo mexcio -- mi-cli
+python3 tools/cli-audit/audit.py --json --profile multiselect --at 'Servicios' --query pag --minimum 1 --answer -- mi-cli --dry-run
+```
 
 ## Ejemplos
 
@@ -140,6 +166,6 @@ python3 tools/cli-audit/audit.py --json --profile agent --exit 2 -- mi-cli
 | `prompt256` | La pregunta sigue visible en terminal de 256 colores. |
 | `no-color` | Pregunta visible y sin ANSI con NO_COLOR. |
 | `agent`, `ci`, `dumb` | Ejecución con PTY, salida plana, plazo y código de salida esperado. |
-| `pipe`, `json` | Sin entrada, streams separados. Texto plano y ancho o documento JSON único en stdout. |
+| `pipe`, `json` | Sin entrada, streams separados. Texto plano de hasta 80 columnas o documento JSON único en stdout. Una URL, un mail, una ruta o un ID que no entra puede pasarse: partido no se puede copiar. En `agent` no se controla el ancho. |
 
-Los perfiles de preguntas terminan con Ctrl+C y revisan el cursor. El perfil menu sale con F1. `--columns`, `--rows`, `--timeout` (segundos por espera) y `--exit` (0 por defecto) ajustan el escenario. Para capturas, guardar la salida original con escapes UTF-8 y sin datos sensibles. `--capture` solo analiza el archivo local. Los informes no reproducen la pantalla.
+Los perfiles de preguntas terminan con Ctrl+C y revisan el cursor. El perfil menu sale con F1. `--columns` (100, u 80 en salida plana), `--rows`, `--timeout` (segundos por espera) y `--exit` (0 por defecto) ajustan el escenario. Para capturas, guardar la salida original con escapes UTF-8 y sin datos sensibles. `--capture` solo analiza el archivo local. Los informes no reproducen la pantalla.

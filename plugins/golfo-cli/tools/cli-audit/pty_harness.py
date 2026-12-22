@@ -4,8 +4,10 @@ POSIX usa `pty` de la biblioteca estándar; Windows, una ConPTY con `pywinpty` (
 `pywinpty` en Windows, `PTY_UNAVAILABLE_REASON` dice por qué y los tests de PTY se saltean.
 """
 
+import copy
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -41,7 +43,8 @@ KEYS = {
     "ctrl_f2": "\x1b[1;5Q", "ctrl_f4": "\x1b[1;5S", "shift_f4": "\x1b[1;2S", "shift_f2": "\x1b[1;2Q",
     "f1": "\x1bOP",
     "f2": "\x1bOQ",
-    "ctrl_c": "\x03",
+    "tab": "\t", "delete": "\x1b[3~",
+    "ctrl_a": "\x01", "ctrl_c": "\x03", "ctrl_r": "\x12", "ctrl_s": "\x13", "ctrl_u": "\x15", "ctrl_w": "\x17",
 }
 
 
@@ -53,7 +56,13 @@ SCREEN_TOKEN = re.compile(r"\x1b\[([0-9;?]*)([ -/]*)([@-~])|\x1b\][^\x07\x1b]*(?
 
 
 class ColoredCell(str):
-    """El color pertenece a la celda y se desplaza o borra junto con su contenido."""
+    """El estilo pertenece a la celda y se desplaza o borra junto con su contenido. `style` es (texto, fondo, negrita)."""
+
+    faint = underline = inverse = False
+    style = (None, None, False)
+
+
+UNFINISHED_SEQUENCE = re.compile(r"(?:\x1b(?:\[[0-?]*[ -/]*|\][^\x07\x1b]*|[()])?)?\Z")
 
 
 class ScreenEmulator:
@@ -67,7 +76,7 @@ class ScreenEmulator:
         self.row = self.column = 0
         self.saved = (0, 0)
         self.foreground = self.background = None
-        self.bold = self.faint = False
+        self.bold = self.faint = self.underline = self.inverse = False
 
     def _line_feed(self) -> None:
         if self.row == self.rows - 1:
@@ -80,9 +89,9 @@ class ScreenEmulator:
         if self.column >= self.columns:
             self.column = 0
             self._line_feed()
-        if self.foreground or self.faint:
+        if self.foreground or self.background or self.bold or self.faint or self.underline or self.inverse:
             character = ColoredCell(character)
-            character.faint = self.faint
+            character.faint, character.underline, character.inverse = self.faint, self.underline, self.inverse
             character.style = (self.foreground, self.background, self.bold)
         self.screen[self.row][self.column] = character
         self.column += 1
@@ -125,12 +134,16 @@ class ScreenEmulator:
             for code in codes:
                 if code == 0:
                     self.foreground = self.background = None
-                    self.bold = self.faint = False
+                    self.bold = self.faint = self.underline = self.inverse = False
                 elif code == 2:
                     self.faint = True
                 elif code in (1, 22):
                     self.bold = code == 1
                     self.faint = self.faint and code == 1
+                elif code in (4, 24):
+                    self.underline = code == 4
+                elif code in (7, 27):
+                    self.inverse = code == 7
                 elif code == 39 or 30 <= code <= 37 or 90 <= code <= 97:
                     self.foreground = None if code == 39 else code
                 elif code == 49 or 40 <= code <= 47 or 100 <= code <= 107:
@@ -209,7 +222,9 @@ class ScreenEmulator:
         return "\n".join("".join(row).rstrip() for row in self.screen)
 
     def colored(self, row, column):
-        return isinstance(self.screen[row][column], ColoredCell)
+        """Si la celda se distingue por color, atenuación o inverso. La negrita y el subrayado solos no son color."""
+        cell = self.screen[row][column]
+        return isinstance(cell, ColoredCell) and bool(cell.style[0] or cell.style[1] or cell.faint or cell.inverse)
 
     def lines(self):
         visible = self.scrollback + ["".join(row).rstrip() for row in self.screen]
@@ -231,6 +246,7 @@ class PtyProcess:
         self.command = list(command)
         self.rows, self.columns = rows, columns
         self.output = ""
+        self._emulated = None
         self._lock = threading.Lock()
         self._finished = threading.Event()
         self.exit_code = None
@@ -245,14 +261,19 @@ class PtyProcess:
             import struct
             import termios
 
+            def prepare_child():
+                # La pty tiene que ser la terminal de control, o `\x03` no se convierte en SIGINT.
+                fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+                # Lanzado en segundo plano (`&`), el auditor hereda SIGINT ignorado y el CLI no podría recibir Ctrl+C.
+                signal.signal(signal.SIGINT, signal.SIG_DFL)
+
             master, slave = os.openpty()
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
             self._master = master
             self._process = subprocess.Popen(
                 self.command, stdin=slave, stdout=slave, stderr=slave, env=merged_env, cwd=cwd,
                 start_new_session=True, close_fds=True,
-                # La pty tiene que ser la terminal de control, o `` no se convierte en SIGINT.
-                preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0),
+                preexec_fn=prepare_child,
             )
             os.close(slave)
             threading.Thread(target=self._drain_posix, daemon=True).start()
@@ -302,6 +323,10 @@ class PtyProcess:
         self._finished.set()
 
     @property
+    def is_running(self) -> bool:
+        return self._process.isalive() if sys.platform == "win32" else self._process.poll() is None
+
+    @property
     def visible(self) -> str:
         with self._lock:
             return strip_ansi(self.output)
@@ -310,6 +335,20 @@ class PtyProcess:
     def raw(self) -> str:
         with self._lock:
             return self.output
+
+    def snapshot(self) -> ScreenEmulator:
+        """La pantalla de este momento. Interpreta solo la salida nueva: con muchas teclas, releer todo cada vez es lento."""
+        raw, size = self.raw, (self.rows, self.columns)
+        if self._emulated is None or self._emulated[0] != size:
+            self._emulated = (size, ScreenEmulator(*size), 0)
+        _, emulator, start = self._emulated
+        # Una lectura puede cortar una secuencia por la mitad. Ese resto se interpreta en la próxima.
+        end = len(raw) - len(UNFINISHED_SEQUENCE.search(raw, start)[0])
+        emulator.feed(raw[start:end])
+        self._emulated = (size, emulator, end)
+        current = copy.copy(emulator)
+        current.screen, current.scrollback = [row[:] for row in emulator.screen], emulator.scrollback[:]
+        return current
 
     def screen(self) -> str:
         """Lo que la terminal muestra ahora, scrollback incluido."""
@@ -352,12 +391,19 @@ class PtyProcess:
     def send(self, *keys: str, pause: float = 0.12) -> None:
         """Manda cada tecla (nombre de `KEYS` o texto literal) con una pausa entre una y otra."""
         for key in keys:
-            data = KEYS.get(key, key)
-            if sys.platform == "win32":
-                self._process.write(data)
-            else:
-                os.write(self._master, data.encode("utf-8"))
+            self._write(KEYS.get(key, key))
             time.sleep(pause)
+
+    def send_text(self, text: str, pause: float = 0.12) -> None:
+        """Manda el texto tal cual en una sola escritura. `send` leería «end» o «space» como el nombre de una tecla."""
+        self._write(text)
+        time.sleep(pause)
+
+    def _write(self, data: str) -> None:
+        if sys.platform == "win32":
+            self._process.write(data)
+        else:
+            os.write(self._master, data.encode("utf-8"))
 
     def type_text(self, text: str, pause: float = 0.05) -> None:
         for character in text:
