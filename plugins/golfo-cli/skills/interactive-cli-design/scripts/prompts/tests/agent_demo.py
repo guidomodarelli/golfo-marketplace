@@ -76,9 +76,10 @@ def ask():
         signal.signal(signal.SIGTERM, lambda *_: (os.write(2, b"\x1b[?25h\n"), os._exit(143)))
     signal.signal(signal.SIGINT, cancel_once)
     tty.setcbreak(sys.stdin)
-    sys.stderr.write("\x1b[?25l? Entorno\n Enter  elegir")
-    sys.stderr.flush()
     try:
+        # Dentro del `try`: el Ctrl+C puede llegar apenas se ve la pregunta.
+        sys.stderr.write("\x1b[?25l? Entorno\n Enter  elegir")
+        sys.stderr.flush()
         while True:
             time.sleep(1)
     except KeyboardInterrupt:

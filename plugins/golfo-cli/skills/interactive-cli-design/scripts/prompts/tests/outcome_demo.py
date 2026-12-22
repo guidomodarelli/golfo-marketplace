@@ -42,8 +42,9 @@ def run_step():
     # El hijo ignora Ctrl+C y el cierre de la terminal: solo termina si el CLI lo corta.
     child = subprocess.Popen([sys.executable, "-c", "import signal, time; [signal.signal(number, signal.SIG_IGN) for number in (signal.SIGINT, signal.SIGHUP)]; time.sleep(20)"])
     signal.signal(signal.SIGINT, cancel_once)
-    write("⠋ Publicando")
     try:
+        # Dentro del `try`: el Ctrl+C puede llegar apenas se ve el paso.
+        write("⠋ Publicando")
         time.sleep(20)
     except KeyboardInterrupt:
         if FAULT != "hijos":
