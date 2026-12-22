@@ -25,7 +25,18 @@ Si una regla no corresponde, dejá la excepción con su motivo en la línea ante
 python3 tools/cli-audit/audit.py --all -- mi-cli
 ```
 
-Lee `--help --json` y prueba, por cada subcomando, la ayuda, la versión, un flag desconocido, los faltantes, un valor inválido por flag, el modo agente, la primera pregunta con Ctrl+C y el armador de comandos. Completa las filas R1, R3, R6 y R10 de «Revisión antes de entregar» y dice con qué comprobar las demás. Cada invocación lleva un error de uso, pide la ayuda o se cancela en la primera pregunta. Un CLI que actúa antes de validar puede ejecutar algo: usá datos de prueba. Ya trae el esquema un CLI hecho con `defineCli`. En otro stack, exportá el mismo documento: los campos que lee están en «Esquema de `--help --json`» de `interactive-cli-design` (`references/definition.md`). Un CLI con `argparse` lo genera con `argparse_schema`.
+Lee `--help --json` y prueba, por cada subcomando, la ayuda, la versión, un flag desconocido, los faltantes, un valor inválido por flag, el modo agente, la primera pregunta con Ctrl+C y el armador de comandos. También prueba el uso desde agentes y scripts:
+
+| Qué hace | Reglas |
+|---|---|
+| Busca en la ayuda un ejemplo y los códigos de salida, y la pide junto con un flag desconocido | `CLI110`, `CLI111`, `VIS053` |
+| Lee el error de uso y manda un flag abreviado | `CLI115`, `CLI116` |
+| Comprueba que el error de faltantes alcance para reintentar, en texto y con `--json` | `CLI119`, `CLI120` |
+| Corre con cada señal de agente, con `CI`, con `--no-input` y con `<TOOL>_AGENT=0` | `CLI118` |
+| Reemplaza el paginador, el editor y el navegador por un centinela | `CLI124` |
+| Pregunta con stdout a un archivo, y corta con Ctrl+C dos veces o con SIGTERM | `CLI113`, `CLI125` a `CLI127` |
+
+Las filas con preguntas necesitan un flag obligatorio. `CLI113` y `CLI124` a `CLI127` solo corren en Linux y macOS. Completa las filas R1, R3, R6 y R10 de «Revisión antes de entregar» y dice con qué comprobar las demás. Cada invocación lleva un error de uso, pide la ayuda o se cancela en la primera pregunta. Un CLI que actúa antes de validar puede ejecutar algo: usá datos de prueba. Ya trae el esquema un CLI hecho con `defineCli`. En otro stack, exportá el mismo documento: los campos que lee están en «Esquema de `--help --json`» de `interactive-cli-design` (`references/definition.md`). Un CLI con `argparse` lo genera con `argparse_schema`.
 
 ## Protocolo para agentes
 
@@ -138,6 +149,22 @@ Estos perfiles mandan varias teclas seguidas y comparan la pantalla antes y desp
 ```bash
 python3 tools/cli-audit/audit.py --json --profile search --at 'Región' --query mex --match México --absent Perú --first México --typo mexcio -- mi-cli
 python3 tools/cli-audit/audit.py --json --profile multiselect --at 'Servicios' --query pag --minimum 1 --answer -- mi-cli --dry-run
+```
+
+## Cómo termina una corrida
+
+| Perfil | Qué hace | Reglas |
+|---|---|---|
+| `empty` | Corre una consulta sin resultados, sin terminal. Con `--json`, la lista tiene que venir vacía | `CLI114` |
+| `cancel` | Manda Ctrl+C dos veces mientras se ve el paso de `--at`. En Linux también busca procesos que sigan vivos | `CLI126`, `CLI128` |
+| `equivalent` | Contesta con Enter la última pregunta (`--at`) y vuelve a correr, sin terminal, el comando que imprimió | `CLI109`, `VIS049` |
+
+`equivalent` ejecuta la acción dos veces y por eso exige `--answer`. `cancel` corta un paso que ya empezó. Usá los dos solo con datos de prueba.
+
+```bash
+python3 tools/cli-audit/audit.py --json --profile empty -- mi-cli --list --query zzz
+python3 tools/cli-audit/audit.py --json --profile cancel --at '1/3' -- mi-cli --environment staging --yes
+python3 tools/cli-audit/audit.py --json --profile equivalent --answer --at '¿Publico' -- mi-cli --environment staging
 ```
 
 ## Ejemplos

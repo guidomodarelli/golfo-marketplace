@@ -102,6 +102,18 @@ class ParserTest(unittest.TestCase):
                 parser.parse_args(arguments)
             self.assertEqual((caught.exception.code, caught.exception.error_code, caught.exception.message), (2, code, message))
 
+    def test_the_retry_command_completes_what_was_given_without_repeating_a_free_value(self):
+        parser = AgentArgumentParser(prog="tool")
+        create = parser.add_subparsers(dest="command").add_parser("create")
+        for names, properties in ((("--site",), {"choices": ["BR", "AR"], "required": True}), (("--name",), {"required": True}), (("--token",), {}),
+                                  (("--zone",), {"choices": ["n", "s"], "required": True}), (("--yes",), {"action": "store_true"})):
+            create.add_argument(*names, **properties)
+        for arguments, expected in ((["create", "--site", "BR", "--token", "abc123", "--yes"], "tool create --site BR --token <valor> --yes --name <name> --zone <n|s>"),
+                                    (["create", "--token=abc123", "--zone=n"], "tool create --token <valor> --zone n --site <BR|AR> --name <name>")):
+            with self.subTest(arguments=arguments), self.assertRaises(ParserExit) as caught:
+                parser.parse_args(arguments)
+            self.assertEqual(caught.exception.details["retry_command"], expected)
+
     def test_an_error_does_not_reach_the_next_action(self):
         first = CommandResult()
         first.error = {"code": "expired", "message": "Venció."}
@@ -153,8 +165,8 @@ class RunTest(unittest.TestCase):
     def test_the_schema_drives_the_auditor(self):
         result = subprocess.run([sys.executable, AUDIT, "--all", "--json", "--", sys.executable, self.script], env=self.environment, capture_output=True, encoding="utf-8", timeout=120)
         report = json.loads(result.stdout)
-        # No pregunta lo que falta: es lo único que un CLI con argparse no trae resuelto.
-        self.assertEqual({finding["rule"] for finding in report["findings"]} - {"CLI062"}, set(), report["findings"])
+        # Un CLI con argparse no pregunta lo que falta y su ayuda trae ejemplos y códigos solo si se escriben en `epilog`.
+        self.assertEqual({finding["rule"] for finding in report["findings"]}, {"CLI062", "CLI110"}, report["findings"])
         self.assertTrue({"CLI009", "CLI057", "CLI059", "CLI060", "CLI061", "CLI067", "CLI070"} <= set(report["passed"]))
 
 

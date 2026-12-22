@@ -90,12 +90,33 @@ class AgentArgumentParser(argparse.ArgumentParser):
         if hasattr(self, "color") and "color" not in options:  # Python 3.14 pinta la ayuda en toda terminal
             self.color = not is_agent_session(self.prog)
 
-    def _option_names(self):
+    def _all_actions(self):
         for action in self._actions:
-            yield from action.option_strings
+            yield action
             if isinstance(action, argparse._SubParsersAction):
                 for child in action.choices.values():
-                    yield from AgentArgumentParser._option_names(child)
+                    yield from AgentArgumentParser._all_actions(child)
+
+    def _retry_command(self, arguments, missing):
+        """Lo recibido más lo que falta, para completar. Un valor sin lista cerrada puede ser un secreto: va su lugar."""
+        choices = {name: [str(choice) for choice in action.choices or ()] for action in self._all_actions()
+                   for name in (*action.option_strings, _shown_name(action))}
+        commands = [name for action in self._actions if isinstance(action, argparse._SubParsersAction) for name in action.choices]
+        parts, flag = [self.prog], None
+        for word in arguments:
+            name, separator, value = word.partition("=")
+            if name in choices and name.startswith("-"):
+                flag = name
+                parts.append(name)
+                if not separator:
+                    continue
+                word = value
+            is_known = word in choices.get(flag, ()) or flag is None and word in commands
+            parts.append(word if is_known else "<valor>")
+        for name in missing:
+            options = "|".join(choices.get(name, ()))
+            parts.append(f"{name} <{options or name.lstrip('-')}>" if name.startswith("-") else f"<{options or name}>")
+        return " ".join(parts)
 
     def parse_args(self, args=None, namespace=None):
         """`argparse` avisa lo que falta antes que lo que no existe. Un flag mal escrito explica mejor los dos."""
@@ -103,11 +124,13 @@ class AgentArgumentParser(argparse.ArgumentParser):
         try:
             return super().parse_args(arguments, namespace)
         except ParserExit as error:
-            known = set(self._option_names())
+            known = {name for action in self._all_actions() for name in action.option_strings}
             written = arguments[:arguments.index("--")] if "--" in arguments else arguments
             unknown = [word for word in written if re.match(r"--[A-Za-z]", word) and word.split("=")[0] not in known]
             if error.error_code == "missing_flags" and unknown:
                 self.error("unrecognized arguments: " + " ".join(unknown))
+            if "missing" in error.details:
+                error.details["retry_command"] = self._retry_command(arguments, [entry["flag"] for entry in error.details["missing"]])
             raise
 
     def error(self, message):

@@ -28,13 +28,15 @@ JAVASCRIPT = {".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"}
 SKIPPED_DIRECTORIES = {"node_modules", ".git", "dist", "build", "coverage", "__pycache__", ".venv", "venv"}
 EXCEPTION = re.compile(r"cli-lint: permitir (LINT\d{3})(.*)")
 HOLE = "\0"  # lugar de un valor interpolado dentro de un texto
-STATUS = re.compile(r"(?:\x1b\[[\d;]*m|\s|\0)*(?:[✓✔✖✗⚠▲⏳❌]|(?:error|aviso|warning)\b|\[[\d\0]+/[\d\0]+\]|\w+(?:ando|iendo|yendo)\b.*(?:…|\.{3})\s*$)", re.IGNORECASE)
+STATUS = re.compile(r"(?:\x1b\[[\d;]*m|\s|\0)*(?:[✓✔✖✗⚠▲⏳❌]|(?:error|aviso|warning)\b|\[[\d\0]+/[\d\0]+\]|\w+(?:ando|iendo|yendo|ing)\b.*(?:…|\.{3})\s*$)", re.IGNORECASE)
 WRITTEN_LIMIT = re.compile(r"\b(?:re)?(?:intento|attempt)\s+(?:\0|%[ds]|\{\w*\})\s*(?:de|of|/)\s*\d+", re.IGNORECASE)
 CONFIRMATIONS = {"force", "yes", "dryrun", "confirm", "confirms"}
 PROMPTS = {"select", "multiselect", "text", "secret", "confirm", "time", "typedConfirmation", "typed_confirmation"}
 SESSIONS = {"session", "prompts", "prompt"}
 RAW_PROMPTS = {"input", "getpass", "getpass.getpass", "rl.question", "readline.question"}
-TEMPORARY = re.compile(r"te?mp|scratch", re.IGNORECASE)
+# `mkdtemp`, `tmpDir` y `temporary`, pero no «attempt», «template», «temperature» ni «tempo».
+TEMPORARY = re.compile(r"(?<!at)te?mp(?![lte]|o(?!r))|scratch", re.IGNORECASE)
+ENTRY_POINT = "main"
 COLLECTION_MEMBERS = {"map", "filter", "length", "forEach", "find", "some", "every", "includes", "join", "push", "slice", "reduce", "entries", "keys",
                       "values", "items", "get", "copy", "update", "pop", "flat", "flatMap", "sort", "at", "indexOf", "next", "size", "has"}
 
@@ -121,7 +123,7 @@ def python_keys(node):
 
 class PythonReader(ast.NodeVisitor):
     def __init__(self, facts, tree):
-        self.facts, self.depth = facts, 0
+        self.facts, self.depth, self.is_entry = facts, 0, False
         # Resultado de argparse: solo esas variables se leen como flags.
         self.parsed = {target.id for node in ast.walk(tree) if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)
                        and dotted(node.value.func).endswith(".parse_args") for target in node.targets if isinstance(target, ast.Name)}
@@ -131,15 +133,18 @@ class PythonReader(ast.NodeVisitor):
         self.values = {"values"} if any(isinstance(node, ast.Call) and dotted(node.func).split(".")[-1] == "define_cli" for node in ast.walk(tree)) else set()
 
     def visit_FunctionDef(self, node):
+        # En `main()` salir es lo mismo que devolver el código: no queda una sesión de otra función sin cerrar.
+        outer, self.is_entry = self.is_entry, not self.depth and getattr(node, "name", None) == ENTRY_POINT
         self.depth += 1
         self.generic_visit(node)
         self.depth -= 1
+        self.is_entry = outer
 
     visit_AsyncFunctionDef = visit_Lambda = visit_FunctionDef
 
     def visit_Raise(self, node):
         raised = node.exc.func if isinstance(node.exc, ast.Call) else node.exc
-        if self.depth and isinstance(raised, ast.Name) and raised.id == "SystemExit":
+        if self.depth and not self.is_entry and isinstance(raised, ast.Name) and raised.id == "SystemExit":
             self.facts.add("LINT002", node.lineno, "raise SystemExit")
         self.generic_visit(node)
 
@@ -189,7 +194,7 @@ class PythonReader(ast.NodeVisitor):
             registered += [keywords["keys"]] if "keys" in keywords else node.args[:1]
         for constant in (item for value in registered for item in python_keys(value)):
             facts.shortcut(constant.value, constant.lineno)
-        if self.depth and name in ("sys.exit", "os._exit", "exit", "quit"):
+        if self.depth and not self.is_entry and name in ("sys.exit", "os._exit", "exit", "quit"):
             facts.add("LINT002", node.lineno, name)
         if name == "vars" or any(keyword.arg is None and dotted(keyword.value) in self.values for keyword in node.keywords):
             facts.passes_all = True
@@ -358,14 +363,16 @@ def read_javascript(facts, source):
     names = {token.value for token in tokens if token.kind == "name"}
     has_values = bool(names & {"defineCli", "parseArgs"})
     depth = 0
-    statement, outer = "", ""
+    statement, outer, start_of_statement, is_entry = "", "", 0, False
     for index, token in enumerate(tokens):
         previous = tokens[index - 1] if index else None
         if depth == 0 and (previous is None or previous.value in (";", "}") or previous.line < token.line and previous.kind != "sign"):
-            statement = token.value
+            statement, start_of_statement = token.value, index
         if token.kind == "sign":
             if token.value == "{" and depth == 0:
                 outer = statement
+                # `function main(`, `async function main(` y `const main =`.
+                is_entry = any(item.value == ENTRY_POINT for item in tokens[start_of_statement:start_of_statement + 3])
             depth += (token.value in PAIRS) - (token.value in PAIRS.values())
             continue
         if token.kind == "text":
@@ -393,7 +400,7 @@ def read_javascript(facts, source):
             continue
         arguments = tokens[index + 2:closing(tokens, index + 1)]
         first_text = arguments[0].value if arguments and arguments[0].kind == "text" else ""
-        if chain == "process.exit" and depth and outer in ("function", "async", "const", "let", "var", "class", "export"):
+        if chain == "process.exit" and depth and not is_entry and outer in ("function", "async", "const", "let", "var", "class", "export"):
             facts.add("LINT002", token.line, chain)
         if chain in ("console.log", "console.info", "process.stdout.write") and STATUS.match(first_text):
             facts.add("LINT003", token.line, chain)

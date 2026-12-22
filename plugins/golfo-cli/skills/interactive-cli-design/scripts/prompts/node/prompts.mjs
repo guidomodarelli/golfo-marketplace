@@ -255,7 +255,7 @@ export function createPromptSession({
     shortcuts = [...header.shortcuts, ...shortcuts];
   }
   const navigation = navigationByKey(navigationKeys, shortcuts);
-  const state = { nested: false, activePrompt: null, drawnLines: 0, closed: false, interrupting: false,
+  const state = { nested: false, activePrompt: null, drawnLines: 0, hasLiveStep: false, closed: false, interrupting: false,
     // `searchShortcut` existe mientras se puede buscar en todas las acciones.
     searchShortcut: null, searchRequested: false };
   const write = (text) => output.write(text);
@@ -277,6 +277,7 @@ export function createPromptSession({
     if (surface) surface.live([]);
     else if (state.drawnLines > 0) write(`${backToPromptStart()}${CLEAR_TO_END}`);
     state.drawnLines = 0;
+    state.hasLiveStep = false;
   }
   function redraw() {
     if (mode === 'rich' && state.activePrompt?.render) draw(state.activePrompt.render());
@@ -293,6 +294,7 @@ export function createPromptSession({
     if (component == null) return erasePrompt();
     if (mode !== 'rich') return print(component);
     const render = () => renderView(component);
+    state.hasLiveStep = true;
     if (surface) surface.live(render(), render);
     else draw(render());
   }
@@ -347,7 +349,8 @@ export function createPromptSession({
     if (state.interrupting) return; // desde el segundo Ctrl+C: ignorarlo mientras se cierra
     state.interrupting = true;
     const notice = onInterrupt?.();
-    if (state.activePrompt && mode === 'rich') erasePrompt();
+    // También el paso en curso: su spinner quedaría congelado encima del aviso.
+    if ((state.activePrompt || state.hasLiveStep) && mode === 'rich') erasePrompt();
     else write('\n');
     state.activePrompt = null;
     close();

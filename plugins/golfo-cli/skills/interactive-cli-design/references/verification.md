@@ -14,7 +14,7 @@ Correr el CLI real, no una versión escrita para el chequeo. La herramienta de s
 
 ## Matriz
 
-Los perfiles de [filtros, respuestas y menús](../../../tools/cli-audit/README.md#filtros-respuestas-y-menús) mandan las teclas de estos casos y completan parte de la fila: `aaa`, `eee` y `lll` (`search`, `answer`), `iii` (`answer`, `short`), `nav` (`back`), `todo` (`search-all`), `otro` (`loop`), `grupos` (`menu`) y los de casillas (`multiselect`). Corré el perfil primero y a mano solo lo que `unchecked` deje afuera.
+Los perfiles de [filtros, respuestas y menús](../../../tools/cli-audit/README.md#filtros-respuestas-y-menús) mandan las teclas de estos casos y completan parte de la fila: `aaa`, `eee` y `lll` (`search`, `answer`), `iii` (`answer`, `short`), `nav` (`back`), `todo` (`search-all`), `otro` (`loop`), `grupos` (`menu`) y los de casillas (`multiselect`). `audit.py --all` cubre `h`, `hhh` y parte de los casos `ag`, y [los perfiles de cierre](../../../tools/cli-audit/README.md#cómo-termina-una-corrida), `ddd` (`empty`) y el comando de `b`, `l` y `qqq` (`equivalent`). Corré el perfil primero y a mano solo lo que `unchecked` deje afuera.
 
 | # | Caso | Dónde | Pasa si |
 |---|---|---|---|
