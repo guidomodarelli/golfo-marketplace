@@ -20,7 +20,7 @@ class AuditTest(unittest.TestCase):
         config = tempfile.TemporaryDirectory()
         self.addCleanup(config.cleanup)
         result = subprocess.run([sys.executable, ROOT / plugin / AUDIT, "--json", *args],
-                                env=dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=config.name, RELEASE_STATUS_AGENT="0", PROMPTS_DEMO_AGENT="0", TIEMPO_AGENT="0", PROMPTS_DEMO_STEP_MS="100"),
+                                env=dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=config.name, RELEASE_STATUS_AGENT="0", PROMPTS_DEMO_AGENT="0", TIEMPO_AGENT="0", MOUSE_DEMO_AGENT="0", PYTHONPATH=str(PROMPTS / "python"), PROMPTS_DEMO_STEP_MS="100"),
                                 timeout=18, capture_output=True, encoding="utf-8")
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         self.assertTrue(result.stdout, result.stderr)
@@ -394,6 +394,66 @@ finally:
                 capture.write_text(f"Acción\r\n❯ {icon} Elegir", encoding="utf-8")
                 report = self.run_audit("--profile", "choices", "--capture", capture, status=status)
                 self.assertEqual("VIS024" in report["passed"], status == 0, icon)
+
+    def findings_of(self, screen, *options, profile="choices"):
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "menu"
+            capture.write_text(screen.replace("\n", "\r\n"), encoding="utf-8")
+            result = subprocess.run([sys.executable, ROOT / "golfo-cli" / AUDIT, "--json", "--profile", profile, *options, "--capture", capture],
+                                    capture_output=True, encoding="utf-8", timeout=18)
+            report = json.loads(result.stdout)
+            self.assertEqual(result.returncode, int(bool(report["findings"])), result.stderr)
+            return {item["rule"] for item in report["findings"]}, set(report["passed"])
+
+    def test_group_titles_do_not_cut_the_list(self):
+        create = "── Crear\n  🎁 Alta     dato\n❯ 📦 Copia    dato\n  🧪 Prueba   dato\n"
+        remove = "── Quitar\n  🧹 Limpiar  dato\n  🔒 Cerrar   dato\n  🔚 Vencer   dato"
+        heading = "? ¿Qué hacés? · 2/6 · PgUp PgDn\n"
+        found, passed = self.findings_of(heading + create + "\n" + remove)
+        self.assertEqual(found, set())
+        self.assertTrue({"CLI017", "CLI018", "VIS025", "VIS039"} <= passed)
+        # Las filas del otro grupo también se revisan.
+        self.assertEqual(self.findings_of(heading + create + "\n" + remove.replace("🔒 ", ""))[0], {"VIS024", "VIS025"})
+        self.assertEqual(self.findings_of(heading + create + remove)[0], {"VIS039"}, "sin renglón en blanco")
+        self.assertEqual(self.findings_of("? ¿Qué hacés?\n" + create)[0], {"VIS039"}, "un solo grupo")
+        self.assertEqual(self.findings_of(heading + create + "\n── Vacío\n\n" + remove)[0], {"VIS039"}, "grupo sin opciones")
+
+    def test_a_single_choice_cannot_repeat_the_previous_answer(self):
+        answered = "✓ ¿Qué sección? › 🎁 Cupones\n? ¿Qué hacés?\n"
+        back = "\n  🔙 Volver atrás"
+        for options, repeats in (("❯ 🎁 Cupones  altas" + back, True), ("❯ 🎁 Crear cupón" + back, False), ("❯ 🎁 Cupones\n  🧪 Pruebas", False)):
+            found, passed = self.findings_of(answered + options)
+            self.assertEqual(found, {"CLI068"} if repeats else set(), options)
+            self.assertEqual("CLI068" in passed, not repeats)
+
+    def test_announced_shortcuts_need_their_own_byte(self):
+        for key, valid in (("Ctrl+T", True), ("Ctrl+C", True), ("Ctrl+H", False), ("⌃M", False), ("Ctrl+[", False)):
+            self.assertEqual(self.findings_of(f"? ¿Qué?\n❯ 🎁 Alta\n\n {key}  menú")[0], set() if valid else {"CLI069"}, key)
+
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_grouped_menus_of_both_kits_pass_the_list_rules(self):
+        for program, script in (("node", "tests/mouse-demo.mjs"), (sys.executable, "tests/mouse_demo.py")):
+            with self.subTest(program=program):
+                report = self.run_audit("--profile", "choices", "--at", "Acción", "--", program, PROMPTS / script)
+                self.assertTrue({"VIS039", "CLI069"} <= set(report["passed"]))
+
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_launcher_reads_the_initial_values_of_the_project(self):
+        program = """import sys
+sys.path.insert(0, sys.argv[1])
+from cli_prompts import PromptSession
+with PromptSession('prompts-demo', version='1.0.0', description='Prueba', effect='espiral', palette='nord', font='arcade') as session:
+    session.confirm('¿Continuar?')
+"""
+        command = ("--at", "¿Continuar?", "--", sys.executable, "-c", program, PROMPTS / "python")
+        report = self.run_audit("--profile", "launcher", *command, status=1)
+        self.assertEqual([(item["rule"], item["actual"]) for item in report["findings"]],
+                         [("VIS023", "--initial-effect espiral --initial-palette nord --initial-font arcade")])
+        with tempfile.TemporaryDirectory() as directory:
+            saved = Path(directory) / "launcher.json"
+            saved.write_text(json.dumps({"effect": "espiral", "palette": "nord", "font": "arcade"}), encoding="utf-8")
+            self.run_audit("--profile", "launcher", "--initial-from", saved, *command)
+            self.run_audit("--profile", "launcher", "--initial-from", saved, "--initial-font", "original", *command, status=1)
 
     @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
     def test_confirmation_matches_enter_to_both_button_defaults(self):

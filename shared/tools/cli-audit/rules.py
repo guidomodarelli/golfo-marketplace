@@ -107,6 +107,10 @@ RULES = {
     "CLI064": ("Deshacer no recupera el comando anterior", "Guardá el comando antes de cada cambio y restauralo con U."),
     "CLI065": ("La búsqueda de la ayuda no filtra", "Mostrá solo los flags que coinciden y recuperá la lista completa al limpiar."),
     "CLI066": ("La ayuda no entrega el comando", "Al salir, escribí el comando armado en stdout y salí con 0, sin ejecutarlo."),
+    "CLI070": ("El error de --json no dice la causa", "Poné en error.message el motivo concreto, con el flag. Un agente lee stdout: no lo mandes a mirar stderr."),
+    "CLI068": ("La pregunta repite la respuesta anterior", "Si queda una sola opción y es la que ya se eligió, no preguntes: seguí directo con la acción."),
+    "CLI069": ("Un atajo anunciado que la terminal no distingue", "Ctrl+M, Ctrl+J, Ctrl+I, Ctrl+H y Ctrl+[ llegan como Enter, Tab, Backspace o Esc. Elegí otra letra."),
+    "VIS039": ("Títulos de grupo incorrectos", "Usá al menos dos grupos y seis opciones, cada título en la columna 0 sobre su primera opción y con un renglón en blanco antes, salvo el primero."),
     "CLI067": ("El esquema de la ayuda está incompleto", "Devolvé name, version y flags, cada uno con flag y type, en --help --json."),
 }
 
@@ -196,7 +200,10 @@ def terminal(report, raw):
         report.check("VIS005", controls == [BEGIN, END] * (len(controls) // 2), "salida")
 
 
-HEADER_CONTROLS = json.loads((Path(__file__).resolve().parents[1] / "terminal-ui" / "header-controls.json").read_text(encoding="utf-8"))
+TERMINAL_UI = Path(__file__).resolve().parents[1] / "terminal-ui"
+HEADER_CONTROLS = json.loads((TERMINAL_UI / "header-controls.json").read_text(encoding="utf-8"))
+CONTROL_KEYS = json.loads((TERMINAL_UI / "control-keys.json").read_text(encoding="utf-8"))
+SAME_BYTE_KEY = re.compile("(?<![\\w+])(?:" + "|".join(re.escape(key) + "|⌃" + re.escape(key[-1]) for key in CONTROL_KEYS["sameByte"]) + ")(?!\\w)", re.IGNORECASE)
 HEADER_KEYS = tuple(action["key"] for action in HEADER_CONTROLS["actions"])
 PROMPT_KEY = re.compile(r"(?<!\S)(?:↑/↓|↑↓|↑|↓|Espacio|Enter|escribí|Esc|Backspace|s|n)(?=\s+(?:mover|marcar|confirmar|elegir|filtrar|limpiar|volver|borrar|vaciar|sí|no)\b)", re.I)
 METADATA = re.compile(r"^\s*v\d[\w.+-]*\s+·\s+\S")
@@ -216,9 +223,17 @@ def key_styles(report, current, positions):
         report.check("VIS015", valid, "teclas", row + 1)
 
 
+def available_keys(report, lines, step):
+    """Ningún atajo a la vista puede ser el mismo byte que Enter, Tab, Backspace o Esc."""
+    for row, line in enumerate(lines):
+        match = SAME_BYTE_KEY.search(line)
+        report.check("CLI069", match is None, step, row + 1, match and match[0])
+
+
 def custom_keys(report, current, keys):
     """Busca etiquetas literales sin suponer idioma, acciones ni secuencias de teclado."""
     lines = current.viewport().splitlines()
+    available_keys(report, lines, "teclas")
     positions = []
     for key in keys:
         pattern = re.compile(r"(?<![\w+])" + re.escape(key) + r"(?![\w+])")

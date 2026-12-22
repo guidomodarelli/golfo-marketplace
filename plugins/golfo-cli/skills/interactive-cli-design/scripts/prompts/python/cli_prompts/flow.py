@@ -1,11 +1,33 @@
 """Estado de captura. El llamador ejecuta recién cuando capture devuelve el borrador."""
 
+from .keys import control_sequence, describe_key
 from .matching import Choice
 from .terminal_controls import detail_panel, page_size
 from .terminal_ui import prompt_ui
 
-NAVIGATION = {"ctrl+k": (":atras", "Volver atrás", "↩️"), "ctrl+l": (":menu", "Volver al menú principal", "🏠")}
-COMMANDS = [Choice(command, label, icon=icon) for command, label, icon in NAVIGATION.values()]
+# Los dos comandos de la captura, en el orden en que se ofrecen.
+COMMAND_BY_NAME = {"back": Choice(":atras", "Volver atrás", icon="🔙"),
+                   "menu": Choice(":menu", "Volver al menú principal", icon="🏠")}
+COMMANDS = list(COMMAND_BY_NAME.values())
+DEFAULT_NAVIGATION_KEYS = {"back": "ctrl+k", "menu": "ctrl+l"}
+
+
+def navigation_by_key(keys=None, shortcuts=()):
+    """Asocia cada secuencia de navegación con `(etiqueta de la tecla, comando)`. Falla al abrir la sesión si una tecla no
+    se puede usar o ya tiene dueño."""
+    keys = keys or {}
+    unknown = next((name for name in keys if name not in COMMAND_BY_NAME), None)
+    if unknown is not None:
+        raise TypeError(f"navigation_keys: «{unknown}» no existe. Usá back o menu")
+    taken = {key for shortcut in shortcuts for key in shortcut.keys}
+    navigation = {}
+    for name, command in COMMAND_BY_NAME.items():
+        key = keys.get(name, DEFAULT_NAVIGATION_KEYS[name])
+        sequence = control_sequence(key)
+        if sequence in navigation or sequence in taken or describe_key(sequence).name in taken:
+            raise TypeError(f"navigation_keys: {key} ya tiene otra acción. Elegí otra tecla para «{command.label}»")
+        navigation[sequence] = ("Ctrl+" + key[-1].upper(), command)
+    return navigation
 
 
 class Navigate(Exception):

@@ -89,8 +89,8 @@ console.log(ui.text(Stack([dialog, ConfirmLegend(true, { gap: 3, theme: local })
 | Necesidad | Componentes |
 |---|---|
 | Edición | `Question`, `Field`, `Feedback` y `Answer`. `TextPrompt` los compone con una leyenda y validación. Para secretos pasá `masked` y guardá solo el resumen oculto. |
-| Selección | `Option` combina foco, `Checkbox` o `Favorite` y descripción. `IconLabel` mide el ícono. `Options` alinea el grupo. `NumberedList`, `InputLabel`, `CommandPrompt` y `Confirmation` cubren la entrada plana. |
-| Menú con filtro | `ListHeading`, `Filter`, `Counter`, `Pagination`, `More` y `EmptyState`. `selection_page` o `selectionPage` mide las filas físicas, incluidas las de navegación y errores. La sesión usa `size` al avanzar de página y `fits` para elegir el respaldo numerado. |
+| Selección | `Option` combina foco, `Checkbox` o `Favorite` y descripción. `IconLabel` mide el ícono. `Options` alinea el grupo. `NumberedList`, `InputLabel`, `CommandPrompt` y `Confirmation` cubren la entrada plana. `confirm_button_at` o `confirmButtonAt` dice qué botón de `ConfirmButtons` hay en una celda. |
+| Menú con filtro | `ListHeading`, `Filter`, `Counter`, `Pagination`, `More` y `EmptyState`. `selection_page` o `selectionPage` mide las filas físicas, incluidas las de navegación y errores. La sesión usa `size` al avanzar de página y `fits` para elegir el respaldo numerado. Con `groups` intercala `GroupTitle` si entra la lista completa, y `targets` dice qué opción ocupa cada renglón, para ubicar un clic. |
 | Galería y selector | `Search`, `CountLabel` y `menu_page` o `menuPage`. `reserve` permite conservar la altura del panel al filtrar. |
 | Flujo | `History` muestra las últimas respuestas vigentes encima de la pregunta. `session.capture` se ocupa de descartar respuestas y de volver atrás. |
 | Tiempo | [`TimeField`, `TimePicker`, `TimePrompt` y `session.time`](#selector-de-tiempo) para una o varias unidades. |

@@ -98,7 +98,12 @@ class Contract:
             document = json.loads(output)
         except json.JSONDecodeError:
             document = None
-        return [("CLI009", status == USAGE and isinstance(document, dict) and document.get("error"), "--json con un error", status)]
+        error = document.get("error") if isinstance(document, dict) else None
+        message = error.get("message") if isinstance(error, dict) else None
+        found = [("CLI009", status == USAGE and error, "--json con un error", status)]
+        if error:
+            found.append(("CLI070", isinstance(message, str) and UNKNOWN_FLAG in message and "stderr" not in message, "--json con un error", None))
+        return found
 
     def missing_flags(self, path, flags):
         required = self.required(flags)

@@ -13,6 +13,7 @@ from .definition_help import cli_help, progress_report, usage_report
 from .interactive_help import can_open_help, open_help
 from .parameter_prompts import ask_parameter
 from .prompts import PromptSession, PromptUnavailableError, show_help
+from .safe_message import unexpected_message
 from .terminal_controls import EquivalentCommand
 from .terminal_env import is_agent_session
 from .terminal_ui import Notice, Stack, TerminalUI, Text, prompt_ui
@@ -134,6 +135,7 @@ def run_cli(definition, run, *, prepare=None, argv=None, session=None):
     # El encabezado se fija si va a preguntar. Con todo resuelto por flags alcanza con un renglón.
     fixed_header = bool(missing_parameters(scope, with_defaults(scope, parsed.values)))
     progress = SimpleNamespace(done=[], resume_command=None)
+    secrets = []
     cancellation = SimpleNamespace(happened=False, notice=None)
 
     def on_interrupt():
@@ -158,6 +160,8 @@ def run_cli(definition, run, *, prepare=None, argv=None, session=None):
             if prepare:
                 prepare(prompt_session)
             values, shown, asked = _resolve_values(prompt_session, scope, parsed)
+            secrets += [values[item.key] for item in scope.params
+                        if (item.kind == "secret" or item.sensitive) and isinstance(values.get(item.key), str)]
             result = run(SimpleNamespace(session=prompt_session, values=values, command=command, progress=progress)) or {}
     except SystemExit:
         # La sesión ya restauró la terminal y avisó: falta el documento.
@@ -184,9 +188,9 @@ def run_cli(definition, run, *, prepare=None, argv=None, session=None):
         else:
             report(Stack(Notice(f"error: {error}", mark="✗"), progress_report(done, resume_command)))
         return error.exit_code
-    except Exception:
+    except Exception as error:
         if as_json:
-            _write_document(_failure("unexpected", "Falló sin un motivo previsto. El detalle está en stderr.", progress.done, progress.resume_command))
+            _write_document(_failure("unexpected", unexpected_message(error, secrets), progress.done, progress.resume_command))
         else:
             report_progress()
         raise

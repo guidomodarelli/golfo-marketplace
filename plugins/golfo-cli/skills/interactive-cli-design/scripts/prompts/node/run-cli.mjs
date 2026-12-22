@@ -11,6 +11,7 @@ import { cliHelp, progressReport, usageReport } from './definition-help.mjs';
 import { canOpenHelp, openHelp } from './interactive-help.mjs';
 import { askParameter } from './parameter-prompts.mjs';
 import { createPromptSession, PromptUnavailableError, showHelp } from './prompts.mjs';
+import { unexpectedMessage } from './safe-message.mjs';
 import { EquivalentCommand } from './terminal-controls.mjs';
 import { isAgentSession } from './terminal-env.mjs';
 import { createTerminalUI, Notice, promptUI, Stack, Text } from './terminal-ui.mjs';
@@ -113,6 +114,7 @@ export async function runCli(definition, { run, prepare, argv = process.argv.sli
   // El encabezado se fija si va a preguntar. Con todo resuelto por flags alcanza con un renglón.
   const fixedHeader = missingParameters(scope, withDefaults(scope, parsed.values)).length > 0;
   const progress = { done: [], resumeCommand: null };
+  let secrets = [];
   const failure = (code, message, { done = progress.done, resumeCommand = progress.resumeCommand, ...details } = {}) =>
     ({ ok: false, error: { code, message, ...details }, done, resume_command: resumeCommand });
   let notice;
@@ -139,6 +141,7 @@ export async function runCli(definition, { run, prepare, argv = process.argv.sli
   try {
     await prepare?.(session);
     const { values, shown, asked } = await resolveValues(session, scope, parsed);
+    secrets = scope.params.filter(item => (item.kind === 'secret' || item.sensitive) && typeof values[item.key] === 'string').map(item => values[item.key]);
     const result = await run({ session, values, command, progress }) ?? {};
     const { columns } = session;
     session.close();
@@ -166,7 +169,7 @@ export async function runCli(definition, { run, prepare, argv = process.argv.sli
     }
     if (!(error instanceof CliError)) {
       const pending = progressReport(progress.done, progress.resumeCommand);
-      if (json) writeDocument(failure('unexpected', 'Falló sin un motivo previsto. El detalle está en stderr.'));
+      if (json) writeDocument(failure('unexpected', unexpectedMessage(error, secrets)));
       else if (pending) report(pending);
       throw error;
     }

@@ -9,8 +9,8 @@
 /** Cuánto se espera el resto de una secuencia antes de tomarla como un Esc solo. */
 export const ESCAPE_TIMEOUT_MS = 30;
 /** F de la consola de Linux, CSI, SS3, Alt+tecla, Esc suelto o un carácter. */
-const SEQUENCE = /\x1b\[\[[A-E]|\x1b\[[0-9;?]*[@-~]|\x1bO[0-9;]*[A-Za-z]|\x1b[^\x1b[O]|\x1b|[^\x1b]/gu;
-const INCOMPLETE_AT_END = /\x1b(?:\[\[?|\[[0-9;?]+|O[0-9;]*)?$/u;
+const SEQUENCE = /\x1b\[\[[A-E]|\x1b\[[0-9;?<]*[@-~]|\x1bO[0-9;]*[A-Za-z]|\x1b[^\x1b[O]|\x1b|[^\x1b]/gu;
+const INCOMPLETE_AT_END = /\x1b(?:\[\[?|\[[0-9;?<]+|O[0-9;]*)?$/u;
 
 /**
  * Separa un bloque en secuencias. Lo que al final puede estar cortado vuelve en `rest`. Con `flush` sale entero, como

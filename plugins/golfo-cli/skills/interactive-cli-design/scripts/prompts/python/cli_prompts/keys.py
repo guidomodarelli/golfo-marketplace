@@ -9,6 +9,10 @@ from typing import List, NamedTuple, Tuple
 from .terminal_keyboard import split_sequences, windows_sequence
 
 HEADER_CONTROLS = json.loads(Path(__file__).with_name("header-controls.json").read_text(encoding="utf-8"))
+UNAVAILABLE_CONTROL_KEYS = {key: reason for group in json.loads(Path(__file__).with_name("control-keys.json").read_text(encoding="utf-8")).values()
+                            for key, reason in group.items()}
+CONTROL_KEY = re.compile(r"ctrl\+([a-z\[\\])", re.IGNORECASE | re.ASCII)
+CONTROL_MASK = 0x1F
 
 KEY_SEQUENCES = {
     "up": ("\x1b[A", "\x1bOA"),
@@ -48,6 +52,19 @@ if sys.platform == "darwin":
 NAME_BY_SEQUENCE = {sequence: name for name, sequences in KEY_SEQUENCES.items() for sequence in sequences}
 
 CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def control_sequence(key: str) -> str:
+    """El byte que manda un atajo como `ctrl+t`. Rechaza los que la terminal no distingue de otra tecla, los que son una
+    señal y los que el kit usa al editar (`control-keys.json`)."""
+    match = CONTROL_KEY.fullmatch(key)
+    if not match:
+        raise TypeError(f"control_sequence: «{key}» no es un atajo de Control, como ctrl+t")
+    letter = match.group(1).upper()
+    reason = UNAVAILABLE_CONTROL_KEYS.get(f"Ctrl+{letter}")
+    if reason:
+        raise TypeError(f"control_sequence: Ctrl+{letter} no se puede usar como atajo: {reason}")
+    return chr(ord(letter) & CONTROL_MASK)
 
 
 class Key(NamedTuple):

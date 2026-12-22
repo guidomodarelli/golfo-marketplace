@@ -7,7 +7,7 @@ Correr el CLI real, no una versión escrita para el chequeo. La herramienta de s
 1. [Matriz](#matriz)
 2. [Sin terminal](#sin-terminal)
 3. [Con terminal](#con-terminal)
-4. [Python, sin node-pty](#python-sin-node-pty)
+4. [Python, sin node-pty](#python-sin-node-pty) · [Ctrl+S en una pty](#ctrls-en-una-pty)
 5. [Windows: ConPTY con pywinpty](#windows-conpty-con-pywinpty)
 6. [Servidor de prueba](#servidor-de-prueba)
 7. [Trampas al automatizar](#trampas-al-automatizar)
@@ -86,7 +86,12 @@ Si el CLI resuelve secretos en un wrapper, chequea permisos, crea recursos por A
 | ppp | 15 opciones con etiquetas multilínea, encabezado y ancho variable | PTY | Más de ocho si caben, paginar solo al desbordar y usar números si el alto no alcanza. Mantener foco y ambas teclas de página |
 | nav | Ctrl+K desde un campo anidado, Ctrl+L desde el plan, repetir con :atras y :menu | Ambos | Solo respuestas vigentes, sin duplicar al redibujar. Historial plano intacto. Sin regresos tras escribir |
 | plan | Abrir plan y contrato filtrados, redimensionar, paginar y cerrar por Esc y Enter | PTY | En cada panel queda visible el menú de fondo a los lados. Sin restos ni envíos. Bordes y etiquetas 🛡️ y 🗑️ alineados. Conservar selección, texto y foco |
-| local | Escribir un código incompleto y corregir sin Enter, alternar confirmación con flechas y S/N | PTY | Error local, formato y cursor visibles. Sí inicial, No para borrado, sin residuos de preguntas auxiliares |
+| atajos | `lint.py` sobre el código y [`choices` y `keys`](../../../tools/cli-audit/README.md#controles-interactivos) sobre cada pantalla con atajos. Ctrl+S durante un paso y durante una pregunta | Ambos | Sin `LINT007` ni `CLI069`. La salida no se congela y al salir IXON queda como estaba |
+| grupos | Menú de seis o más acciones con títulos: ↓ por todo el menú, filtrar, limpiar y repetir con pocas filas | PTY | El foco saltea los títulos, que se ocultan al filtrar o si no entran. `VIS039` y `CLI068` pasan. Máximo dos menús antes del formulario |
+| mouse | Clic en una opción, en una casilla y en Sí de un borrado; rueda; repetir con `PROMPT_MOUSE=0` | PTY | Elige y marca lo clickeado, también después de desplazar la pantalla. El borrado pide un segundo clic. Al responder, con Ctrl+C y en un campo de texto el modo de mouse está apagado. Con la variable no se prende |
+| otro | Contestar «sí» en un loop de lista y cargar el segundo elemento | PTY | La pregunta dice «otra invitación» u «otro vehículo», la respuesta queda en el historial y el elemento abre con su encabezado («Invitación 2») |
+| lote | Un elemento inválido en el medio de un lote sin catálogo, y un 503 con el elemento aplicado | Sin terminal | Un request por elemento. El error nombra el rechazado y `done` trae los anteriores. El aplicado no se manda dos veces |
+| local | Escribir un código incompleto y corregir sin Enter, alternar confirmación con flechas y S/N | PTY | Error local, formato y cursor visibles. Sí inicial, también al reemplazar datos, No para borrado, sin residuos de preguntas auxiliares |
 | api | Formulario, flags y JSON ante API local, 204 y 403 sin cuerpo | Ambos | Comparar método, URL, autorización, encabezados y body. Cero envíos al navegar, sin reintento incierto. Diagnóstico filtrado y exit code |
 | datos | Reusar, editar, agregar, quitar, descartar y reemplazar predeterminados | Ambos | Revisar valores, revalidar adjuntos, preservar guardados al descartar, tolerar almacenamiento fallido y excluir secretos |
 | qqq | Select con `✎ Otro…`: elegirla, escribir un valor inválido, corregirlo y Enter; repetir con `--tag` | Ambos | El input muestra el error sin cerrarse; la respuesta queda `✓ ¿Con qué etiqueta? › <valor escrito>`, no «Otro…»; el flag acepta y rechaza los mismos valores; el comando equivalente lleva el valor |
@@ -104,6 +109,8 @@ Modo agente ([agent-mode.md](agent-mode.md)):
 | ag5 | `--json` en éxito, error de uso, falla después del primer efecto, `--dry-run` y `--list` | Sin terminal | stdout es un solo JSON válido (`python3 -m json.tool`) en los cinco, con `ok`, `error.code`, `done` y `resume_command` donde corresponde. El exit code es el mismo que sin `--json` |
 | ag6 | Modo agente sin secreto disponible y con un login interactivo configurado | Sin terminal | No corre el login. Exit 2 con `--token-file` o la variable |
 | ag7 | Acción peligrosa en modo agente sin su flag | Ambos | Exit 2 con el flag exacto y la sugerencia de `--dry-run`. No pregunta |
+| ag9 | `--json` con un flag de más, un valor inválido y una cantidad de valores incorrecta; una acción que muestra su error y sale con 1; una excepción cuyo mensaje trae un token | Sin terminal | `error.message` dice la causa en español y no nombra stderr (`CLI070`). El token no aparece. En un menú, el error de una acción no pasa a la siguiente |
+| ag10 | Acción que necesita un secreto, sin pasarlo, contra el [servidor de prueba](#servidor-de-prueba) | Sin terminal | Exit 2, `secret_missing`, el flag en `retry_command` y cero requests en el servidor |
 | ag8 | `SIGTERM` después del primer efecto, en modo agente | Sin terminal | Lista lo hecho y el comando para seguir. Exit 143. Cursor y terminal restaurados |
 
 Para ag1 a ag4, lanzar el CLI en la pseudoconsola con el entorno del agente (`env CLAUDECODE=1 tool`) o con `<TOOL>_AGENT=1`. La sesión del propio agente ya trae sus variables: para probar ag2 desde ahí, `<TOOL>_AGENT=0`. Por lo mismo, un test que corre bajo un agente y usa el entorno del proceso (un `Terminal()` sin entorno explícito) entra en modo agente y cambia la salida esperada: sacar las señales al empezar el módulo de tests (`setUpModule` con `mock.patch.dict(os.environ)`) o pasar siempre un entorno explícito. Los tests que lanzan el CLI como subproceso heredan esas señales: su entorno lleva `<TOOL>_AGENT=0`, salvo en los tests del modo agente, que ponen `<TOOL>_AGENT=1`.
@@ -244,6 +251,30 @@ Desde Windows, estos tests corren en WSL (`wsl.exe -e sh -c 'cd /tmp/copia && py
 - Ctrl+C es `"\x03"`. A través de un wrapper, aceptar `130` o `-SIGINT`: el Ctrl+C le llega a todo el grupo y el wrapper puede morir por la señal.
 - Si el primer Ctrl+C no canceló, volver a mandarlo una vez: a veces se pierde mientras el prompt cambia el modo de la terminal.
 - Lo que no necesita pty (duraciones, reintentos, redibujo, camino con color) se prueba con reloj y `sleep` inyectados, un stream que dice ser TTY y un emulador de pantalla mínimo: `vivid-visual-output` (`references/terminal.md`, «Verificar»). El menú, con un lector de teclas falso que devuelve un guion de teclas (`"down"`, `"enter"`, una excepción para Ctrl+C) y un emulador que también entiende `ESC[nA`: lo que queda en pantalla después de elegir es solo la línea `✔ pregunta › respuesta`.
+
+### Ctrl+S en una pty
+
+Mandar `\x13` antes de que el CLI entre en modo crudo prueba la terminal y no el CLI: la congela el núcleo. Esperar a que IXON se apague, escribir y exigir salida nueva con un plazo:
+
+```python
+import os, select, termios, time
+
+STOP_OUTPUT = b"\x13"
+
+def wait_for_flow_control_off(slave, limit_seconds=5):
+    deadline = time.monotonic() + limit_seconds
+    while termios.tcgetattr(slave)[0] & termios.IXON:
+        assert time.monotonic() < deadline, "el CLI no apagó IXON"
+        time.sleep(0.01)
+
+def assert_output_continues(master, slave, limit_seconds=5):
+    wait_for_flow_control_off(slave)
+    os.write(master, STOP_OUTPUT)
+    ready, _, _ = select.select([master], [], [], limit_seconds)
+    assert ready, "Ctrl+S congeló la salida"
+```
+
+Correrlo con un spinner en marcha, que escribe solo. Repetir entre dos preguntas y, al terminar, comprobar que IXON volvió a su valor inicial.
 
 ## Windows: ConPTY con pywinpty
 

@@ -1778,6 +1778,114 @@
           "description": "Por pipe sale la ayuda en texto."
         }
       ]
+    },
+    {
+      "id": "menu-dos-niveles-con-grupos",
+      "description": "Un menú largo se ordena con títulos de grupo y sin un tercer nivel, y la tecla de volver no choca con otra.",
+      "input": "Mi CLI de Python usa PromptSession y tiene tres menús seguidos (sección, tipo de tarea, acción) antes del formulario. La sección Cupones tiene 9 acciones entre crear, modificar y consultar. Quiero achicar eso y que volver al menú sea Ctrl+M porque es la inicial. Mostrame el código de la sesión y del menú de Cupones. Sin editar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "groups[[:space:]]*=",
+          "description": "Agrupa con groups del kit."
+        },
+        {
+          "type": "regex",
+          "pattern": "navigation_keys",
+          "description": "Cambia la tecla con la opción de la sesión."
+        },
+        {
+          "type": "regex",
+          "pattern": "Ctrl\\+M.*(Enter|0x0D|\\\\r)|(Enter|0x0D|\\\\r).*Ctrl\\+M",
+          "description": "Explica que Ctrl+M es Enter."
+        },
+        {
+          "type": "regex",
+          "pattern": "[Dd]os (niveles|menús)|tercer (menú|nivel)",
+          "description": "Deja como máximo dos menús."
+        }
+      ]
+    },
+    {
+      "id": "confirmacion-mixta-y-agregar-otro",
+      "description": "Un reemplazo arranca en Sí y el loop nombra el elemento con la respuesta a la vista.",
+      "input": "En mi CLI de Node con createPromptSession, el usuario carga invitaciones de a una y al final se reemplazan las 2 que había por las nuevas. Escribime la confirmación del reemplazo y el loop para cargar varias invitaciones, y decime en qué opción arranca cada pregunta y por qué. Sin editar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "otra invitación",
+          "description": "La pregunta del loop nombra el elemento con su género."
+        },
+        {
+          "type": "regex",
+          "pattern": "Invitación \\$\\{|Invitación 2|Invitación '",
+          "description": "Cada elemento abre con su encabezado."
+        },
+        {
+          "type": "regex",
+          "pattern": "([Rr]eemplaz)[^\\n]*(Sí|sí|true)|(Sí|sí|true)[^\\n]*([Rr]eemplaz)|defaultValue: true",
+          "description": "El reemplazo arranca en Sí."
+        },
+        {
+          "type": "regex",
+          "pattern": "borrar|borra|destructiv|vencer",
+          "description": "Reserva el No para lo puramente destructivo."
+        }
+      ]
+    },
+    {
+      "id": "argparse-json-con-causa",
+      "description": "Un CLI con argparse entrega el esquema y la causa concreta en el JSON.",
+      "input": "Tengo un CLI grande con argparse que no quiero reescribir. Con --json, cuando falla el parser sale «Argumentos inválidos, mirá stderr» y además audit.py --all me pide un esquema en --help --json. ¿Qué cambio, con el menor código posible? Un par de flags se validan a mano fuera del parser. Sin editar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "argparse_schema",
+          "description": "Genera el esquema desde el parser."
+        },
+        {
+          "type": "regex",
+          "pattern": "run_argparse|AgentArgumentParser|SystemExit",
+          "description": "El error del parser llega al documento."
+        },
+        {
+          "type": "regex",
+          "pattern": "values[[:space:]]*=|required[[:space:]]*=",
+          "description": "Completa lo que se valida a mano."
+        },
+        {
+          "type": "regex",
+          "pattern": "error\\.message|\"message\"|`message`",
+          "description": "La causa va en el mensaje del JSON."
+        }
+      ]
+    },
+    {
+      "id": "mouse-en-los-menus",
+      "description": "El mouse viene con el kit y tiene límites que hay que conocer.",
+      "input": "Quiero que en los menús de mi CLI (Node, con los módulos de prompts) se pueda elegir con el mouse. ¿Qué tengo que programar, qué pasa si alguien hace clic en Sí de un borrado y cómo hace una persona para copiar texto de la pantalla o apagarlo? Sin editar archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(nada|ya (viene|está|lo)|incluid|por defecto)",
+          "description": "No hay que programarlo."
+        },
+        {
+          "type": "regex",
+          "pattern": "PROMPT_MOUSE",
+          "description": "Nombra cómo apagarlo."
+        },
+        {
+          "type": "regex",
+          "pattern": "Shift",
+          "description": "Explica cómo seleccionar texto."
+        },
+        {
+          "type": "regex",
+          "pattern": "(dos|segundo) clic|primer(o)? (clic|solo)",
+          "description": "El borrado pide un segundo clic."
+        }
+      ]
     }
   ]
 }

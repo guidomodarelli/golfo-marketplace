@@ -10,7 +10,9 @@ En Node y Python, `defineCli` o `define_cli` recibe los parámetros, sus reglas 
 4. [Correr el CLI](#correr-el-cli)
 5. [Ayuda que arma el comando](#ayuda-que-arma-el-comando)
 6. [Errores de la definición](#errores-de-la-definición)
-7. [Otros lenguajes](#otros-lenguajes)
+7. [Esquema de `--help --json`](#esquema-de---help---json)
+8. [Un CLI que ya usa `argparse`](#un-cli-que-ya-usa-argparse)
+9. [Otros lenguajes](#otros-lenguajes)
 
 ## Ejemplo
 
@@ -128,6 +130,78 @@ La definición se valida al cargar el programa e informa todo junto en `Definiti
 | `DEF011`, `DEF012` | Efecto desconocido, o acción que borra sin confirmación |
 | `DEF013` | Límite de espera que no es un entero positivo |
 
+## Esquema de `--help --json`
+
+Es lo que lee `cli-audit --all`. `describeCli` y `describe_cli` lo generan completo. Un documento mínimo:
+
+```json
+{
+  "name": "cupones", "version": "2.0.0", "json": true,
+  "flags": [
+    { "flag": "--site", "type": "choice", "required": true, "values": [{ "value": "BR" }, { "value": "AR" }] },
+    { "flag": "--limit", "type": "number", "default": "10" },
+    { "flag": "--yes", "type": "toggle" }
+  ],
+  "commands": [
+    { "name": "expire", "flags": [{ "flag": "--reason", "type": "text", "required": true, "when": { "--site": ["BR"] } }] }
+  ]
+}
+```
+
+| Campo de la raíz | Qué decide en el auditor |
+|---|---|
+| `name`, `version` | Obligatorios. `name` da la variable `<TOOL>_AGENT` y `version` se compara con `--version` |
+| `flags` | Obligatorio. Los flags generales, que heredan todos los subcomandos. Sin `--help`, `--version`, `--json` ni `--no-input` |
+| `commands` | Los subcomandos, cada uno con `name` y sus `flags` |
+| `json` | Con `true`, prueba también un error con `--json` |
+
+| Campo de un flag | Qué decide en el auditor |
+|---|---|
+| `flag`, `type` | Obligatorios. `type` es `choice`, `many`, `number`, `time`, `toggle`, `text`, `path` o `secret`. A los cuatro primeros, que son cerrados, les manda un valor inválido |
+| `values` | Lista de `{ "value", "description" }`. El error de un valor inválido tiene que nombrar el primero |
+| `required` | Tiene que figurar en el error de faltantes |
+| `when` | Flag del que depende y sus valores. No exige ni prueba un flag condicional |
+| `open` | Acepta un valor fuera de `values`, así que no prueba uno inválido |
+| `positional` | Se puede pasar sin nombre. Queda fuera de los faltantes y de los inválidos |
+| `default` | Con un valor, no cuenta como faltante. En un `toggle` con `true`, la ayuda muestra `--no-x` |
+
+Para quien lee el documento sirven además `short`, `argument`, `description`, `conflicts`, `secret`, `confirms`, `effects`, `exit_codes` y `error_codes`.
+
+## Un CLI que ya usa `argparse`
+
+Si no conviene pasarlo a `define_cli`, `argparse_schema` arma ese documento desde el parser y `run_argparse` da el resto del contrato: errores en español con código, un solo documento por corrida con `--json` y códigos de salida.
+
+```python
+import sys
+from cli_prompts import AgentArgumentParser, argparse_schema, run_argparse
+
+SITES = ["BR", "AR"]  # acá, la lista que hoy se valida a mano
+
+parser = AgentArgumentParser(prog="cupones", description="Administra cupones.")
+parser.add_argument("--version", action="version", version="2.0.0")
+parser.add_argument("--json", action="store_true", help="un documento en stdout")
+parser.add_argument("--no-input", action="store_true", help="no preguntar")
+parser.add_argument("--site", required=True, help="país")
+parser.add_argument("--reason", help="motivo, obligatorio en BR")
+
+schema = argparse_schema(parser, version="2.0.0", values={"--site": SITES}, required={"--reason": {"--site": "BR"}})
+
+def run(arguments, result):
+    if arguments.site not in SITES:
+        result.show_error(f"--site: valor inválido. Usá {', '.join(SITES)}.", "invalid_value")
+        return 2
+    if arguments.site == "BR" and not arguments.reason:
+        result.show_error("Falta --reason.", "missing_flags", info_command="cupones --help")
+        return 2
+    result.data = {"site": arguments.site}
+
+sys.exit(run_argparse(parser, run, schema=schema))
+```
+
+- `values` y `required` describen lo que se valida fuera del parser, sin validarlo. Un flag que no existe en el parser falla al armar el esquema. Lo declarado con `help=argparse.SUPPRESS` queda afuera.
+- `result.show_error` muestra el error y lo guarda para el JSON. `result.done` y `result.resume_command` cuentan lo hecho si falla después.
+- No pregunta lo que falta. Para eso resolvé los valores con `PromptSession` dentro de `run`, o pasá a `define_cli`.
+
 ## Otros lenguajes
 
-En Go, Rust o shell conservá el parser del proyecto y generá la misma forma que `describeCli` desde sus propias estructuras. Los campos por flag son `flag`, `short`, `type`, `argument`, `description`, `required`, `values`, `default`, `when`, `conflicts`, `secret` y `confirms`. Omití los que no correspondan. No copies a mano los flags en un JSON aparte, porque se desactualiza.
+En Go, Rust o shell conservá el parser del proyecto y generá el [mismo esquema](#esquema-de---help---json) desde sus propias estructuras. No copies a mano los flags en un JSON aparte, porque se desactualiza.

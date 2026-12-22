@@ -1,0 +1,146 @@
+"""El puente para un CLI con `argparse`: esquema, errores del parser y un solo documento por corrida."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+PROMPTS = Path(__file__).resolve().parents[1]
+AUDIT = Path(__file__).resolve().parents[5] / "tools/cli-audit/audit.py"
+sys.path.insert(0, str(PROMPTS / "python"))
+
+from cli_prompts import AgentArgumentParser, CommandResult, ParserExit, argparse_schema  # noqa: E402
+
+CLI = '''
+import argparse, sys
+from cli_prompts import AgentArgumentParser, argparse_schema, run_argparse
+
+parser = AgentArgumentParser(prog="cupones", description="Administra cupones.")
+parser.add_argument("--version", action="version", version="2.0.0")
+parser.add_argument("--json", action="store_true", help="un documento en stdout")
+parser.add_argument("--no-input", action="store_true", help="no preguntar")
+parser.add_argument("--site", choices=["BR", "AR"], required=True, help="país")
+parser.add_argument("--range", nargs=2, metavar=("DESDE", "HASTA"), help="fechas")
+parser.add_argument("--limit", type=int, default=10, help="cantidad (%(default)s)")
+parser.add_argument("--mode", default="ok", help=argparse.SUPPRESS)
+
+def run(arguments, result):
+    if arguments.mode == "shown":
+        result.show_error("El cupón 12 ya venció.", "expired", info_command="cupones --help")
+        return 1
+    if arguments.mode == "silent":
+        return 3
+    if arguments.mode == "crash":
+        raise RuntimeError("sin conexión con token=abc123")
+    result.data = {"site": arguments.site}
+
+sys.exit(run_argparse(parser, run, schema=argparse_schema(parser, version="2.0.0")))
+'''
+
+
+def parser_with(*definitions, **options):
+    parser = AgentArgumentParser(prog="tool", **options)
+    for names, properties in definitions:
+        parser.add_argument(*names, **properties)
+    return parser
+
+
+class SchemaTest(unittest.TestCase):
+    def test_describes_each_flag_from_the_parser(self):
+        parser = parser_with((("file",), {}), (("-s", "--site"), {"choices": ["BR", "AR"], "help": "país"}), (("--zone",), {"action": "append", "choices": ["n", "s"]}),
+                             (("--limit",), {"type": int, "default": 5, "help": "hasta %(default)s"}), (("--force",), {"action": "store_true"}),
+                             (("--city",), {}), (("--reason",), {}), (("--hidden",), {"help": argparse.SUPPRESS}), (("--json",), {"action": "store_true"}))
+        document = argparse_schema(parser, version="1.0.0", required={"--site": True, "--reason": {"--site": "BR"}}, values={"--city": ["rio", "cba"]})
+        flags = {flag["flag"]: flag for flag in document["flags"]}
+        self.assertEqual(list(flags), ["--file", "--site", "--zone", "--limit", "--force", "--city", "--reason"])
+        self.assertEqual(flags["--file"], {"flag": "--file", "type": "text", "description": "", "required": True, "positional": True})
+        self.assertEqual(flags["--site"], {"flag": "--site", "type": "choice", "short": "-s", "description": "país", "required": True,
+                                           "values": [{"value": "BR"}, {"value": "AR"}]})
+        self.assertEqual((flags["--zone"]["type"], flags["--force"]["type"], flags["--city"]["type"]), ("many", "toggle", "choice"))
+        self.assertEqual((flags["--limit"]["type"], flags["--limit"]["default"], flags["--limit"]["description"]), ("number", "5", "hasta 5"))
+        self.assertEqual((flags["--reason"]["required"], flags["--reason"]["when"]), (True, {"--site": ["BR"]}))
+        self.assertTrue(document["json"])
+
+    def test_describes_subcommands_once_and_rejects_unknown_names(self):
+        parser = AgentArgumentParser(prog="tool")
+        commands = parser.add_subparsers(dest="command")
+        commands.add_parser("create", aliases=["new"], help="Crea.").add_argument("--name", required=True)
+        commands.add_parser("list", help="Lista.")
+        document = argparse_schema(parser, version="1.0.0")
+        self.assertEqual([(entry["name"], entry["description"], len(entry["flags"])) for entry in document["commands"]], [("create", "Crea.", 1), ("list", "Lista.", 0)])
+        with self.assertRaisesRegex(ValueError, "no tiene --otro"):
+            argparse_schema(parser, version="1.0.0", required={"--otro": True})
+
+
+class ParserTest(unittest.TestCase):
+    def test_translates_each_error_with_its_code(self):
+        parser = parser_with((("-s", "--site"), {"choices": ["BR", "AR"], "required": True}), (("--id",), {"required": True}), (("--count",), {"type": int}),
+                             (("--range",), {"nargs": 5}), (("--token",), {}))
+        group = parser.add_mutually_exclusive_group()
+        group.add_argument("--all", action="store_true")
+        group.add_argument("--one", action="store_true")
+        valid = ["--site", "BR", "--id", "1"]
+        for arguments, code, message in (
+                ([], "missing_flags", "Faltan --site y --id."), (["--site", "BR"], "missing_flags", "Falta --id."),
+                (["--sitio", "BR"], "unknown_flag", "No existe --sitio."),
+                (["--site", "CL", "--id", "1"], "invalid_value", "--site: «CL» no es válido. Usá BR, AR."),
+                ([*valid, "--count", "dos"], "invalid_value", "--count: el valor no es del tipo esperado (int)."),
+                ([*valid, "--range", "1"], "missing_value", "--range necesita 5 valores."), ([*valid, "--token"], "missing_value", "--token necesita un valor."),
+                ([*valid, "--all", "--one"], "conflict", "--one no va junto con --all."),
+                ([*valid, "--tok=secreto"], "unknown_flag", "No existe --tok."), ([*valid, "secreto"], "unexpected_argument", "Sobra un valor sin flag.")):
+            with self.subTest(arguments=arguments), self.assertRaises(ParserExit) as caught:
+                parser.parse_args(arguments)
+            self.assertEqual((caught.exception.code, caught.exception.error_code, caught.exception.message), (2, code, message))
+
+    def test_an_error_does_not_reach_the_next_action(self):
+        first = CommandResult()
+        first.error = {"code": "expired", "message": "Venció."}
+        self.assertNotIn("Venció", json.dumps(CommandResult().document(1), ensure_ascii=False))
+
+
+class RunTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.script = Path(directory.name) / "cupones.py"
+        self.script.write_text(CLI, encoding="utf-8")
+        self.environment = dict(os.environ, PYTHONPATH=str(PROMPTS / "python"), PYTHONIOENCODING="utf-8")
+
+    def run_cli(self, *arguments):
+        result = subprocess.run([sys.executable, self.script, *arguments], env=self.environment, capture_output=True, encoding="utf-8", timeout=30)
+        return result.returncode, result.stdout, result.stderr
+
+    def document(self, *arguments):
+        status, output, _ = self.run_cli("--json", *arguments)
+        return status, json.loads(output)
+
+    def test_every_run_gives_one_document_with_the_cause(self):
+        self.assertEqual(self.document("--site", "BR"), (0, {"ok": True, "data": {"site": "BR"}, "warnings": []}))
+        status, parser_error = self.document("--site", "BR", "--range", "hoy")
+        self.assertEqual((status, parser_error["error"]), (2, {"code": "missing_value", "message": "--range necesita 2 valores.", "flag": "--range"}))
+        status, shown = self.document("--site", "BR", "--mode", "shown")
+        self.assertEqual((status, shown["error"]), (1, {"code": "expired", "message": "El cupón 12 ya venció.", "info_command": "cupones --help"}))
+        status, silent = self.document("--site", "BR", "--mode", "silent")
+        self.assertEqual((status, silent["error"]["message"]), (3, "La acción terminó con código 3 sin informar la causa."))
+        status, crash = self.document("--site", "BR", "--mode", "crash")
+        self.assertEqual((status, crash["error"]["message"]), (1, "Falló sin un motivo previsto (RuntimeError): sin conexión con token=••••••"))
+
+    def test_without_json_errors_go_to_stderr(self):
+        status, output, error = self.run_cli("--site", "CL")
+        self.assertEqual((status, output), (2, ""))
+        self.assertRegex(error, r"^usage: cupones [\s\S]*error: --site: «CL» no es válido\. Usá BR, AR\.\n$")
+
+    def test_the_schema_drives_the_auditor(self):
+        result = subprocess.run([sys.executable, AUDIT, "--all", "--json", "--", sys.executable, self.script], env=self.environment, capture_output=True, encoding="utf-8", timeout=120)
+        report = json.loads(result.stdout)
+        # No pregunta lo que falta: es lo único que un CLI con argparse no trae resuelto.
+        self.assertEqual({finding["rule"] for finding in report["findings"]} - {"CLI062"}, set(), report["findings"])
+        self.assertTrue({"CLI009", "CLI059", "CLI060", "CLI061", "CLI067", "CLI070"} <= set(report["passed"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

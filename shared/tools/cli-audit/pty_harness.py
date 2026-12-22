@@ -217,6 +217,9 @@ class ScreenEmulator:
         return "\n".join(self.lines())
 
 
+CURSOR_POSITION_REQUEST = "\x1b[6n"
+
+
 class PtyProcess:
     """Proceso en una pseudoconsola: `send` manda teclas, `expect` espera texto visible y `wait` el exit code."""
 
@@ -325,6 +328,22 @@ class PtyProcess:
         import signal as signal_module
 
         self._process.send_signal(signal_module.SIGTERM)
+
+    def click(self, text: str, timeout: float = 5) -> None:
+        """Clic izquierdo sobre la última aparición de `text`. Contesta la posición del cursor, como una terminal real."""
+        screen = ScreenEmulator(self.rows, self.columns).feed(self.raw)
+        row, line = next((row, line) for row, line in reversed(list(enumerate(screen.viewport().split("\n")))) if text in line)
+        position = f"{line.index(text) + 1};{row + 1}"
+        requests = self.raw.count(CURSOR_POSITION_REQUEST)
+        self.send(f"\x1b[<0;{position}M", f"\x1b[<0;{position}m", pause=0.02)
+        deadline = time.monotonic() + timeout
+        while self.raw.count(CURSOR_POSITION_REQUEST) == requests:
+            if time.monotonic() > deadline:
+                raise AssertionError(f"El clic sobre «{text}» no pidió la posición del cursor: el mouse no está activo.")
+            time.sleep(0.02)
+        # La terminal contesta por donde está el cursor al leer el pedido, no por lo que llegue después.
+        screen = ScreenEmulator(self.rows, self.columns).feed(self.raw[:self.raw.rindex(CURSOR_POSITION_REQUEST)])
+        self.send(f"\x1b[{screen.row + 1};{screen.column + 1}R")
 
     def send(self, *keys: str, pause: float = 0.12) -> None:
         """Manda cada tecla (nombre de `KEYS` o texto literal) con una pausa entre una y otra."""

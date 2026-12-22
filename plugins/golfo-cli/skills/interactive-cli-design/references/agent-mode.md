@@ -22,7 +22,7 @@ Un agente (Claude Code, Codex, Hermes u otro) usa el CLI como una persona apurad
 
 1. **Nunca se bloquea.** Sin prompts, sin pager (`PAGER=cat` para lo propio, `--no-pager` para lo ajeno, como `git`), sin abrir `$EDITOR` ni el navegador, sin «presioná Enter».
 2. **Sin login interactivo.** En el broker de secretos ([native-prompts.md](native-prompts.md#del-wrapper-al-programa)), si el secreto no está en el llavero ni sale de la herramienta oficial sin interacción, exit 2 con cómo pasarlo (`--token-file`, la variable) en vez de correr el login: bajo un agente, un login interactivo espera para siempre. El broker lo sabe porque hereda el entorno.
-3. **Secretos solo por archivo o variable.** Se leen de `--<dato>-file` o de la variable documentada y nunca se piden. Sin secreto, exit 2 con cómo pasarlo (`error.code: secret_missing`).
+3. **Secretos solo por archivo o variable.** Se leen de `--<dato>-file` o de la variable documentada y nunca se piden. Si la acción lo va a necesitar y falta, exit 2 **antes del primer request**, con el flag en `retry_command` (`error.code: secret_missing`). Con terminal se pide recién cuando un paso lo usa; sin ella, esperar hasta ese paso deja consultas hechas para nada. `runCli` y `run_cli` lo comprueban con los demás faltantes.
 4. **Determinismo.** No se usan las respuestas recordadas ([native-prompts.md](native-prompts.md#recordar-respuestas)): a una persona le ahorran tiempo, pero en un agente cambian el resultado sin que nadie lo vea. Tampoco hay defaults implícitos cuando elegir mal cuesta (`SKILL.md`, «Qué preguntar en la fila 6»).
 5. **Salida corta y plana, aunque haya pseudoconsola.** Sin lanzador, spinner, color, emojis decorativos ni íconos de Nerd Fonts. En stderr, una línea por paso (`[2/5] Crear el usuario… ok`) y, en las esperas largas, un latido cada 20 s con qué se espera y hasta cuándo. Los kits de `vivid-visual-output` lo aplican con `isAgentSession`.
 6. **Confirmaciones solo por flag.** Una acción peligrosa sin su flag (`--force`, `--confirm-prod`) es exit 2, con el flag exacto en el mensaje y la sugerencia de correr antes `--dry-run` (`error.code: confirmation_required`).
@@ -120,6 +120,13 @@ Error:
 }
 ```
 
+- **`error.message` lleva la causa y nunca dice «mirá stderr».** El agente decide con lo que lee en stdout. Los tres caminos que la pierden:
+  - *Error del parser:* que `error()` lance una excepción con el mensaje en vez de imprimir y salir. En Python, una subclase de `SystemExit`. Traducilo entero: «--range necesita 5 valores», no `expected 5 arguments`.
+  - *Error mostrado y no registrado:* el helper que lo muestra lo guarda también en el objeto resultado, y el documento lo usa como respaldo. Un objeto por acción, para que el error de una no aparezca en la siguiente del menú.
+  - *Fallo sin prever:* tipo de error y mensaje en una línea, sin credenciales. `runCli` y `run_cli` lo arman con `unexpectedMessage` o `unexpected_message`.
+
+  Con `argparse`, [`run_argparse`](definition.md#un-cli-que-ya-usa-argparse) resuelve los tres.
+- **`info_command`** acompaña un error de entrada de una operación genérica, con el comando que muestra sus campos: `CliError('invalid_body', 'Falta «reason».', { info_command: 'tool api describe expire' })`.
 - **`error.code` es una lista cerrada** de constantes en `snake_case`, en la ayuda. El agente decide por el código, no por el texto:
 
 | Código | Cuándo | Campos extra |
@@ -133,6 +140,8 @@ Error:
 | `upstream_unavailable` | El servicio no respondió después de los reintentos | `attempts`, `waited_seconds` |
 | `timeout` | Se pasó `--timeout` | `done`, `resume_command` |
 | `partial_failure` | Falló después del primer efecto | `done`, `resume_command` |
+| `unexpected` | Fallo sin prever | |
+| `cancelled` | Ctrl+C, `SIGTERM` o un «no» | `done`, `resume_command` |
 
 - **Si falló después de actuar**, `done` lista lo creado con sus IDs reales y `resume_command` trae el comando para seguir con lo mismo ([remote-actions.md](remote-actions.md#registro-de-lo-creado)).
 - **Los avisos** de pasos opcionales van en `warnings`, con su `code` y el permiso que falta si la respuesta lo nombra ([remote-actions.md](remote-actions.md#pasos-opcionales)).

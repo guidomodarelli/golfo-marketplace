@@ -15,7 +15,7 @@ python3 tools/cli-audit/lint.py src/cli.mjs src/run.mjs   # los archivos de un m
 python3 tools/cli-audit/lint.py --json src/cli
 ```
 
-Encuentra flags leídos sin declarar o declarados sin uso, salidas del proceso fuera del punto de entrada, avisos en stdout, topes de reintento escritos a mano, borrados sin confirmar ni ensayar y preguntas sin su flag. `--rules` lista las reglas. Devuelve 0, 1 o 2 con el mismo significado que `audit.py`. Es un análisis de texto y sintaxis: `unchecked` nombra los archivos que no sabe leer, como los de bash.
+Encuentra flags leídos sin declarar o declarados sin uso, salidas del proceso fuera del punto de entrada, avisos en stdout, topes de reintento escritos a mano, borrados sin confirmar ni ensayar, preguntas sin su flag y atajos sobre teclas que ya significan otra cosa. `--rules` lista las reglas. Devuelve 0, 1 o 2 con el mismo significado que `audit.py`. Es un análisis de texto y sintaxis: `unchecked` nombra los archivos que no sabe leer, como los de bash.
 
 Si una regla no corresponde, dejá la excepción con su motivo en la línea anterior: `// cli-lint: permitir LINT003 el aviso es el resultado`. Sin motivo no vale. Para correrlo antes de cada commit, llamalo desde el hook con las carpetas del CLI.
 
@@ -25,7 +25,7 @@ Si una regla no corresponde, dejá la excepción con su motivo en la línea ante
 python3 tools/cli-audit/audit.py --all -- mi-cli
 ```
 
-Lee `--help --json` y prueba, por cada subcomando, la ayuda, la versión, un flag desconocido, los faltantes, un valor inválido por flag, el modo agente, la primera pregunta con Ctrl+C y el armador de comandos. Completa las filas R1, R3, R6 y R10 de «Revisión antes de entregar» y dice con qué comprobar las demás. Cada invocación lleva un error de uso, pide la ayuda o se cancela en la primera pregunta. Un CLI que actúa antes de validar puede ejecutar algo: usá datos de prueba. Ya trae el esquema un CLI hecho con `defineCli`. En otro stack, exportá el mismo documento.
+Lee `--help --json` y prueba, por cada subcomando, la ayuda, la versión, un flag desconocido, los faltantes, un valor inválido por flag, el modo agente, la primera pregunta con Ctrl+C y el armador de comandos. Completa las filas R1, R3, R6 y R10 de «Revisión antes de entregar» y dice con qué comprobar las demás. Cada invocación lleva un error de uso, pide la ayuda o se cancela en la primera pregunta. Un CLI que actúa antes de validar puede ejecutar algo: usá datos de prueba. Ya trae el esquema un CLI hecho con `defineCli`. En otro stack, exportá el mismo documento: los campos que lee están en «Esquema de `--help --json`» de `interactive-cli-design` (`references/definition.md`). Un CLI con `argparse` lo genera con `argparse_schema`.
 
 ## Protocolo para agentes
 
@@ -57,7 +57,7 @@ v2.4.0 · Publica los servicios del monorepo.
 ```
 
 - `VIS015` compara el color, el fondo, la negrita y el espacio interior a cada lado de las teclas de ambas leyendas.
-- `VIS018` y `VIS023` comprueban los valores iniciales cuando se ven (80 a 131 columnas). Usar `--initial-mode auto`, `--initial-effect nombre`, `--initial-palette nombre` o `--initial-font nombre` para elecciones explícitas.
+- `VIS018` y `VIS023` comprueban los valores iniciales cuando se ven (80 a 131 columnas). Usar `--initial-mode auto`, `--initial-effect nombre`, `--initial-palette nombre` o `--initial-font nombre` si el proyecto cambió los del kit (`manual`, `brillo`, `tokyo-night`, `original`), y dejalos en el comando que entregás. `--initial-from launcher.json` los lee del archivo que guarda el lanzador, y sin flags se usa el de `VIVID_LAUNCHER_CONFIG_DIR` si existe. Si no coinciden, `actual` trae los flags que corresponden a lo que se ve: usalos solo si es el estilo elegido.
 - `VIS021` y `VIS022` ejercitan cada selector y exigen márgenes laterales visibles. ↑/↓ previsualizan, Esc vuelve sin guardar, Enter aplica. Conservar pregunta, foco, filtro y borrador. Probar también un campo en edición y el regreso después de redimensionar.
 - `VIS038` abre el editor con Ctrl+P y Tab, comprueba la edición de colores y cancela con Esc. Verificar también el guardado y la recuperación de la paleta personalizada en una configuración aislada.
 - Aplicar solo perfiles compatibles. Para la salida de datos usá `pipe` o `json` y verificá por separado el encabezado de la interfaz humana. Con `keys`, cada etiqueta solicitada debe aparecer (`VIS017`). Usar una captura si Ctrl+C o las teclas de navegación tienen efectos. Para contratos distintos, agregar un perfil o una prueba local reproducible con un caso válido y uno inválido. Documentar comando, entradas, códigos de salida y corrección en términos que otro modelo pueda usar sin esta conversación.
@@ -84,7 +84,7 @@ Son reglas para quien diseña o edita una CLI. Elegí los controles pertinentes 
 
 | Perfil | Contrato observable |
 |---|---|
-| `choices` | Cada opción interactiva con color lleva emoji y etiqueta. Usá un emoji específico o 🔹 como respaldo. Alineá las descripciones por el ancho visible de la etiqueta más larga del conjunto, incluido el emoji. Sin color conservá texto legible sin emojis. En listas largas, posición/total y PgUp/PgDn junto a la pregunta. La ventana sigue al foco e indica ↑ N más y ↓ N más solo donde hay filas ocultas. Los saltos de página conservan el filtro y las marcas. |
+| `choices` | Cada opción interactiva con color lleva emoji y etiqueta. Usá un emoji específico o 🔹 como respaldo. Alineá las descripciones por el ancho visible de la etiqueta más larga del conjunto, incluido el emoji. Sin color conservá texto legible sin emojis. En listas largas, posición/total y PgUp/PgDn junto a la pregunta. La ventana sigue al foco e indica ↑ N más y ↓ N más solo donde hay filas ocultas. Los saltos de página conservan el filtro y las marcas. Los títulos de grupo (`── Crear`) no cortan la lista: `VIS039` pide dos grupos y seis opciones como mínimo. `CLI068` marca una pregunta cuya única respuesta repite la anterior y `CLI069`, un atajo a la vista que llega como Enter, Tab, Backspace o Esc. |
 | `menu` | Además de `choices`, F1 visible sale desde el índice con código 0 y restaura el cursor. En subpantallas F1 vuelve al índice. El verde agua `#5EC4B6` es el acento de referencia para el foco y los títulos cuando no hay una paleta propia. Comprobarlo con `--accent '#5EC4B6'`. |
 | `checklist` | Casillas independientes. Espacio marca o desmarca, el total de marcadas incluye las ocultas. Separá ese total de la posición 9/10. Usá también `choices` para inspeccionar emojis y ventana. |
 | `radio` | Una única marca. Las flechas mueven el foco, Espacio selecciona y Enter confirma. |

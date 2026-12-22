@@ -23,6 +23,10 @@ ANIMATION_SAMPLE = 0.45
 COUNTDOWN_SAMPLE = 1.1
 MODE_TIMEOUT = 1.5
 MODE_POLL = 0.05
+# Con qué arranca el encabezado del kit si el proyecto no declara ni guardó otra cosa, en el orden en que se ve.
+INITIAL_DEFAULTS = {"effect": "brillo", "palette": "tokyo-night", "font": "original", "mode": "manual"}
+HEADER_CHOICE = re.compile(r"· (\S+)")
+LAUNCHER_FILE = "launcher.json"
 
 
 def screen(process):
@@ -122,7 +126,9 @@ def inspect_header(report, process, prompt, initial_mode, expected_effect, expec
     if HEADER_CONTROLS["detailColumns"] <= process.columns < HEADER_CONTROLS["sideColumns"]:
         line = next((line for line in before.splitlines() if "Ctrl+E" in line), "")
         expected = (expected_effect, expected_palette, expected_font)
-        report.check("VIS023", all(f" {value} " in line for value in expected), "inicio")
+        shown = HEADER_CHOICE.findall(line)
+        report.check("VIS023", all(f" {value} " in line for value in expected), "inicio",
+                     actual=" ".join(f"--initial-{kind} {value}" for kind, value in zip(INITIAL_DEFAULTS, shown)))
         report.check("VIS018", line.endswith(initial_mode), "inicio")
     for action in HEADER_CONTROLS["actions"]:
         title = action["title"]
@@ -250,6 +256,24 @@ def execute(report, options):
     report.check("CLI010", status == options.exit, "salida", actual=status)
 
 
+def initial_values(options):
+    """Valores esperados del encabezado: lo pasado por flag, el JSON del lanzador y, por último, los del kit.
+
+    El JSON es el de `--initial-from` o, si existe, el `launcher.json` de `VIVID_LAUNCHER_CONFIG_DIR`."""
+    directory = os.environ.get("VIVID_LAUNCHER_CONFIG_DIR")
+    source = options.initial_from or (Path(directory) / LAUNCHER_FILE if directory else None)
+    saved = {}
+    if source and (options.initial_from or source.is_file()):
+        try:
+            saved = json.loads(source.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            raise ValueError(f"no pude leer los valores iniciales de {source.name}: {type(error).__name__}") from error
+        if not isinstance(saved, dict):
+            raise ValueError(f"{source.name} tiene que ser un objeto con effect, palette, font o mode")
+    for kind, default in INITIAL_DEFAULTS.items():
+        setattr(options, f"initial_{kind}", getattr(options, f"initial_{kind}") or str(saved.get(kind) or default))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", choices=PROFILES)
@@ -257,10 +281,11 @@ def main():
     parser.add_argument("--rules", action="store_true", help="listar las reglas disponibles")
     parser.add_argument("--capture", type=Path, help="leer una captura UTF-8 sin ejecutar un proceso")
     parser.add_argument("--accent", help="color del foco en choices o menu, como #5EC4B6")
-    parser.add_argument("--initial-palette", default="tokyo-night", help="paleta esperada si hay una elección previa")
-    parser.add_argument("--initial-font", default="original", help="fuente esperada si hay una elección previa")
-    parser.add_argument("--initial-effect", default="brillo", help="efecto esperado si hay una elección previa")
-    parser.add_argument("--initial-mode", choices=("auto", "manual"), default="manual", help="modo esperado del encabezado")
+    parser.add_argument("--initial-palette", help="paleta con la que arranca el proyecto (tokyo-night)")
+    parser.add_argument("--initial-font", help="fuente con la que arranca el proyecto (original)")
+    parser.add_argument("--initial-effect", help="efecto con el que arranca el proyecto (brillo)")
+    parser.add_argument("--initial-mode", choices=("auto", "manual"), help="modo esperado del encabezado (manual)")
+    parser.add_argument("--initial-from", type=Path, metavar="LAUNCHER.JSON", help="leer del JSON del lanzador los valores iniciales que no se pasen")
     parser.add_argument("--key", action="append", default=[], help="etiqueta visible para el perfil keys (repetible)")
     parser.add_argument("--at", help="texto de la pregunta donde probar")
     parser.add_argument("--hint", help="placeholder esperado en el campo vacío")
@@ -326,6 +351,7 @@ def main():
             else:
                 plain(report, raw, options.columns, "captura")
         else:
+            initial_values(options)
             execute(report, options)
     except (subprocess.TimeoutExpired, AssertionError):
         report.check("CLI011", False, "ejecución")

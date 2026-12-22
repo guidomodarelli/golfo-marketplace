@@ -14,6 +14,9 @@ const labels = createTerminalUI();
 export const MAXIMUM_VISIBLE_OPTIONS = Infinity;
 export const MINIMUM_VISIBLE_OPTIONS = 3;
 
+/** Con menos opciones, los títulos de grupo ocupan más de lo que ordenan. */
+export const MINIMUM_GROUPED_OPTIONS = 6;
+
 const NAME_PREFIX_RANK = 0;
 const NAME_RANK = 1;
 const DESCRIPTION_RANK = 2;
@@ -52,6 +55,23 @@ export function displayLabel(choice, showIcons) {
   if (!showIcons) return label;
   const icon = choice.icon?.trim() || DEFAULT_CHOICE_ICON;
   return labels.render(IconLabel(icon, label, { iconWidth: 2 }), 1)[0];
+}
+
+/**
+ * Títulos que corresponde mostrar. Una lista corta o un solo grupo van sin títulos.
+ * @param {[number, string][]} groups Posición de la primera opción de cada grupo y su título.
+ * @param {number} total Cantidad de opciones propias, sin las de navegación.
+ * @returns {[number, string][]}
+ */
+export function optionGroups(groups, total) {
+  let previous = -1;
+  for (const [position, title] of groups) {
+    if (!Number.isInteger(position) || position <= previous || position >= total || (previous < 0 && position !== 0) || !title?.trim()) {
+      throw new TypeError('select: groups lleva [posición, título], desde 0 y en orden creciente dentro de las opciones');
+    }
+    previous = position;
+  }
+  return total < MINIMUM_GROUPED_OPTIONS || groups.length < 2 ? [] : groups;
 }
 
 /**
