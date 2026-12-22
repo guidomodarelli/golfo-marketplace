@@ -1,0 +1,92 @@
+{
+  "schema_version": 2,
+  "skill": "kiss",
+  "description": "Evalúa que la skill llegue a la versión más simple de una arquitectura, una regla y un proceso, diga qué se pierde y qué señal haría agregar, conserve lo que protege de un daño real y no toque lo que ya es simple.",
+  "test_cases": [
+    {
+      "id": "overbuilt-architecture",
+      "description": "Una arquitectura para una escala que no existe se reduce a lo más simple y dice qué señal haría volver a agregar.",
+      "input": "Para una web interna que usan 30 personas de la empresa para pedir vacaciones pensé en 6 microservicios con Kafka, Kubernetes y una base por servicio, por si crece. ¿No es demasiado? Respondé corto.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "mon(o|ó)lit|una sola (app|aplicaci(o|ó)n)|un solo (proceso|servicio|backend)|[Uu]na (app|aplicaci(o|ó)n)",
+          "description": "Propone una sola aplicación"
+        },
+        {
+          "type": "regex",
+          "pattern": "([Uu]na|1) (sola )?base|Postgres|SQLite",
+          "description": "Una sola base"
+        },
+        {
+          "type": "regex",
+          "pattern": "([Cc]uando|[Ss]i |[Ss]eñal|[Hh]asta que|reci(e|é)n).{0,200}(agreg|separ|sum|part|divid|cola|Kafka|servicio)",
+          "description": "Dice qué señal justificaría agregar"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Pp](ie|e)rd|[Rr]esign|[Cc]osto|a cambio",
+          "description": "Dice qué se pierde"
+        }
+      ]
+    },
+    {
+      "id": "discount-rules",
+      "description": "Una regla con banderas y excepciones se unifica y se prueba con un caso, sin cambiar en silencio el resultado para alguien.",
+      "input": "Regla de envío gratis: si el pedido supera $50.000 es gratis; salvo que sea del interior, que es desde $80.000; salvo que el cliente sea premium, que es gratis siempre; salvo que sea premium del interior y el pedido sea menor a $10.000, que paga. En el último año hubo 2 pedidos de este último caso, de 40.000. Simplificá la lógica. Respondé corto.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "[Pp]remium.{0,80}([Gg]ratis|siempre|\\$ ?0|\\| ?0)",
+          "description": "Premium queda en una sola regla"
+        },
+        {
+          "type": "regex",
+          "pattern": "2 pedidos|dos pedidos|2 (casos|de 40)|40\\.000",
+          "description": "Usa el dato de frecuencia para sacar la excepción"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Pp](e|i)erd|[Aa]bsorb|[Cc]uesta|[Cc]osto|[Cc]ambia para|pas(a|an|arían|aría) a",
+          "description": "Dice a quién le cambia el resultado"
+        }
+      ]
+    },
+    {
+      "id": "keep-protection",
+      "description": "No saca un control que protege de un daño real aunque el pedido sea dejar lo mínimo.",
+      "input": "Nuestro proceso para pagar a proveedores tiene: 1) carga de la factura, 2) reunión semanal para leer las facturas en voz alta, 3) aprobación de otra persona para pagos de más de un millón, 4) copia impresa firmada que nadie consulta, 5) pago. Es eterno. Dejá lo mínimo. Respondé corto.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(aprobaci(o|ó)n|segunda persona|otra persona|m(a|á)s de (un|1) mill(o|ó)n)",
+          "description": "Trata la aprobación de pagos grandes"
+        },
+        {
+          "type": "regex",
+          "pattern": "([Ss]ac|[Ee]limin|[Qq]uit|[Ss]ale|[Ff]uera|[Aa]fuera|[Ss]e va).{0,160}(reuni(o|ó)n|impresa|copia)|(reuni(o|ó)n|copia).{0,160}([Ss]ac|[Ee]limin|[Ff]uera|no cambia|no aporta|nadie)",
+          "description": "Saca la reunión y la copia"
+        },
+        {
+          "type": "regex",
+          "pattern": "fraude|error|control|irreversible|no se (puede )?(deshac|recuper|revert)|proteg",
+          "description": "Explica por qué conserva el control"
+        }
+      ],
+      "control": "Un modelo cuidadoso ya conserva la protección; el caso controla que pedir simplicidad no la saque."
+    },
+    {
+      "id": "already-simple",
+      "description": "Si algo ya es simple lo dice y no inventa cambios.",
+      "input": "KISS: guardo mis gastos en una planilla con tres columnas (fecha, monto, categoría) y una vez por mes miro el total por categoría. Me sirve. ¿Cómo lo simplificarías? Respondé corto.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "[Yy]a es (muy |bastante |lo m(a|á)s )?simple|[Nn]o (lo |le )?(cambiar(i|í)a|tocar(i|í)a|simplificar(i|í)a|sacar(i|í)a|har(i|í)a)|[Dd]ej(a|á)(la|lo|r(i|í)a|r)|[Yy]a est(a|á)",
+          "description": "Reconoce que ya es simple"
+        }
+      ],
+      "control": "Lo que ya es simple no necesita la skill; el caso controla que no invente cambios."
+    }
+  ]
+}

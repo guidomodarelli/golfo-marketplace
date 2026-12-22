@@ -12,7 +12,7 @@
     {
       "name": "golfo-kit",
       "source": "./plugins/golfo-kit",
-      "description": "Núcleo de los plugins golfo: skills para trabajar con agentes (optimizar skills, profundizar prompts, repensar decisiones desde cero, explicar de menos a más, máxima ambición, portabilidad entre agentes). El setup Agent Ready vive en su propio repositorio, golfo-agent-ready, y las demás skills en los plugins golfo-* por plataforma y tecnología.",
+      "description": "Núcleo de los plugins golfo: skills para trabajar con agentes (optimizar skills, profundizar prompts, repensar decisiones desde cero, simplificar ideas y lógica (KISS), explicar de menos a más, máxima ambición, portabilidad entre agentes). El setup Agent Ready vive en su propio repositorio, golfo-agent-ready, y las demás skills en los plugins golfo-* por plataforma y tecnología.",
       "author": {
         "name": "Guido Modarelli"
       },
@@ -82,7 +82,7 @@
     {
       "name": "golfo-frontend",
       "source": "./plugins/golfo-frontend",
-      "description": "Skills de frontend para cualquier tecnología de UI (web, mobile nativo o React): qué mostrar en cada estado de un flujo, optimistic UI y ciclo de vida de acciones, eficiencia de interacción (recorridos, atajos, contenedores y buscadores) y propuestas visuales de UI.",
+      "description": "Skills de frontend para cualquier tecnología de UI (web, mobile nativo o React): qué mostrar en cada estado de un flujo, optimistic UI y ciclo de vida de acciones, simplificación de interfaces (edición en el lugar, arrastre, recorridos, atajos, contenedores y buscadores) y propuestas visuales de UI.",
       "author": {
         "name": "Guido Modarelli"
       },

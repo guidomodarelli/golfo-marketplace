@@ -16,7 +16,7 @@
     "validate-portable-plugins": "node scripts/validate-portable-plugins.js",
     "sync-shared-files": "node scripts/sync-shared-files.js",
     "check-plugin-boundaries": "node scripts/check-plugin-boundaries.js",
-    "test": "pnpm run test:shell && pnpm run test:review-fix-loop && pnpm run test:sibling-worktree && pnpm run test:skill-coverage && pnpm run test:pr-reply-hook && pnpm run test:vivid-launcher && pnpm run test:explain-in-layers && pnpm run test:user-manual && pnpm run test:pr-flow-graph && pnpm run test:ui-interaction-efficiency && pnpm run test:vivid-emoji && pnpm run test:cross-language-parity && pnpm run test:edit-android-demo-recording && pnpm run test:demo-tech-deck && pnpm run test:demo-ux-product && pnpm run test:demo-ux-slides",
+    "test": "pnpm run test:shell && pnpm run test:review-fix-loop && pnpm run test:sibling-worktree && pnpm run test:skill-coverage && pnpm run test:pr-reply-hook && pnpm run test:vivid-launcher && pnpm run test:explain-in-layers && pnpm run test:user-manual && pnpm run test:pr-flow-graph && pnpm run test:ui-simplification && pnpm run test:kiss && pnpm run test:vivid-emoji && pnpm run test:cross-language-parity && pnpm run test:edit-android-demo-recording && pnpm run test:demo-tech-deck && pnpm run test:demo-ux-product && pnpm run test:demo-ux-slides",
     "test:review-fix-loop": "bash plugins/golfo-git/skills/review-fix-loop/tests/review-fix-loop.test.sh",
     "test:sibling-worktree": "bash plugins/golfo-git/skills/sibling-worktree/tests/sibling-worktree.test.sh",
     "test:skill-coverage": "node --test \"shared/tools/skill-coverage/tests/*.test.mjs\"",
@@ -26,7 +26,8 @@
     "test:explain-in-layers": "node --test plugins/golfo-kit/skills/explain-in-layers/tests/decision.browser.test.mjs",
     "test:user-manual": "node --test \"plugins/golfo-web/skills/user-manual/tests/*.test.mjs\"",
     "test:pr-flow-graph": "node --test \"plugins/golfo-git/skills/pr-flow-graph/tests/*.test.mjs\"",
-    "test:ui-interaction-efficiency": "node --test \"plugins/golfo-frontend/skills/ui-interaction-efficiency/tests/*.test.mjs\"",
+    "test:kiss": "node --test \"plugins/golfo-kit/skills/kiss/tests/*.test.mjs\"",
+    "test:ui-simplification": "node --test \"plugins/golfo-frontend/skills/ui-simplification/tests/*.test.mjs\"",
     "test:cross-language-parity": "node --test plugins/golfo-engineering/skills/cross-language-parity/tests/check-parity-diff.test.mjs",
     "test:vivid-emoji": "node --test plugins/golfo-engineering/skills/vivid-visual-output/tests/emoji.test.mjs plugins/golfo-engineering/skills/vivid-visual-output/tests/emoji-parity.test.mjs",
     "check-terminal-composition": "node scripts/check-terminal-composition.mjs",
@@ -40,9 +41,12 @@
     "test:shell": "LC_ALL=C.UTF-8 BATS_TEST_TIMEOUT=30 bash scripts/run-bats.sh tests/run-bats.bats tests/create-version.bats tests/check-version-bump.bats tests/validate-compatibility-report.bats tests/validate-portable-plugins.bats tests/sync-shared-files.bats tests/check-plugin-boundaries.bats plugins/golfo-github/skills/codex-autofix-loop/tests/wait-for-pr-event.bats plugins/golfo-github/skills/codex-autofix-loop/tests/branch-rules.bats plugins/golfo-github/skills/codex-autofix-loop/tests/check-commit-signatures.bats plugins/golfo-github/skills/codex-autofix-loop/tests/resign-commits.bats plugins/golfo-github/skills/codex-autofix-loop/tests/compare-resigned-head.bats plugins/golfo-github/skills/codex-autofix-loop/tests/minor-finding-cutoff.bats plugins/golfo-github/skills/codex-autofix-loop/tests/merge-pull-request.bats plugins/golfo-github/skills/stacked-pr/tests/sync-child-after-stack-merge.bats plugins/golfo-github/skills/codex-comment-closeout/tests/closeout.bats plugins/golfo-github/skills/pr-description-template/tests/upload-pr-image.bats plugins/golfo-web/skills/user-manual/tests/check-design-tokens.bats skill-eval-runner/tests/run-evals-env-contract.bats skill-eval-runner/tests/run-evals-assertions.bats skill-eval-runner/tests/run-evals-baseline.bats skill-eval-runner/tests/run-evals-rules-target.bats skill-eval-runner/tests/run-evals-triggers.bats skill-eval-runner/tests/run-evals-skill-isolation.bats skill-eval-runner/tests/install.bats"
   },
   "devDependencies": {
+    "@atlaskit/pragmatic-drag-and-drop": "4.0.2",
+    "@atlaskit/pragmatic-drag-and-drop-hitbox": "3.0.1",
     "@babel/parser": "7.29.2",
     "bats": "1.13.0",
     "elkjs": "0.12.1",
+    "esbuild": "0.28.2",
     "playwright-core": "1.64.1",
     "yaml": "2.9.1"
   }

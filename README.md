@@ -53,11 +53,11 @@ Cada plugin tiene un ámbito: una plataforma o una tecnología. Una skill va al 
 
 | Plugin | Ámbito | Skills |
 |---|---|---|
-| `golfo-kit` | Núcleo para trabajar con agentes | skill-optimizer, be-ambitious, deepen-prompt, repensar, explain-in-layers, cross-agent-skill-portability, windows-git-bash-agent-gotchas |
+| `golfo-kit` | Núcleo para trabajar con agentes | skill-optimizer, be-ambitious, deepen-prompt, repensar, kiss, explain-in-layers, cross-agent-skill-portability, windows-git-bash-agent-gotchas |
 | `golfo-engineering` | Cualquier lenguaje, front, back o CLI | constants-refactor, refactor-modularize-code, simplify-code, systematic-debugging, async-operation-error-handling, error-observability-diagnostics, review-maintainability, review-performance, review-security, vivid-visual-output, undocumented-protocol-client, cross-language-parity |
 | `golfo-javascript` | Solo JavaScript y TypeScript, front o back | typed-errors-refactor, enforce-jsdoc-tsdoc, test-best-practices, mock-first-testing-design, golfo-lint-adoption, golfo-npm-package-release |
 | `golfo-testing` | Testing en cualquier lenguaje | test-planning, fix-tests-intelligently |
-| `golfo-frontend` | Cualquier tecnología de UI (web, mobile nativo o React) | ui-ux-flow-patterns, optimistic-action-mutations, ui-interaction-efficiency, widget-ui-proposals |
+| `golfo-frontend` | Cualquier tecnología de UI (web, mobile nativo o React) | ui-ux-flow-patterns, optimistic-action-mutations, ui-simplification, widget-ui-proposals |
 | `golfo-react` | Solo React, web y React Native | react-render-performance-patterns |
 | `golfo-web` | Solo web, cualquier framework | measured-performance-optimization, semantic-html-a11y, mobile-first-responsive-layout, user-manual, installed-pwa-platform-quirks, device-visual-bug-repro |
 | `golfo-react-web` | Solo React en la web con SSR (Next.js, Remix, SSR propio) | prevent-ssr-hydration-mismatches, refactor-ssr-data-fetching, react-data-fetching-best-practices |
@@ -339,10 +339,16 @@ lectura por etapas y del adaptador de visor. Esta última usa `playwright-core` 
 necesita su Chromium: `pnpm exec playwright-core install chromium` lo descarga, o
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` apunta a un binario ya instalado. En local, sin Playwright, se marca
 como omitida; en la CI (`CI` definido) es obligatoria y falla si no puede correr.
-`pnpm run test:ui-interaction-efficiency` corre con `node --test` la suite del medidor de interacción
-de `ui-interaction-efficiency` (`scripts/interaction-recorder.js`) en un navegador real: clics, teclado y
+`pnpm run test:kiss` corre con `node --test` la suite del verificador de tablas de decisión de `kiss`
+(`scripts/check-decision-table.mjs`): faltantes, solapamientos, equivalencia entre dos tablas y exit codes.
+Sin dependencias.
+`pnpm run test:ui-simplification` corre con `node --test` la suite del medidor de interacción
+de `ui-simplification` (`scripts/interaction-recorder.js`) en un navegador real: clics, teclado y
 rueda reales sobre páginas servidas con `page.route`, incluidas navegaciones completas. Usa
 `playwright-core` y su Chromium como las dos anteriores, y se omite o falla con las mismas reglas.
+Incluye la suite del contador de piezas de UI (`scripts/count-ui-pieces.mjs`) sobre repos git temporales,
+que no necesita navegador, y la del componente para ordenar arrastrando (`assets/reorder.js`), que lo
+empaqueta con esbuild y arrastra en Chromium.
 `pnpm run test:vivid-emoji` corre con `node --test` la suite del catálogo y el verificador de emojis de
 `vivid-visual-output` (`scripts/emoji/`): banderas por nombre de país, emojis de entorno, el todo o nada
 por grupo, las reglas de ancho y los exit codes del CLI. Sin dependencias. También falla si
@@ -389,7 +395,8 @@ Durante una tarea, corré solo lo que cubre el cambio y dejá la suite completa 
 | `explain-in-layers` y su ejemplo de decisión | `pnpm run test:explain-in-layers` con Chromium y las [evals de la skill](#-correr-evals-localmente) |
 | `user-manual` y [Heritage Spec](plugins/golfo-web/references/DESIGN.md): navegación, `scripts/check-*`, `build-manual.mjs` o `assets/` | `pnpm run test:user-manual` (con Playwright para la suite de navegador) y, si se tocó la paleta, `bash scripts/run-bats.sh plugins/golfo-web/skills/user-manual/tests/check-design-tokens.bats` |
 | `pr-flow-graph`: el modelo de flujo, `scripts/` o `assets/flow-graph-template.html` | `pnpm run test:pr-flow-graph` (con Playwright para la suite de navegador) |
-| Medidor de `ui-interaction-efficiency` (`scripts/interaction-recorder.js`) | `pnpm run test:ui-interaction-efficiency` (con Playwright) |
+| Verificador de tablas de decisión de `kiss` (`scripts/`) | `pnpm run test:kiss` |
+| Medidor y contador de piezas de `ui-simplification` (`scripts/`) | `pnpm run test:ui-simplification` (con Playwright) |
 | Emojis de `vivid-visual-output` (`scripts/emoji/`) | `pnpm run test:vivid-emoji` |
 | Verificador de `cross-language-parity` (`scripts/check-parity-diff.mjs`) | `pnpm run test:cross-language-parity` |
 | Componentes compartidos de terminal (`shared/tools/terminal-ui/`) | `pnpm run test:cli-prompts` y `pnpm run test:vivid-launcher` |
