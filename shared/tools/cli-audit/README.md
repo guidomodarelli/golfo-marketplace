@@ -237,7 +237,7 @@ Los demás perfiles usan el mismo servidor y también exigen `--answer` y `--ser
 | Perfil | Qué contesta el servidor | Reglas |
 |---|---|---|
 | `remote` con `--confirm-flag` | Nada: corre sin ese flag y sin el secreto | `CLI122`, `CLI123` |
-| `retry` | 503 en las lecturas | `CLI130` |
+| `retry` | 503 a todo, lecturas y escrituras | `CLI130` |
 | `access` | 403 y 500 a `--check-access` | `CLI136` |
 | `live` | Los valores de `--responses`, sin el que pide la orden. `--match` es el parecido que tiene que sugerir | `CLI135` |
 | `existing` | El recurso ya existe, según `--responses` | `CLI137` |
