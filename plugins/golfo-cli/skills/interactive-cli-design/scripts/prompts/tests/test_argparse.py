@@ -127,6 +127,18 @@ class ParserTest(unittest.TestCase):
                 parser.parse_args([*given, "deploy"])
             self.assertEqual(caught.exception.details["retry_command"], f"tool {shown} deploy --token <token>")
 
+    def test_the_retry_command_keeps_compact_short_options(self):
+        parser = AgentArgumentParser(prog="tool")
+        parser.add_argument("-v", action="count")
+        parser.add_argument("-q", action="store_true")
+        parser.add_argument("-k", "--key")
+        parser.add_argument("-z", choices=["n", "s"])
+        parser.add_argument("--token", required=True)
+        for given, shown in ((["-vv"], "-vv"), (["-vq"], "-vq"), (["-vkabc123"], "-vk <valor>"), (["-vk", "abc123"], "-vk <valor>"), (["-qzn"], "-qz n")):
+            with self.subTest(given=given), self.assertRaises(ParserExit) as caught:
+                parser.parse_args(given)
+            self.assertEqual(caught.exception.details["retry_command"], f"tool {shown} --token <token>")
+
     def test_an_error_does_not_reach_the_next_action(self):
         first = CommandResult()
         first.error = {"code": "expired", "message": "Venció."}
@@ -164,6 +176,11 @@ class RunTest(unittest.TestCase):
         status, output, error = self.run_cli("--site", "CL")
         self.assertEqual((status, output), (2, ""))
         self.assertRegex(error, r"^usage: cupones [\s\S]*error: --site: «CL» no es válido\. Usá BR, AR\.\n$")
+
+    def test_without_json_missing_flags_show_the_retry_command(self):
+        status, _, error = self.run_cli()
+        self.assertEqual(status, 2)
+        self.assertRegex(error, r"\nReintentá: cupones --site <BR\|AR>\n$")
 
     def test_the_auditor_finds_positionals_in_the_help(self):
         positionals = ('parser.add_argument("file", help="archivo")\nparser.add_argument("zone", choices=["norte", "sur"])\n'

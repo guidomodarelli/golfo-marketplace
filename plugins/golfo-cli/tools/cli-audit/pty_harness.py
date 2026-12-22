@@ -23,6 +23,8 @@ else:
     import pty  # noqa: F401
     import select
 
+# La ConPTY de Windows junta stdout y stderr en la pantalla.
+SEPARATES_STDOUT = sys.platform != "win32"
 DEFAULT_ROWS = 40
 DEFAULT_COLUMNS = 100
 DEFAULT_TIMEOUT_SECONDS = 10.0

@@ -40,12 +40,15 @@ def is_agent():
 
 def fail(code, message, missing=()):
     if "--json" in sys.argv and not (FAULT == "json-faltantes" and missing):
+        missing_flags = [{"flag": []}] if FAULT == "json-malformado" else [{"flag": flag, "values": FLAGS[flag]} for flag in missing]
         error = {"code": "Error raro" if FAULT == "json" else code, "message": message,
-                 "missing": [{"flag": flag, "values": FLAGS[flag]} for flag in missing], "retry_command": RETRY}
+                 "missing": missing_flags, "retry_command": RETRY}
         print(json.dumps({"ok": False, "error": error}))
     else:
         details = "" if FAULT == "valores" else "".join(f"  {flag}  {' | '.join(FLAGS[flag]) or 'texto'}\n" for flag in missing)
-        retry = f"Reintentá: {RETRY}\n" if missing and FAULT != "reintento" else ""
+        retry = f"Reintentá: {RETRY}\n" if missing and FAULT not in ("reintento", "resumen") else ""
+        if missing and FAULT == "resumen":
+            retry = "usage: publicar --environment {staging,prod}\n                --token TOKEN\nuso: publicar --environment {staging,prod} --token TOKEN\n"
         trace = 'Traceback (most recent call last):\n  File "x"\n' if FAULT == "traza" else ""
         icon = "🚨 " if FAULT == "emoji" else ""
         sys.stderr.write(f"{trace}{icon}{message}\n{details}{retry}Corré publicar --help\n")
@@ -60,7 +63,8 @@ def ask():
     if FAULT == "stdout":
         print("Bienvenido", flush=True)
     if FAULT != "sigterm":
-        signal.signal(signal.SIGTERM, lambda *_: (sys.stderr.write("\x1b[?25h\n"), sys.stderr.flush(), os._exit(143)))
+        # `os.write` y no `sys.stderr`: la señal puede llegar mientras se vacía ese buffer y Python no admite reentrar.
+        signal.signal(signal.SIGTERM, lambda *_: (os.write(2, b"\x1b[?25h\n"), os._exit(143)))
     tty.setcbreak(sys.stdin)
     sys.stderr.write("\x1b[?25l? Entorno\n Enter  elegir")
     sys.stderr.flush()

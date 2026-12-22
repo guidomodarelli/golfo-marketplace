@@ -18,7 +18,7 @@ from environment import agent_free, isolated_configuration
 from listing import read_list
 from menus import MenuAudit, inspect_recent, inspect_short
 from outcome import inspect_cancel, inspect_empty, inspect_equivalent
-from pty_harness import KEYS, PTY_UNAVAILABLE_REASON, PtyProcess, ScreenEmulator, strip_ansi
+from pty_harness import KEYS, PTY_UNAVAILABLE_REASON, SEPARATES_STDOUT, PtyProcess, ScreenEmulator, strip_ansi
 from search import inspect_search
 from rules import BEGIN, BOX, HEADER_CONTROLS, RULES, Report, checklist, custom_keys, focused, launcher, machine, plain, preserved_marks, terminal, toggled
 
@@ -224,7 +224,7 @@ def interactive(report, options, env):
             process = open_question(report, options, env, stdout=output)
             if process is not None:
                 try:
-                    inspect_equivalent(report, process, options, env, output)
+                    inspect_equivalent(report, process, options, env, output if SEPARATES_STDOUT else None)
                     terminal(report, process.raw)
                 finally:
                     process.close()
