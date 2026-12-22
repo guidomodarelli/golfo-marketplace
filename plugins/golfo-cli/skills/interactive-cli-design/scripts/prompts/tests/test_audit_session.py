@@ -3,16 +3,23 @@ from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 import unittest
 
 import test_audit
+from test_lint import TOOLS
+
+sys.path.insert(0, str(TOOLS))
+from pty_harness import PtyProcess
+from rules import Report
+from session import SPLIT_PAUSE, SessionAudit
 
 TESTS = Path(__file__).resolve().parent
 PROMPTS = TESTS.parent
 KITS = ([sys.executable, PROMPTS / "python/example.py"], ["node", PROMPTS / "node/example.mjs"])
 QUESTION_FAULTS = {"leyenda": "VIS047", "pegada": "VIS047", "efectos": "CLI096", "ixon": "CLI097", "partida": "CLI098", "juntas": "CLI098",
-                   "cierre": "CLI100", "colgado": "CLI100", "mouse": "VIS048", "modo": "VIS048", "tamano": "VIS062"}
-REPORT_FAULTS = {"no-color": "VIS057", "ci": "VIS057", "profundidad": "VIS058", "ancha": "VIS065", "recorte": "VIS066", "abierto": "VIS067", "aire": "VIS070"}
+                   "cierre": "CLI100", "colgado": "CLI100", "mouse": "VIS048", "modo": "VIS048", "retorno": "VIS048", "tamano": "VIS062"}
+REPORT_FAULTS = {"no-color": "VIS057", "ci": "VIS057", "profundidad": "VIS058", "ancha": "VIS065", "recorte": "VIS066", "numeros": "VIS066", "abierto": "VIS067", "aire": "VIS070"}
 WORKERS = 8
 
 
@@ -34,6 +41,36 @@ class SessionAuditTest(unittest.TestCase):
 
     def test_each_question_failure_breaks_its_rule(self):
         self.check(("session", "--query", "te", "--at", "¿Zona?"), QUESTION_FAULTS, "pregunta")
+
+    def test_a_split_arrow_is_tested_in_a_list_of_three(self):
+        self.check(("session", "--at", "¿Zona?"), {"partida": "CLI098"}, "pregunta", "tres")
+
+    def test_a_late_second_half_is_not_blamed_on_the_program(self):
+        """Si el auditor se demora entre las dos partes, el intento no cuenta y el filtro vuelve a quedar vacío."""
+        class SlowTerminal(PtyProcess):
+            def send_text(self, text, pause=0.12):
+                super().send_text(text, 0.2 if text == "\x1b" and pause == SPLIT_PAUSE else pause)
+
+        process, report = SlowTerminal([sys.executable, str(TESTS / "session_demo.py"), "pregunta"]), Report("session")
+        try:
+            process.expect("Enter")
+            audit = SessionAudit(report, process, SimpleNamespace(at="¿Zona?", query=""), 0.2)
+            audit.sequences(audit.view())
+            self.assertEqual(report.findings, [])
+            self.assertEqual(audit.view().typed, "")
+        finally:
+            process.close()
+
+    def test_the_whole_input_mode_is_compared(self):
+        """Un Enter ignorado, otra tecla para interrumpir o una salida sin procesar también son una terminal mal devuelta."""
+        for command, is_restored in (("stty -echo; stty sane", True), ("mode=$(stty -g); stty raw -echo; stty $mode", True), ("stty igncr", False), ("stty intr ^X", False), ("stty -opost", False)):
+            with self.subTest(command=command):
+                process = PtyProcess(["sh", "-c", command])
+                try:
+                    self.assertEqual(process.wait(), 0)
+                    self.assertEqual(process.input_mode() == process.initial_mode, is_restored)
+                finally:
+                    process.close()
 
     def test_each_report_failure_breaks_its_rule(self):
         self.check(("appearance",), REPORT_FAULTS, "informe")

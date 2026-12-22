@@ -1,6 +1,6 @@
 """Una pregunta en una sesión y un informe, sin el kit. El primer argumento elige cuál y `SESSION_DEMO_FAULT` rompe una sola regla.
 
-- `pregunta`: lista con filtro, panel de efectos y repintado al cambiar el tamaño.
+- `pregunta`: lista con filtro, panel de efectos y repintado al cambiar el tamaño. Con `tres`, la lista tiene tres opciones.
 - `informe`: una tabla que se adapta al ancho y a los colores de la terminal."""
 import os
 import re
@@ -9,10 +9,11 @@ import shutil
 import signal
 import sys
 import termios
+import time
 import tty
 
 KIND, FAULT = sys.argv[1], os.environ.get("SESSION_DEMO_FAULT", "")
-LABELS = ["norte", "sur", "este", "oeste"]
+LABELS = ["norte", "sur", "este", "oeste"][:3 if "tres" in sys.argv else None]
 SEQUENCE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]|\x1b|.", re.S)
 ESCAPE_SECONDS = 0.08
 
@@ -50,6 +51,8 @@ class Question:
             self.query = "" if FAULT == "efectos" else self.query
         elif sequence == "\x1b[B":
             self.cursor = (self.cursor + 1) % len(self.shown())
+        elif sequence == "\x1b[A":
+            self.cursor = (self.cursor - 1) % len(self.shown())
         elif sequence == "\x1b":
             self.query, self.cursor = "", 0
         elif sequence.isprintable():
@@ -91,7 +94,8 @@ def report():
     is_plain = is_plain or bool(environment.get("CI")) and (FAULT == "ci" or environment["CI"] != "false")
     depth = 24 if environment.get("COLORTERM") or FAULT == "profundidad" else 8 if "256" in environment["TERM"] else 4
     start = "" if is_plain else {24: "\x1b[38;2;94;196;182m", 8: "\x1b[38;5;79m", 4: "\x1b[36m"}[depth]
-    end = "" if is_plain else "\x1b[0m"
+    # Un estilo también se cierra con su propio código, sin `0`.
+    start, end = ("", "") if is_plain else (f"\x1b[1m{start}", "\x1b[39m\x1b[22m")
     if FAULT == "abierto":
         print(f"{start}Servicios\n{end}")
     else:
@@ -103,6 +107,9 @@ def report():
         print(f"notificaciones  activo  {address}")
     else:
         print("notificaciones\nactivo\n" + (address[:20] + "…" if FAULT == "recorte" else address))
+    replicas = "" if columns < 80 and FAULT == "numeros" else " 42"
+    # El proceso y la hora cambian en cada corrida.
+    print(f"réplicas{replicas}\nproceso {os.getpid()} a las {time.strftime('%H:%M:%S')}")
     return 0
 
 
@@ -120,6 +127,8 @@ try:
 finally:
     try:
         write("\n" if FAULT == "mouse" else "\x1b[?1000l\n")
+        if FAULT == "retorno":
+            previous[0] |= termios.IGNCR
         if FAULT != "modo":
             termios.tcsetattr(0, termios.TCSANOW, previous)
     except (OSError, termios.error):

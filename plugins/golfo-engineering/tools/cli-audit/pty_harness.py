@@ -241,13 +241,10 @@ class ScreenEmulator:
 
 @dataclass(frozen=True)
 class InputMode:
-    """Cómo lee la terminal: con eco, por renglón, con señales y con Ctrl+S."""
+    """Si Ctrl+S congela la salida, y todo lo que un programa puede dejar cambiado para el siguiente."""
 
-    has_echo: bool
-    is_line_buffered: bool
-    has_signals: bool
     has_flow_control: bool
-    maps_return: bool
+    settings: tuple
 
 
 CURSOR_POSITION_REQUEST = "\x1b[6n"
@@ -402,11 +399,15 @@ class PtyProcess:
         import termios
 
         try:
-            input_flags, _, _, local_flags, *_ = termios.tcgetattr(self._master)
+            input_flags, output_flags, _, local_flags, _, _, characters = termios.tcgetattr(self._master)
         except termios.error:
             return None
-        return InputMode(bool(local_flags & termios.ECHO), bool(local_flags & termios.ICANON), bool(local_flags & termios.ISIG),
-                         bool(input_flags & termios.IXON), bool(input_flags & termios.ICRNL))
+        # `stty sane` cambia estas opciones sin que se note al escribir, y `NOFLSH` la pone este módulo.
+        unnoticed_input = termios.BRKINT | termios.IMAXBEL
+        unnoticed_local = termios.NOFLSH | getattr(termios, "PENDIN", 0)
+        # `VMIN` y `VTIME` solo cuentan en modo crudo.
+        control = tuple(character for index, character in enumerate(characters) if index not in (termios.VMIN, termios.VTIME))
+        return InputMode(bool(input_flags & termios.IXON), (input_flags & ~unnoticed_input, output_flags, local_flags & ~unnoticed_local, control))
 
     def hang_up(self) -> None:
         """Cierra la terminal con el proceso vivo, como quien cierra la ventana (solo POSIX)."""
