@@ -464,7 +464,6 @@ No lo lances, y decí en una línea por qué, cuando:
      que hacelo solo si el usuario lo autoriza, en un clone aparte y comprobando que el árbol del
      head no cambió. Conviene resolverlo antes de la última ronda: los commits re-firmados tienen
      otro sha y siguen las reglas de un head nuevo («Head avanzado sin review»).
-     Commiteá los fixes del loop con `git commit -S`, para no sumar más commits que traben el merge.
    - `UNKNOWN <motivo>` (exit 3): decí en una línea que no se pudo comprobar y por qué; no lo
      informes como que está todo firmado.
 1. Reemplazá los placeholders del prompt de `references/prompt-template.md` (`{{OWNER}}`, `{{REPO}}`,
