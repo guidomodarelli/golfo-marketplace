@@ -44,6 +44,20 @@ class FlowTest(unittest.TestCase):
             process.expect("Borrar")
             self.assertIn("2)", process.screen())
 
+    def test_navigation_icons_and_keys(self):
+        for command in self.commands:
+            for nerd_font, back, menu in (("1", "\uf060", "\uf015"), ("0", "←", "⌂")):
+                with self.subTest(command=command[0], nerd_font=nerd_font):
+                    env = environment(DEMO_AGENT="0", NERD_FONT=nerd_font, PYTHONPATH=str(Path(PROMPTS_DIRECTORY) / "python"))
+                    process = PtyProcess(command, env=env, cwd=PROMPTS_DIRECTORY, rows=40, columns=100)
+                    self.addCleanup(process.close)
+                    process.expect("Borrar")
+                    process.send("enter", "123", "enter")
+                    screen = process.screen()
+                    self.assertRegex(screen, f"{back} +Volver atrás")
+                    self.assertRegex(screen, f"{menu} +Volver al menú principal")
+                    self.assertRegex(screen, r"Ctrl\+A +Volver atrás +Ctrl\+S +Volver al menú principal")
+
     def test_review(self):
         for command in self.commands:
             self.requests.clear()
@@ -80,11 +94,11 @@ class FlowTest(unittest.TestCase):
             self.assertNotIn("╭─", process.screen())
             process.send("zzz", "down", "enter")
             self.assertNotIn("Código", process.screen())
-            process.send("enter", "123", "enter", "\x0b")
+            process.send("enter", "123", "enter", "\x01")
             self.assertEqual(process.screen().count("Código"), 1)
             self.assertNotIn("123", process.screen())
             self.assertEqual(process.screen().count("Sección"), 1)
-            process.send("456", "enter", "\x0c")
+            process.send("456", "enter", "\x13")
             self.assertEqual(process.screen().count("Sección"), 1)
             self.assertNotIn("Código", process.screen())
             process.send("down", "enter", "789", "enter", "down", "enter")

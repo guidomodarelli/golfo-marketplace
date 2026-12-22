@@ -17,6 +17,8 @@ ANSWERED = re.compile(r"^\s*[✓✔+] .+? › (.+?)\s*$")
 ICON = re.compile(r"^[^\w¿(]+ +")
 # Los comandos de la captura no son respuestas de la pregunta.
 NAVIGATION_LABELS = {"Volver atrás", "Volver al menú principal"}
+# Son un rol fijo de la interfaz: llevan el ícono de la fuente (área de uso privado) o su respaldo de una celda.
+NAVIGATION_ICON = re.compile(r"^[\ue000-\uf8ff←⌂] +\S")
 MINIMUM_GROUPED_OPTIONS = 6
 MINIMUM_GROUPS = 2
 
@@ -73,9 +75,18 @@ def inspect_groups(report, lines, options, titles, step):
         report.check("VIS039", is_option(lines, row + 1) and (index == 0 or not lines[row - 1].strip()), step, row + 1)
 
 
+def find_detail(text):
+    """La separación entre la etiqueta y su descripción. El ícono de la fuente mide una celda y deja dos espacios antes
+    de la etiqueta: esos no cuentan."""
+    icon = ICON.match(text)
+    return DETAIL.search(text, icon.end() if icon else 0)
+
+
 def option_name(line):
     """La etiqueta sin foco, marca, ícono ni descripción."""
-    return ICON.sub("", DETAIL.split(ROW.match(line)[1])[0]).strip()
+    text = ROW.match(line)[1]
+    detail = find_detail(text)
+    return ICON.sub("", text[:detail.start()] if detail else text).strip()
 
 
 def inspect_repetition(report, lines, options, first, step):
@@ -85,6 +96,13 @@ def inspect_repetition(report, lines, options, first, step):
         return
     names = [name for name in (option_name(lines[row]) for row in options) if name not in NAVIGATION_LABELS]
     report.check("CLI068", names != [ICON.sub("", previous)], step, options[0] + 1)
+
+
+def inspect_navigation(report, lines, step):
+    """Las opciones de navegación van separadas de la lista por un renglón en blanco: se buscan en toda la pantalla."""
+    for row, line in enumerate(lines):
+        if is_option(lines, row) and option_name(line) in NAVIGATION_LABELS:
+            report.check("VIS040", NAVIGATION_ICON.match(ROW.match(line)[1]), step, row + 1)
 
 
 def choices(report, current, step, accent=None):
@@ -100,13 +118,15 @@ def choices(report, current, step, accent=None):
     start, end = min(options + titles), max(options)
     inspect_groups(report, lines, options, titles, step)
     inspect_repetition(report, lines, options, start, step)
+    inspect_navigation(report, lines, step)
     available_keys(report, lines, step)
     details = []
     for row in options:
         match = ROW.match(lines[row])
-        report.check("VIS024", match and not match[1].startswith("🆕") and EMOJI.match(match[1]), step, row + 1)
+        if option_name(lines[row]) not in NAVIGATION_LABELS:
+            report.check("VIS024", match and not match[1].startswith("🆕") and EMOJI.match(match[1]), step, row + 1)
         if match:
-            gap = DETAIL.search(match[1])
+            gap = find_detail(match[1])
             if gap:
                 details.append((row, width(lines[row][:match.start(1) + gap.end()])))
     if len(details) >= 2:

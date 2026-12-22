@@ -217,7 +217,7 @@ class KeysTest(unittest.TestCase):
         self.assertEqual(describe_key(" ").text, " ")
         self.assertEqual(describe_key("ñ").text, "ñ")
         self.assertEqual(describe_key("\x1b[3~").text, "")
-        self.assertEqual(describe_key("\x01").name, "unknown")
+        self.assertEqual(describe_key("\x02").name, "unknown")
 
     def test_windows_extended_keys(self):
         self.assertEqual(windows_key("\xe0", "H").name, "up")

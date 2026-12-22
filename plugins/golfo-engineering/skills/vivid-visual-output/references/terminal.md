@@ -216,6 +216,8 @@ Para roles fijos de la interfaz, no para valores: el comando para repetir la cor
 | Comando para repetir | `\u{F120}` | `nf-fa-terminal` | `$` |
 | Archivo | `\u{F15B}` | `nf-fa-file` | `-` |
 | Carpeta | `\u{F07B}` | `nf-fa-folder` | `/` |
+| Volver atrás | `\u{F060}` | `nf-fa-arrow_left` | `←` |
+| Volver al menú principal | `\u{F015}` | `nf-fa-home` | `⌂` |
 | Rama de git | `\u{E725}` | `nf-dev-git_branch` | `*` |
 
 - Una terminal sin Nerd Font muestra un cuadrado vacío, y no hay forma confiable de detectarlo. Usar el ícono solo con TTY, y documentar `NERD_FONT=0` para pasar al respaldo. Sin TTY va siempre el respaldo.

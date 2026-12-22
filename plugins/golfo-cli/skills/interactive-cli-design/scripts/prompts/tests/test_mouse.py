@@ -64,7 +64,7 @@ class MouseTest(unittest.TestCase):
             process.send("enter")
             process.expect("Revisar")
             process.type_text("zzz")  # sin resultados, las opciones fijas siguen a la vista y se pueden elegir
-            process.click("🔙 Volver atrás")  # la leyenda también lo nombra
+            process.click("\uf060  Volver atrás")  # la leyenda también lo nombra
             self.assertIn("Código", process.screen())
             self.assertNotIn("Revisar", process.screen())
 

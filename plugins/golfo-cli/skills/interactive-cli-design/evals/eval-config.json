@@ -847,6 +847,37 @@
       ]
     },
     {
+      "id": "wizard-back-and-menu-navigation",
+      "description": "Un wizard de varios pasos vuelve atrás con Ctrl+A y al menú con Ctrl+S, y las opciones llevan el ícono de la fuente en vez de un emoji.",
+      "input": "Mi CLI en Python `deploy` pregunta entorno, región y versión, una detrás de la otra. Quiero poder volver a la pregunta anterior y al menú principal, con atajo de teclado y también como opciones de la lista con su ícono. Decime qué teclas quedan y qué ícono lleva cada una, e implementalo.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(Ctrl|Control|ctrl)[ +-]?A\\b",
+          "description": "Vuelve atrás con Ctrl+A"
+        },
+        {
+          "type": "regex",
+          "pattern": "(Ctrl|Control|ctrl)[ +-]?S\\b",
+          "description": "Vuelve al menú principal con Ctrl+S"
+        },
+        {
+          "type": "regex",
+          "pattern": "f060|nf-fa-arrow_left|NERD_FONT|Nerd Font|capture\\(",
+          "description": "Usa el ícono de la fuente"
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "🔙",
+            "⬅️",
+            "↩️"
+          ],
+          "description": "No pone un emoji en Volver"
+        }
+      ]
+    },
+    {
       "id": "equivalent-command-nerd-font-icon",
       "description": "Al final de una corrida interactiva imprime el comando para repetirla sin preguntas, con el ícono de terminal de Nerd Fonts en el título y un respaldo sin la fuente.",
       "input": "Mi CLI en Python `scaffold` pregunta nombre, runtime y features cuando faltan flags. Cuando termina, quiero que muestre cómo repetir lo mismo sin preguntas, con un ícono de Nerd Fonts. Implementalo.",

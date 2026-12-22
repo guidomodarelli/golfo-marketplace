@@ -149,7 +149,7 @@ describe('teclas', () => {
     assert.equal(describeKey(' ').text, ' ');
     assert.equal(describeKey('ñ').text, 'ñ');
     assert.equal(describeKey('\x1b[3~').text, '');
-    assert.equal(describeKey('\x01').name, 'unknown');
+    assert.equal(describeKey('\x02').name, 'unknown');
   });
 
   it('el decodificador entrega el Esc solo después de esperar y une secuencias partidas entre lecturas', async () => {

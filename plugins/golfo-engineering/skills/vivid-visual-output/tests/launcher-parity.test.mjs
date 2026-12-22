@@ -28,7 +28,7 @@ const KEYBOARD_DRIVER = join(TESTS_DIRECTORY, 'ports', 'keyboard-driver.py');
 
 // Entradas crudas como llegan de la terminal: teclas sueltas, pegadas, partidas a mitad de secuencia, emojis y controles.
 const KEYBOARD_INPUTS = [
-  '\x05\x10\x06\x0b\x0c', 'a', 'hola', '\x1bOQ', '\x1b[12~', '\x1b[[B', '\x1b[1;2Q', '\x1b[12;2~', '\x1bO2Q', '\x1bO', '\x1b[12', '\x1b',
+  '\x05\x10\x06\x01\x13', 'a', 'hola', '\x1bOQ', '\x1b[12~', '\x1b[[B', '\x1b[1;2Q', '\x1b[12;2~', '\x1bO2Q', '\x1bO', '\x1b[12', '\x1b',
   '\x1b[A\x1b[Bx', '\r', '\n', '\x03', '\x7f', '\x1bx', 'ñandú', '🧪✔', 'a\x1bOQb\x1b[1', '',
 ];
 const PYTHON = process.env.LAUNCHER_PYTHON ?? process.env.EMOJI_PYTHON ?? 'python3';

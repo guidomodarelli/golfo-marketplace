@@ -5,11 +5,18 @@ from .matching import Choice
 from .terminal_controls import detail_panel, page_size
 from .terminal_ui import prompt_ui
 
-# Los dos comandos de la captura, en el orden en que se ofrecen.
-COMMAND_BY_NAME = {"back": Choice(":atras", "Volver atrás", icon="🔙"),
-                   "menu": Choice(":menu", "Volver al menú principal", icon="🏠")}
-COMMANDS = list(COMMAND_BY_NAME.values())
-DEFAULT_NAVIGATION_KEYS = {"back": "ctrl+k", "menu": "ctrl+l"}
+# Los dos comandos de la captura, en el orden en que se ofrecen. El ícono lo pone `navigation_commands`.
+COMMAND_BY_NAME = {"back": Choice(":atras", "Volver atrás"),
+                   "menu": Choice(":menu", "Volver al menú principal")}
+# Nerd Fonts (nf-fa-arrow_left y nf-fa-home) y su respaldo. Son roles fijos de la interfaz, no valores: sin emoji.
+NAVIGATION_ICONS = {"back": ("\uf060", "←"), "menu": ("\uf015", "⌂")}
+DEFAULT_NAVIGATION_KEYS = {"back": "ctrl+a", "menu": "ctrl+s"}
+
+
+def navigation_commands(environment):
+    """Las opciones de navegación, con el ícono de la fuente o, con `NERD_FONT=0`, el respaldo."""
+    variant = 1 if environment.get("NERD_FONT") == "0" else 0
+    return [command._replace(icon=NAVIGATION_ICONS[name][variant]) for name, command in COMMAND_BY_NAME.items()]
 
 
 def navigation_by_key(keys=None, shortcuts=()):
