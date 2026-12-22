@@ -535,6 +535,41 @@ class InlineProgramScenarios(unittest.TestCase):
                 self.assertNotIn("corrió", process.visible)
 
 
+PRESENTED_NODE = """
+import { createPromptSession } from './node/index.mjs';
+process.stderr.write('lanzador-propio\\n');
+const session = createPromptSession({ toolName: 'prompts-demo', version: '9.9.9', presentation: process.env.PRESENTATION !== '0' });
+const answer = await session.confirm({ message: '¿Seguimos?' });
+session.close();
+console.log('respuesta=' + answer);
+"""
+PRESENTED_PYTHON = """
+import os, sys
+sys.path.insert(0, 'python')
+from cli_prompts import PromptSession
+sys.stderr.write('lanzador-propio\\n')
+with PromptSession('prompts-demo', version='9.9.9', presentation=os.environ.get('PRESENTATION') != '0') as session:
+    answer = session.confirm('¿Seguimos?')
+print('respuesta=' + str(answer).lower())
+"""
+
+
+class PresentationScenarios(unittest.TestCase):
+    start = InlineProgramScenarios.start
+
+    def test_a_cli_that_already_presented_itself_does_not_get_a_second_title(self):
+        for command in (["node", "--input-type=module", "-e", PRESENTED_NODE], [sys.executable, "-c", PRESENTED_PYTHON]):
+            for presentation, expected in (("1", 1), ("0", 0)):
+                with self.subTest(program=command[0], presentation=presentation):
+                    # Sin truecolor no se fija el encabezado: queda el renglón de presentación, salvo con presentation desactivada.
+                    process = self.start(command, COLORTERM="", TERM="xterm", PRESENTATION=presentation)
+                    process.expect("¿Seguimos?")
+                    process.send("enter")
+                    self.assertEqual(process.wait(), 0, process.visible[-1500:])
+                    self.assertIn("lanzador-propio", process.visible)
+                    self.assertEqual(process.visible.count("prompts-demo v9.9.9"), expected, process.visible[-1500:])
+
+
 TIME_DEMOS = (["node", "node/time-demo.mjs"], [sys.executable, "python/time_demo.py"])
 
 
