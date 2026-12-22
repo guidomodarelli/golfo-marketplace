@@ -12,6 +12,7 @@ const DISPLAY_SIZES = [
 ];
 export const LARGEST_SIZE = DISPLAY_SIZES.length + 1;
 const DISPLAY_LIMIT = 180;
+const MINIMUM_STYLED_PIXELS = 8;
 const DISPLAY_MARGIN = 2;
 
 /** Unicode intercala los bloques de seis puntos con cuatro caracteres ya existentes. */
@@ -129,11 +130,13 @@ function originalCanvas(name, effect, stream, requestedSize) {
 export function headerCanvas(name, effect, stream, requestedSize, font = DEFAULT_FONT) {
   const canvas = originalCanvas(name, effect, stream, requestedSize);
   if (!canvas || font === DEFAULT_FONT || !HEADER_FONTS.includes(font)) return canvas;
-  const { alphabet: family, style = 'plain' } = DISPLAY_FONT.fonts[font];
+  const { alphabet: family, style: fullStyle = 'plain', smallStyle = fullStyle } = DISPLAY_FONT.fonts[font];
+  // Una trama, un corte o una sombra necesitan más puntos de los que hay en dos filas: ahí queda la letra lisa.
+  const style = canvas.pixelHeight < MINIMUM_STYLED_PIXELS ? smallStyle : fullStyle;
   const alphabet = DISPLAY_FONT[family];
   const letters = [...name.toLowerCase()].map(letter => alphabet[letter]);
   const source = letters[0].map((_, row) => letters.map(letter => letter[row]).join('0'));
-  if (style === 'inverse' && canvas.pixelHeight >= 8) {
+  if (style === 'inverse') {
     const border = '0'.repeat(source[0].length + 2);
     source.forEach((line, index) => { source[index] = '0' + line + '0'; });
     source.unshift(border);

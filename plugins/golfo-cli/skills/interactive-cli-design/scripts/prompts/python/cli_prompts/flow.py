@@ -11,6 +11,9 @@ COMMAND_BY_NAME = {"back": Choice(":atras", "Volver atrás"),
 # Nerd Fonts (nf-fa-arrow_left y nf-fa-home) y su respaldo. Son roles fijos de la interfaz, no valores: sin emoji.
 NAVIGATION_ICONS = {"back": ("\uf060", "←"), "menu": ("\uf015", "⌂")}
 DEFAULT_NAVIGATION_KEYS = {"back": "ctrl+a", "menu": "ctrl+s"}
+# Como la búsqueda en el historial de la shell. Solo se activa con `PromptSession.menu`.
+DEFAULT_SEARCH_KEY = "ctrl+r"
+SEARCH_COMMAND = ":buscar"
 
 
 def navigation_commands(environment):
@@ -23,10 +26,10 @@ def navigation_by_key(keys=None, shortcuts=()):
     """Asocia cada secuencia de navegación con `(etiqueta de la tecla, comando)`. Falla al abrir la sesión si una tecla no
     se puede usar o ya tiene dueño."""
     keys = keys or {}
-    unknown = next((name for name in keys if name not in COMMAND_BY_NAME), None)
+    unknown = next((name for name in keys if name not in COMMAND_BY_NAME and name != "search"), None)
     if unknown is not None:
-        raise TypeError(f"navigation_keys: «{unknown}» no existe. Usá back o menu")
-    taken = {key for shortcut in shortcuts for key in shortcut.keys}
+        raise TypeError(f"navigation_keys: «{unknown}» no existe. Usá back, menu o search")
+    taken = _taken_keys(shortcuts)
     navigation = {}
     for name, command in COMMAND_BY_NAME.items():
         key = keys.get(name, DEFAULT_NAVIGATION_KEYS[name])
@@ -35,6 +38,19 @@ def navigation_by_key(keys=None, shortcuts=()):
             raise TypeError(f"navigation_keys: {key} ya tiene otra acción. Elegí otra tecla para «{command.label}»")
         navigation[sequence] = ("Ctrl+" + key[-1].upper(), command)
     return navigation
+
+
+def _taken_keys(shortcuts):
+    return {key for shortcut in shortcuts for key in shortcut.keys}
+
+
+def search_key(keys, shortcuts, navigation):
+    """La secuencia y el nombre de la tecla que busca en todas las acciones. Falla si ya tiene dueño."""
+    key = (keys or {}).get("search", DEFAULT_SEARCH_KEY)
+    sequence = control_sequence(key)
+    if sequence in navigation or not {sequence, describe_key(sequence).name}.isdisjoint(_taken_keys(shortcuts)):
+        raise TypeError(f"navigation_keys: {key} ya tiene otra acción. Elegí otra tecla para buscar en todo (search)")
+    return sequence, "Ctrl+" + key[-1].upper()
 
 
 class Navigate(Exception):
@@ -59,10 +75,12 @@ def capture(state, next_step, *, write):
                 answers.append(answer)
                 state.history.append(state.pending_summary)
             except Navigate as navigation:
-                del answers[0 if navigation.args[0] == ":menu" else -1:]
+                state.search_requested = navigation.args[0] == SEARCH_COMMAND
+                del answers[-1 if navigation.args[0] == ":atras" else 0:]
                 del state.history[len(answers):]
     finally:
-        state.navigable = False
+        state.navigable = state.search_requested = False
+        state.search_shortcut = None
         state.history = None
         state.pending_summary = ""
 

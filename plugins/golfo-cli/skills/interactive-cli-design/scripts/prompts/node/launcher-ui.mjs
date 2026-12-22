@@ -13,7 +13,7 @@ export function launcherUI(theme, { measure } = {}) {
     return text => prefix + text + RESET;
   };
   return createTerminalUI({
-    measure, key: label => keycap(label, foreground(theme.highlight)),
+    measure, key: label => keycap(label, foreground(theme.key ?? theme.highlight)),
     muted: color(theme.muted), accent: color(theme.accent),
     tones: { strong: color(theme.accent, true), highlight: color(theme.highlight),
       favorite: color(FAVORITE_COLOR), done: color(SUCCESS_COLOR), warning: color(WARNING_COLOR) },

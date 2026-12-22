@@ -4,6 +4,7 @@ import { CUSTOM_PALETTE } from './header-palette.mjs';
 import { visibleWidth } from './effects.mjs';
 import { Button, Counter, createTerminalUI, Detail, EmptyState, Inline, Legend, Overlay, overlayWidth, Panel, Text } from './terminal-ui.mjs';
 import { menuPage, navigationKey } from './terminal-controls.mjs';
+import { editedText } from './terminal-text.mjs';
 
 /** Dibuja sobre la pregunta con coordenadas absolutas sin alterar el cursor del lector. */
 export function modal(menu, columns, rows, headerRows, { chip, muted, accent, visibleWidth, moveTo }) {
@@ -55,8 +56,9 @@ export function createPicker(title, options, selected, editor = null) {
       const key = navigationKey(sequence);
       if (key === 'escape') return 'cancel';
       if (key === 'enter') return matches.length ? 'confirm' : 'ignore';
-      if (key === 'backspace' || /^[a-z0-9_-]$/i.test(key)) {
-        query = key === 'backspace' ? query.slice(0, -1) : (query + key.toLowerCase()).slice(0, 32);
+      const erases = ['backspace', 'deleteWord', 'clearLine'].includes(key);
+      if (erases || /^[a-z0-9_-]$/i.test(key)) {
+        query = erases ? editedText(query, key) : (query + key.toLowerCase()).slice(0, 32);
         matches = options.filter((name) => name.toLowerCase().includes(query));
         index = 0;
       } else if (matches.length) {

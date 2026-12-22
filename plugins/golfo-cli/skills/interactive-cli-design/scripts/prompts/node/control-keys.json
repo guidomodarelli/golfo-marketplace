@@ -3,7 +3,7 @@
     "Ctrl+M": "es el mismo byte que Enter",
     "Ctrl+J": "es un salto de línea y se lee como Enter",
     "Ctrl+I": "es el mismo byte que Tab",
-    "Ctrl+H": "es Backspace en muchas terminales",
+    "Ctrl+H": "es el mismo byte que Ctrl+Backspace, o que Backspace en algunas terminales",
     "Ctrl+[": "es el mismo byte que Esc"
   },
   "signals": {
@@ -12,6 +12,7 @@
     "Ctrl+\\": "termina el proceso"
   },
   "editing": {
-    "Ctrl+U": "vacía el campo"
+    "Ctrl+U": "vacía el campo",
+    "Ctrl+W": "borra la palabra anterior"
   }
 }

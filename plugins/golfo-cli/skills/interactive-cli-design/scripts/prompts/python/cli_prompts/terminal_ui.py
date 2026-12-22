@@ -4,9 +4,9 @@ from dataclasses import dataclass, field, replace
 from typing import Callable
 
 if __package__:
-    from .terminal_text import truncate_to_width, visible_width, cell_slice, normalize_line_breaks, physical_lines, word_lines
+    from .terminal_text import cell_slice, highlight_characters, highlighted_lines, normalize_line_breaks, truncate_to_width, visible_width, word_lines
 else:
-    from terminal_text import truncate_to_width, visible_width, cell_slice, normalize_line_breaks, physical_lines, word_lines
+    from terminal_text import cell_slice, highlight_characters, highlighted_lines, normalize_line_breaks, truncate_to_width, visible_width, word_lines
 
 
 @dataclass(frozen=True)
@@ -196,7 +196,7 @@ class TerminalUI:
                 if self.measure(line) <= columns:
                     block.append(line)
                 else:
-                    block.extend(map(self._tone(props["continuation"]), physical_lines(line, columns)))
+                    block.extend(map(self._tone(props["continuation"]), highlighted_lines(line, columns)))
             return block
         if kind == "columns":
             at = _size(props["at"])
@@ -395,8 +395,12 @@ def Checkbox(checked, painter=None, **props):
 
 
 def Option(label, focused, painter=None, checked=None, description="", alignment=0, *,
-           leading=None, label_width=0, highlight=True, gap=1, **props):
-    """El mismo renglón admite casilla o favorito y alinea la descripción por celdas."""
+           leading=None, label_width=0, highlight=True, matched=(), gap=1, **props):
+    """El mismo renglón admite casilla o favorito y alinea la descripción por celdas. `matched` son las posiciones de la
+    etiqueta que coinciden con la búsqueda: con fondo invertido en la opción enfocada, subrayadas en las demás, sin marca
+    si no hay color."""
+    if matched and not (painter and painter.plain):
+        label = highlight_characters(label, matched, "inverse" if focused else "underline")
     strong = (lambda text: painter.accent(text, bold=True)) if painter else "strong"
     pointer = painter.glyphs["pointer"] if painter else "❯"
     marker = Text(pointer if focused else " ", tone=strong if focused else "plain")

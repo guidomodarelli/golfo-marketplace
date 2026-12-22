@@ -1,25 +1,20 @@
 /**
- * Filtro y ventana de opciones: funciones puras que usan el select y el multiselect.
+ * Opciones, emojis y grupos: funciones puras que usan el select y el multiselect.
  *
  * @module matching
  */
-import { normalizeForMatch } from './text.mjs';
+import { stripAnsi } from './text.mjs';
 import { createTerminalUI } from './terminal-ui.mjs';
 import { IconLabel } from './terminal-controls.mjs';
-export { visibleWindow, physicalWindow } from './terminal-controls.mjs';
+export { MINIMUM_VISIBLE_OPTIONS, physicalWindow, visibleWindow, windowSize } from './terminal-controls.mjs';
 
 const labels = createTerminalUI();
 
-/** Filas de opciones que se dibujan como máximo y como mínimo, sin contar `↑ N más` / `↓ N más`. */
+/** Filas de opciones que se dibujan como máximo, sin contar `↑ N más` / `↓ N más`. */
 export const MAXIMUM_VISIBLE_OPTIONS = Infinity;
-export const MINIMUM_VISIBLE_OPTIONS = 3;
 
 /** Con menos opciones, los títulos de grupo ocupan más de lo que ordenan. */
 export const MINIMUM_GROUPED_OPTIONS = 6;
-
-const NAME_PREFIX_RANK = 0;
-const NAME_RANK = 1;
-const DESCRIPTION_RANK = 2;
 
 /**
  * @typedef {object} Choice
@@ -75,41 +70,32 @@ export function optionGroups(groups, total) {
 }
 
 /**
- * Posiciones de las opciones que coinciden con lo escrito, sin mayúsculas ni acentos: primero las que empiezan
- * con lo escrito (en la etiqueta o el valor), después las que lo contienen y al final las que solo lo tienen en
- * la descripción; dentro de cada grupo, el orden original. Sin texto, todas.
- * @param {Choice[]} choices
- * @param {string} query
- * @returns {number[]}
+ * Títulos de segundo nivel. Un subgrupo termina donde empieza otro o cambia el grupo, y puede haber opciones sueltas antes
+ * del primero.
+ * @param {[number, string][]} subgroups Posición de la primera opción de cada subgrupo y su título.
+ * @param {number} total
+ * @returns {[number, string][]}
  */
-export function rankChoices(choices, query) {
-  const needle = normalizeForMatch(query);
-  if (!needle) return choices.map((_choice, index) => index);
-  const ranked = [];
-  choices.forEach((choice, index) => {
-    const names = [choice.label ?? choice.value, choice.value].map(normalizeForMatch);
-    if (names.some((name) => name.startsWith(needle))) ranked.push([NAME_PREFIX_RANK, index]);
-    else if (names.some((name) => name.includes(needle))) ranked.push([NAME_RANK, index]);
-    else if (normalizeForMatch(choice.description ?? '').includes(needle)) ranked.push([DESCRIPTION_RANK, index]);
-  });
-  return ranked.sort(([rankA, indexA], [rankB, indexB]) => rankA - rankB || indexA - indexB).map(([, index]) => index);
+export function optionSubgroups(subgroups, total) {
+  let previous = -1;
+  for (const [position, title] of subgroups) {
+    if (!Number.isInteger(position) || position <= previous || position >= total || !title?.trim()) {
+      throw new TypeError('select: subgroups lleva [posición, título], en orden creciente dentro de las opciones');
+    }
+    previous = position;
+  }
+  return total < MINIMUM_GROUPED_OPTIONS ? [] : subgroups;
 }
 
 /**
- * Cuántas opciones entran: las filas de la terminal menos las fijas del prompt (pregunta, flechas, leyenda y lo
- * reservado arriba), como mucho `maximum`. Devuelve `0` si no entran ni `minimum` opciones (o la lista entera, si
- * es más corta): ahí la pregunta va como menú numerado, que no se redibuja y no lo rompe el scroll.
- * @param {number} terminalRows
- * @param {number} fixedRows
- * @param {{ maximum?: number, minimum?: number, total?: number }} [limits]
- * @returns {number}
+ * Las posiciones que coinciden en la etiqueta, corridas por el emoji que va delante al dibujarla.
+ * @param {string} display Lo que devolvió {@link displayLabel}.
+ * @param {Choice} choice
+ * @param {Set<number>} [characters]
+ * @returns {Set<number>}
  */
-export function windowSize(
-  terminalRows,
-  fixedRows,
-  { maximum = MAXIMUM_VISIBLE_OPTIONS, minimum = MINIMUM_VISIBLE_OPTIONS, total = Infinity } = {},
-) {
-  const available = Number.isFinite(terminalRows) ? terminalRows - fixedRows : maximum;
-  if (available < Math.min(minimum, total)) return 0;
-  return Math.min(maximum, available);
+export function shownCharacters(display, choice, characters = new Set()) {
+  const length = text => Array.from(stripAnsi(text)).length;
+  const offset = length(display) - length(choice.label ?? choice.value);
+  return new Set([...characters].map(position => position + offset));
 }

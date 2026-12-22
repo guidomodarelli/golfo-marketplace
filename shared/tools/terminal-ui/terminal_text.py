@@ -5,6 +5,8 @@ import unicodedata
 
 ANSI_ESCAPE_PATTERN = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[78]")
 RESET = "\x1b[0m"
+# Marcas de la búsqueda. 27 y 24 apagan solo su marca: el color y la negrita siguen.
+MATCH_MARKS = {"inverse": ("\x1b[7m", "\x1b[27m"), "underline": ("\x1b[4m", "\x1b[24m")}
 ELLIPSIS = "…"
 EMOJI_PRESENTATION_SELECTOR = "️"
 ZERO_WIDTH_JOINER = "‍"
@@ -17,8 +19,61 @@ def strip_ansi(text: str) -> str:
 
 def normalize_for_match(text: str) -> str:
     """Texto para comparar al filtrar: sin escapes, sin acentos y en minúsculas (`México` → `mexico`)."""
-    decomposed = unicodedata.normalize("NFD", strip_ansi(text).casefold())
-    return "".join(character for character in decomposed if not unicodedata.combining(character))
+    decomposed = unicodedata.normalize("NFD", strip_ansi(text))
+    return "".join(character for character in decomposed if not unicodedata.category(character).startswith("M")).lower()
+
+
+def edited_text(text: str, key: str) -> str:
+    """Lo escrito después de una tecla de borrado: `backspace` (la letra), `deleteWord` (la palabra) o `clearLine`."""
+    if key == "backspace":
+        return text[:-1]
+    if key == "deleteWord":
+        return re.sub(r"\S*\Z", "", text.rstrip())
+    return "" if key == "clearLine" else text
+
+
+def _visible_tokens(text):
+    """Cada escape y cada carácter visible, en orden: `(texto, es_escape)`."""
+    position = 0
+    for match in ANSI_ESCAPE_PATTERN.finditer(text):
+        yield from ((character, False) for character in text[position:match.start()])
+        yield match.group(0), True
+        position = match.end()
+    yield from ((character, False) for character in text[position:])
+
+
+def _resets_style(escape):
+    return escape in ("\x1b[m", RESET) or escape.startswith("\x1b[0;")
+
+
+def highlight_characters(text: str, positions, mark="inverse") -> str:
+    """Marca los caracteres visibles de `positions` (`inverse` o `underline`) y conserva los colores propios del texto. Si
+    un reinicio interno apaga la marca, la próxima letra marcada la vuelve a encender, sin pares vacíos."""
+    on, off = MATCH_MARKS[mark]
+    result, lit, index = "", False, 0
+    for token, is_escape in _visible_tokens(text):
+        if is_escape:
+            lit = lit and not _resets_style(token)
+        else:
+            if (index in positions) != lit:
+                lit = not lit
+                result += on if lit else off
+            index += 1
+        result += token
+    return result + (off if lit else "")
+
+def highlighted_characters(text: str, mark="inverse"):
+    """Las posiciones que marcó `highlight_characters`, para volver a marcarlas al partir una línea."""
+    on, off = MATCH_MARKS[mark]
+    positions, lit, index = set(), False, 0
+    for token, is_escape in _visible_tokens(text):
+        if is_escape:
+            lit = token == on or (lit and token != off and not _resets_style(token))
+        else:
+            if lit:
+                positions.add(index)
+            index += 1
+    return positions
 
 
 def _regional(character):
@@ -100,6 +155,19 @@ def physical_lines(text, width):
         if glyph != "\n":
             lines[-1] += glyph
             used += cells
+    return lines
+
+
+def highlighted_lines(text, width):
+    """`physical_lines` de una sola línea, con el resaltado de la búsqueda en cada parte."""
+    marked = {mark: highlighted_characters(text, mark) for mark in MATCH_MARKS}
+    lines, start = [], 0
+    for line in physical_lines(text, width):
+        length = len(line)
+        for mark, positions in marked.items():
+            line = highlight_characters(line, {position - start for position in positions}, mark)
+        lines.append(line)
+        start += length
     return lines
 
 

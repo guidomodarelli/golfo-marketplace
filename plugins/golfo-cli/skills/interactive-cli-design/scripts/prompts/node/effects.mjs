@@ -96,7 +96,10 @@ export function wordmarkBitmap(name, size) {
 
 const clamp = (value) => Math.max(0, Math.min(255, Math.round(value)));
 export const mix = (from, to, ratio) => from.map((channel, index) => clamp(channel + (to[index] - channel) * ratio));
-const scaleRgb = (rgb, factor) => rgb.map((channel) => clamp(channel * factor));
+/** Apaga un color hacia el fondo de la terminal: 0 es el fondo y 1, el color entero. */
+const fade = (theme, rgb, light) => mix(theme.fade ?? [0, 0, 0], rgb, light);
+/** La luz de los efectos. `readableTheme` elige una que se note sobre el degradado. */
+const glowOf = (theme) => theme.glow ?? theme.highlight;
 export const foreground = (rgb) => `${ESCAPE}38;2;${rgb.join(';')}m`;
 const background = (rgb) => `${ESCAPE}48;2;${rgb.join(';')}m`;
 
@@ -147,7 +150,7 @@ export function renderFrame(canvas, pixelColor, particleAt = () => null) {
   return lines;
 }
 
-const gradientAt = (canvas, theme, x, y) => gradientColor(gradientStops(theme), (x / Math.max(1, canvas.pixelWidth - 1) + y / Math.max(1, canvas.pixelHeight - 1)) / 2);
+const gradientAt = (canvas, stops, x, y) => gradientColor(stops, (x / Math.max(1, canvas.pixelWidth - 1) + y / Math.max(1, canvas.pixelHeight - 1)) / 2);
 
 // ── Efectos ──────────────────────────────────────────────────────────────────────────────────────────────────
 // Cada efecto declara su margen [filas, columnas] y `create(canvas, theme)` devuelve `{ frame(milisegundos) }`.
@@ -160,23 +163,26 @@ function createNativeEffect(name, canvas, theme) {
   const still = EFFECTS.quieto.create(canvas, theme).frame(0);
   const text = still.slice(canvas.marginRows, canvas.marginRows + canvas.pixelHeight / 2)
     .map((row) => [...stripVTControlCharacters(row)].slice(canvas.marginColumns, canvas.marginColumns + canvas.pixelWidth).join('')).join('\n');
-  const animation = screensaverAnimation(name, text, canvas.cellRows, canvas.cellColumns, (ratio) => gradientColor(gradientStops(theme), ratio));
+  const animation = screensaverAnimation(name, text, canvas.cellRows, canvas.cellColumns, (ratio) => gradientColor(gradientStops(theme), ratio),
+    { fade: theme.fade, ink: theme.ink, adapt: theme.adapt });
   return { frame: (time) => animation?.frame(time) ?? still };
 }
 
 function createMotion(motion, canvas, theme) {
   const sample = lightPattern(motion, canvas.pixelWidth, canvas.pixelHeight);
-  const base = Array.from({ length: canvas.pixelHeight }, (_, y) =>
-    Array.from({ length: canvas.pixelWidth }, (_, x) => gradientAt(canvas, theme, x, y)));
+  const colors = stops => Array.from({ length: canvas.pixelHeight }, (_, y) =>
+    Array.from({ length: canvas.pixelWidth }, (_, x) => gradientAt(canvas, stops, x, y)));
+  const base = colors(gradientStops(theme));
+  const dimmed = colors(theme.dimmed ?? gradientStops(theme).map(stop => fade(theme, stop, 0.55)));
   return {
     frame(time) {
       const intensity = sample(time);
       return renderFrame(canvas, (x, y) => {
         const light = intensity(x, y);
         const color = base[y][x];
-        if (motion.mode === 'breathe') return scaleRgb(color, 0.55 + 0.45 * light);
+        if (motion.mode === 'breathe') return mix(dimmed[y][x], color, light);
         if (motion.mode === 'flow') return mix(color, gradientColor(gradientStops(theme), light), 0.72);
-        return mix(color, theme.highlight, light * 0.85);
+        return mix(color, glowOf(theme), light * 0.85);
       });
     },
   };
@@ -192,7 +198,7 @@ export const EFFECTS = Object.freeze({
   }])),
   quieto: {
     description: 'Sin animación: solo el degradé',
-    create: (canvas, theme) => ({ frame: () => renderFrame(canvas, (x, y) => gradientAt(canvas, theme, x, y)) }),
+    create: (canvas, theme) => ({ frame: () => renderFrame(canvas, (x, y) => gradientAt(canvas, gradientStops(theme), x, y)) }),
   },
 
   chispas: {
@@ -219,13 +225,13 @@ export const EFFECTS = Object.freeze({
               const sparkTime = sparks.get(`${x},${y}`);
               const glow = sparkTime === undefined ? 0 : Math.max(0, 1 - (time - sparkTime) / 450);
               if (glow === 0) sparks.delete(`${x},${y}`);
-              return mix(gradientAt(canvas, theme, x, y), theme.highlight, glow);
+              return mix(gradientAt(canvas, gradientStops(theme), x, y), glowOf(theme), glow);
             },
             (column, row) => {
               const age = starAge.get(`${column},${row}`);
               if (age === undefined) return null;
               const glyph = age < 0.25 ? '·' : age < 0.5 ? '✦' : age < 0.75 ? '✧' : '·';
-              return { glyph, rgb: mix(theme.highlight, gradientStops(theme).at(-1), age) };
+              return { glyph, rgb: mix(glowOf(theme), gradientStops(theme).at(-1), age) };
             },
           );
         },
@@ -254,14 +260,14 @@ export const EFFECTS = Object.freeze({
           const flicker = (Math.sin(time / 90) + 1) / 2;
           return renderFrame(
             canvas,
-            (x, y) => mix(gradientAt(canvas, theme, x, y), theme.ember[0], (y / canvas.pixelHeight) * 0.25 * flicker),
+            (x, y) => mix(gradientAt(canvas, gradientStops(theme), x, y), theme.ember[0], (y / canvas.pixelHeight) * 0.25 * flicker),
             (column, row) => {
               const ember = emberAt.get(`${column},${row}`);
               if (!ember) return null;
               const life = 1 - ember.row / canvas.cellRows;
               const glyph = life < 0.3 ? '•' : life < 0.7 ? '∙' : '·';
               const rgb = life < 0.4 ? theme.ember[0] : life < 0.75 ? theme.ember[1] : theme.ember[2];
-              return { glyph, rgb: scaleRgb(rgb, 1 - life * 0.6) };
+              return { glyph, rgb: fade(theme, rgb, 1 - life * 0.6) };
             },
           );
         },
@@ -290,11 +296,11 @@ export const EFFECTS = Object.freeze({
           const starAt = new Map(stars.map((star) => [`${Math.floor(star.column)},${star.row}`, star]));
           return renderFrame(
             canvas,
-            (x, y) => gradientAt(canvas, theme, x, y),
+            (x, y) => gradientAt(canvas, gradientStops(theme), x, y),
             (column, row) => {
               const star = starAt.get(`${column},${row}`);
               if (!star) return null;
-              return { glyph: star.depth > 0.75 ? '✦' : star.depth > 0.5 ? '•' : '·', rgb: scaleRgb(theme.highlight, 0.35 + star.depth * 0.6) };
+              return { glyph: star.depth > 0.75 ? '✦' : star.depth > 0.5 ? '•' : '·', rgb: fade(theme, glowOf(theme), 0.35 + star.depth * 0.6) };
             },
           );
         },
@@ -314,7 +320,7 @@ export const EFFECTS = Object.freeze({
           if (progress < 0) return null;
           if (y > progress * canvas.pixelHeight * 1.3) return null;
           const fresh = Math.max(0, 1 - (time - delays[x] - 260) / 500);
-          return mix(gradientAt(canvas, theme, x, y), theme.highlight, Math.min(1, fresh));
+          return mix(gradientAt(canvas, gradientStops(theme), x, y), glowOf(theme), Math.min(1, fresh));
         }),
       };
     },
@@ -327,10 +333,10 @@ export const EFFECTS = Object.freeze({
         const position = (time / 18) % (canvas.pixelWidth + 20) - 10;
         return renderFrame(canvas, (x, y) => {
           const distance = Math.abs(x - position);
-          if (distance < 1) return theme.highlight;
+          if (distance < 1) return glowOf(theme);
           if (distance < 4 && random() < 0.25) return null;
           const trail = x < position ? Math.max(0, 1 - (position - x) / 14) : 0;
-          return mix(gradientAt(canvas, theme, x, y), theme.accent, trail * 0.6);
+          return mix(gradientAt(canvas, gradientStops(theme), x, y), theme.accent, trail * 0.6);
         });
       },
     }),
@@ -342,7 +348,7 @@ export const EFFECTS = Object.freeze({
       frame: (time) => renderFrame(canvas, (x, y) => {
         const crest = ((Math.sin(x / 5 - time / 180) + 1) / 2) * canvas.pixelHeight;
         const closeness = Math.max(0, 1 - Math.abs(y - crest) / (canvas.pixelHeight * 0.45));
-        return mix(gradientAt(canvas, theme, x, y), theme.highlight, closeness * 0.8);
+        return mix(gradientAt(canvas, gradientStops(theme), x, y), glowOf(theme), closeness * 0.8);
       }),
     }),
   },
@@ -358,7 +364,7 @@ export const EFFECTS = Object.freeze({
           const center = (((time / FRAME_MS) * 2 * (canvas.pixelHeight / 4)) % cycle) - band;
           return renderFrame(canvas, (x, y) => {
             const closeness = Math.max(0, 1 - Math.abs(x + y - center) / band);
-            return mix(gradientAt(canvas, theme, x, y), theme.highlight, closeness ** 2);
+            return mix(gradientAt(canvas, gradientStops(theme), x, y), glowOf(theme), closeness ** 2);
           });
         },
       };

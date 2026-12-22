@@ -1,13 +1,16 @@
 """Controles compuestos. El llamador conserva el foco, el filtro, las marcas y el desplazamiento."""
 
+from itertools import accumulate
 from typing import NamedTuple
 
 if __package__:
+    from .terminal_keyboard import EDITING_SEQUENCES
     from .terminal_text import cell_slice, physical_lines, strip_ansi
     from .terminal_ui import (Button, Columns, Command, Counter, Detail, Feedback, Field, Fit, Inline, Key,
                               KeyGroup, Layout, Legend, Lines, Option, Overlay, Panel, Paragraph, Question, Row, Search,
                               Shortcut, Stack, Text, Wrap, overlay_width)
 else:
+    from terminal_keyboard import EDITING_SEQUENCES
     from terminal_text import cell_slice, physical_lines, strip_ansi
     from terminal_ui import (Button, Columns, Command, Counter, Detail, Feedback, Field, Fit, Inline, Key,
                              KeyGroup, Layout, Legend, Lines, Option, Overlay, Panel, Paragraph, Question, Row, Search,
@@ -18,8 +21,11 @@ NAVIGATION = {
     "\x1b[A": "up", "\x1bOA": "up", "\x1b[B": "down", "\x1bOB": "down",
     "\x1b[C": "right", "\x1bOC": "right", "\x1b[D": "left", "\x1bOD": "left",
     "\x1b[5~": "pageUp", "\x1b[6~": "pageDown", "\x1b[H": "home", "\x1b[F": "end",
-    "\x1b": "escape", "\r": "enter", "\n": "enter", "\x7f": "backspace", "\b": "backspace",
+    "\x1b": "escape", "\r": "enter", "\n": "enter",
+    **{sequence: name for name, sequences in EDITING_SEQUENCES.items() for sequence in sequences},
 }
+# Con menos opciones a la vista, la lista le pide lugar al encabezado.
+MINIMUM_VISIBLE_OPTIONS = 3
 
 
 def navigation_key(sequence):
@@ -70,13 +76,19 @@ def EquivalentCommand(parts, *, title="Para repetirlo sin preguntas:", nerd_font
     return Stack(heading, command, **props)
 
 
-def InputLabel(message, *, placeholder="", default=None, **props):
-    hints = [f"({placeholder})" if placeholder else "", f"[{default}]" if default is not None else ""]
-    return Text(" ".join(part for part in (message, *hints) if part) + ": ", **props)
+def field_label(message):
+    """La pregunta de un campo termina en dos puntos, salvo que ya cierre con un signo."""
+    return message if message.endswith(("?", ":")) else message + ":"
 
 
-def CommandPrompt(commands, prompt, **props):
-    return Text(" · ".join([*commands, prompt]), **props)
+def InputLabel(message, **props):
+    """Pregunta de un campo sin redibujo. La pista va antes, con `InputGuide`: nunca al lado de lo que se escribe."""
+    return Text(field_label(message) + " ", **props)
+
+
+def InputGuide(*parts, **props):
+    """Pista, valor por defecto y comandos en un renglón propio, para cuando no se puede dibujar debajo."""
+    return Text(" · ".join(part for part in parts if part), **props)
 
 
 def Confirmation(default_yes, **props):
@@ -114,12 +126,13 @@ def Prompt(heading, body, footer, *, error=None, **props):
     return Stack(heading, body, error, footer, **props)
 
 
-def TextPrompt(message, value, footer, *, painter=None, placeholder="", masked=False, problem="",
-               hint="", indent=0, **props):
-    if problem and "error" not in props:
-        props["error"] = Feedback(problem, painter, margin={"left": indent})
-    return Prompt(Question(message, painter), Field(value, painter, placeholder, masked, margin={"left": indent}),
-                  Stack(Text(hint, tone="muted") if hint else None, footer, margin={"top": 1}), **props)
+def TextPrompt(message, value, footer, *, painter=None, masked=False, problem="", hint="", value_tone="accent", **props):
+    """La pregunta y lo escrito van solos en su renglón, que sigue en el de abajo si no entran. Después, la pista o el aviso
+    que la reemplaza, y la leyenda."""
+    field = Field(value, painter, masked=masked, pointer=False, value_tone=value_tone)
+    below = {"top": 1, "left": 2}
+    note = Feedback(problem, painter, margin=below) if problem else Paragraph(hint, tone="muted", margin=below) if hint else None
+    return Prompt(Wrap(Inline(Question(field_label(message), painter), field, gap=1)), note, Stack(footer, margin={"top": 1}), **props)
 
 
 def GroupTitle(title, *, tone="muted", **props):
@@ -133,7 +146,8 @@ def NumberedList(items, *, indent=0, **props):
         width = max((ui.measure(item["label"]) for item in items), default=0)
         digits = len(str(len(items)))
         return Stack(*(row for index, item in enumerate(items, 1) for row in (
-            GroupTitle(item["group"], margin={"top": int(index > 1)}) if item.get("group") else None, Inline(
+            GroupTitle(item["group"], margin={"top": int(index > 1)}) if item.get("group") else None,
+            GroupTitle(item["subgroup"], margin={"left": indent}) if item.get("subgroup") else None, Inline(
             Text(f"{index:>{digits}})"), Text(item["label"], minimum=width if item.get("description") else 0),
             Text(item["description"], margin={"left": 1}) if item.get("description") else None,
             Text(item["mark"]) if item.get("mark") else None, gap=1,
@@ -194,26 +208,81 @@ def visible_window(cursor: int, total: int, size: int) -> Window:
     return Window(start, start + rows, start, total - start - rows)
 
 
-def physical_window(heights, cursor, capacity):
-    """Centrar por filas físicas. Los indicadores solo ocupan lugar si hay desborde."""
-    if sum(heights) <= capacity:
-        return visible_window(cursor, len(heights), len(heights))
-    start, end = cursor, cursor + 1
-    remaining = capacity - 2 - heights[cursor]
-    while remaining > 0:
-        if start and heights[start - 1] <= remaining:
-            start -= 1
-            remaining -= heights[start]
-        elif end >= len(heights) or heights[end] > remaining:
-            break
-        if end < len(heights) and heights[end] <= remaining:
-            remaining -= heights[end]
-            end += 1
-    return Window(start, end, start, len(heights) - end)
+class _Headings:
+    """Los títulos de una lista: grupos y, dentro de cada uno, subgrupos. Arriba de la ventana van los vigentes, uno por
+    renglón. Adentro, un grupo ocupa dos (el renglón en blanco y el título) y un subgrupo, uno."""
+
+    def __init__(self, count, title_starts, subtitle_starts):
+        groups, subgroups = set(title_starts), set(subtitle_starts)
+        self.context = []
+        self.inner_rows = []
+        group = subgroup = None
+        for index in range(count):
+            if index in groups:
+                group, subgroup = index, None
+            if index in subgroups:
+                subgroup = index
+            self.context.append((group, subgroup))
+            self.inner_rows.append(2 * (index in groups) + (index in subgroups))
+
+    def at(self, index, is_first):
+        """Los comienzos de grupo y de subgrupo cuyo título va encima de esa opción, o `None`."""
+        group, subgroup = self.context[index]
+        return (group, subgroup) if is_first else (group if group == index else None, subgroup if subgroup == index else None)
+
+
+def _rows_counter(heights, title_starts, subtitle_starts):
+    """Cuenta las filas de cualquier tramo de la lista, con sus títulos."""
+    headings = _Headings(len(heights), title_starts, subtitle_starts)
+    options = [0, *accumulate(heights)]
+    titles = [0, *accumulate(headings.inner_rows)]
+
+    def rows_between(start, end):
+        if start >= end:
+            return 0
+        sticky = sum(1 for position in headings.context[start] if position is not None)
+        return options[end] - options[start] + titles[end] - titles[start + 1] + sticky
+
+    return rows_between
+
+
+def window_size(row_counts, list_rows, title_starts=(), minimum=MINIMUM_VISIBLE_OPTIONS, subtitle_starts=()):
+    """Opciones que entran a la vez en `list_rows` filas físicas. `row_counts` es el alto de cada opción, y `title_starts` y
+    `subtitle_starts`, dónde empieza cada grupo y cada subgrupo. Si la lista no entra entera, reserva «↑ N más» y «↓ N más»
+    y devuelve la ventana más grande que entra en cualquier posición, o 0 si no entran ni `minimum` opciones."""
+    count = len(row_counts)
+    rows_between = _rows_counter(row_counts, title_starts, subtitle_starts)
+    if rows_between(0, count) <= list_rows:
+        return count
+    budget = list_rows - 2
+    for size in range(min(count - 1, max(0, int(budget))), max(1, min(minimum, count)) - 1, -1):
+        if all(rows_between(start, start + size) <= budget for start in range(count - size + 1)):
+            return size
+    return 0
+
+
+def physical_window(heights, cursor, capacity, title_starts=(), subtitle_starts=()):
+    """La ventana de `window_size` con el foco en el medio, más las opciones que todavía entran: primero abajo y después arriba."""
+    count = len(heights)
+    size = window_size(heights, capacity, title_starts, 1, subtitle_starts)
+    window = visible_window(cursor, count, max(1, size))
+    if size in (0, count):
+        return window
+    rows_between = _rows_counter(heights, title_starts, subtitle_starts)
+    start, end = window.start, window.end
+
+    def fits(first, last):
+        return rows_between(first, last) + (first > 0) + (last < count) <= capacity
+
+    while end < count and fits(start, end + 1):
+        end += 1
+    while start > 0 and fits(start - 1, end):
+        start -= 1
+    return Window(start, end, start, count - end)
 
 
 class Page(NamedTuple):
-    """Las teclas de página avanzan por la cantidad de opciones efectivamente visibles."""
+    """`size` son las opciones que entran en cualquier posición: cuánto avanzan las teclas de página. En pantalla puede haber más."""
     content: object
     size: int
     fits: bool
@@ -221,33 +290,38 @@ class Page(NamedTuple):
 
 
 def selection_page(ui, columns, rows, *, heading, items, cursor, legend, navigation=None, error=None,
-                   empty=None, minimum=3, indent=0, groups=(), commands=()):
-    """Calcula el espacio con los propios controles, tanto para abrir como para redibujar. `groups` son pares de posición
-    y título: si no entran junto con la lista completa, se muestra la lista sin títulos. `commands` son opciones fijas
-    debajo de la lista: `cursor` y `targets` las cuentan después de `items`."""
+                   empty=None, minimum=MINIMUM_VISIBLE_OPTIONS, indent=0, groups=(), subgroups=(), commands=()):
+    """Calcula el espacio con los propios controles, tanto para abrir como para redibujar. `groups` y `subgroups` son pares
+    de posición y título: con la lista desplazada, los vigentes para la primera opción a la vista quedan arriba. `commands` son opciones fijas debajo de
+    la lista: `cursor` y `targets` las cuentan después de `items`. `empty` se ve sin opciones o sin foco (`cursor` en -1)."""
     columns = max(columns, indent + 1)
     title = ui.render(heading, columns)
     fixed = [ui.render(Wrap(item), columns) for item in commands]
     bottom = ui.render(Stack(Stack(*map(Lines, fixed), margin={"top": 1}) if fixed else None, navigation, error, legend), columns)
     blocks = [ui.render(Wrap(item, continuation="strong" if index == cursor else "plain"), columns)
               for index, item in enumerate(items)]
-    capacity = rows - len(title) - len(bottom)
+    placeholder = ui.render(empty, columns) if empty is not None and (not blocks or cursor < 0) else []
+    capacity = rows - len(title) - len(bottom) - len(placeholder)
     focus = max(0, min(cursor, len(blocks) - 1))
     heights = [len(block) for block in blocks]
-    titles = {position: ui.render(GroupTitle(title, margin={"top": int(position > 0)}), columns) for position, title in groups}
-    if sum(heights) + sum(map(len, titles.values())) > capacity:
-        titles = {}
-    visible = physical_window(heights, focus, max(1, capacity))
-    size = max(1, visible.end - visible.start)
-    paged = len(blocks) > size
-    if paged and len(title) == 1 and cursor < len(items):
+    titles, subtitles = dict(groups), dict(subgroups)
+    fits = window_size(heights, capacity, titles, minimum, subtitles) > 0
+    visible = physical_window(heights, focus, capacity, titles, subtitles)
+    room = window_size(heights, capacity, titles, 1, subtitles)
+    if visible.end - visible.start < len(blocks) and len(title) == 1 and 0 <= cursor < len(items):
         full = Detail(Lines(title), Pagination(cursor + 1, len(items)))
         compact = Detail(Lines(title), Counter(cursor + 1, len(items)))
         title = ui.render(Fit(full, compact, Lines(title)), columns)
-    above = ui.render(More(visible.hidden_above, above=True, margin={"left": indent}), columns) if visible.hidden_above else []
-    body = [(titles.get(index, []), block) for index, block in enumerate(blocks[visible.start:visible.end])]
-    placeholder = ui.render(empty, columns) if empty is not None and not blocks else []
-    below = ui.render(More(visible.hidden_below, margin={"left": indent}), columns) if visible.hidden_below else []
+    # Si no entra ni una opción con sus indicadores, queda solo la enfocada.
+    above = ui.render(More(visible.hidden_above, above=True, margin={"left": indent}), columns) if visible.hidden_above and room else []
+    headings = _Headings(len(blocks), titles, subtitles)
+    body = []
+    for index, block in enumerate(blocks[visible.start:visible.end], visible.start):
+        group, subgroup = headings.at(index, index == visible.start)
+        names = Stack(GroupTitle(titles[group], margin={"top": int(index > visible.start)}) if group is not None else None,
+                      GroupTitle(subtitles[subgroup], margin={"left": indent}) if subgroup is not None else None)
+        body.append((ui.render(names, columns), block))
+    below = ui.render(More(visible.hidden_below, margin={"left": indent}), columns) if visible.hidden_below and room else []
     # Qué opción ocupa cada renglón, para el mouse. Las fijas van después de un renglón vacío.
     targets = [None] * (len(title) + len(placeholder) + len(above))
     for index, (group, block) in enumerate(body, visible.start):
@@ -257,9 +331,7 @@ def selection_page(ui, columns, rows, *, heading, items, cursor, legend, navigat
         targets += [index] * len(block)
     display = Stack(Lines(title), Lines(placeholder), Lines(above), *(Lines(rows) for pair in body for rows in pair),
                     Lines(below), Lines(bottom))
-    # Al abrir, reservar ambas flechas. Los textos largos se miden igual que durante la navegación.
-    required = max(min(minimum, len(items)), max(heights, default=0))
-    return Page(display, size, capacity - 2 >= required, targets)
+    return Page(display, max(1, room), capacity >= 0 and (fits or not blocks), targets)
 
 
 def menu_page(ui, columns, rows, *, heading, items, cursor, legend, empty, reserve=0):
@@ -309,8 +381,8 @@ def PromptFooter(actions, *, problem="", gap=0, **props):
 
 
 def InlineQuestion(message, value, footer, *, placeholder="", **props):
-    field = Field(value, pointer=False, placeholder=placeholder, value_tone="plain")
-    return Prompt(Inline(Question(message), field, gap=1), None, footer, **props)
+    """`TextPrompt` con el valor sin color, para el lanzador."""
+    return TextPrompt(message, value, footer, hint=placeholder, value_tone="plain", **props)
 
 
 def FilterSelect(message, items, cursor, footer, *, query, total, limit, placeholder, empty, **props):

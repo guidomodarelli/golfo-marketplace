@@ -6,7 +6,7 @@ import re
 import sys
 from typing import List, NamedTuple, Tuple
 
-from .terminal_keyboard import split_sequences, windows_sequence
+from .terminal_keyboard import EDITING_SEQUENCES, split_sequences, windows_sequence
 
 HEADER_CONTROLS = json.loads(Path(__file__).with_name("header-controls.json").read_text(encoding="utf-8"))
 UNAVAILABLE_CONTROL_KEYS = {key: reason for group in json.loads(Path(__file__).with_name("control-keys.json").read_text(encoding="utf-8")).values()
@@ -26,12 +26,11 @@ KEY_SEQUENCES = {
     "end": ("\x1b[F", "\x1bOF", "\x1b[4~"),
     "delete": ("\x1b[3~",),
     "enter": ("\r", "\n"),
-    "backspace": ("\x7f", "\b"),
+    **EDITING_SEQUENCES,  # backspace, deleteWord y clearLine
     "escape": ("\x1b",),
     "space": (" ",),
     "tab": ("\t",),
     "interrupt": ("\x03",),
-    "clearLine": ("\x15",),
     "f1": ("\x1bOP", "\x1b[11~", "\x1b[[A"),
     **{action["key"].lower(): (action["sequence"],) for action in HEADER_CONTROLS["actions"]},
     'ctrl+a': ('\x01',),

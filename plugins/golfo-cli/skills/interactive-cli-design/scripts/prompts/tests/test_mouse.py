@@ -82,7 +82,7 @@ class MouseTest(unittest.TestCase):
             process.send("down", "enter")
             process.expect("Zonas")
 
-    def test_group_titles_are_not_choices_and_leave_when_filtering_or_without_room(self):
+    def test_group_titles_are_not_choices_and_follow_the_filter_and_the_window(self):
         for process in self.each():
             lines = process.screen().splitlines()
             title = lines.index("── Cambiar")
@@ -91,10 +91,13 @@ class MouseTest(unittest.TestCase):
             process.send("down", "down", "down")
             self.assertIn("❯ 🔹 renombrar", process.screen())
             process.type_text("cop")
-            self.assertNotIn("──", process.screen())
+            self.assertEqual(process.screen().count("──"), 1)
+            self.assertRegex(process.screen(), r"── Crear\n❯ 🔹 copiar")
         for process in self.each(rows=10):
-            self.assertNotIn("──", process.screen())
-            self.assertIn("borrar", process.screen())
+            self.assertRegex(process.screen(), r"1/6.*\n── Crear")
+            process.send("end")
+            self.assertRegex(process.screen(), r"↑ \d más\n── Cambiar")
+            self.assertIn("❯ 🔹 borrar", process.screen())
 
     def test_group_titles_keep_the_numbering_without_color(self):
         outputs = []

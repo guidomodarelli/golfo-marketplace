@@ -88,9 +88,9 @@ console.log(ui.text(Stack([dialog, ConfirmLegend(true, { gap: 3, theme: local })
 
 | Necesidad | Componentes |
 |---|---|
-| Edición | `Question`, `Field`, `Feedback` y `Answer`. `TextPrompt` los compone con una leyenda y validación. Para secretos pasá `masked` y guardá solo el resumen oculto. |
-| Selección | `Option` combina foco, `Checkbox` o `Favorite` y descripción. `IconLabel` mide el ícono. `Options` alinea el grupo. `NumberedList`, `InputLabel`, `CommandPrompt` y `Confirmation` cubren la entrada plana. `confirm_button_at` o `confirmButtonAt` dice qué botón de `ConfirmButtons` hay en una celda. |
-| Menú con filtro | `ListHeading`, `Filter`, `Counter`, `Pagination`, `More` y `EmptyState`. `selection_page` o `selectionPage` mide las filas físicas, incluidas las de navegación y errores. La sesión usa `size` al avanzar de página y `fits` para elegir el respaldo numerado. Con `groups` intercala `GroupTitle` si entra la lista completa, y `targets` dice qué opción ocupa cada renglón, para ubicar un clic. |
+| Edición | `Question`, `Field`, `Feedback` y `Answer`. `TextPrompt` pone la pregunta y lo escrito en un renglón y, debajo, `hint` o el aviso (`problem`) que lo reemplaza y la leyenda. Para secretos pasá `masked` y guardá solo el resumen oculto. |
+| Selección | `Option` combina foco, `Checkbox` o `Favorite` y descripción. `IconLabel` mide el ícono. `Options` alinea el grupo. `NumberedList`, `InputLabel`, `InputGuide` (la pista y los comandos, en el renglón anterior) y `Confirmation` cubren la entrada plana. `confirm_button_at` o `confirmButtonAt` dice qué botón de `ConfirmButtons` hay en una celda. |
+| Menú con filtro | `ListHeading`, `Filter`, `Counter`, `Pagination`, `More` y `EmptyState`. `selection_page` o `selectionPage` mide las filas físicas, incluidas las de navegación y errores. La sesión usa `size` al avanzar de página y `fits` para elegir el respaldo numerado. Con `groups` y `subgroups` intercala `GroupTitle` en cada página, y `targets` dice qué opción ocupa cada renglón, para ubicar un clic. |
 | Galería y selector | `Search`, `CountLabel` y `menu_page` o `menuPage`. `reserve` permite conservar la altura del panel al filtrar. |
 | Flujo | `History` muestra las últimas respuestas vigentes encima de la pregunta. `session.capture` se ocupa de descartar respuestas y de volver atrás. |
 | Tiempo | [`TimeField`, `TimePicker`, `TimePrompt` y `session.time`](#selector-de-tiempo) para una o varias unidades. |
@@ -195,6 +195,16 @@ En el encabezado fijo podés combinar los tres ajustes. Cada menú permite escri
 | `Ctrl+F` | Forma de las letras del título, sin cambiar la fuente del emulador | `original`, `arcade`, `serif`, `digital`, `deco` |
 | `Ctrl+E` | Movimiento del título | `brillo`, `sonar`, `espiral` y los efectos compatibles de `ttfx` si está disponible |
 | `Ctrl+P` | Degradado del título | `aurora`, `tokyo-night` o `proyecto` para recuperar los colores del tema |
+
+### Fondo claro u oscuro
+
+Los colores de la paleta se ajustan al fondo para que el título, los textos y los efectos se lean: `readable_theme` o `readableTheme` (`header_colors.py`, `header-colors.mjs`) lleva cada color al contraste mínimo de WCAG sin cambiar su matiz. El encabezado averigua el fondo en este orden:
+
+1. `VIVID_BACKGROUND=light` o `dark`, si está definida.
+2. La respuesta de la terminal a `OSC 11`. El encabezado la pide al abrir y la consume sin que llegue a la pregunta.
+3. `COLORFGBG`. Sin ningún dato, oscuro.
+
+En el tamaño más chico, las fuentes con trama o sombra usan la letra lisa: ahí esos detalles no se distinguen.
 
 ### Crear una paleta
 

@@ -23,6 +23,7 @@ import {
   visibleWindow,
   windowSize,
 } from '../node/index.mjs';
+import { validateSections } from '../node/action-menu.mjs';
 
 const terminal = { isTTY: true, setRawMode() {} };
 const pipe = { isTTY: false };
@@ -47,8 +48,8 @@ describe('rankChoices', () => {
     assert.deepEqual(rankChoices(painted, '3'), []);
   });
 
-  it('mantiene el orden original dentro de cada grupo y devuelve todo sin filtro', () => {
-    assert.deepEqual(rankChoices(choices, 'bil'), [3, 4]);
+  it('la palabra entera va antes que la que sigue y sin filtro devuelve todo', () => {
+    assert.deepEqual(rankChoices(choices, 'bil'), [4, 3]);
     assert.deepEqual(rankChoices(choices, ''), [0, 1, 2, 3, 4]);
   });
 });
@@ -91,17 +92,16 @@ describe('visibleWindow y windowSize', () => {
   });
 
   it('aprovecha todas las filas disponibles', () => {
-    assert.equal(windowSize(40, 6), 34);
-    assert.equal(windowSize(12, 6), 6);
-    assert.equal(windowSize(9, 6), 3);
-    assert.equal(windowSize(Infinity, 6), Infinity);
+    assert.equal(windowSize(Array(50).fill(1), 34), 32, 'dos filas son para los indicadores');
+    assert.equal(windowSize(Array(10).fill(1), 10), 10, 'una lista que entra entera no los lleva');
+    assert.ok(windowSize(Array(50).fill(1), 34, [0, 20]) < 32, 'los títulos ocupan filas');
   });
 
-  it('da 0 (menú numerado) si no entran ni 3 opciones o la lista entera', () => {
-    assert.equal(windowSize(8, 6), 0);
-    assert.equal(windowSize(5, 6), 0);
-    assert.equal(windowSize(8, 6, { total: 2 }), 2);
-    assert.equal(windowSize(7, 6, { total: 2 }), 0);
+  it('da 0 si no entra el mínimo o la lista entera', () => {
+    assert.equal(windowSize(Array(9).fill(1), 4), 0);
+    assert.equal(windowSize(Array(9).fill(3), 5), 0, 'cada opción ocupa tres filas');
+    assert.equal(windowSize([1, 1], 2), 2);
+    assert.equal(windowSize([1, 1], 1), 0);
   });
 });
 
@@ -145,7 +145,7 @@ describe('teclas', () => {
   it('nombra los controles y deja el texto solo para lo imprimible', () => {
     assert.equal(describeKey('\x03').name, 'interrupt');
     assert.equal(describeKey('\x7f').name, 'backspace');
-    assert.equal(describeKey('\b').name, 'backspace');
+    assert.equal(describeKey('\b').name, 'deleteWord');
     assert.equal(describeKey(' ').text, ' ');
     assert.equal(describeKey('ñ').text, 'ñ');
     assert.equal(describeKey('\x1b[3~').text, '');
@@ -270,5 +270,15 @@ describe('capacidades', () => {
       return true;
     });
     session.close();
+  });
+});
+
+describe('menú de acciones', () => {
+  const find = (label, searches) => ({ value: 'buscar', label, searches: searches.map((value) => ({ value })) });
+
+  it('no acepta dos acciones con el mismo valor en una sección, aunque sus submenús difieran', () => {
+    const actions = [find('Buscar A', ['a']), find('Buscar B', ['b'])];
+    assert.throws(() => validateSections([{ title: 'Recursos', actions }]), /«buscar» se repite/);
+    assert.doesNotThrow(() => validateSections(actions.map((action, index) => ({ title: `Sección ${index}`, actions: [action] }))));
   });
 });

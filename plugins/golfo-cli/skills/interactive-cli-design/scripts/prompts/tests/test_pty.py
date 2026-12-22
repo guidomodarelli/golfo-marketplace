@@ -138,7 +138,7 @@ class PtyScenarios:
         process.expect("Token de despliegue")
         process.type_text(SECRET)
         process.send("f2", "enter")
-        process.expect("para publicar en producción")
+        process.expect("Escribí «billing» para confirmar")
         process.type_text("bil")
         process.send("enter")
         process.expect("No coincide")
@@ -157,7 +157,7 @@ class PtyScenarios:
             "✓ ¿Con qué etiqueta? › rc1",
             "✓ Mensaje del release › hola",
             "✓ Token de despliegue › ••••••",
-            "✓ Escribí «billing» para publicar en producción › billing",
+            "✓ Nombre del primer servicio › billing",
             "✓ ¿Publico 2 servicios en producción con la etiqueta rc1? › sí",
         ):
             self.assertIn(summary, screen)
@@ -221,9 +221,19 @@ class PtyScenarios:
         process.send("ctrl_c")
         self.assertEqual(process.wait(), 130)
 
-    def test_short_terminal_uses_the_numbered_menu_instead_of_arrows(self):
-        # En 8 filas no entran ni 3 opciones con la pregunta, las flechas y la leyenda: va el menú numerado.
-        process = self.start(rows=8)
+    def test_short_terminal_keeps_the_arrows_without_the_legend(self):
+        # En 6 filas no entra la leyenda: el menú se achica antes de rendirse al numerado.
+        process = self.start(rows=6)
+        process.expect("❯ 💻 desarrollo")
+        self.assertNotIn("mover", process.screen())
+        self.assertNotIn("Número", process.screen())
+        process.send("enter")
+        process.expect("Qué servicios")
+        process.send("ctrl_c")
+        self.assertEqual(process.wait(), 130)
+
+    def test_a_terminal_without_room_for_one_option_uses_the_numbered_menu(self):
+        process = self.start(rows=2)
         process.expect("1) 💻 desarrollo")  # con color, el emoji va junto a la palabra
         process.expect("Número [1-3]:")
         self.assertNotIn("escribí  filtrar", process.screen())
@@ -248,7 +258,8 @@ class PtyScenarios:
         process.expect("4) ✎ Otro…")
         process.type_text("4")
         process.send("enter")
-        process.expect("Valor (por ejemplo, 2.3.0-rc1):")
+        process.expect("Valor: ")
+        self.assertIn("\npor ejemplo, 2.3.0-rc1\nValor:", process.screen())
         process.type_text("rc1")
         process.send("enter")
         process.expect("Mensaje del release")
@@ -728,7 +739,7 @@ class TimeScenarios(unittest.TestCase):
                         process.send("\x10", "aurora", "\t")
                         process.expect("Personalizada")
                         process.send("#5cf #a78bfa #fb7185", pause=0.25)
-                        self.assertIn("#5cf #a78bfa #fb7185", process.screen())
+                        process.expect("#5cf #a78bfa #fb7185")
                         process.send("right", "right", "#0FD")
                         self.assertIn("Personalizada 2/3", process.screen())
                         process.send("\t")
@@ -750,7 +761,8 @@ class TimeScenarios(unittest.TestCase):
         for command in TIME_DEMOS:
             with self.subTest(command=command):
                 plain = self.start(command, "--start", "1:00", NO_COLOR="1")
-                plain.expect("Duración de la pausa (m:s) [15:30]")
+                plain.expect("Duración de la pausa: ")
+                self.assertIn("m:s · Enter usa 15:30\nDuración de la pausa:", plain.screen())
                 self.assertNotIn("Hora de inicio", plain.visible)
                 plain.send("2:61", "enter")
                 plain.expect("Ingresá segundos de 0 a 59.")

@@ -20,7 +20,7 @@ class AuditTest(unittest.TestCase):
         config = tempfile.TemporaryDirectory()
         self.addCleanup(config.cleanup)
         result = subprocess.run([sys.executable, ROOT / plugin / AUDIT, "--json", *args],
-                                env=dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=config.name, RELEASE_STATUS_AGENT="0", PROMPTS_DEMO_AGENT="0", TIEMPO_AGENT="0", MOUSE_DEMO_AGENT="0", PYTHONPATH=str(PROMPTS / "python"), PROMPTS_DEMO_STEP_MS="100"),
+                                env=dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=config.name, RELEASE_STATUS_AGENT="0", PROMPTS_DEMO_AGENT="0", TIEMPO_AGENT="0", MOUSE_DEMO_AGENT="0", FIELD_DEMO_AGENT="0", PYTHONPATH=str(PROMPTS / "python"), PROMPTS_DEMO_STEP_MS="100"),
                                 timeout=18, capture_output=True, encoding="utf-8")
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         self.assertTrue(result.stdout, result.stderr)
@@ -417,6 +417,18 @@ finally:
         self.assertEqual(self.findings_of(heading + create + remove)[0], {"VIS039"}, "sin renglón en blanco")
         self.assertEqual(self.findings_of("? ¿Qué hacés?\n" + create)[0], {"VIS039"}, "un solo grupo")
         self.assertEqual(self.findings_of(heading + create + "\n── Vacío\n\n" + remove)[0], {"VIS039"}, "grupo sin opciones")
+
+    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    def test_text_fields_keep_the_hint_and_the_legend_below(self):
+        questions = {"placeholder": "Proyecto", "validation": "Código", "secret": "Token", "phrase": "Nombre del servicio", "other": "Etiqueta"}
+        for kind, question in questions.items():
+            with self.subTest(kind=kind):
+                hint = ("--hint", "mi-proyecto") if kind == "placeholder" else ()
+                report = self.run_audit("--profile", kind, "--at", question, *hint, "--", sys.executable, PROMPTS / "tests/field_demo.py", kind)
+                self.assertIn("VIS041", report["passed"])
+        report = self.run_audit("--profile", "placeholder", "--at", "Proyecto", "--hint", "mi-proyecto", "--", sys.executable,
+                                PROMPTS / "tests/field_demo.py", "placeholder", "--beside", status=1)
+        self.assertLessEqual({"VIS041", "CLI024"}, {item["rule"] for item in report["findings"]})
 
     def test_a_single_choice_cannot_repeat_the_previous_answer(self):
         answered = "✓ ¿Qué sección? › 🎁 Cupones\n? ¿Qué hacés?\n"

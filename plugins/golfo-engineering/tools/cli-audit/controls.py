@@ -11,6 +11,13 @@ CONTROL_PROFILES = ("time", "placeholder", "secret", "digits", "integer", "valid
                     "confirm", "phrase", "search", "other", "calendar", "production")
 TEST_SECRET = "prueba-947"
 EMPTY = "▏"
+# Se escribe al lado de la pregunta: su renglón también es parte de la respuesta.
+TEXT_PROFILES = ("placeholder", "validation", "secret", "digits", "integer", "phrase", "production", "other")
+FIELD_KEYS = re.compile(r"(?:Enter(?! usa)|Esc|Backspace|Ctrl)\b|↑/↓")
+ANSI_GRAY = 90
+# Un gris: canales parecidos y ni casi blanco ni casi negro.
+GRAY_SPREAD = 64
+GRAY_RANGE = (60, 200)
 TIME_UNITS = json.loads((Path(__file__).resolve().parents[1] / "terminal-ui" / "time-units.json").read_text(encoding="utf-8"))
 TIME_LIMITS = {unit["symbol"]: unit["maximum"] for unit in TIME_UNITS.values()}
 
@@ -19,8 +26,44 @@ def snapshot(process):
     return ScreenEmulator(process.rows, process.columns).feed(process.raw)
 
 
-def active(snapshot_text, question):
-    return snapshot_text.rpartition(question)[2].splitlines()[1:]
+def active(snapshot_text, question, with_heading=False):
+    return snapshot_text.rpartition(question)[2].splitlines()[0 if with_heading else 1:]
+
+
+def rgb(color):
+    """Los canales de un color de 24 bits o de los 240 fijos de la paleta de 256."""
+    if len(color) == 3:
+        return color
+    index = color[0] - 16
+    if index < 0:
+        return None
+    if index >= 216:
+        return ((index - 216) * 10 + 8,) * 3
+    return tuple(55 + 40 * level if level else 0 for level in (index // 36, index // 6 % 6, index % 6))
+
+
+def is_muted(cell):
+    """Texto atenuado: SGR 2 o un gris. El valor, el acento y los errores llevan color."""
+    if cell == " " or not hasattr(cell, "style"):
+        return False
+    color = cell.style[0]
+    if cell.faint or color == ANSI_GRAY:
+        return True
+    channels = rgb(color) if isinstance(color, tuple) and None not in color else None
+    return bool(channels) and max(channels) - min(channels) <= GRAY_SPREAD and GRAY_RANGE[0] <= max(channels) <= GRAY_RANGE[1]
+
+
+def inspect_field(report, current, question, step):
+    """El renglón de la pregunta lleva solo lo escrito; la leyenda va debajo, separada por un renglón en blanco."""
+    lines = current.viewport().splitlines()
+    row = max((index for index, line in enumerate(lines) if question in line), default=None)
+    if row is None:
+        report.check("VIS041", False, step)
+        return
+    beside = current.screen[row][lines[row].rindex(question) + len(question):]
+    legend = next((index for index in range(row + 1, len(lines)) if FIELD_KEYS.search(lines[index])), None)
+    is_below = legend is not None and legend > row + 1 and not lines[legend - 1].strip()
+    report.check("VIS041", not any(map(is_muted, beside)) and is_below, step, row + 1)
 
 
 def read_value(profile, lines):
@@ -131,7 +174,7 @@ def inspect_control(report, process, options, settle):
     profile = options.profile
 
     def view():
-        return active(snapshot(process).viewport(), options.at)
+        return active(snapshot(process).viewport(), options.at, profile in TEXT_PROFILES)
 
     def send(key):
         process.send(key, pause=settle)
@@ -140,11 +183,18 @@ def inspect_control(report, process, options, settle):
     initial = view()
     text = "\n".join(initial)
     offset = len(process.raw)
+    if profile in TEXT_PROFILES and profile != "other":
+        inspect_field(report, snapshot(process), options.at, profile)
     if profile == "time":
         inspect_time(report, text, send)
     elif profile == "placeholder":
-        report.check("CLI024", options.hint in text and options.hint not in send("x")
-                     and options.hint in send("backspace"), profile)
+        def hint_below():
+            return any(options.hint in line for line in view()[1:])
+        shown = [hint_below()]
+        for key in ("x", "backspace"):
+            send(key)
+            shown.append(hint_below())
+        report.check("CLI024", all(shown), profile)
     elif profile == "validation":
         send("12")
         invalid = send("enter")
@@ -241,6 +291,7 @@ def inspect_control(report, process, options, settle):
     elif profile == "other":
         send("end")
         report.check("CLI032", "Otro" in text and "volver a la lista" in send("enter"), profile)
+        inspect_field(report, snapshot(process), options.at, profile)
     elif profile == "calendar":
         def calendar_view(key):
             process.send(key, pause=settle)

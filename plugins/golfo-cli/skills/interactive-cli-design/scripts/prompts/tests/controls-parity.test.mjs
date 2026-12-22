@@ -7,7 +7,7 @@ import { createPainter } from '../node/style.mjs';
 import { Answer, AppTitle, Button, Checkbox, Columns, Command, CountLabel, Counter, createTerminalUI, Detail, EmptyState, Favorite, Feedback, Key, Layout, Legend,
   Lines, Metadata, Notice, Option, Paragraph, Progress, promptUI, Question, ResultTitle, Search, Shortcut, Spinner, Stack, Step, StepDetails, Text, Wrap } from '../node/terminal-ui.mjs';
 import { Checklist, CloseLegend, ConfirmButtons, ConfirmLegend, detailPanel, EquivalentCommand, Filter, FilterSelect, Flag, Help, History, IconLabel,
-  InlineQuestion, ListHeading, menuPage, More, NumberedList, PromptFooter, selectionPage, TextPrompt } from '../node/terminal-controls.mjs';
+  InlineQuestion, InputGuide, InputLabel, ListHeading, menuPage, More, NumberedList, PromptFooter, selectionPage, TextPrompt } from '../node/terminal-controls.mjs';
 import { physicalLines, visibleWidth } from '../node/terminal-text.mjs';
 
 const driver = fileURLToPath(new URL('terminal_ui_driver.py', import.meta.url));
@@ -52,8 +52,9 @@ function draw({ width, rows, word, focus, depth }) {
     Wrap(Text(word.repeat(10))), Text(word.repeat(20), { clip: true, margin: { left: 1 } }),
     Metadata('1.2', word + ' versión de prueba ' + word),
     Metadata('1', '\x1b[1mtexto\x1b[0m  ' + word.repeat(15) + '\x1b[0m'), ConfirmButtons(Boolean(focus)),
-    ConfirmLegend(Boolean(focus), { gap: 2 }), TextPrompt('Clave', 'secreto', footer, { masked: true, problem: 'Repetí', indent: 2 }),
-    InlineQuestion('Buscar', '', footer, { placeholder: word }),
+    ConfirmLegend(Boolean(focus), { gap: 2 }), TextPrompt('Clave', 'secreto', footer, { masked: true, problem: 'Repetí' }),
+    TextPrompt('¿Con qué etiqueta?', '', footer, { hint: 'por ejemplo, 2.3 · Enter usa ' + word }),
+    InputLabel('Valor'), InputLabel('¿Cuál?'), InputGuide(['m:s', '', ':menu']), InlineQuestion('Buscar', '', footer, { placeholder: word }),
     FilterSelect('País', options, focus, footer, { query: word, total: 10, limit: 4, placeholder: '', empty }),
     Checklist('Elegí', options.slice(0, 3), 1, footer), NumberedList(options.slice(0, 3), { indent: 2 }), menu.content,
     History(['Inicio', word, 'Destino'], page.content, rows), Text([page.size, Number(page.fits), menu.size, dialog.start].join(' ')),

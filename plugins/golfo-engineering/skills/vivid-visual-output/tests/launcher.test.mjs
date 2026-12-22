@@ -63,7 +63,9 @@ describe('tamaño y ancho del wordmark', () => {
         titles.add(title);
       }
       assert.equal(bounds.size, 1);
-      assert.equal(titles.size, HEADER_FONTS.length);
+      // En dos filas no se distingue una trama ni una sombra: queda la letra lisa de su alfabeto.
+      if (columns >= 80) assert.equal(titles.size, HEADER_FONTS.length);
+      else assert.ok(titles.size >= 11);
     }
   });
 

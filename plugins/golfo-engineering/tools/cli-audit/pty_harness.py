@@ -67,7 +67,7 @@ class ScreenEmulator:
         self.row = self.column = 0
         self.saved = (0, 0)
         self.foreground = self.background = None
-        self.bold = False
+        self.bold = self.faint = False
 
     def _line_feed(self) -> None:
         if self.row == self.rows - 1:
@@ -80,8 +80,9 @@ class ScreenEmulator:
         if self.column >= self.columns:
             self.column = 0
             self._line_feed()
-        if self.foreground:
+        if self.foreground or self.faint:
             character = ColoredCell(character)
+            character.faint = self.faint
             character.style = (self.foreground, self.background, self.bold)
         self.screen[self.row][self.column] = character
         self.column += 1
@@ -124,9 +125,12 @@ class ScreenEmulator:
             for code in codes:
                 if code == 0:
                     self.foreground = self.background = None
-                    self.bold = False
+                    self.bold = self.faint = False
+                elif code == 2:
+                    self.faint = True
                 elif code in (1, 22):
                     self.bold = code == 1
+                    self.faint = self.faint and code == 1
                 elif code == 39 or 30 <= code <= 37 or 90 <= code <= 97:
                     self.foreground = None if code == 39 else code
                 elif code == 49 or 40 <= code <= 47 or 100 <= code <= 107:

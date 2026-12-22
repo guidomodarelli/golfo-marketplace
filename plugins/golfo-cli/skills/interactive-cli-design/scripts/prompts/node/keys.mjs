@@ -5,7 +5,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { splitSequences } from './terminal-keyboard.mjs';
+import { EDITING_SEQUENCES, splitSequences } from './terminal-keyboard.mjs';
 
 const { actions } = JSON.parse(readFileSync(new URL('./header-controls.json', import.meta.url), 'utf8'));
 const UNAVAILABLE_CONTROL_KEYS = Object.assign({}, ...Object.values(JSON.parse(readFileSync(new URL('./control-keys.json', import.meta.url), 'utf8'))));
@@ -25,12 +25,11 @@ export const KEY_SEQUENCES = Object.freeze({
   end: ['\x1b[F', '\x1bOF', '\x1b[4~'],
   delete: ['\x1b[3~'],
   enter: ['\r', '\n'],
-  backspace: ['\x7f', '\b'],
+  ...EDITING_SEQUENCES, // backspace, deleteWord y clearLine
   escape: ['\x1b'],
   space: [' '],
   tab: ['\t'],
   interrupt: ['\x03'],
-  clearLine: ['\x15'],
   f1: ['\x1bOP', '\x1b[11~', '\x1b[[A', ...(process.platform === 'darwin' ? ['\x18'] : [])],
   ...Object.fromEntries(actions.map(({ key, sequence }) => [key.toLowerCase(), [sequence]])),
   'ctrl+a': ['\x01'],

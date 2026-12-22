@@ -56,7 +56,8 @@
       "tests": [
         "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/logic.test.mjs",
         "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/test_logic.py",
-        "plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-parity.test.mjs"
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/launcher-parity.test.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/filtering-parity.test.mjs"
       ]
     },
     {
@@ -379,6 +380,48 @@
       ],
       "tests": [
         "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/run-cli.test.mjs"
+      ]
+    },
+    {
+      "name": "terminal-ui/header-colors",
+      "files": [
+        "shared/tools/terminal-ui/header-colors.mjs",
+        "shared/tools/terminal-ui/header_colors.py"
+      ],
+      "tests": [
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/header-colors.test.mjs",
+        "plugins/golfo-engineering/skills/vivid-visual-output/tests/ports/header-colors-driver.py"
+      ]
+    },
+    {
+      "name": "prompts/filtering",
+      "files": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/filtering.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/python/cli_prompts/filtering.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/filtering-parity.test.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/filtering_driver.py"
+      ]
+    },
+    {
+      "name": "prompts/action-menu",
+      "files": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/action-menu.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/python/cli_prompts/action_menu.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/test_navigation.py"
+      ]
+    },
+    {
+      "name": "prompts/recent-choices",
+      "files": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/node/recent-choices.mjs",
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/python/cli_prompts/recent_choices.py"
+      ],
+      "tests": [
+        "plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests/test_navigation.py"
       ]
     }
   ]

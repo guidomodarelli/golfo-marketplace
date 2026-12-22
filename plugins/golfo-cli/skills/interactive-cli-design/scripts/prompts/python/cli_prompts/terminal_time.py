@@ -6,9 +6,11 @@ from pathlib import Path
 
 if __package__:
     from .terminal_controls import Prompt, navigation_key
+    from .terminal_text import edited_text
     from .terminal_ui import Feedback, Field, Inline, Legend, Question, Row, Stack, Text, Wrap
 else:
     from terminal_controls import Prompt, navigation_key
+    from terminal_text import edited_text
     from terminal_ui import Feedback, Field, Inline, Legend, Question, Row, Stack, Text, Wrap
 
 _UNITS = json.loads(Path(__file__).with_name("time-units.json").read_text(encoding="utf-8"))
@@ -107,8 +109,8 @@ class TimeSelection:
                 return
             self.value[self.focus] = int(self.draft)
             self.draft = None
-        elif key == "backspace":
-            self.draft = self.draft[:-1]
+        elif key in ("backspace", "deleteWord", "clearLine"):
+            self.draft = edited_text(self.draft, key)
         elif len(key) == 1 and not re.search(r"[\x00-\x1f\x7f-\x9f]", key):
             # Conservar la entrada inválida y un carácter extra evita aceptar -5 como 5 o 123 como 12.
             if len(self.draft) <= _digits(self.focus):

@@ -49,7 +49,7 @@ async function askEnvironment(session) {
 }
 
 async function askServiceName(session, { services: [expected] }) {
-  await session.typedConfirmation({ message: `Escribí «${expected}» para publicar en producción`, expected, flag: `--confirm ${expected}` });
+  await session.typedConfirmation({ message: 'Nombre del primer servicio', expected, flag: `--confirm ${expected}` });
   return expected;
 }
 

@@ -7,15 +7,22 @@
 import { commandParts, crossProblems, excludedBy, missingParameters, parseCommandLine, splitCommand, withDefaults } from './command-line.mjs';
 import { applies, scopeOf, writeValue } from './definition.mjs';
 import { parameterNote, shownFlag } from './definition-help.mjs';
-import { choicesShowIcons, displayLabel } from './matching.mjs';
+import { filterChoices } from './filtering.mjs';
+import { choicesShowIcons, displayLabel, shownCharacters } from './matching.mjs';
 import { selectionPage } from './terminal-controls.mjs';
 import { Command, Counter, CountLabel, Detail, EmptyState, Feedback, Legend, Notice, Option, Paragraph, Question, Search, Stack, Text, Wrap } from './terminal-ui.mjs';
-import { normalizeForMatch } from './text.mjs';
+import { editingLabels } from './terminal-keyboard.mjs';
+import { editedText } from './text.mjs';
 
 const COMMAND_ROW = Object.freeze({ key: '', kind: 'command', flag: 'subcomando', description: 'Qué acción armar.' });
 const MAXIMUM_UNDO = 100;
 
 const listed = values => values.length < 2 ? values.join('') : values.slice(0, -1).join(', ') + ' o ' + values.at(-1);
+
+function searchable(item) {
+  const label = item === COMMAND_ROW ? item.flag : '--' + shownFlag(item);
+  return { value: label, description: item.description, icon: item.icon };
+}
 
 export class CommandBuilder {
   /**
@@ -89,13 +96,19 @@ export class CommandBuilder {
     return other === undefined ? '' : 'no va con ' + flagOf(other);
   }
 
+  /** Todas las filas, sin filtrar. */
+  get items() {
+    return [...(this.definition.commands.length ? [COMMAND_ROW] : []), ...this.scope.params];
+  }
+
+  /** La búsqueda sobre el flag y su descripción, con la misma relevancia y las mismas sugerencias que un select. */
+  found() {
+    return filterChoices(this.items.map(searchable), this.query);
+  }
+
   get rows() {
-    const items = [...(this.definition.commands.length ? [COMMAND_ROW] : []), ...this.scope.params];
-    const words = normalizeForMatch(this.query).split(' ').filter(Boolean);
-    return items.filter(item => {
-      const content = normalizeForMatch(shownFlag(item) + ' ' + item.description);
-      return words.every(word => content.includes(word));
-    });
+    const { items } = this;
+    return this.found().indexes.map(index => items[index]);
   }
 
   get focused() {
@@ -176,9 +189,7 @@ export class CommandBuilder {
       if (key.name === 'enter') this.isSearching = false;
       else if (key.name === 'escape') this.leaveSearch();
       else {
-        if (key.name === 'backspace') this.query = Array.from(this.query).slice(0, -1).join('');
-        else if (key.name === 'clearLine') this.query = '';
-        else this.query += key.text;
+        this.query = key.text ? this.query + key.text : editedText(this.query, key.name);
         this.cursor = 0;
       }
       return undefined;
@@ -219,7 +230,8 @@ export class CommandBuilder {
   }
 
   legend(shortcuts) {
-    if (this.isSearching) return Legend([['↑/↓', 'mover'], ['Enter', 'listo'], ['Backspace', 'borrar'], ['Esc', 'limpiar']], { gap: 3 });
+    if (this.isSearching) return Legend([['↑/↓', 'mover'], ['Enter', 'listo'], ['Backspace', 'borrar'],
+      [editingLabels(process.platform).deleteWord, 'borrar palabra'], ['Esc', 'limpiar']], { gap: 3 });
     const item = this.focused;
     const isSelected = item && this.values[item.key] !== undefined;
     return Legend([
@@ -232,15 +244,17 @@ export class CommandBuilder {
   /** Compone la página. En una ventana baja omite primero la explicación y después el comando. */
   view({ ui, columns, rows, painter = null, shortcuts = [] }) {
     const { rows: items, missing } = this;
-    const choices = items.map(item => ({ value: item.key, label: item === COMMAND_ROW ? item.flag : '--' + shownFlag(item), icon: item.icon }));
+    const found = this.found();
+    const choices = items.map(searchable);
     const labels = choices.map(option => displayLabel(option, choicesShowIcons(choices, true)));
     const labelWidth = labels.reduce((width, label) => Math.max(width, ui.measure(label)), 0);
     const options = items.map((item, index) => Option(labels[index], { focused: index === this.cursor, painter, labelWidth,
+      matched: shownCharacters(labels[index], choices[index], found.characters.get(found.indexes[index])),
       checked: item === COMMAND_ROW ? this.command !== null : this.values[item.key] !== undefined, description: this.describe(item) }));
     const pending = missing.length ? Text('falta' + (missing.length > 1 ? 'n ' : ' ') + missing.length, { tone: 'accent' }) : null;
     const heading = Stack([
       Detail([Question('Armá tu comando', painter), CountLabel(this.selected.length, 'flag', 'flags', { tone: 'muted' }), pending]),
-      this.isSearching || this.query ? Search(this.query, { placeholder: 'nombre o descripción', count: Counter(items.length, this.scope.params.length + (this.definition.commands.length ? 1 : 0)) }) : null,
+      this.isSearching || this.query ? Search(this.query, { placeholder: 'nombre o descripción', count: Counter(found.matches, this.scope.params.length + (this.definition.commands.length ? 1 : 0)) }) : null,
     ]);
     const { focused, problem } = this;
     const note = focused && focused !== COMMAND_ROW ? Paragraph(parameterNote(this.scope, focused), { tone: 'muted', margin: { top: 1, left: 2 } }) : null;
@@ -251,7 +265,7 @@ export class CommandBuilder {
       : missing.length ? Notice('Falta ' + missing.map(item => item === COMMAND_ROW ? 'el subcomando' : '--' + item.flag).join(', '), { mark: '▲', margin: { left: 2 } }) : null;
     let page;
     for (const extra of [[note, command, status], [command, status], [status]]) {
-      page = selectionPage(ui, columns, rows, { heading, items: options, cursor: this.cursor, indent: 2, navigation: Stack(extra),
+      page = selectionPage(ui, columns, rows, { heading, items: options, cursor: this.cursor, indent: 2, groups: found.groups, navigation: Stack(extra),
         legend: Stack([this.legend(shortcuts)], { margin: { top: 1 } }),
         empty: EmptyState('Ningún flag coincide.', { margin: { left: 2 } }) });
       if (page.fits) break;

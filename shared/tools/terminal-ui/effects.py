@@ -122,8 +122,14 @@ def mix(source: Sequence[float], target: Sequence[float], ratio: float) -> Rgb:
     return tuple(_clamp(channel + (target[index] - channel) * ratio) for index, channel in enumerate(source))  # type: ignore[return-value]
 
 
-def _scale_rgb(rgb: Sequence[float], factor: float) -> Rgb:
-    return tuple(_clamp(channel * factor) for channel in rgb)  # type: ignore[return-value]
+def _fade(theme: Mapping[str, object], rgb: Sequence[float], light: float) -> Rgb:
+    """Apaga un color hacia el fondo de la terminal: 0 es el fondo y 1, el color entero."""
+    return mix(theme.get("fade", (0, 0, 0)), rgb, light)  # type: ignore[arg-type]
+
+
+def _glow(theme: Mapping[str, object]) -> Sequence[int]:
+    """La luz de los efectos. `readable_theme` elige una que se note sobre el degradado."""
+    return theme.get("glow", theme["highlight"])  # type: ignore[return-value]
 
 
 def foreground(rgb: Sequence[int]) -> str:
@@ -207,8 +213,8 @@ def gradient_color(stops: Sequence[Sequence[int]], ratio: float) -> Rgb:
     return mix(stops[index], stops[index + 1], segment - index)
 
 
-def _gradient_at(canvas: Canvas, theme: Mapping[str, object], x: int, y: int) -> Rgb:
-    return gradient_color(gradient_stops(theme), (x / max(1, canvas.pixel_width - 1) + y / max(1, canvas.pixel_height - 1)) / 2)
+def _gradient_at(canvas: Canvas, stops: Sequence[Sequence[int]], x: int, y: int) -> Rgb:
+    return gradient_color(stops, (x / max(1, canvas.pixel_width - 1) + y / max(1, canvas.pixel_height - 1)) / 2)
 
 
 class Animation:
@@ -224,7 +230,7 @@ class Animation:
 
 
 def _create_still(canvas: Canvas, theme, random: Random) -> Animation:
-    return Animation(lambda time=0: render_frame(canvas, lambda x, y: _gradient_at(canvas, theme, x, y)))
+    return Animation(lambda time=0: render_frame(canvas, lambda x, y: _gradient_at(canvas, gradient_stops(theme), x, y)))
 
 
 def _create_sparks(canvas: Canvas, theme, random: Random) -> Animation:
@@ -249,14 +255,14 @@ def _create_sparks(canvas: Canvas, theme, random: Random) -> Animation:
             glow = 0 if spark_time is None else max(0, 1 - (time - spark_time) / 450)
             if glow == 0:
                 sparks.pop((x, y), None)
-            return mix(_gradient_at(canvas, theme, x, y), theme["highlight"], glow)
+            return mix(_gradient_at(canvas, gradient_stops(theme), x, y), _glow(theme), glow)
 
         def particle(column: int, row: int) -> Particle:
             age = star_age.get((column, row))
             if age is None:
                 return None
             glyph = "·" if age < 0.25 else "✦" if age < 0.5 else "✧" if age < 0.75 else "·"
-            return glyph, mix(theme["highlight"], gradient_stops(theme)[-1], age)
+            return glyph, mix(_glow(theme), gradient_stops(theme)[-1], age)
 
         return render_frame(canvas, pixel, particle)
 
@@ -287,11 +293,11 @@ def _create_embers(canvas: Canvas, theme, random: Random) -> Animation:
             life = 1 - ember["row"] / canvas.cell_rows
             glyph = "•" if life < 0.3 else "∙" if life < 0.7 else "·"
             rgb = theme["ember"][0] if life < 0.4 else theme["ember"][1] if life < 0.75 else theme["ember"][2]
-            return glyph, _scale_rgb(rgb, 1 - life * 0.6)
+            return glyph, _fade(theme, rgb, 1 - life * 0.6)
 
         return render_frame(
             canvas,
-            lambda x, y: mix(_gradient_at(canvas, theme, x, y), theme["ember"][0], (y / canvas.pixel_height) * 0.25 * flicker),
+            lambda x, y: mix(_gradient_at(canvas, gradient_stops(theme), x, y), theme["ember"][0], (y / canvas.pixel_height) * 0.25 * flicker),
             particle,
         )
 
@@ -319,9 +325,9 @@ def _create_stars(canvas: Canvas, theme, random: Random) -> Animation:
             if not star:
                 return None
             glyph = "✦" if star["depth"] > 0.75 else "•" if star["depth"] > 0.5 else "·"
-            return glyph, _scale_rgb(theme["highlight"], 0.35 + star["depth"] * 0.6)
+            return glyph, _fade(theme, _glow(theme), 0.35 + star["depth"] * 0.6)
 
-        return render_frame(canvas, lambda x, y: _gradient_at(canvas, theme, x, y), particle)
+        return render_frame(canvas, lambda x, y: _gradient_at(canvas, gradient_stops(theme), x, y), particle)
 
     return Animation(frame)
 
@@ -339,7 +345,7 @@ def _create_appearance(canvas: Canvas, theme, random: Random) -> Animation:
             if y > progress * canvas.pixel_height * 1.3:
                 return None
             fresh = max(0, 1 - (time - delays[x] - 260) / 500)
-            return mix(_gradient_at(canvas, theme, x, y), theme["highlight"], min(1, fresh))
+            return mix(_gradient_at(canvas, gradient_stops(theme), x, y), _glow(theme), min(1, fresh))
 
         return render_frame(canvas, pixel)
 
@@ -353,11 +359,11 @@ def _create_scanner(canvas: Canvas, theme, random: Random) -> Animation:
         def pixel(x: int, y: int) -> Optional[Rgb]:
             distance = abs(x - position)
             if distance < 1:
-                return tuple(theme["highlight"])  # type: ignore[return-value]
+                return tuple(_glow(theme))  # type: ignore[return-value]
             if distance < 4 and random() < 0.25:
                 return None
             trail = max(0, 1 - (position - x) / 14) if x < position else 0
-            return mix(_gradient_at(canvas, theme, x, y), theme["accent"], trail * 0.6)
+            return mix(_gradient_at(canvas, gradient_stops(theme), x, y), theme["accent"], trail * 0.6)
 
         return render_frame(canvas, pixel)
 
@@ -369,7 +375,7 @@ def _create_wave(canvas: Canvas, theme, random: Random) -> Animation:
         def pixel(x: int, y: int) -> Rgb:
             crest = ((math.sin(x / 5 - time / 180) + 1) / 2) * canvas.pixel_height
             closeness = max(0, 1 - abs(y - crest) / (canvas.pixel_height * 0.45))
-            return mix(_gradient_at(canvas, theme, x, y), theme["highlight"], closeness * 0.8)
+            return mix(_gradient_at(canvas, gradient_stops(theme), x, y), _glow(theme), closeness * 0.8)
 
         return render_frame(canvas, pixel)
 
@@ -386,7 +392,7 @@ def _create_shimmer(canvas: Canvas, theme, random: Random) -> Animation:
 
         def pixel(x: int, y: int) -> Rgb:
             closeness = max(0, 1 - abs(x + y - center) / band)
-            return mix(_gradient_at(canvas, theme, x, y), theme["highlight"], closeness ** 2)
+            return mix(_gradient_at(canvas, gradient_stops(theme), x, y), _glow(theme), closeness ** 2)
 
         return render_frame(canvas, pixel)
 
@@ -409,7 +415,8 @@ def _native_effect(name: str) -> Effect:
         still = _create_still(canvas, theme, random).frame(0)
         rows = still[canvas.margin_rows:canvas.margin_rows + canvas.pixel_height // 2]
         text = "\n".join(strip_vt_control_characters(row)[canvas.margin_columns:canvas.margin_columns + canvas.pixel_width] for row in rows)
-        native = screensaver_animation(name, text, canvas.cell_rows, canvas.cell_columns, lambda ratio: gradient_color(gradient_stops(theme), ratio))
+        native = screensaver_animation(name, text, canvas.cell_rows, canvas.cell_columns, lambda ratio: gradient_color(gradient_stops(theme), ratio),
+                                       fade=theme.get("fade", (0, 0, 0)), ink=theme.get("ink", (255, 255, 255)), adapt=theme.get("adapt", tuple))
         return Animation(lambda time: (native(time) if native else None) or still)
 
     return Effect("Salvapantallas de Omarchy", create, (2, 4))
@@ -419,8 +426,11 @@ def _motion_effect(motion):
     """Precalcula el color base y comparte el reloj del lanzador con el resto de efectos."""
     def create(canvas, theme, random):
         sample = light_pattern(motion, canvas.pixel_width, canvas.pixel_height)
-        base = [[_gradient_at(canvas, theme, x, y) for x in range(canvas.pixel_width)]
-                for y in range(canvas.pixel_height)]
+        def colors(stops):
+            return [[_gradient_at(canvas, stops, x, y) for x in range(canvas.pixel_width)] for y in range(canvas.pixel_height)]
+
+        base = colors(gradient_stops(theme))
+        dimmed = colors(theme.get("dimmed") or [_fade(theme, stop, 0.55) for stop in gradient_stops(theme)])
 
         def frame(time):
             intensity = sample(time)
@@ -429,10 +439,10 @@ def _motion_effect(motion):
                 light = intensity(x, y)
                 color = base[y][x]
                 if motion["mode"] == "breathe":
-                    return _scale_rgb(color, 0.55 + 0.45 * light)
+                    return mix(dimmed[y][x], color, light)
                 if motion["mode"] == "flow":
                     return mix(color, gradient_color(gradient_stops(theme), light), 0.72)
-                return mix(color, theme["highlight"], light * 0.85)
+                return mix(color, _glow(theme), light * 0.85)
 
             return render_frame(canvas, paint)
         return Animation(frame)

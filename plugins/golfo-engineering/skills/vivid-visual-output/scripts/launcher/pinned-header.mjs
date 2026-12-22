@@ -11,6 +11,7 @@
  * El lector pertenece a la sesión. El encabezado solo consume teclas mientras hay un selector abierto.
  */
 
+import { BACKGROUND_QUERY, reportedBackground, terminalBackground } from './header-colors.mjs';
 import { CUSTOM_PALETTE, PALETTE_NAMES, PaletteEditor, paletteTheme, resolvePalette } from './header-palette.mjs';
 import { isContinuousIntegration } from './terminal-env.mjs';
 import { DEFAULT_FONT, HEADER_FONTS, headerCanvas, LARGEST_SIZE } from './header-canvas.mjs';
@@ -91,7 +92,7 @@ export function launcherConfigFile(toolName, { overrideDirectory, platform = pro
 }
 
 // Admitir configuraciones anteriores que solo guardaban el efecto.
-function preferences(configFile, onWarning = () => {}) {
+export function readPreferences(configFile, onWarning = () => {}) {
   if (!configFile) return {};
   try {
     const saved = JSON.parse(readFileSync(configFile, 'utf8'));
@@ -105,17 +106,25 @@ function preferences(configFile, onWarning = () => {}) {
 
 /** Devuelve solo efectos que están disponibles en esta terminal. */
 export function readSavedEffect(configFile, { effects = LAUNCHER_EFFECTS, onWarning = () => {} } = {}) {
-  const { effect } = preferences(configFile, onWarning);
+  const { effect } = readPreferences(configFile, onWarning);
   if (effects.includes(effect)) return effect;
   if (effect !== undefined) onWarning(`${configFile} guarda un efecto que no existe («${effect}»).`);
   return null;
 }
 
-/** Guarda el efecto con escritura atómica (temporal + rename): una corrida cortada no deja un JSON roto. */
+/** Guarda el efecto y lo demás que se eligió con él. */
 export function saveEffect(configFile, effectName, settings = {}) {
+  savePreferences(configFile, { ...settings, effect: effectName });
+}
+
+/**
+ * Cambia solo `settings` y conserva lo demás. Escritura atómica (temporal + rename): una corrida cortada no deja un JSON
+ * roto.
+ */
+export function savePreferences(configFile, settings) {
   mkdirSync(dirname(configFile), { recursive: true });
   const temporaryFile = `${configFile}.${process.pid}.tmp`;
-  writeFileSync(temporaryFile, `${JSON.stringify({ ...preferences(configFile), ...settings, effect: effectName }, null, 2)}\n`, { mode: 0o600 });
+  writeFileSync(temporaryFile, `${JSON.stringify({ ...readPreferences(configFile), ...settings }, null, 2)}\n`, { mode: 0o600 });
   renameSync(temporaryFile, configFile);
 }
 
@@ -141,6 +150,7 @@ export function createLauncher({ keyboard, projectEffect = 'brillo', requested, 
   const effect = requested ? resolveEffect({ requested, effects: options.effects }) : options.effect;
   const header = createPinnedHeader({ ...options, projectEffect, effect, onWarning });
   keyboard.setInterceptor?.(header.handlePickerKey);
+  keyboard.setStartHandler?.(header.queryBackground);
   for (const { keys, action } of header.shortcuts) keyboard.addShortcuts(keys, action);
   return header;
 }
@@ -170,8 +180,15 @@ export function createPinnedHeader({
   // Reemplaza a Math.random en los efectos con partículas: con createSeededRandom los cuadros se repiten (test de paridad).
   random = Math.random,
 }) {
-  const ui = launcherUI(theme, { measure: visibleWidth });
-  const saved = preferences(configFile, onWarning);
+  let background = terminalBackground(env);
+  let ui = null;
+  /** Los textos y las teclas del encabezado usan la misma paleta que el nombre. */
+  function applyPalette({ palette: name, custom }) {
+    const activeTheme = paletteTheme(name, custom, theme, background);
+    ui = launcherUI(activeTheme, { measure: visibleWidth });
+    return activeTheme;
+  }
+  const saved = readPreferences(configFile, onWarning);
   if (saved.effect !== undefined && !effects.includes(saved.effect)) onWarning(`Efecto no disponible en ${configFile}: ${saved.effect}`);
   const requested = effect ?? (effects.includes(saved.effect) ? saved.effect : projectEffect);
   const initialEffect = effects.includes(requested) ? requested : effects.includes(projectEffect) ? projectEffect : effects[0];
@@ -184,8 +201,9 @@ export function createPinnedHeader({
     automatic: automatic ?? (saved.mode === 'auto'), paused: false, remaining: ROTATION_MS, metadata: [], ...colors, nextRotation: 0, previous: [],
     effectName: initialEffect, pinned: false, animation: null, settled: null, rows: 0, size: null, loadedSize: null, startedAt: 0, timer: null, notice: null,
     wanted: false, lastRelayoutAt: -Infinity, resizeTimer: null, transcript: [], partialLine: '', liveLines: [], liveRows: 0,
-    alternate: false, printedLines: 0, linesBeforeAlternate: 0,
+    reservedFreeRows: 0, alternate: false, printedLines: 0, linesBeforeAlternate: 0,
   };
+  applyPalette(state);
 
   function metadata(columns) {
     if (columns < MINIMUM_CONTROL_COLUMNS || !description) return [];
@@ -232,6 +250,8 @@ export function createPinnedHeader({
     const canvas = headerCanvas(name, effectName, area, requestedSize, state.font)
       ?? (shortName && headerCanvas(shortName, effectName, area, requestedSize, state.font));
     if (!canvas) return false;
+    // Antes que los textos: la descripción lleva los colores de la paleta.
+    const activeTheme = applyPalette(state);
     state.metadata = metadata(stream.columns ?? MAXIMUM_META_COLUMNS);
     if (!state.metadata.length) return false;
     // El borde del nombre permanece fijo aunque un cuadro del efecto tenga espacios vacíos.
@@ -242,12 +262,25 @@ export function createPinnedHeader({
     // otro efecto arranca de cero.
     if (effectName !== state.effectName || !state.animation) state.startedAt = now();
     state.effectName = effectName;
-    const activeTheme = paletteTheme(state.palette, state.custom, theme);
     state.settled = createAnimation('quieto', canvas, activeTheme, { random });
     // Durante el arrastre no se debe iniciar ttfx por cada ancho intermedio.
     state.animation = state.resizing ? state.settled : createAnimation(effectName, canvas, activeTheme, { random });
     state.rows = headerLines(Array(canvas.cellRows).fill('')).length;
     return true;
+  }
+
+  /**
+   * Le pregunta a la terminal su color de fondo. Llamarlo con el teclado en modo crudo: la respuesta llega a
+   * `handlePickerKey`. Con `VIVID_BACKGROUND` no hace falta.
+   */
+  function queryBackground() {
+    if (state.pinned && !env.VIVID_BACKGROUND) stream.write(BACKGROUND_QUERY);
+  }
+
+  function changeBackground(reported) {
+    if (reported === background) return;
+    background = reported;
+    if (state.pinned && load(state.effectName)) relayout(false);
   }
 
   function setScrollRegion() {
@@ -361,6 +394,11 @@ export function createPinnedHeader({
 
   /** Intercepta solo mientras la lista está abierta. Solo Enter guarda la elección. */
   function handlePickerKey(sequence) {
+    const reported = reportedBackground(sequence);
+    if (reported) {
+      changeBackground(reported);
+      return true;
+    }
     if (!picker) return false;
     const { menu, kind } = picker;
     const action = menu.input(sequence);
@@ -382,7 +420,7 @@ export function createPinnedHeader({
     }
     draw(state.paused ? state.settled.frame(0) : state.animation.frame(now() - state.startedAt));
     if (picker) writeLive('');
-    else relayout(false);
+    else relayout(state.reservedFreeRows > 0);
     return true;
   }
 
@@ -444,11 +482,23 @@ export function createPinnedHeader({
     return tail;
   }
 
-  /** El tamaño más grande que entra a lo ancho y deja MINIMUM_SCROLL_ROWS filas libres; false si ninguno. */
+  /**
+   * Una pregunta que no entra pide `rows` filas libres: el encabezado se achica al tamaño más grande que las deja, o se
+   * oculta entero. Con 0 las devuelve y vuelve a su tamaño.
+   * @param {number} rows
+   */
+  function reserveFreeRows(rows) {
+    if (rows === state.reservedFreeRows) return;
+    state.reservedFreeRows = rows;
+    if (state.wanted) relayout();
+  }
+
+  /** El tamaño más grande que entra a lo ancho y deja libres las filas mínimas y las reservadas; false si ninguno. */
   function loadLargestFitting() {
+    const freeRows = Math.max(MINIMUM_SCROLL_ROWS, minimumScrollRows, state.reservedFreeRows);
     for (let size = LARGEST_SIZE; size >= 1; size -= 1) {
       if (!load(state.effectName, size)) return false;
-      if ((stream.rows ?? 0) - state.rows >= Math.max(MINIMUM_SCROLL_ROWS, minimumScrollRows)) {
+      if ((stream.rows ?? 0) - state.rows >= freeRows) {
         state.size = state.loadedSize;
         return true;
       }
@@ -598,12 +648,14 @@ export function createPinnedHeader({
   }
 
   // El lector de prompts puede compartir la superficie sin importar este módulo.
-  handlePickerKey.surface = { live, print, get rows() { return state.pinned ? state.rows : 0; } };
+  handlePickerKey.surface = { live, print, reserveFreeRows, get rows() { return state.pinned ? state.rows : 0; } };
   return {
     pin,
     unpin,
     switchEffect,
+    reserveFreeRows,
     handlePickerKey,
+    queryBackground,
     tick,
     print,
     live,

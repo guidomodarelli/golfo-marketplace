@@ -121,8 +121,7 @@ function textInput(question, { placeholder, validate }) {
   let error = '';
   return session.ask({
     render() {
-      const footer = PromptFooter([['Enter', 'confirmar']], { problem: error, margin: { top: 1 } });
-      return InlineQuestion(question, value, footer, { placeholder });
+      return InlineQuestion(question, value, PromptFooter([['Enter', 'confirmar']]), { placeholder, problem: error });
     },
     onKey: (key, finish) => {
       if (ENTER_KEYS.includes(key)) {

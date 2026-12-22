@@ -286,6 +286,15 @@ test('el color cruza filas y columnas en diagonal, independientemente del movimi
   }
 });
 
+test('lo que queda fuera del foco de spotlights también se lee', { skip: engine.error?.code === 'ENOENT' }, () => {
+  const text = Array(7).fill('█'.repeat(85)).join('\n');
+  const animation = screensaverAnimation('spotlights', text, 7, 85, () => [128, 128, 128]);
+  for (let time = 0; time < 12000; time += 400) {
+    const lights = animation.frame(time).flatMap((line) => [...line.matchAll(/38;2;(\d+);/g)].map((match) => Number(match[1])));
+    assert.ok(lights.length > 0 && Math.min(...lights) >= 84, `Texto a oscuras en ${time} ms`);
+  }
+});
+
 test('el catálogo completo de ttfx anima el mismo nombre en los dos lenguajes', { skip: engine.error?.code === 'ENOENT' }, () => {
   assert.equal(engine.status, 0);
   const names = [...engine.stdout.matchAll(/^  ([a-z]+) +/gm)].map((match) => match[1]).filter((name) => name !== 'help');
