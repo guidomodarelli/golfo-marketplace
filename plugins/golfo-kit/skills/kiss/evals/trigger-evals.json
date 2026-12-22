@@ -1,0 +1,14 @@
+[
+  {"query": "KISS: quiero lanzar una app para que los vecinos compartan herramientas, con reputación, seguros, chat, pagos y logística. qué le sacarías?", "should_trigger": true},
+  {"query": "simplificá la regla de descuentos, tiene 9 excepciones y nadie en el equipo la entiende", "should_trigger": true},
+  {"query": "para una web interna de 30 usuarios pensé en 6 microservicios con Kafka y Kubernetes, ¿no es demasiado?", "should_trigger": true},
+  {"query": "el proceso para publicar un post lleva 4 aprobaciones y 2 reuniones, dejá lo mínimo que sirva", "should_trigger": true},
+  {"query": "cuál es la forma más simple de avisarle a un cliente que su pedido está listo? tengo pensado armar un sistema de colas con plantillas y prioridades", "should_trigger": true},
+  {"query": "me parece que este plan de migración es sobreingeniería, está en docs/plan.md, hacelo simple", "should_trigger": true},
+  {"query": "simplificá la pantalla de perfil (src/profile/ProfilePage.tsx), tiene como 12 botones", "should_trigger": false},
+  {"query": "para renombrar un proyecto se abre un modal, que se edite ahí mismo", "should_trigger": false},
+  {"query": "limpiá el diff actual: sacá duplicación y helpers que sobran sin cambiar el comportamiento", "should_trigger": false},
+  {"query": "explicame simple qué es un índice de Postgres", "should_trigger": false},
+  {"query": "si empezaras de cero con mi newsletter, ¿qué harías diferente?", "should_trigger": false},
+  {"query": "corregí el typo en el título del README", "should_trigger": false}
+]

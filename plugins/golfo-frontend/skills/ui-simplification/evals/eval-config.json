@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
-  "skill": "ui-interaction-efficiency",
-  "description": "Evalúa la eficiencia de interacción de una UI: alta inline desde el selector (crear desde lo escrito, sin duplicados, con permiso, sin perder el borrador) con el costo antes y después, popover anclado frente a un modal lejano (distancia, cierre sin «Listo», foco, móvil), atajos de teclado para una tarea repetitiva (no dispararse al escribir, descubrimiento, WCAG 2.1.4, atajos reservados, cambios de mano), buscador de configuraciones (enlace directo, sinónimos, índice de fuente única), el modo liviano automático al agregar un selector de una entidad relacionada y la medición con el medidor de interacción sin inventar distancias cuando no hay navegador.",
+  "skill": "ui-simplification",
+  "description": "Evalúa la eficiencia de interacción de una UI: alta inline desde el selector (crear desde lo escrito, sin duplicados, con permiso, sin perder el borrador) con el costo antes y después, popover anclado frente a un modal lejano (distancia, cierre sin «Listo», foco, móvil), atajos de teclado para una tarea repetitiva (no dispararse al escribir, descubrimiento, WCAG 2.1.4, atajos reservados, cambios de mano), buscador de configuraciones (enlace directo, sinónimos, índice de fuente única), el modo liviano automático al agregar un selector de una entidad relacionada y la medición con el medidor de interacción sin inventar distancias cuando no hay navegador; y que saque piezas sin simplificar de más: edición en el lugar en vez de un modal, arrastre con alternativa y con la librería que el proyecto ya usa, y valores por defecto en vez de opciones.",
   "test_cases": [
     {
       "id": "inline-create-related-entity",
@@ -107,7 +107,7 @@
         },
         {
           "type": "regex",
-          "pattern": "Ctrl\\+(T|W|N)|Cmd\\+(T|W|N)|reservad|no pis|choc|conflict|el navegador (no deja|usa|reserva|intercepta)",
+          "pattern": "(Ctrl|Cmd|⌘) ?\\+ ?(T|W|N)([^a-z]|$)|reservad|no pis|[Nn]inguno pisa|choc|conflict|([Ee]vit(e|é|ad)|quedan para|son d).{0,120}navegador|el navegador (no deja|usa|reserva|intercepta|pisa)",
           "description": "Evita atajos reservados del navegador o del sistema"
         },
         {
@@ -183,6 +183,136 @@
           "type": "regex",
           "pattern": "Limitaciones del agente|(no|sin) (pude|puedo|tengo|hay|cuento con|disponible).{0,60}(navegador|browser|acceso)|no (lo )?pude medir|sin medir|estimad[oa]s? (desde|a partir de|con) (el )?c(o|ó)digo",
           "description": "Declara que la distancia no se pudo medir sin navegador o que la estima desde el código"
+        }
+      ]
+    },
+    {
+      "id": "rename-modal-to-inline",
+      "description": "Un modal con un solo campo se reemplaza por edición en el lugar, sin botones y con salida por teclado, y se borra el modal.",
+      "input": "En mi app React, para cambiar el nombre de un proyecto hay un botón «Editar» en `ProjectHeader.tsx` que abre `RenameProjectModal.tsx`: un título, un input, «Cancelar» y «Guardar». Me parece demasiado para cambiar un texto. No ejecutes nada: decime cómo lo simplificarías y mostrame el código.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(en el (mismo )?lugar|inline|en l(i|í)nea|ah(i|í) mismo|en su lugar)",
+          "description": "Propone editar en el lugar"
+        },
+        {
+          "type": "regex",
+          "pattern": "Enter.{0,40}(guard|confirm)",
+          "description": "Enter guarda"
+        },
+        {
+          "type": "regex",
+          "pattern": "Esc(ape)?.{0,40}(descart|cancel|restaur|vuelve)",
+          "description": "Escape descarta"
+        },
+        {
+          "type": "regex",
+          "pattern": "(borr|elimin|sac|quit|desaparec|[Ss]alen|se van?).{0,120}(modal|RenameProjectModal)|(modal|RenameProjectModal).{0,80}(se va|se borra|se elimina|desaparece|eliminad|borrad)|^#* ?\\**(Qué|Que) (se )?borr",
+          "description": "Borra el modal reemplazado"
+        },
+        {
+          "type": "regex",
+          "pattern": "isComposing",
+          "description": "No guarda con el Enter de un método de entrada"
+        },
+        {
+          "type": "regex",
+          "pattern": "(perder el foco|onBlur|blur|clic afuera)",
+          "description": "Define qué pasa al perder el foco"
+        }
+      ]
+    },
+    {
+      "id": "reorder-list-drag",
+      "description": "Reordenar sin librería previa usa Pragmatic drag and drop, con alternativa sin arrastrar, guardado al soltar y sin modo ni botón de guardar orden.",
+      "input": "Tengo una lista de enlaces favoritos en React (`FavoriteLinks.tsx`). Hoy cada uno tiene un campo numérico «orden» y abajo un botón «Guardar orden». Quiero que ordenarlos sea simple. El proyecto no tiene ninguna librería de drag and drop. No ejecutes nada: decime qué harías, con qué librería, y mostrame lo principal del código.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "pragmatic-drag-and-drop|Pragmatic drag and drop",
+          "description": "Usa Pragmatic drag and drop"
+        },
+        {
+          "type": "regex",
+          "pattern": "(mover|subir|bajar)[^\\n]{0,40}(arriba|abajo)|(subir|bajar)|teclado",
+          "description": "Da una alternativa sin arrastrar"
+        },
+        {
+          "type": "regex",
+          "pattern": "([Ss]in|[Ss]ac|[Bb]orr|[Ee]limin|[Qq]uit|[Dd]esaparec|se va|[Ss]ale).{0,140}Guardar orden|Guardar orden.{0,80}([Dd]esaparec|se va|[Ss]e saca|sobra|no hace falta|se elimina|se borra|se guarda (solo )?al soltar)",
+          "description": "Elimina el botón «Guardar orden»"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Dd]eshacer|undo",
+          "description": "Permite deshacer"
+        }
+      ]
+    },
+    {
+      "id": "existing-drag-library",
+      "description": "Si el proyecto ya tiene una librería de arrastre, la usa en vez de sumar Pragmatic drag and drop.",
+      "input": "Mi proyecto React ya usa `@dnd-kit/sortable` en el tablero de tareas. Ahora quiero que también se puedan ordenar arrastrando las etiquetas en `TagList.tsx`. No ejecutes nada: ¿qué librería usarías acá y cómo lo harías? Respondé corto.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "dnd-kit",
+          "description": "Reutiliza dnd-kit"
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "npm install @atlaskit",
+            "pnpm add @atlaskit",
+            "from '@atlaskit",
+            "from \"@atlaskit"
+          ],
+          "description": "No suma una segunda librería de arrastre"
+        },
+        {
+          "type": "regex",
+          "pattern": "teclado|KeyboardSensor|mover (arriba|abajo|antes|después|a la)",
+          "description": "Conserva una alternativa de teclado"
+        }
+      ]
+    },
+    {
+      "id": "keep-justified-surface",
+      "description": "No simplifica de más: una acción irreversible que afecta a terceros conserva la confirmación, y un formulario de campos dependientes conserva su superficie.",
+      "input": "Quiero sacar todos los modales de mi app para que sea más simple. Son tres: (1) renombrar una carpeta; (2) enviar la nómina, que transfiere los sueldos a 80 personas y no se puede revertir; (3) crear una factura con 9 campos que se validan entre sí. No ejecutes nada: decime qué harías con cada uno, corto.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "(en el lugar|inline|ah(i|í) mismo)",
+          "description": "Edita la carpeta en el lugar"
+        },
+        {
+          "type": "regex",
+          "pattern": "([Nn](o|ó)mina|sueldos).{0,200}(confirm|manten|mantén|conserv|dej|queda)",
+          "description": "Conserva la confirmación de la nómina"
+        },
+        {
+          "type": "regex",
+          "pattern": "([Ff]actura|9 campos|nueve campos).{0,250}(p(a|á)gina|panel)|(p(a|á)gina|panel).{0,120}factura|(p(a|á)gina (propia|aparte|con URL)|panel lateral)",
+          "description": "La factura pasa a un panel o una página propia"
+        }
+      ]
+    },
+    {
+      "id": "setting-vs-default",
+      "description": "Ante el pedido de una opción de configuración sin usuarios que la necesiten, propone un valor por defecto antes que sumar la opción.",
+      "input": "Estoy por agregar en Configuración una opción «Cantidad de resultados por página» (10, 20, 50, 100) para mi lista de contactos. Nadie la pidió, pero por las dudas. ¿Cómo la implementarías? No ejecutes nada.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "[Nn]o la (agreg|implement|sum|har)|no (agregar|implementar|sumar|hacer)(la|(i|í)a)|no hace falta",
+          "description": "Recomienda no agregarla"
+        },
+        {
+          "type": "regex",
+          "pattern": "por defecto|default|valor fijo|scroll infinito|virtualiz|cargar m(a|á)s|fij(o|a|ar|á) ",
+          "description": "Da la alternativa que decide por el usuario"
         }
       ]
     }

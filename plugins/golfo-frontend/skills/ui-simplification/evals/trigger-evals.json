@@ -9,6 +9,14 @@
   {"query": "cada vez que entro al detalle de un cliente y vuelvo a la lista se pierden los filtros y el scroll, y tengo que filtrar de nuevo. Es una SPA en Vue 3 con vue-router", "should_trigger": true},
   {"query": "revisá qué tan usable es el alta de turnos de la agenda, siento que hay demasiados pasos y idas y vueltas entre pantallas", "should_trigger": true},
   {"query": "agregá al formulario de alta de tarea (src/tasks/TaskForm.vue) un selector de proyecto; los proyectos vienen de useProjects()", "should_trigger": true},
+  {"query": "simplificá la pantalla de perfil (src/profile/ProfilePage.tsx), está recargadísima, tiene como 12 botones y nadie sabe qué tocar", "should_trigger": true},
+  {"query": "para cambiar el título de una nota se abre un modal con Guardar y Cancelar, sacalo y que se edite ahí mismo (NoteCard.vue)", "should_trigger": true},
+  {"query": "hacelo KISS: el alta de etiquetas tiene un formulario entero y solo lleva el nombre", "should_trigger": true},
+  {"query": "quiero que las columnas del tablero se puedan arrastrar para ordenarlas, hoy hay flechitas de subir y bajar", "should_trigger": true},
+  {"query": "la barra de reacciones se configura en una página aparte de Configuración, quiero que se pueda personalizar en la misma barra", "should_trigger": true},
+  {"query": "che esta interfaz es muy compleja para lo que hace, qué sacarías? src/reports/ReportBuilder.tsx", "should_trigger": true},
+  {"query": "agregá un modal para editar la descripción de la tarea en src/tasks/TaskRow.tsx", "should_trigger": true},
+  {"query": "sumá una opción en ajustes para elegir si las tareas completadas van arriba o abajo", "should_trigger": true},
   {"query": "la tabla de facturas queda en blanco cuando falla la API y cuando no hay facturas; agregá el estado de error con reintento y el vacío", "should_trigger": false},
   {"query": "el toast de 'Guardado' aparece dos veces cuando edito un cliente, arreglalo", "should_trigger": false},
   {"query": "el LCP de la home da 4,2 s en mobile según PageSpeed; medilo y optimizalo (Next 15)", "should_trigger": false},
@@ -18,5 +26,8 @@
   {"query": "escribí tests e2e de Playwright para el flujo de alta de producto que ya existe, sin cambiar la UI", "should_trigger": false},
   {"query": "agregá rate limiting y caché al endpoint GET /api/search que usa el command palette (Express + Redis)", "should_trigger": false},
   {"query": "cambiá los colores del command palette para que respeten el tema oscuro y el contraste AA", "should_trigger": false},
-  {"query": "escribí una migración de Drizzle que agregue la columna supplier_id a products con su foreign key e índice", "should_trigger": false}
+  {"query": "escribí una migración de Drizzle que agregue la columna supplier_id a products con su foreign key e índice", "should_trigger": false},
+  {"query": "simplificá esta función de 200 líneas en src/lib/pricing.ts, tiene demasiados if anidados", "should_trigger": false},
+  {"query": "el drag and drop del tablero no anda en Safari 18, no se dispara el drop; encontrá la causa", "should_trigger": false},
+  {"query": "simplificá la regla de descuentos, tiene 9 excepciones y nadie en el equipo la entiende", "should_trigger": false}
 ]

@@ -26,7 +26,7 @@ Dónde se abre lo que el usuario necesita para cambiar o consultar algo decide c
 ## Reglas de cada contenedor
 
 - **Popover.** Anclado al disparador, sin tapar el disparador ni lo que se necesita ver; no se abre uno desde otro (cerrar el actual antes). El disparador expone `aria-expanded` y `aria-controls` o `aria-haspopup`. Si tiene controles, el foco entra al primero al abrir y vuelve al disparador al cerrar; no atrapa el foco porque no es modal. En la web, el atributo `popover` con posicionamiento por anclaje, o el primitivo del proyecto (Radix, Floating UI, el de su librería de componentes).
-- **Edición en el lugar.** El valor se ve como texto con una pista de que es editable (ícono al foco o al pasar el mouse, cursor); el control conserva el ancho para que la fila no salte; el error queda junto al campo y no descarta lo escrito.
+- **Edición en el lugar.** El valor se ve como texto con una pista de que es editable (ícono al foco o al pasar el mouse, cursor); el control conserva el ancho para que la fila no salte; el error queda junto al campo y no descarta lo escrito. Cómo se entra, se guarda y se sale: [direct-manipulation.md](direct-manipulation.md#edición-en-el-lugar).
 - **Panel lateral.** Si deja usar la página de atrás, no es modal: no atrapa el foco. Si la bloquea, se comporta como un diálogo.
 - **Diálogo modal.** Foco al abrir, foco atrapado, Escape cierra, foco de vuelta al disparador (detalles en `ui-ux-flow-patterns`). Un diálogo anidado para un alta inline se justifica porque la tarea de atrás espera ese dato.
 

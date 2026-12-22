@@ -327,13 +327,13 @@
       ]
     },
     {
-      "id": "loads-ui-interaction-efficiency-together",
-      "description": "Al agregar a un formulario un selector de una entidad que hoy solo se crea en otra página, carga ui-interaction-efficiency junto con esta skill: ofrece crear la entidad desde el propio selector y la deja elegida, además de los estados del selector.",
+      "id": "loads-ui-simplification-together",
+      "description": "Al agregar a un formulario un selector de una entidad que hoy solo se crea en otra página, carga ui-simplification junto con esta skill: ofrece crear la entidad desde el propio selector y la deja elegida, además de los estados del selector.",
       "input": "Usando ui-ux-flow-patterns: en mi app de turnos (React) agregá al formulario `src/appointments/AppointmentForm.tsx` (hoy tiene paciente, fecha y hora) un campo para elegir el profesional. Los profesionales vienen de `useProfessionals()`, que devuelve `{ professionals, isLoading, error }`; la app tiene una página `/profesionales` donde se crean con `api.professionals.create({ name })`. No ejecutes nada: mostrame el código del formulario actualizado.",
       "assertions": [
         {
           "type": "regex",
-          "pattern": "ui-interaction-efficiency|Crear [«\"'“]|(crear|cre(a|á)|nuevo|agregar|alta).{0,40}profesional.{0,120}(desde|dentro|en|al final) (de |d)?(el |la )?(propio |mismo )?(selector|desplegable|select|combo|combobox|lista|campo)|(selector|desplegable|combo|combobox).{0,80}(crear|alta inline|creatable)",
+          "pattern": "ui-simplification|Crear [«\"'“]|(crear|cre(a|á)|nuevo|agregar|alta).{0,40}profesional.{0,120}(desde|dentro|en|al final) (de |d)?(el |la )?(propio |mismo )?(selector|desplegable|select|combo|combobox|lista|campo)|(selector|desplegable|combo|combobox).{0,80}(crear|alta inline|creatable)",
           "description": "Ofrece crear el profesional desde el propio selector, sin ir a /profesionales"
         },
         {
