@@ -459,11 +459,13 @@ No lo lances, y decí en una línea por qué, cuando:
    arranca igual, porque los hallazgos se pueden fixear mientras tanto:
    - `OK …` (exit 0): seguí sin mencionarlo.
    - `UNSIGNED <sha>:<motivo> …` (exit 1): avisá en el mensaje de lanzamiento, con una
-     PushNotification de una línea, qué commits traban el merge, y ofrecé re-firmarlos. Eso reescribe la rama
-     (`git rebase --force-rebase -S <merge-base>` y push con `--force-with-lease=<rama>:<head>`), así
-     que hacelo solo si el usuario lo autoriza, en un clone aparte y comprobando que el árbol del
-     head no cambió. Conviene resolverlo antes de la última ronda: los commits re-firmados tienen
-     otro sha y siguen las reglas de un head nuevo («Head avanzado sin review»).
+     PushNotification de una línea, qué commits traban el merge, y ofrecé re-firmarlos. Eso reescribe
+     la rama con un force push, así que solo si el usuario lo autoriza para este PR corré
+     `bash <skill-dir>/scripts/resign-commits.sh --repo {{OWNER}}/{{REPO}} --pr {{PR}} --expected-head <sha completo del head autorizado>`,
+     sin rehacer sus pasos a mano. Pushea solo si el contenido no cambió y la rama no avanzó: ante
+     `FAILED <motivo>`, contale el motivo y no fuerces el push. Tras `RESIGNED <viejo> <nuevo>`, los
+     commits tienen otro sha y siguen las reglas de un head nuevo («Head avanzado sin review»): por
+     eso conviene resolverlo antes de la última ronda, y con `inFlight` vacío.
    - `UNKNOWN <motivo>` (exit 3): decí en una línea que no se pudo comprobar y por qué; no lo
      informes como que está todo firmado.
 1. Reemplazá los placeholders del prompt de `references/prompt-template.md` (`{{OWNER}}`, `{{REPO}}`,
