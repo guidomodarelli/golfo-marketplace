@@ -30,7 +30,10 @@ const NEUTRAL = 128;
 const NEUTRAL_HEX = '808080';
 const TOKEN = /\x1b\[([0-9;]*)m|./gu;
 
-function tint(line, palette, fade, ink, adapt) {
+// Este efecto deja casi todo el texto a oscuras: con un piso de luz, lo que queda fuera del foco también se lee.
+const MINIMUM_LIGHT = { spotlights: 84 };
+
+function tint(line, palette, fade, ink, adapt, minimumLight = 0) {
   let column = 0;
   return line.replace(TOKEN, (token, codes) => {
     if (codes === undefined) {
@@ -41,7 +44,7 @@ function tint(line, palette, fade, ink, adapt) {
     const ownColor = match ? null : /^38;2;(\d+);(\d+);(\d+)$/.exec(codes);
     if (ownColor) return `\x1b[38;2;${adapt(ownColor.slice(1).map(Number)).join(';')}m`;
     if (!match || !palette[column]) return token;
-    const light = Number(match[1]);
+    const light = Math.max(minimumLight, Number(match[1]));
     const channels = palette[column].map((channel, index) => Math.round(light <= NEUTRAL
       ? fade[index] + (channel - fade[index]) * light / NEUTRAL
       : channel + (ink[index] - channel) * (light - NEUTRAL) / (255 - NEUTRAL)));
@@ -70,7 +73,7 @@ export function screensaverAnimation(name, text, rows, columns, colorAt, { fade 
     frame(time) {
       const index = Math.floor((Math.floor(time / FRAME_INTERVAL_MS) % count) * (offsets.length - 1) / count);
       const lines = frameLines(data.toString('utf8', offsets[index] + marker.length, offsets[index + 1]), rows, columns);
-      return lines?.map((line, row) => tint(line, palette[row], fade, ink, adapt)) ?? null;
+      return lines?.map((line, row) => tint(line, palette[row], fade, ink, adapt, MINIMUM_LIGHT[name])) ?? null;
     },
   };
 }
