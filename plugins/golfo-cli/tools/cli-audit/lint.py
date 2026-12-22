@@ -176,8 +176,10 @@ class PythonReader(ast.NodeVisitor):
             action = keywords.get("action")
             if chosen and not (isinstance(action, ast.Constant) and action.value in ("help", "version")):
                 facts.declare(destination.value if isinstance(destination, ast.Constant) else chosen.lstrip("-"), node.lineno)
-        if last in ("define_cli", "command") or "params" in keywords:
-            params = keywords.get("params")
+        params = keywords.get("params")
+        # Un `params=` con valores literales es una consulta HTTP (requests, clientes REST), no una definición de flags.
+        builds_definition = isinstance(params, ast.Dict) and any(isinstance(value, ast.Call) for value in params.values)
+        if last in ("define_cli", "command") or builds_definition:
             for key, value in zip(params.keys, params.values) if isinstance(params, ast.Dict) else ():
                 if isinstance(key, ast.Constant):
                     confirms = isinstance(value, ast.Call) and any(keyword.arg == "confirms" for keyword in value.keywords)

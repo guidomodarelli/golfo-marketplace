@@ -186,6 +186,7 @@ export function showHelp(component, { toolName, version, description, shortName,
  * @param {(key: string) => boolean} [options.interceptKey] Consume teclas mientras se usa un selector del encabezado.
  * @param {object} [options.theme] Tema con la forma de `DEFAULT_THEME` (el carácter del proyecto).
  * @param {boolean} [options.fixedHeader] Con `false`, una línea de presentación en lugar del encabezado, para una corrida sin preguntas.
+ * @param {boolean} [options.presentation] Con `false`, ni encabezado ni línea de presentación: el CLI ya se presentó con su lanzador.
  * @param {number} [options.reservedRows] Filas ocupadas arriba (un encabezado fijo), para la ventana.
  * @param {() => string | void} [options.onInterrupt] Antes de salir con 130 o 143: limpia y puede devolver el
  *   aviso (por ejemplo, qué quedó hecho si ya hubo efectos).
@@ -213,6 +214,7 @@ export function createPromptSession({
   theme = DEFAULT_THEME,
   reservedRows = 0,
   fixedHeader = true,
+  presentation = true,
   onInterrupt,
   messages: customMessages = {},
   input = process.stdin,
@@ -227,7 +229,7 @@ export function createPromptSession({
   let painter = createPainter(depth, theme);
   const mode = !availability.allowed ? 'none' : painter.plain ? 'plain' : 'rich';
   // Una superficie del llamador ya administra su encabezado y conserva su ciclo de vida.
-  const ownsHeader = !surface && !reservedRows && !interceptKey;
+  const ownsHeader = !surface && !reservedRows && !interceptKey && presentation;
   const header = mode === 'rich' && ownsHeader && fixedHeader ? createPinnedHeader({
     name: toolName, shortName, version, description, effect, font, palette, stream: output, env, minimumScrollRows: MINIMUM_PROMPT_ROWS,
     configFile: launcherConfigFile(toolName, { env, overrideDirectory: env.VIVID_LAUNCHER_CONFIG_DIR }),

@@ -155,7 +155,7 @@ class PromptSession:
                  on_interrupt: Optional[Callable[[], Optional[str]]] = None, messages: Optional[Dict] = None,
                  input_stream=None, output_stream=None, environment=None, intercept_key: Optional[Callable[[str], bool]] = None, surface=None,
                  *, version=None, description=None, short_name=None, effect=None, font=None, palette=None, fixed_header=True,
-                 navigation_keys: Optional[Dict[str, str]] = None, mouse=True):
+                 navigation_keys: Optional[Dict[str, str]] = None, mouse=True, presentation=True):
         if not tool_name:
             raise TypeError("PromptSession: falta tool_name, que decide la variable <TOOL>_AGENT")
         self.input_stream = input_stream or sys.stdin
@@ -171,7 +171,8 @@ class PromptSession:
         self.painter = Painter(self._depth, theme or DEFAULT_THEME)
         self.mode = "none" if not self.can_prompt else ("plain" if self.painter.plain else "rich")
         self._mouse = Mouse(mouse and self.mode == "rich" and mouse_available(environment), self._write)
-        self._owns_header = surface is None and not reserved_rows and intercept_key is None
+        # Con presentation=False el CLI ya se presentó con su lanzador: ni encabezado fijo ni renglón de respaldo.
+        self._owns_header = surface is None and not reserved_rows and intercept_key is None and presentation
         self._header = None
         title = f"{tool_name} v{version}" if version else tool_name
         self._fallback = Paragraph(f"{title} · {description}" if description else title, tone="strong")

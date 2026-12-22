@@ -109,6 +109,12 @@ class LintTest(unittest.TestCase):
         self.assertEqual(self.lint("a.py", source), [])
         self.assertEqual(self.lint("a.py", source.replace("args.func(", "args.otra(")), [("LINT001", 4)])
 
+    def test_http_query_params_are_not_flag_definitions(self):
+        http = "response = requests.get(url, params={'include_archived': 'false', 'page': 2})\nprint(response)"
+        self.assertEqual(self.lint("a.py", http), [])
+        definition = "cli = build(params={'tag': text(), 'extra': text()})\nvalues = cli.parse()\nprint(values['tag'])"
+        self.assertEqual(self.lint("a.py", definition), [("LINT001", 1)])
+
     def test_relates_files_and_reports_what_it_cannot_read(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
