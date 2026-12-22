@@ -23,6 +23,8 @@ else:
     import pty  # noqa: F401
     import select
 
+# La ConPTY de Windows junta stdout y stderr en la pantalla.
+SEPARATES_STDOUT = sys.platform != "win32"
 DEFAULT_ROWS = 40
 DEFAULT_COLUMNS = 100
 DEFAULT_TIMEOUT_SECONDS = 10.0
@@ -242,7 +244,8 @@ CURSOR_POSITION_REQUEST = "\x1b[6n"
 class PtyProcess:
     """Proceso en una pseudoconsola: `send` manda teclas, `expect` espera texto visible y `wait` el exit code."""
 
-    def __init__(self, command, env=None, cwd=None, rows=DEFAULT_ROWS, columns=DEFAULT_COLUMNS):
+    def __init__(self, command, env=None, cwd=None, rows=DEFAULT_ROWS, columns=DEFAULT_COLUMNS, stdout=None):
+        """`stdout` es un archivo abierto para `tool > archivo`; solo POSIX, porque la ConPTY no separa los streams."""
         self.command = list(command)
         self.rows, self.columns = rows, columns
         self.output = ""
@@ -271,7 +274,7 @@ class PtyProcess:
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
             self._master = master
             self._process = subprocess.Popen(
-                self.command, stdin=slave, stdout=slave, stderr=slave, env=merged_env, cwd=cwd,
+                self.command, stdin=slave, stdout=slave if stdout is None else stdout, stderr=slave, env=merged_env, cwd=cwd,
                 start_new_session=True, close_fds=True,
                 preexec_fn=prepare_child,
             )
@@ -321,6 +324,11 @@ class PtyProcess:
                 continue
             self._append(text)
         self._finished.set()
+
+    @property
+    def session(self) -> int:
+        """Identificador de la sesión POSIX: el proceso la abre, y sus hijos la heredan."""
+        return self._process.pid
 
     @property
     def is_running(self) -> bool:

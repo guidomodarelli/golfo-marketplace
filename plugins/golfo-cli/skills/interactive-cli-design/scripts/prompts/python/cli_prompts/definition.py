@@ -10,7 +10,7 @@ from .terminal_time import parse_time, time_input, time_pattern
 SCHEMA_VERSION = 1
 NONE_VALUE = "none"
 EFFECTS = ("read", "write", "destroy")
-EXIT_CODES = {"0": "bien", "1": "falló o se canceló", "2": "uso incorrecto o faltan datos", "130": "cancelado con Ctrl+C"}
+EXIT_CODES = {"0": "bien", "1": "falló o se canceló", "2": "uso incorrecto o faltan datos", "130": "cancelado con Ctrl+C", "143": "cortado con SIGTERM"}
 # Códigos de uso que produce el parser. El CLI suma los suyos en `errors`.
 USAGE_ERRORS = ("unknown_flag", "missing_command", "unknown_command", "unexpected_argument", "missing_value", "invalid_value",
                 "repeated_flag", "conflict", "not_applicable", "missing_flags", "confirmation_required", "secret_missing")

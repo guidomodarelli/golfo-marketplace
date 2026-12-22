@@ -17,18 +17,19 @@ from controls import CONTROL_PROFILES, inspect_control
 from environment import agent_free, isolated_configuration
 from listing import read_list
 from menus import MenuAudit, inspect_recent, inspect_short
-from pty_harness import KEYS, PTY_UNAVAILABLE_REASON, PtyProcess, ScreenEmulator, strip_ansi
+from outcome import inspect_cancel, inspect_empty, inspect_equivalent
+from pty_harness import KEYS, PTY_UNAVAILABLE_REASON, SEPARATES_STDOUT, PtyProcess, ScreenEmulator, strip_ansi
 from search import inspect_search
 from rules import BEGIN, BOX, HEADER_CONTROLS, RULES, Report, checklist, custom_keys, focused, launcher, machine, plain, preserved_marks, terminal, toggled
 
 MENU_PROFILES = ("answer", "back", "search-all", "multiselect", "detail", "loop", "numbered", "short", "recent")
-INTERACTIVE_PROFILES = ("checklist", "launcher", "prompt256", "no-color", "keys", "choices", "menu", "rating", "builder", *CONTROL_PROFILES, *MENU_PROFILES)
+INTERACTIVE_PROFILES = ("checklist", "launcher", "prompt256", "no-color", "keys", "choices", "menu", "rating", "builder", "cancel", "equivalent", *CONTROL_PROFILES, *MENU_PROFILES)
 # Confirman una respuesta: solo con --answer, sobre datos de prueba.
-ANSWERING_PROFILES = ("answer", "loop", "recent")
-PLAIN_PROFILES = ("pipe", "json", "ci", "dumb", "agent", "table")
+ANSWERING_PROFILES = ("answer", "loop", "recent", "equivalent")
+PLAIN_PROFILES = ("pipe", "json", "ci", "dumb", "agent", "table", "empty")
 INTERACTIVE_COLUMNS = 100
 PLAIN_COLUMNS = 80
-PROFILES = (*INTERACTIVE_PROFILES, "table", "pipe", "json", "ci", "dumb", "agent")
+PROFILES = (*INTERACTIVE_PROFILES, *PLAIN_PROFILES)
 SETTLE = 0.18
 ANIMATION_SAMPLE = 0.45
 COUNTDOWN_SAMPLE = 1.1
@@ -170,10 +171,10 @@ def inspect_header(report, process, prompt, initial_mode, expected_effect, expec
         report.check("VIS011", prompt in restored, title)
 
 
-def open_question(report, options, env, rows=None):
+def open_question(report, options, env, rows=None, stdout=None):
     """Recorre los pasos hasta la pregunta de `--at`. Devuelve el proceso, o `None` si no llegó."""
     rows = rows or options.rows
-    process = PtyProcess(options.command, env={**env, "LINES": str(rows)}, rows=rows, columns=options.columns)
+    process = PtyProcess(options.command, env={**env, "LINES": str(rows)}, rows=rows, columns=options.columns, stdout=stdout)
     is_ready = False
     options.lists_before = 0
     try:
@@ -218,10 +219,24 @@ def interactive(report, options, env):
             writable = isolated_configuration(env, directory)
             inspect_recent(report, lambda: open_question(report, options, writable), options, Path(directory), SETTLE)
         return
+    if options.profile == "equivalent":
+        with tempfile.TemporaryFile() as output:
+            process = open_question(report, options, env, stdout=output)
+            if process is not None:
+                try:
+                    inspect_equivalent(report, process, options, env, output if SEPARATES_STDOUT else None)
+                    terminal(report, process.raw)
+                finally:
+                    process.close()
+        return
     process = open_question(report, options, env)
     if process is None:
         return
     try:
+        if options.profile == "cancel":
+            inspect_cancel(report, process, options)
+            terminal(report, process.raw)
+            return
         if options.profile == "search":
             inspect_search(report, process, options, SETTLE)
         elif options.profile in MENU_PROFILES:
@@ -289,6 +304,9 @@ def execute(report, options):
             env.pop("COLORTERM")
             env["FORCE_COLOR"] = "2"
         interactive(report, options, env)
+        return
+    if options.profile == "empty":
+        inspect_empty(report, options, env)
         return
     if options.profile in ("ci", "dumb", "agent"):
         env.update({"ci": {"CI": "1"}, "dumb": {"TERM": "dumb"}, "agent": {"AI_AGENT": "1"}}[options.profile])
@@ -388,7 +406,7 @@ def main():
         if options.profile not in ("choices", "menu") or not re.fullmatch(r"#[0-9a-fA-F]{6}", options.accent):
             parser.error("--accent requiere choices o menu y un valor #RRGGBB")
         options.accent = tuple(bytes.fromhex(options.accent[1:]))
-    if options.capture and options.profile in (*CONTROL_PROFILES, *MENU_PROFILES, "prompt256", "builder"):
+    if options.capture and options.profile in (*CONTROL_PROFILES, *MENU_PROFILES, "prompt256", "builder", "cancel", "equivalent", "empty"):
         parser.error(f"{options.profile} requiere una terminal real")
     if options.profile == "placeholder" and not options.hint:
         parser.error("placeholder requiere --hint")

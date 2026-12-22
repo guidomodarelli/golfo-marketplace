@@ -3,7 +3,7 @@ name: interactive-cli-design
 description: "Diseña e implementa CLIs con encabezado fijo, flags y modo interactivo. Decide el modo según argumentos, TTY y CI, da paridad entre flags y preguntas, elige el control según el dato (confirm, radio, lista con búsqueda, multiselect, hora, input, secreto) y verifica exit codes, stdout/stderr, Ctrl+C, modo agente y --json en una pseudoconsola real. Usar siempre, sin pedido explícito (con `~/.work`, solo a pedido), al crear o modificar un CLI, subcomando, script con argumentos, wizard, instalador o menú que reciba o pregunte datos, en Node, Python, Go, Rust, bash, zsh o PowerShell, aunque el pedido solo diga agregar un flag, «que pregunte si falta un dato», «hacelo interactivo» o «que lo pueda usar un agente». Siempre carga vivid-visual-output, dueña de cómo se ve la salida (color, spinner, tablas): retocar solo eso no dispara esta skill. Tampoco en TUIs de pantalla completa, scripts sin entradas ni slash commands de agentes."
 license: MIT
 metadata:
-  version: "1.25.0"
+  version: "1.26.0"
   author: "Guido Modarelli"
   category: "developer-experience"
   tags: "cli, flags, interactive, prompts, wizard, tty, exit-codes, node, python, go, rust, shell"

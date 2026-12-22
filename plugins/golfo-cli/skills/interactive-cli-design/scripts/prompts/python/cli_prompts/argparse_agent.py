@@ -62,6 +62,9 @@ TRANSLATIONS = (
     (re.compile(ARGUMENT + r"(.+)", re.DOTALL), lambda match: ("invalid_value", f"{match[1]}: {match[2]}", {"flag": match[1]})),
 )
 
+# Cuántos valores puede tomar un flag según su `nargs`. Un número se toma como está.
+MAXIMUM_VALUES = {None: 1, "?": 1, "*": float("inf"), "+": float("inf"), argparse.REMAINDER: float("inf")}
+
 
 def translated_error(message):
     """Código estable, mensaje en español y campos extra de un error de `argparse`."""
@@ -70,6 +73,24 @@ def translated_error(message):
         if match:
             return translate(match)
     return "invalid_value", message, {}
+
+
+def _subcommands(parser):
+    return {name: child for action in parser._actions if isinstance(action, argparse._SubParsersAction) for name, child in action.choices.items()}
+
+
+def _split_short_options(parser, word):
+    """Separa `-vv` o `-vtVALOR` en los flags cortos y el valor pegado al último."""
+    if not re.match(r"-[^-]", word):
+        return "", "", ""
+    for index, letter in enumerate(word[1:], 1):
+        action = parser._option_string_actions.get(f"-{letter}")
+        if not action:
+            return "", "", ""
+        if action.nargs != 0:
+            value = word[index + 1:]
+            return word[:index + 1], "=" if value else "", value[1:] if value.startswith("=") else value
+    return word, "", ""
 
 
 class ParserExit(SystemExit):
@@ -90,12 +111,39 @@ class AgentArgumentParser(argparse.ArgumentParser):
         if hasattr(self, "color") and "color" not in options:  # Python 3.14 pinta la ayuda en toda terminal
             self.color = not is_agent_session(self.prog)
 
-    def _option_names(self):
+    def _all_actions(self):
         for action in self._actions:
-            yield from action.option_strings
+            yield action
             if isinstance(action, argparse._SubParsersAction):
                 for child in action.choices.values():
-                    yield from AgentArgumentParser._option_names(child)
+                    yield from AgentArgumentParser._all_actions(child)
+
+    def _retry_command(self, arguments, missing):
+        """Lo recibido más lo que falta, para completar. Un valor sin lista cerrada puede ser un secreto: va su lugar."""
+        choices = {name: [str(choice) for choice in action.choices or ()] for action in self._all_actions()
+                   for name in (*action.option_strings, _shown_name(action))}
+        parser, parts, flag, pending = self, [self.prog], None, 0
+        for word in arguments:
+            name, separator, value = word.partition("=")
+            action = parser._option_string_actions.get(name)
+            if not action and pending <= 0:
+                name, separator, value = _split_short_options(parser, word)
+                action = parser._option_string_actions.get(f"-{name[-1:]}")
+            if action:
+                flag, pending = name if name in choices else f"-{name[-1]}", MAXIMUM_VALUES.get(action.nargs, action.nargs)
+                parts.append(name)
+                if not separator:
+                    continue
+                word = value
+            is_value = action is not None or pending > 0
+            subcommands = {} if is_value else _subcommands(parser)
+            parts.append(word if word in subcommands or is_value and word in choices.get(flag, ()) else "<valor>")
+            parser = subcommands.get(word, parser)
+            pending = 0 if separator and action else pending - 1
+        for name in missing:
+            options = "|".join(choices.get(name, ()))
+            parts.append(f"{name} <{options or name.lstrip('-')}>" if name.startswith("-") else f"<{options or name}>")
+        return " ".join(parts)
 
     def parse_args(self, args=None, namespace=None):
         """`argparse` avisa lo que falta antes que lo que no existe. Un flag mal escrito explica mejor los dos."""
@@ -103,11 +151,13 @@ class AgentArgumentParser(argparse.ArgumentParser):
         try:
             return super().parse_args(arguments, namespace)
         except ParserExit as error:
-            known = set(self._option_names())
+            known = {name for action in self._all_actions() for name in action.option_strings}
             written = arguments[:arguments.index("--")] if "--" in arguments else arguments
             unknown = [word for word in written if re.match(r"--[A-Za-z]", word) and word.split("=")[0] not in known]
             if error.error_code == "missing_flags" and unknown:
                 self.error("unrecognized arguments: " + " ".join(unknown))
+            if "missing" in error.details:
+                error.details["retry_command"] = self._retry_command(arguments, [entry["flag"] for entry in error.details["missing"]])
             raise
 
     def error(self, message):
@@ -160,6 +210,8 @@ def run_argparse(parser, run, *, argv=None, schema=None):
         if not as_json:
             print(error.usage, file=sys.stderr)
         result.show_error(error.message, error.error_code, **error.details)
+        if not as_json and "retry_command" in error.details:
+            print(f"Reintentá: {error.details['retry_command']}", file=sys.stderr)
         return finish(EXIT_USAGE)
     try:
         return finish(run(arguments, result) or EXIT_OK)

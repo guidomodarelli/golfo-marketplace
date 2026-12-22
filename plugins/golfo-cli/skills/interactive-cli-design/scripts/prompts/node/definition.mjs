@@ -10,7 +10,7 @@ import { parseTime, timeInput, timePattern } from './terminal-time.mjs';
 export const SCHEMA_VERSION = 1;
 export const NONE_VALUE = 'none';
 export const EFFECTS = Object.freeze(['read', 'write', 'destroy']);
-export const EXIT_CODES = Object.freeze({ 0: 'bien', 1: 'falló o se canceló', 2: 'uso incorrecto o faltan datos', 130: 'cancelado con Ctrl+C' });
+export const EXIT_CODES = Object.freeze({ 0: 'bien', 1: 'falló o se canceló', 2: 'uso incorrecto o faltan datos', 130: 'cancelado con Ctrl+C', 143: 'cortado con SIGTERM' });
 /** Códigos de uso que produce el parser. El CLI suma los suyos en `errors`. */
 export const USAGE_ERRORS = Object.freeze(['unknown_flag', 'missing_command', 'unknown_command', 'unexpected_argument', 'missing_value', 'invalid_value',
   'repeated_flag', 'conflict', 'not_applicable', 'missing_flags', 'confirmation_required', 'secret_missing']);

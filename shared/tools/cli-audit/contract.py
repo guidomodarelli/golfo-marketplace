@@ -9,6 +9,7 @@ import re
 import subprocess
 import time
 
+from scripted import ScriptedUse
 from rules import has_unbreakable_overflow, visible_width
 from pty_harness import PTY_UNAVAILABLE_REASON, PtyProcess, ScreenEmulator, strip_ansi
 
@@ -206,6 +207,7 @@ class Contract:
             for flag in flags:
                 if flag["type"] in CLOSED_TYPES and not flag.get("open") and not flag.get("when") and not flag.get("positional"):
                     yield self.invalid_value, (path, flag)
+        yield from ScriptedUse(self, UNKNOWN_FLAG, names_flag, agent_variable).cases()
 
 
 def viewport(process):
@@ -242,10 +244,10 @@ def inspect_builder(process, check, schema=None, timeout=5):
 
 # Qué fila de «Revisión antes de entregar» acredita cada regla. El resto se comprueba con su perfil o a mano.
 REVIEW = {
-    "R1": (("CLI059", "CLI060", "CLI061"), "sin terminal falla con todos los flags que faltan"),
+    "R1": (("CLI059", "CLI060", "CLI061", "CLI119"), "sin terminal falla con todos los flags que faltan"),
     "R3": (("CLI008", "CLI062", "VIS003"), "pregunta lo que falta y Ctrl+C sale con 130"),
     "R6": (("CLI057", "CLI058", "VIS001", "VIS002"), "ayuda completa, plana por pipe y de hasta 80 columnas"),
-    "R10": (("CLI011",), "un agente nunca recibe una pregunta"),
+    "R10": (("CLI011", "CLI118"), "un agente nunca recibe una pregunta"),
 }
 MANUAL = {"R2": "comparar teclas y flags", "R4": "perfiles choices, radio o checklist", "R5": "respuestas en una línea", "R7": "cierre de un lote",
           "R8": "esperas y reintentos", "R9": "error de permisos", "R11": "perfil launcher"}

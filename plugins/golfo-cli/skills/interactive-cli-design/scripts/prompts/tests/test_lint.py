@@ -23,9 +23,14 @@ CASES = {
          "p.add_argument('--tag')\np.add_argument('--dry-run')\nargs = p.parse_args()\nprint(args.tag, args.dry_run)")],
     "LINT002": [
         ("a.mjs", "function publish() {\n  if (failed) process.exit(1);\n}", "main().then(code => { process.exit(code); });\nif (isMain) { process.exit(await main()); }"),
-        ("a.py", "def publish():\n    sys.exit(1)", "def main():\n    return 1\nif __name__ == '__main__':\n    sys.exit(main())")],
+        ("a.mjs", "async function publish() {\n  process.exit(1);\n}", "async function main() {\n  if (failed) process.exit(1);\n}\nmain();"),
+        ("a.mjs", "function main() {\n  function publish() {\n    process.exit(1);\n  }\n  publish();\n}", "function main() {\n  function publish() {\n    return 1;\n  }\n  for (const item of items) {\n    if (publish()) {\n      process.exit(1);\n    }\n  }\n}"),
+        ("a.mjs", "const main = async () => {\n  items.forEach((item) => {\n    process.exit(1);\n  });\n};", "const main = async () => {\n  items.forEach((item) => {\n    send(item);\n  });\n  process.exit(1);\n};"),
+        ("a.py", "def publish():\n    sys.exit(1)", "def main():\n    return 1\nif __name__ == '__main__':\n    sys.exit(main())"),
+        ("a.py", "def main():\n    def stop():\n        sys.exit(1)", "def main():\n    if failed:\n        sys.exit(1)")],
     "LINT003": [
         ("a.mjs", "console.log(`[${step}/3] Publicando`);", "process.stderr.write(`[${step}/3] Publicando`);\nconsole.log(`${name}: ${total}`);"),
+        ("a.py", "print('Uploading images...')", "print('Uploading images...', file=sys.stderr)\nprint('Nothing to upload')"),
         ("a.py", "print(f'✓ {name} publicado')", "print(f'✓ {name} publicado', file=sys.stderr)\nprint(f'{name}: {total}')")],
     "LINT004": [
         ("a.mjs", "log(`Reintento ${attempt} de 5`);", "log(`Reintento ${attempt} de ${MAXIMUM}`); // intento 2 de 5"),
@@ -33,6 +38,8 @@ CASES = {
     "LINT005": [
         ("a.mjs", "program.option('--path <p>', 'ruta');\nimport 'commander';\nrmSync(target, { recursive: true });",
          "program.option('--path <p>', 'ruta').option('--dry-run', 'plan');\nimport 'commander';\nrmSync(target, { recursive: true });"),
+        ("a.py", "p.add_argument('--template')\na = p.parse_args()\nshutil.rmtree(a.template)",
+         "p.add_argument('--template')\na = p.parse_args()\nprint(a.template)\nshutil.rmtree(tmp_directory)\nshutil.rmtree(tempfile.gettempdir())"),
         ("a.py", "p.add_argument('--path')\na = p.parse_args()\nshutil.rmtree(a.path)",
          "p.add_argument('--path')\np.add_argument('--force')\na = p.parse_args()\nif a.force: shutil.rmtree(a.path)")],
     "LINT006": [
@@ -50,9 +57,10 @@ NEGATED_CLI = '''
 import sys
 sys.path.insert(0, {package!r})
 from cli_prompts import define_cli, run_cli, toggle
-sys.exit(run_cli(define_cli(name="compilar", version="1.0.0", description="Compila.", params={{"cache": toggle(default=True, description="Usa la caché")}}),
+sys.exit(run_cli(define_cli(name="compilar", version="1.0.0", description="Compila.", examples=["compilar --no-cache"], params={{"cache": toggle(default=True, description="Usa la caché")}}),
         lambda context: None))
 '''
+BASIC_RULES = {"CLI009", "CLI010", "CLI057", "CLI058", "CLI059", "CLI060", "CLI070", "VIS001", "VIS002"}
 # Un parser corriente: no conoce --no-input, `--site` es parte del nombre de `--site-id` y la variante elige qué hace con un error.
 STRICT_CLI = '''
 import json, sys
@@ -188,8 +196,8 @@ class ContractTest(unittest.TestCase):
             for (variant, expected), (status, report, error) in zip(cases.items(), pool.map(audit, cases)):
                 with self.subTest(variant=variant):
                     self.assertIn(status, (0, 1), error)
-                    # Sin preguntas propias, CLI062 y sus vecinas no dicen nada de estos casos.
-                    self.assertEqual({item["rule"] for item in report["findings"]} - {"CLI062"}, expected, report["findings"])
+                    # El resto del contrato (preguntas, modo agente, ayuda) lo prueba test_audit_agents.
+                    self.assertEqual({item["rule"] for item in report["findings"]} & BASIC_RULES, expected, report["findings"])
 
     def test_a_cli_that_ignores_its_schema_fails_each_case(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -198,7 +206,7 @@ class ContractTest(unittest.TestCase):
             status, report, error = self.audit(sys.executable, path)
             self.assertEqual(status, 1, error)
             self.assertTrue({"CLI010", "CLI057", "CLI058", "CLI059", "CLI060", "CLI061", "CLI062"} <= {item["rule"] for item in report["findings"]})
-            self.assertEqual([row["row"] for row in report["review"] if row["status"] == "failed"], ["R1", "R3", "R6"])
+            self.assertEqual([row["row"] for row in report["review"] if row["status"] == "failed"], ["R1", "R3", "R6", "R10"])
             path.write_text("print('sin esquema')", encoding="utf-8")
             status, _, error = self.audit(sys.executable, path)
             self.assertEqual(status, 2)

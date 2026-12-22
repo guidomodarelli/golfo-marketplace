@@ -250,6 +250,7 @@ class PromptSession:
         self._surface = surface
         self.reserved_rows = reserved_rows
         self.on_interrupt = on_interrupt
+        self._has_live_step = False
         self._lock = threading.RLock()
         self._keys: "queue.Queue[Key]" = queue.Queue()
         self._active = None
@@ -338,7 +339,8 @@ class PromptSession:
             signal.signal(signal.SIGINT, signal.SIG_IGN)  # desde el segundo Ctrl+C: ignorarlo mientras se cierra
         notice = self.on_interrupt() if self.on_interrupt else None
         with self._lock:
-            if self._active is not None and self.mode == "rich":
+            # También el paso en curso: su spinner quedaría congelado encima del aviso.
+            if (self._active is not None or self._has_live_step) and self.mode == "rich":
                 self._erase()
             else:
                 self._write("\n")
@@ -434,6 +436,7 @@ class PromptSession:
     def live(self, component):
         """Reemplaza la vista temporal de un paso y la recompone al redimensionar."""
         with self._lock:
+            self._has_live_step = component is not None and self.mode == "rich"
             if component is None:
                 self._erase()
             elif self.mode != "rich":
