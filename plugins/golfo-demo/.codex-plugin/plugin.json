@@ -1,6 +1,6 @@
 {
   "name": "golfo-demo",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Presentaciones HTML sin conexión con transiciones 3D: de cualquier tema, técnicas para PRs y APIs, y recorridos interactivos de producto. También prepara y ensaya demos en vivo.",
   "author": {
     "name": "Guido Modarelli",
