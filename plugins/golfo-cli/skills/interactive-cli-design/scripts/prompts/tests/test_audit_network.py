@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 
-from test_lint import run_tool
+from test_lint import needs_pty, run_tool
 
 DEMO = Path(__file__).resolve().parent / "network_demo.py"
 WORKERS = 6
@@ -35,7 +35,7 @@ def is_running(identifier):
     return True
 
 
-@unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+@needs_pty
 class NetworkAuditTest(unittest.TestCase):
     def run_cases(self, cases):
         with tempfile.TemporaryDirectory() as directory, ThreadPoolExecutor(WORKERS) as pool:

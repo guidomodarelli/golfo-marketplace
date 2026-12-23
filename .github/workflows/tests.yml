@@ -78,6 +78,10 @@ jobs:
         run: |
           command -v ffmpeg >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }
           python3 plugins/golfo-android/skills/edit-android-demo-recording/scripts/ensure_tools.py --project "$HYPERFRAMES_TEST_PROJECT" --install
+      # test_audit_width measures inside a real terminal; without tmux that case is skipped.
+      - name: Preparar tmux para medir el ancho en una terminal real
+        if: matrix.shard == 'terminal'
+        run: command -v tmux >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q tmux; }
       - name: Preparar zsh para los kits de terminal
         if: matrix.shard == 'terminal' || matrix.shard == 'launcher'
         run: command -v zsh >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q zsh; }
@@ -184,17 +188,41 @@ jobs:
           python3 --version
           node --test "$FILTER=$DRIVER_PATTERN" plugins/golfo-engineering/skills/vivid-visual-output/tests/emoji-parity.test.mjs
 
+  # cli-audit promises the same result on a Windows console (ConPTY) as on Linux: the keyboard profiles run the same
+  # cases there, plus Ctrl+Break and the equivalent command pasted in PowerShell and cmd.
+  cli-audit-windows:
+    name: cli-audit (Windows, ConPTY)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install pywinpty
+      - name: Perfiles de teclado, Ctrl+Break y comando equivalente en una ConPTY
+        working-directory: plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests
+        env:
+          PYTHONUTF8: "1"
+        run: >-
+          python -m unittest test_audit_windows test_audit_width test_audit test_audit_menus test_audit_session
+          test_audit_fields test_audit_agents
+
   # The check that reports for the whole workflow: every suite has to pass, and a skipped or cancelled one does not.
   tests:
     name: Tests
     if: always()
-    needs: [shell, emoji-ports-macos]
+    needs: [shell, emoji-ports-macos, cli-audit-windows]
     runs-on: ubuntu-latest
     steps:
       - name: Require every suite to pass
         env:
           SHELL_RESULT: ${{ needs.shell.result }}
           EMOJI_PORTS_MACOS_RESULT: ${{ needs.emoji-ports-macos.result }}
+          CLI_AUDIT_WINDOWS_RESULT: ${{ needs.cli-audit-windows.result }}
         run: |
           failed=0
           if [[ "$SHELL_RESULT" != success ]]; then
@@ -203,6 +231,10 @@ jobs:
           fi
           if [[ "$EMOJI_PORTS_MACOS_RESULT" != success ]]; then
             echo "::error::Emoji ports (macOS, Bash 3.2) ended with '$EMOJI_PORTS_MACOS_RESULT'."
+            failed=1
+          fi
+          if [[ "$CLI_AUDIT_WINDOWS_RESULT" != success ]]; then
+            echo "::error::cli-audit (Windows, ConPTY) ended with '$CLI_AUDIT_WINDOWS_RESULT'."
             failed=1
           fi
           exit "$failed"

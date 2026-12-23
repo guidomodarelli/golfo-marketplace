@@ -1,6 +1,7 @@
 """Perfil `mouse`: rueda, clic y la variable que lo apaga. El teclado alcanza para todo, así que acá no se prueba."""
 
 import re
+import sys
 import time
 
 from controls import confirmation_choice
@@ -37,6 +38,8 @@ def inspect_mouse(report, process, options, settle):
         report.check("CLI101", not is_tracking(process.raw), "campo de texto")
         return
     if not is_tracking(process.raw):
+        if sys.platform == "win32":
+            return  # la consola no siempre entrega el mouse: tenerlo apagado es válido
         report.check("CLI101", False, "pregunta", actual="mouse apagado")
         return
     if choice is not None:

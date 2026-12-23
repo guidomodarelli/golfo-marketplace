@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import sys
 
-from choices import width
+from cells import width
 from controls import rgb
 from pty_harness import ScreenEmulator, strip_ansi
 

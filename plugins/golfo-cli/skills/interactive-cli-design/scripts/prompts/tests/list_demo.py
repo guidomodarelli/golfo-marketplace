@@ -5,10 +5,10 @@ import json
 import os
 from pathlib import Path
 import sys
-import termios
 import time
-import tty
 import unicodedata
+
+from raw_terminal import raw_terminal, read_input
 
 BROKEN = sys.argv[sys.argv.index("--roto") + 1] if "--roto" in sys.argv else ""
 MINIMUM = int(sys.argv[sys.argv.index("--minimo") + 1]) if "--minimo" in sys.argv else 2
@@ -146,9 +146,9 @@ class List:
             self.cursor = 0 if self.query or BROKEN == "foco" or focused not in self.labels else self.labels.index(focused)
 
 
-def keys(stream):
+def keys():
     while True:
-        data = os.read(stream, 1024).decode("utf-8", "ignore")
+        data = read_input().decode("utf-8", "ignore")
         while data:
             sequence = next((known for known in sorted(KEYS, key=len, reverse=True) if data.startswith(known)), data[0])
             data = data[len(sequence):]
@@ -171,7 +171,7 @@ def ask():
     view = List()
     view.draw()
     is_open = False
-    for name, text in keys(sys.stdin.fileno()):
+    for name, text in keys():
         if KIND == "detail" and (is_open or name == "enter"):
             if not is_open:
                 show_panel(view)
@@ -206,12 +206,8 @@ def ask():
 # Bajo un agente no se pregunta, ni se usa en silencio la respuesta guardada.
 if os.environ.get("AI_AGENT") and BROKEN != "agente":
     sys.exit(2)
-previous = termios.tcgetattr(sys.stdin)
-try:
-    tty.setraw(sys.stdin)
+with raw_terminal():
     answer = ask()
-finally:
-    termios.tcsetattr(sys.stdin, termios.TCSANOW, previous)
 if answer is None:
     sys.exit(130)
 if KIND == "recent":

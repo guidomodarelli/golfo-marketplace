@@ -36,7 +36,11 @@ def run(request, definitions):
         definition = definitions[request["cli"]]
         return terminal_ui.TerminalUI().text(definition_help.cli_help(definition, request["help"]), request["columns"])
     if "quote" in request:
-        return [command_line.quote_argument(request["quote"], shell) for shell in command_line.SHELLS]
+        result = []
+        for shell in command_line.SHELLS:
+            argument = command_line.quote_argument(request["quote"], shell)
+            result += [argument, *command_line.equivalent_commands(["tool", "--name", argument], shell)]
+        return result
     if "wait" in request:
         return kit.wait_note(definitions[request["cli"]], *request["wait"])
     definition = definitions[request["cli"]]

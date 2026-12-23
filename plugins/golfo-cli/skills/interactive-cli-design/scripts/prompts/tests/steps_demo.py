@@ -8,8 +8,8 @@
 - `menus`: tres listas seguidas."""
 import os
 import sys
-import termios
-import tty
+
+from raw_terminal import raw_terminal, read_input
 
 KIND, IS_BROKEN = sys.argv[1], "--roto" in sys.argv
 OPTIONS = ("uno", "dos")
@@ -21,7 +21,7 @@ def write(text):
 
 
 def read_key():
-    data = os.read(sys.stdin.fileno(), 64)
+    data = read_input()
     if data == b"\x03":
         raise KeyboardInterrupt
     return data
@@ -73,24 +73,21 @@ def run_numbered(question="Elegí una", is_last=True):
             typed = b""
 
 
-previous = termios.tcgetattr(sys.stdin)
 try:
-    tty.setraw(sys.stdin)
-    if KIND == "pasos":
-        run_steps()
-    elif KIND == "otra":
-        run_another()
-    elif KIND == "numerados":
-        run_numbered("Área", is_last=False)
-        run_numbered()
-    elif KIND == "numerado" or KIND == "corto" and os.get_terminal_size(2).lines < 12:
-        run_numbered("Zona" if KIND == "corto" else "Elegí una")
-    else:
-        for name in ("Área", "Equipo", "Zona")[2 if KIND == "corto" else 0:]:
-            ask_list(name)
-        write("? Detalle")
-        read_key()
+    with raw_terminal():
+        if KIND == "pasos":
+            run_steps()
+        elif KIND == "otra":
+            run_another()
+        elif KIND == "numerados":
+            run_numbered("Área", is_last=False)
+            run_numbered()
+        elif KIND == "numerado" or KIND == "corto" and os.get_terminal_size(2).lines < 12:
+            run_numbered("Zona" if KIND == "corto" else "Elegí una")
+        else:
+            for name in ("Área", "Equipo", "Zona")[2 if KIND == "corto" else 0:]:
+                ask_list(name)
+            write("? Detalle")
+            read_key()
 except KeyboardInterrupt:
     sys.exit(130)
-finally:
-    termios.tcsetattr(sys.stdin, termios.TCSANOW, previous)

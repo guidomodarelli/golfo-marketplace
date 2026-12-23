@@ -26,10 +26,11 @@ from outcome import inspect_cancel, inspect_empty, inspect_equivalent, program_l
 from pointer import MOUSE_OFF, inspect_mouse, inspect_mouse_off
 from printed import PrintedAudit
 from pty_harness import KEYS, PTY_UNAVAILABLE_REASON, SEPARATES_STDOUT, PtyProcess, ScreenEmulator, strip_ansi
+from real_terminal import inspect_width
 from remote import TestServer, inspect_remote
 from reserved import reserved_shortcuts
 from search import inspect_search
-from session import SessionAudit, inspect_hangup, inspect_ignored_interrupt, inspect_restored
+from session import SessionAudit, inspect_break, inspect_hangup, inspect_ignored_interrupt, inspect_restored
 from waiting import inspect_deadline, inspect_speed, inspect_wait
 from rules import BEGIN, BOX, HEADER_CONTROLS, RULES, Report, checklist, custom_keys, focused, launcher, machine, plain, preserved_marks, terminal, toggled
 
@@ -41,7 +42,7 @@ ANSWERING_PROFILES = ("answer", "loop", "recent", "equivalent", "remote", "parit
 SERVER_PROFILES = ("remote", "decline", *NETWORK_PROFILES)
 # Miran un estilo que hay que dibujar o corren más de una vez: una captura no alcanza.
 PRINTED_PROFILES = {"help": PrintedAudit.help, "report": PrintedAudit.printed, "batch": PrintedAudit.batch}
-PLAIN_PROFILES = ("pipe", "json", "ci", "dumb", "agent", "table", "empty", "appearance", "remote", "deadline", "speed", *PRINTED_PROFILES, *NETWORK_PROFILES)
+PLAIN_PROFILES = ("pipe", "json", "ci", "dumb", "agent", "table", "empty", "appearance", "remote", "deadline", "speed", "width", *PRINTED_PROFILES, *NETWORK_PROFILES)
 REQUIRED_OPTIONS = {"parity": ("flag", "value"), "optional": ("optional",), "live": ("responses", "match"), "existing": ("responses",)}
 INTERACTIVE_COLUMNS = 100
 PLAIN_COLUMNS = 80
@@ -378,6 +379,28 @@ def interactive(report, options, env):
                 finally:
                     again.close()
             inspect_ignored_interrupt(report, open_question(report, options, env, ignores_interrupt=True), options.timeout)
+        elif options.profile == "session":
+            inspect_break(report, open_question(report, options, env), options.timeout)
+    finally:
+        process.close()
+
+
+def drawn(report, options, env):
+    """Lo que el CLI escribe en una terminal: la pantalla de la pregunta de `--at` o, sin ella, la corrida entera."""
+    if options.at:
+        process = open_question(report, options, env)
+        if process is None:
+            return ""
+        try:
+            text = process.snapshot().viewport()
+            process.send("ctrl_c")
+            return text
+        finally:
+            process.close()
+    process = PtyProcess(options.command, env=env, rows=options.rows, columns=options.columns)
+    try:
+        report.check("CLI010", process.wait(options.timeout) == options.exit, "salida", actual=process.exit_code)
+        return process.raw
     finally:
         process.close()
 
@@ -415,6 +438,11 @@ def execute(report, options):
         if PTY_UNAVAILABLE_REASON:
             raise ValueError(PTY_UNAVAILABLE_REASON)
         PRINTED_PROFILES[options.profile](PrintedAudit(report, options, agent_free(env), options.command[:program_length(options.command)]))
+        return
+    if options.profile == "width":
+        if PTY_UNAVAILABLE_REASON:
+            raise ValueError(PTY_UNAVAILABLE_REASON)
+        inspect_width(report, drawn(report, options, agent_free(env)))
         return
     if options.profile == "deadline":
         inspect_deadline(report, options, env)
@@ -475,6 +503,8 @@ def initial_values(options):
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")  # en Windows, un pipe usa la página de códigos local
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", choices=PROFILES)
     parser.add_argument("--all", action="store_true", help="generar las pruebas desde el esquema de --help --json")
@@ -591,6 +621,8 @@ def main():
                 custom_keys(report, ScreenEmulator(options.rows, options.columns).feed(raw), options.key)
             elif options.profile == "json":
                 machine(report, raw)
+            elif options.profile == "width":
+                inspect_width(report, raw)
             else:
                 plain(report, raw, options.columns, "captura")
         else:

@@ -6,6 +6,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
 
 from pty_harness import strip_ansi
@@ -105,6 +106,61 @@ def printed_command(text):
     return lines[first:last + 1]
 
 
+def joined_command(lines):
+    """El comando en un renglón. La barra final solo es continuación si sigue otro renglón: en el último es parte del valor."""
+    return " ".join([*(line.rstrip("\\").strip() for line in lines[:-1]), *(line.strip() for line in lines[-1:])])
+
+
+def comparable(text):
+    """Solo ASCII visible: cada shell parte los renglones y codifica los acentos a su manera."""
+    return re.sub(r"[^\x21-\x7e]+", "", text)
+
+
+def paste(shell, line, env, timeout):
+    """Corre `line` como si se pegara en `powershell` o en `cmd`."""
+    options = dict(env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
+    if shell == "cmd":
+        return subprocess.run(f'cmd /d /s /c "{line}"', **options)
+    with tempfile.TemporaryDirectory() as directory:
+        script = Path(directory) / "pegado.ps1"
+        # Con BOM, Windows PowerShell 5.1 lee el archivo como UTF-8.
+        script.write_text(f"[Console]::OutputEncoding = [Text.Encoding]::UTF8\n& {line}\nexit $LASTEXITCODE\n", encoding="utf-8-sig")
+        return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)], **options)
+
+
+VERBATIM = "--%"
+WINDOWS_SHELLS = ("powershell", "cmd")
+
+
+def pasted_arguments(text, shell):
+    """Los argumentos impresos para `shell`. PowerShell usa el comando con `--%`, si el CLI imprimió uno para cada shell."""
+    lines = text.replace("\r", "").splitlines()
+    verbatim = [line for line in lines if VERBATIM in line.split()]
+    if shell == "powershell" and verbatim:
+        return verbatim[-1][verbatim[-1].index(VERBATIM):].strip()
+    line = joined_command(printed_command("\n".join(line for line in lines if line not in verbatim)))
+    return line[FLAG.search(line).start():] if line else ""
+
+
+def inspect_pasted(report, program, text, env, timeout, status, shown):
+    """El comando impreso da lo mismo pegado en los dos shells de Windows. `shown` es lo que se vio en la primera corrida.
+    Si no anda en ninguno, lo que está mal es el comando (`CLI109`) y no sus comillas (`CLI146`)."""
+    results = {shell: paste(shell, f"{subprocess.list2cmdline(program)} {pasted_arguments(text, shell)}", env, timeout) for shell in WINDOWS_SHELLS}
+    codes = {again.returncode for again in results.values()}
+    if status not in codes:
+        report.check("CLI109", False, "repetir el comando", actual=min(codes))
+        return
+    seen = comparable(shown)
+    for shell in WINDOWS_SHELLS:  # el valor también está en el comando impreso: ahí no cuenta como salida
+        seen = seen.replace(comparable(pasted_arguments(text, shell)), "")
+    for shell, again in results.items():
+        output = comparable(again.stdout.decode("utf-8", errors="replace"))
+        if again.returncode != status:
+            report.check("CLI146", False, f"pegar en {shell}", actual=again.returncode)
+        elif output:  # sin salida, un argumento que llegó distinto no se notaría
+            report.check("CLI146", output in seen, f"pegar en {shell}", actual="otra salida")
+
+
 def inspect_equivalent(report, process, options, env, output):
     """Contesta la última pregunta y vuelve a correr, sin terminal, el comando que imprimió. Sin `output` (la salida de la primera corrida)
     solo se puede comparar el código."""
@@ -116,10 +172,14 @@ def inspect_equivalent(report, process, options, env, output):
     if not lines:
         report.check("CLI109", False, "comando", actual="no aparece")
         return
-    joined = " ".join(line.rstrip("\\").strip() for line in lines)
+    joined = joined_command(lines)
     is_multiline = len(lines) > 1
     report.check("VIS049", all(line.startswith(" ") for line in lines) and all(line.endswith(" \\") for line in lines[:-1])
                  and (not is_multiline or all(len(FLAG.findall(line)) <= 1 for line in lines[1:])), "comando")
+    program = options.command[:program_length(options.command)]
+    if sys.platform == "win32":
+        inspect_pasted(report, [str(part) for part in program], strip_ansi(process.raw[start:]), env, options.timeout, status, strip_ansi(process.raw))
+        return
     try:
         words = shlex.split(joined)
     except ValueError:
@@ -127,7 +187,7 @@ def inspect_equivalent(report, process, options, env, output):
         return
     # Se conserva el ejecutable de esta corrida: el impreso puede ser un alias que acá no está instalado.
     arguments = words[next(index for index, word in enumerate(words) if word.startswith("-")):]
-    again = subprocess.run([*options.command[:program_length(options.command)], *arguments], env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=options.timeout)
+    again = subprocess.run([*program, *arguments], env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=options.timeout)
     if output is None and again.returncode == status:
         return
     if output is not None:

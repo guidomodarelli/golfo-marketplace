@@ -12,7 +12,8 @@ SAFE_ARGUMENT = {
     # zsh reemplaza `=nombre` por la ruta de ese programa: un `=` inicial siempre se cita.
     "posix": re.compile(r"(?!=)[A-Za-z0-9_@%+=:,./-]+"),
     "powershell": re.compile(r"[A-Za-z0-9_+=:./\\-]+"),
-    "windows": re.compile(r"[A-Za-z0-9_@+=:,./\\-]+"),
+    # PowerShell lee un `@` inicial como una variable.
+    "windows": re.compile(r"(?!@)[A-Za-z0-9_@+=:,./\\-]+"),
 }
 NEGATIVE_NUMBER = re.compile(r"-[0-9]+")
 MAXIMUM_DISTANCE = 2
@@ -296,6 +297,20 @@ def quote_argument(value, shell=None):
         return "'" + re.sub("['\u2018-\u201b]", lambda quote: quote.group() * 2, value) + "'"
     escaped = re.sub(r'(\\*)"', r'\1\1\\"', value)
     return '"' + re.sub(r"(\\+)\Z", r"\1\1", escaped) + '"'
+
+
+# Entre comillas dobles PowerShell expande `$` y el acento grave, corta en `\"` y, según la versión, pierde el argumento vacío.
+POWERSHELL_DIFFERS = re.compile(r'\\"|[$`]|""')
+TITLE = "Para repetirlo sin preguntas"
+
+
+def equivalent_commands(parts, shell=None):
+    """`(título, partes)` de cada comando que hay que mostrar. En Windows alcanza uno para los dos shells, salvo que un
+    valor lleve algo que PowerShell lee distinto: ahí `--%` le pide que pase el resto tal como está."""
+    shell = shell or ("windows" if sys.platform == "win32" else "posix")
+    if shell != "windows" or not any(POWERSHELL_DIFFERS.search(part) for part in parts[1:]):
+        return [(TITLE + ":", parts)]
+    return [(TITLE + " en PowerShell:", [parts[0] + " --%", *parts[1:]]), (TITLE + " en cmd:", parts)]
 
 
 def command_parts(definition, values, *, command=None, shell=None, placeholders=False, only=None):

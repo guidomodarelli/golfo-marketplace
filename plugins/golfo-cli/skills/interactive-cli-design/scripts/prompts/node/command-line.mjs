@@ -11,7 +11,8 @@ const SAFE_ARGUMENT = {
   // zsh reemplaza `=nombre` por la ruta de ese programa: un `=` inicial siempre se cita.
   posix: /^(?!=)[A-Za-z0-9_@%+=:,./-]+$/,
   powershell: /^[A-Za-z0-9_+=:./\\-]+$/,
-  windows: /^[A-Za-z0-9_@+=:,./\\-]+$/,
+  // PowerShell lee un `@` inicial como una variable.
+  windows: /^(?!@)[A-Za-z0-9_@+=:,./\\-]+$/,
 };
 const NEGATIVE_NUMBER = /^-[0-9]+$/;
 const MAXIMUM_DISTANCE = 2;
@@ -268,6 +269,22 @@ export function quoteArgument(value, shell = process.platform === 'win32' ? 'win
   // PowerShell también toma las comillas tipográficas como cierre.
   if (shell === 'powershell') return "'" + value.replace(/['\u2018-\u201b]/g, '$&$&') + "'";
   return '"' + value.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1') + '"';
+}
+
+// Entre comillas dobles PowerShell expande `$` y el acento grave, corta en `\"` y, según la versión, pierde el argumento vacío.
+const POWERSHELL_DIFFERS = /\\"|[$`]|""/;
+const TITLE = 'Para repetirlo sin preguntas';
+
+/**
+ * Los comandos que hay que mostrar. En Windows alcanza uno para los dos shells, salvo que un valor lleve algo que
+ * PowerShell lee distinto: ahí `--%` le pide que pase el resto tal como está.
+ * @param {string[]} parts Lo que devuelve `commandParts`.
+ * @returns {{ title: string, parts: string[] }[]}
+ */
+export function equivalentCommands(parts, shell = process.platform === 'win32' ? 'windows' : 'posix') {
+  const [program, ...rest] = parts;
+  if (shell !== 'windows' || !rest.some(part => POWERSHELL_DIFFERS.test(part))) return [{ title: TITLE + ':', parts }];
+  return [{ title: TITLE + ' en PowerShell:', parts: [program + ' --%', ...rest] }, { title: TITLE + ' en cmd:', parts }];
 }
 
 /**

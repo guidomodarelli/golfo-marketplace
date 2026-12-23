@@ -4,6 +4,7 @@ import re
 import time
 
 from listing import read_list
+from rules import terminal
 
 UP, DOWN = "\x1b[A", "\x1b[B"
 # Un SSH lento puede entregar Esc y el resto de la flecha en dos lecturas.
@@ -144,6 +145,21 @@ def inspect_restored(report, process):
     mode = process.input_mode()
     if mode is not None and process.initial_mode is not None:
         report.check("VIS048", mode == process.initial_mode, "salida")
+
+
+def inspect_break(report, process, timeout):
+    """En Windows, Ctrl+Break cancela como Ctrl+C: sale con 130 y devuelve la terminal."""
+    if process is None:
+        return
+    try:
+        process.send_break()
+        status = process.wait(timeout)
+        report.check("CLI146", status == 130, "Ctrl+Break", actual=status)
+        terminal(report, process.raw, process.rows)
+    except AssertionError:
+        report.check("CLI146", False, "Ctrl+Break", actual="sigue abierto")
+    finally:
+        process.close()
 
 
 def inspect_ignored_interrupt(report, process, timeout):
