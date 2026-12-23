@@ -4,5 +4,7 @@
   {"query":"¿Qué harías distinto si arrancaras de nuevo con la campaña del club? Cuestioná incluso los canales elegidos.","should_trigger":true},
   {"query":"Armá desde cero un menú de cinco días para dos personas con los ingredientes de esta lista.","should_trigger":false},
   {"query":"Cambiá solo el texto del botón por Reservar, sin revisar el resto del formulario.","should_trigger":false},
-  {"query":"Reescribí mi prompt para que otra sesión pueda analizar un proceso de reservas. Devolvé solo el prompt.","should_trigger":false}
+  {"query":"Reescribí mi prompt para que otra sesión pueda analizar un proceso de reservas. Devolvé solo el prompt.","should_trigger":false},
+  {"query":"El proceso para aprobar gastos tiene seis pasos y el enfoque está bien. ¿Qué le sacarías para dejar lo mínimo que sirva?","should_trigger":false},
+  {"query":"Armá la landing de mi curso de cerámica y andá más allá de lo que te pido, quiero la mejor versión posible.","should_trigger":false}
 ]

@@ -7813,9 +7813,9 @@
     {
       "id": "repensar",
       "name": "Repensar desde cero",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "path": "plugins/golfo-kit/skills/repensar/SKILL.md",
-      "purpose": "Reconsidera un enfoque desde el resultado buscado y decide qué conservar, sacar, cambiar o agregar.",
+      "purpose": "Reconsidera un enfoque desde el resultado buscado y decide qué conservar, sacar o cambiar, sin sumar funcionalidad que nadie pidió.",
       "main_features": [
         "separar objetivo, restricciones y supuestos",
         "comparar un replanteo con opciones de menor costo",
@@ -7826,7 +7826,7 @@
       "agents": {
         "claude_code": {
           "status": "compatible",
-          "summary": "Pasaron los cuatro casos de comportamiento en Claude Code. La prueba separada de activación acertó tres pedidos y tres exclusiones.",
+          "summary": "Con la versión 1.1.0, los nueve casos pasaron en Claude Code, repetidos al menos tres veces. La prueba de activación acertó tres pedidos y cinco exclusiones.",
           "missing_capabilities": [],
           "alternatives_investigated": [],
           "features": [
@@ -7844,7 +7844,7 @@
               "reason": "El replanteo se resolvió en la sesión con el contexto disponible.",
               "alternatives_investigated": [],
               "evidence": [
-                "Pasaron los cuatro casos de comportamiento en Claude Code. La prueba separada de activación acertó tres pedidos y tres exclusiones."
+                "Con la versión 1.1.0, los nueve casos pasaron en Claude Code, repetidos al menos tres veces. La prueba de activación acertó tres pedidos y cinco exclusiones."
               ],
               "tests": [
                 "repensar-claude-code"
@@ -7854,7 +7854,7 @@
         },
         "codex": {
           "status": "compatible",
-          "summary": "Los cuatro casos pasaron en Codex. Sin la skill pasaron dos de tres casos de decisión y el control de ambigüedad.",
+          "summary": "Con la versión 1.1.0, ocho de nueve casos pasaron en Codex en la primera corrida. El restante, reminder, pasó cuatro de cuatro al repetirlo.",
           "missing_capabilities": [],
           "alternatives_investigated": [],
           "features": [
@@ -7872,7 +7872,7 @@
               "reason": "El replanteo se resolvió en la sesión con el contexto disponible.",
               "alternatives_investigated": [],
               "evidence": [
-                "Los cuatro casos pasaron en Codex. Sin la skill pasaron dos de tres casos de decisión y el control de ambigüedad."
+                "Con la versión 1.1.0, ocho de nueve casos pasaron en Codex en la primera corrida. El restante, reminder, pasó cuatro de cuatro al repetirlo."
               ],
               "tests": [
                 "repensar-codex"
@@ -7882,7 +7882,7 @@
         },
         "hermes": {
           "status": "compatible",
-          "summary": "Hermes recomendó conservar la ficha del coro, respetó la firma y planteó una prueba reversible con criterios para reconsiderar. Se probó el contenido inyectado, sin evaluar el descubrimiento automático.",
+          "summary": "Hermes recomendó conservar la ficha del coro, respetó la firma y planteó una prueba reversible con criterios para reconsiderar. Se probó el contenido inyectado, sin evaluar el descubrimiento automático. La prueba es de la versión 1.0.0.",
           "missing_capabilities": [],
           "alternatives_investigated": [],
           "features": [
@@ -7900,7 +7900,7 @@
               "reason": "El replanteo se resolvió en la sesión con el contexto disponible.",
               "alternatives_investigated": [],
               "evidence": [
-                "Hermes recomendó conservar la ficha del coro, respetó la firma y planteó una prueba reversible con criterios para reconsiderar. Se probó el contenido inyectado, sin evaluar el descubrimiento automático."
+                "Hermes recomendó conservar la ficha del coro, respetó la firma y planteó una prueba reversible con criterios para reconsiderar. Se probó el contenido inyectado, sin evaluar el descubrimiento automático. La prueba es de la versión 1.0.0."
               ],
               "tests": [
                 "repensar-hermes"
@@ -7923,7 +7923,7 @@
           "kind": "eval",
           "command": "bash skill-eval-runner/run-evals.sh plugins/golfo-kit/skills/repensar --provider codex --baseline",
           "result": "passed",
-          "evidence": "Los cuatro casos pasaron en Codex. Sin la skill pasaron dos de tres casos de decisión y el control de ambigüedad."
+          "evidence": "Con la versión 1.1.0, ocho de nueve casos pasaron en Codex en la primera corrida. El restante, reminder, pasó cuatro de cuatro al repetirlo."
         },
         {
           "id": "repensar-claude-code",
@@ -7931,7 +7931,7 @@
           "kind": "eval",
           "command": "bash skill-eval-runner/run-evals.sh plugins/golfo-kit/skills/repensar --provider claude",
           "result": "passed",
-          "evidence": "Pasaron los cuatro casos de comportamiento en Claude Code. La prueba separada de activación acertó tres pedidos y tres exclusiones."
+          "evidence": "Con la versión 1.1.0, los nueve casos pasaron en Claude Code, repetidos al menos tres veces. La prueba de activación acertó tres pedidos y cinco exclusiones."
         },
         {
           "id": "repensar-hermes",
@@ -7939,7 +7939,7 @@
           "kind": "real_run",
           "command": "hermes chat -Q --query-file caso.txt (SKILL.md de plugins/golfo-kit/skills/repensar y el caso preserve, sin herramientas)",
           "result": "passed",
-          "evidence": "Hermes recomendó conservar la ficha del coro, respetó la firma y planteó una prueba reversible con criterios para reconsiderar. Se probó el contenido inyectado, sin evaluar el descubrimiento automático."
+          "evidence": "Hermes recomendó conservar la ficha del coro, respetó la firma y planteó una prueba reversible con criterios para reconsiderar. Se probó el contenido inyectado, sin evaluar el descubrimiento automático. La prueba es de la versión 1.0.0."
         }
       ],
       "pending_verification": []
