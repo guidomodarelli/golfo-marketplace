@@ -14,6 +14,12 @@ TOOLS = Path(__file__).resolve().parents[6] / "golfo-cli/tools/cli-audit"
 sys.path.insert(0, str(TOOLS))
 from pty_harness import PTY_UNAVAILABLE_REASON
 
+# El auditor mide pausas, y en Windows no puede saber si el programa todavía no tuvo su turno.
+MAXIMUM_WORKERS = 2 if sys.platform == "win32" else 8
+
+needs_pty = unittest.skipIf(PTY_UNAVAILABLE_REASON, PTY_UNAVAILABLE_REASON or "")
+needs_termios = unittest.skipIf(sys.platform == "win32", "las demos de esta prueba usan termios, señales o un shell de POSIX")
+
 # Regla → (Node, Python) que la incumplen y su versión corregida.
 CASES = {
     "LINT008": [

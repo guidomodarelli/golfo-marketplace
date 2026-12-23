@@ -9,6 +9,8 @@ import tempfile
 import unittest
 import unittest.mock
 
+from test_lint import needs_pty
+
 ROOT = Path(__file__).resolve().parents[6]
 ENGINEERING = ROOT / "golfo-engineering"
 PROMPTS = Path(__file__).resolve().parents[1]
@@ -18,14 +20,22 @@ HANG_LIMIT_SECONDS = 60
 LAUNCHER = ENGINEERING / "skills/vivid-visual-output/scripts/launcher"
 
 
+def problems(result):
+    """Lo que falló, sin la lista de reglas aprobadas y sin evaluar."""
+    try:
+        return json.dumps(json.loads(result.stdout)["findings"], ensure_ascii=False) + result.stderr
+    except (KeyError, ValueError):
+        return result.stdout + result.stderr
+
+
 class AuditTest(unittest.TestCase):
-    def run_audit(self, *args, status=0, plugin="golfo-cli"):
+    def run_audit(self, *args, status=0, plugin="golfo-cli", env=None):
         config = tempfile.TemporaryDirectory()
         self.addCleanup(config.cleanup)
         result = subprocess.run([sys.executable, ROOT / plugin / AUDIT, "--json", *args],
-                                env=dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=config.name, RELEASE_STATUS_AGENT="0", PROMPTS_DEMO_AGENT="0", TIEMPO_AGENT="0", MOUSE_DEMO_AGENT="0", FIELD_DEMO_AGENT="0", PYTHONPATH=str(PROMPTS / "python"), PROMPTS_DEMO_STEP_MS="100"),
+                                env=dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=config.name, RELEASE_STATUS_AGENT="0", PROMPTS_DEMO_AGENT="0", TIEMPO_AGENT="0", MOUSE_DEMO_AGENT="0", FIELD_DEMO_AGENT="0", PYTHONPATH=str(PROMPTS / "python"), PROMPTS_DEMO_STEP_MS="100", **(env or {})),
                                 timeout=HANG_LIMIT_SECONDS, capture_output=True, encoding="utf-8")
-        self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+        self.assertEqual(result.returncode, status, problems(result))
         self.assertTrue(result.stdout, result.stderr)
         return json.loads(result.stdout)
 
@@ -67,7 +77,7 @@ class AuditTest(unittest.TestCase):
                 self.assertIn("VIS021", report["unchecked"])
             self.assertIn("VIS015", [item["rule"] for item in report["findings"]])
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_time_picker_and_default_prompt_header(self):
         for program, script in [("node", "node/time-demo.mjs"), (sys.executable, "python/time_demo.py")]:
             command = [program, PROMPTS / script]
@@ -77,7 +87,7 @@ class AuditTest(unittest.TestCase):
                 report = self.run_audit("--profile", "time", "--at", question, "--", *command, *arguments)
                 self.assertTrue({"VIS037", "CLI054", "CLI055", "CLI056"} <= set(report["passed"]))
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_header_audit_rejects_an_inert_palette_editor(self):
         program = """import time
 print("Ctrl+E efectos  Ctrl+P paletas  Ctrl+F fuentes")
@@ -92,7 +102,7 @@ except KeyboardInterrupt:
                                 sys.executable, "-c", program, status=1)
         self.assertIn("VIS038", [item["rule"] for item in report["findings"]])
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_time_audit_rejects_incorrect_spacing_and_inert_arrows(self):
         for fields, rule in [("[2H] [15M]", "VIS037"), ("[ 24 h ] [ 15 m ]", "VIS037"),
                              ("[ 2 h ] [ 15 m ]", "CLI054")]:
@@ -106,7 +116,7 @@ except KeyboardInterrupt:
             report = self.run_audit("--profile", "time", "--at", "Inicio", "--", sys.executable, "-c", script, status=1)
             self.assertIn(rule, [item["rule"] for item in report["findings"]])
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_picker_notice_preserves_height_and_metadata(self):
         sys.path.insert(0, str(ENGINEERING / AUDIT.parent))
         from pty_harness import PtyProcess, ScreenEmulator
@@ -174,7 +184,7 @@ except KeyboardInterrupt:
             report = self.run_audit("--profile", "checklist", "--capture", snapshot, status=1)
             self.assertEqual([item["rule"] for item in report["findings"]], ["VIS010"])
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_scrolling_a_mark_out_of_view_preserves_the_total(self):
         steps = ["--step", "¿A qué entorno", "enter", "--step", "¿Qué servicios", "space"]
         for index in range(1, 5):
@@ -201,7 +211,7 @@ except KeyboardInterrupt:
             self.assertIn(rule, [item["rule"] for item in report["findings"]])
         self.run_audit("--profile", "json", "--", sys.executable, "-c", "print('{}')")
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_live_checklist_and_header(self):
         report = self.run_audit("--profile", "checklist", "--step", "¿A qué entorno", "enter", "--at", "¿Qué servicios",
                                 "--", sys.executable, PROMPTS / "python/example.py")
@@ -213,14 +223,14 @@ except KeyboardInterrupt:
             if profile == "launcher":
                 self.assertTrue({"VIS014", "VIS015", "VIS019", "VIS021", "VIS022", "VIS023"}.issubset(report["passed"]))
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_split_header_uses_one_separator(self):
         for program, script in (("node", "demo.mjs"), (sys.executable, "demo.py")):
             report = self.run_audit("--profile", "launcher", "--columns", "40", "--rows", "44",
                                     "--at", "¿En qué entorno", "--", program, LAUNCHER / script, "--name", "me", "--fast")
             self.assertTrue({"VIS014", "VIS019", "VIS021"}.issubset(report["passed"]))
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_saved_picker_choices_survive_restart_in_both_runtimes(self):
         sys.path.insert(0, str(ENGINEERING / AUDIT.parent))
         from pty_harness import PtyProcess, ScreenEmulator
@@ -249,14 +259,14 @@ except KeyboardInterrupt:
                 finally:
                     process.close()
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_auto_start_requires_explicit_expectation(self):
         args = ("--at", "¿En qué entorno", "--", sys.executable, LAUNCHER / "demo.py", "--auto", "--fast")
         report = self.run_audit("--profile", "launcher", *args, status=1)
         self.assertEqual([item["rule"] for item in report["findings"]], ["VIS018"])
         self.run_audit("--profile", "launcher", "--initial-mode", "auto", *args)
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_search_gallery_without_dispatching_letters_as_shortcuts(self):
         sys.path.insert(0, str(ENGINEERING / AUDIT.parent))
         from pty_harness import PtyProcess
@@ -279,7 +289,7 @@ except KeyboardInterrupt:
                 finally:
                     process.close()
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_real_prompt_session_shares_modal_and_restores_filtered_choices(self):
         sys.path.insert(0, str(ENGINEERING / AUDIT.parent))
         from pty_harness import PtyProcess, ScreenEmulator
@@ -320,6 +330,8 @@ finally:
             (["node", "--import", "data:text/javascript," + mac_node, "--input-type=module", "-e", node], True),
             ([sys.executable, "-c", mac_python], True),
         ]:
+            if mac and sys.platform == "win32":
+                continue  # la entrada de Windows no se puede leer como la de macOS
             process = PtyProcess(command, env=env, rows=40, columns=100)
             try:
                 process.expect("Elegí entorno", 3)
@@ -374,7 +386,7 @@ finally:
                 self.assertEqual("CLI021" in report["passed"], not status)
                 self.assertIn("CLI022", report["unchecked"])
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_long_menus_are_aligned_and_both_page_keys_move_the_focus(self):
         for program, path in (("node", "node/example.mjs"), (sys.executable, "python/example.py")):
             report = self.run_audit("--profile", "choices", "--rows", "12", "--step", "¿A qué entorno", "enter",
@@ -421,7 +433,7 @@ finally:
         self.assertEqual(self.findings_of("? ¿Qué hacés?\n" + create)[0], {"VIS039"}, "un solo grupo")
         self.assertEqual(self.findings_of(heading + create + "\n── Vacío\n\n" + remove)[0], {"VIS039"}, "grupo sin opciones")
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_text_fields_keep_the_hint_and_the_legend_below(self):
         questions = {"placeholder": "Proyecto", "validation": "Código", "secret": "Token", "phrase": "Nombre del servicio", "other": "Etiqueta"}
         for kind, question in questions.items():
@@ -453,14 +465,14 @@ finally:
         for key, valid in (("Ctrl+T", True), ("Ctrl+C", True), ("Ctrl+H", False), ("⌃M", False), ("Ctrl+[", False)):
             self.assertEqual(self.findings_of(f"? ¿Qué?\n❯ 🎁 Alta\n\n {key}  menú")[0], set() if valid else {"CLI069"}, key)
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_grouped_menus_of_both_kits_pass_the_list_rules(self):
         for program, script in (("node", "tests/mouse-demo.mjs"), (sys.executable, "tests/mouse_demo.py")):
             with self.subTest(program=program):
                 report = self.run_audit("--profile", "choices", "--at", "Acción", "--", program, PROMPTS / script)
                 self.assertTrue({"VIS039", "CLI069"} <= set(report["passed"]))
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_launcher_reads_the_initial_values_of_the_project(self):
         program = """import sys
 sys.path.insert(0, sys.argv[1])
@@ -498,7 +510,7 @@ with PromptSession('prompts-demo', version='1.0.0', description='Prueba', effect
                     self.assertEqual(named.returncode, 2)
                     self.assertIn("launcher.json", named.stderr)
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_confirmation_matches_enter_to_both_button_defaults(self):
         python = """import sys
 sys.path.insert(0, sys.argv[1])
@@ -547,7 +559,7 @@ session.close();"""
             report = self.run_audit("--profile", "table", "--", sys.executable, "-c", command)
             self.assertIn("CLI010", report["passed"])
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_invalid_controls_do_not_pass_merely_because_the_question_is_visible(self):
         program = "import time; print('Pregunta activa', flush=True); time.sleep(15)"
         for profile, expected in (("number", "CLI027"), ("radio", "CLI039"), ("switches", "CLI034"),
@@ -575,7 +587,7 @@ session.close();"""
                 report = self.run_audit("--profile", profile, "--", sys.executable, "-c", f"print({text!r})", status=int(bool(expected)))
                 self.assertEqual([item["rule"] for item in report["findings"]], expected)
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_interactive_profiles_hide_the_agent_that_runs_them(self):
         program = ("import os, sys, time\nif any(name in os.environ for name in ('CLAUDECODE', 'AI_AGENT', 'CODEX_THREAD_ID')): sys.exit(2)\n"
                    "print('Pregunta activa', flush=True)\ntry: time.sleep(15)\nexcept KeyboardInterrupt: sys.exit(130)")
@@ -583,7 +595,7 @@ session.close();"""
             report = self.run_audit("--profile", "no-color", "--at", "Pregunta activa", "--", sys.executable, "-c", program)
         self.assertIn("CLI012", report["passed"])
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_states_accept_the_glyphs_of_both_skills(self):
         for glyphs, colors, expected in [("✓–↻!✗", (32, 90, 36, 33, 31), 0), ("✔↷~!✖", (32, 90, 36, 33, 31), 0), ("✔↷~!✖", (32,) * 5, 1)]:
             lines = "\\n".join(f"\\x1b[{color}m{glyph}\\x1b[0m {word}" for glyph, color, word in zip(glyphs, colors, ("Hecho", "Omitido", "Cambio", "Aviso", "Error")))
@@ -592,7 +604,7 @@ session.close();"""
                 report = self.run_audit("--profile", "states", "--at", "Estados", "--", sys.executable, "-c", program, status=expected)
                 self.assertEqual([item["rule"] for item in report["findings"]], ["VIS028"] if expected else [])
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_a_select_is_an_exclusive_choice_without_marks(self):
         demo = Path(__file__).with_name("list_demo.py")
         self.assertIn("CLI039", self.run_audit("--profile", "radio", "--at", "¿Qué hacemos?", "--", sys.executable, demo, "select")["passed"])
@@ -605,20 +617,20 @@ session.close();"""
             self.assertIn("CLI017", report["unchecked"])
             self.assertIn("VIS024", report["passed"])
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_wide_header_keeps_controls_next_to_the_title(self):
         report = self.run_audit("--profile", "launcher", "--columns", "220", "--at", "¿En qué entorno",
                                 "--", sys.executable, LAUNCHER / "demo.py", "--fast")
         self.assertTrue({"VIS035", "VIS014", "VIS019"}.issubset(report["passed"]))
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_mac_header_audit_drives_control_letters(self):
         preload = "data:text/javascript,Object.defineProperty(process,'platform',{value:'darwin'})"
         report = self.run_audit("--profile", "launcher", "--at", "¿En qué entorno", "--",
                                 "node", "--import", preload, LAUNCHER / "demo.mjs", "--fast")
         self.assertTrue({"VIS007", "VIS019", "VIS021"}.issubset(report["passed"]))
 
-    @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+    @needs_pty
     def test_delayed_mode_redraw(self):
         sys.path.insert(0, str(ENGINEERING / AUDIT.parent))
         from audit import wait_for_mode

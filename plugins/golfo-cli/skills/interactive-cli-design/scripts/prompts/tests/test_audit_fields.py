@@ -6,11 +6,14 @@ import sys
 import unittest
 
 import test_audit
+from test_lint import MAXIMUM_WORKERS, needs_pty
 
 TESTS = Path(__file__).resolve().parent
 CATALOG = test_audit.ENGINEERING / "skills/vivid-visual-output/scripts/emoji"
-WORKERS = 6
+WORKERS = min(6, MAXIMUM_WORKERS)
 SECRET_HINT = ("--hint", "cuatro dígitos")
+# Una ConPTY no separa stdout de la pantalla y un proceso de Windows no hereda SIGINT ignorado. El kit apaga ahí el mouse.
+POSIX_RULES = {"VIS052", "CLI129", "CLI101"} if sys.platform == "win32" else set()
 # (pregunta, opciones del auditor, regla, fallas que la rompen)
 SCENARIOS = [
     ("defecto", ("--profile", "placeholder", "--hint", "mi-proyecto", "--at", "Proyecto"), "CLI103", ("pista-fija",)),
@@ -37,18 +40,18 @@ SCENARIOS = [
 ]
 
 
-@unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+@needs_pty
 class FieldAuditTest(unittest.TestCase):
     run_audit = test_audit.AuditTest.run_audit
 
     def test_the_kit_passes_and_each_failure_breaks_its_rule(self):
-        cases = [(kind, arguments, rule, fault) for kind, arguments, rule, faults in SCENARIOS for fault in ("", *faults)]
+        cases = [(kind, arguments, rule, fault) for kind, arguments, rule, faults in SCENARIOS if rule not in POSIX_RULES for fault in ("", *faults)]
 
         def audit(case):
             kind, arguments, _, fault = case
-            command = ("env", f"KIT_FAULT={fault}", "FAULTY_KIT_AGENT=0", sys.executable, TESTS / "faulty_kit.py", kind)
+            command = (sys.executable, TESTS / "faulty_kit.py", kind)
             try:
-                return case, self.run_audit(*arguments, "--timeout", "4", "--", *command, status=int(bool(fault))), None
+                return case, self.run_audit(*arguments, "--timeout", "4", "--", *command, status=int(bool(fault)), env={"KIT_FAULT": fault, "FAULTY_KIT_AGENT": "0"}), None
             except AssertionError as error:
                 return case, None, error
         with ThreadPoolExecutor(WORKERS) as pool:

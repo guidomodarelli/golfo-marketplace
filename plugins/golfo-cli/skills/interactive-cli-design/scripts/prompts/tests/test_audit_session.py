@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import unittest
 
 import test_audit
-from test_lint import TOOLS
+from test_lint import MAXIMUM_WORKERS, TOOLS, needs_pty, needs_termios
 
 sys.path.insert(0, str(TOOLS))
 from pty_harness import PtyProcess
@@ -20,10 +20,10 @@ KITS = ([sys.executable, PROMPTS / "python/example.py"], ["node", PROMPTS / "nod
 QUESTION_FAULTS = {"leyenda": "VIS047", "pegada": "VIS047", "efectos": "CLI096", "ixon": "CLI097", "partida": "CLI098", "juntas": "CLI098",
                    "cierre": "CLI100", "colgado": "CLI100", "mouse": "VIS048", "modo": "VIS048", "retorno": "VIS048", "tamano": "VIS062"}
 REPORT_FAULTS = {"no-color": "VIS057", "ci": "VIS057", "profundidad": "VIS058", "ancha": "VIS065", "recorte": "VIS066", "numeros": "VIS066", "abierto": "VIS067", "aire": "VIS070"}
-WORKERS = 8
+WORKERS = min(8, MAXIMUM_WORKERS)
 
 
-@unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+@needs_pty
 class SessionAuditTest(unittest.TestCase):
     run_audit = test_audit.AuditTest.run_audit
 
@@ -39,12 +39,15 @@ class SessionAuditTest(unittest.TestCase):
                     if not fault:
                         self.assertLessEqual(set(faults.values()), set(report["passed"]))
 
+    @needs_termios
     def test_each_question_failure_breaks_its_rule(self):
         self.check(("session", "--query", "te", "--at", "¿Zona?"), QUESTION_FAULTS, "pregunta")
 
+    @needs_termios
     def test_a_split_arrow_is_tested_in_a_list_of_three(self):
         self.check(("session", "--at", "¿Zona?"), {"partida": "CLI098"}, "pregunta", "tres")
 
+    @needs_termios
     def test_a_late_second_half_is_not_blamed_on_the_program(self):
         """Si el auditor se demora entre las dos partes, el intento no cuenta y el filtro vuelve a quedar vacío."""
         class SlowTerminal(PtyProcess):
@@ -83,6 +86,7 @@ class SessionAuditTest(unittest.TestCase):
                 finally:
                     process.close()
 
+    @needs_termios
     def test_the_whole_input_mode_is_compared(self):
         """Un Enter ignorado, otra tecla para interrumpir o una salida sin procesar también son una terminal mal devuelta."""
         for command, is_restored in (("stty -echo; stty sane", True), ("mode=$(stty -g); stty raw -echo; stty $mode", True), ("stty igncr", False), ("stty intr ^X", False), ("stty -opost", False)):
@@ -94,11 +98,13 @@ class SessionAuditTest(unittest.TestCase):
                 finally:
                     process.close()
 
+    @needs_termios
     def test_each_report_failure_breaks_its_rule(self):
         self.check(("appearance",), REPORT_FAULTS, "informe")
 
     def test_both_kits_keep_the_session(self):
-        rules = {"CLI096", "CLI097", "CLI098", "CLI100", "VIS047", "VIS048", "VIS062"}
+        posix = {"CLI097", "CLI100"}  # el modo de entrada y el cierre de la terminal
+        rules = {"CLI096", "CLI098", "VIS047", "VIS048", "VIS062"} | ({"CLI146"} if sys.platform == "win32" else posix)
         with ThreadPoolExecutor(WORKERS) as pool:
             reports = pool.map(lambda kit: self.run_audit("--profile", "session", "--query", "o", "--at", "¿A qué entorno", "--timeout", "15", "--", *kit), KITS)
             for kit, report in zip(KITS, reports):

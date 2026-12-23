@@ -10,7 +10,7 @@ import time
 import unittest
 
 import test_audit
-from test_lint import TOOLS
+from test_lint import TOOLS, needs_pty
 
 sys.path.insert(0, str(TOOLS))
 from waiting import longest_silence
@@ -37,7 +37,7 @@ TIMED_SCENARIOS = [
 ]
 
 
-@unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+@needs_pty
 class PrintedAuditTest(unittest.TestCase):
     run_audit = test_audit.AuditTest.run_audit
 

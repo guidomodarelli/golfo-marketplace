@@ -8,6 +8,7 @@ import sys
 import unittest
 
 import test_audit
+from test_lint import MAXIMUM_WORKERS, needs_pty
 
 TESTS = Path(__file__).resolve().parent
 PROMPTS = TESTS.parent
@@ -19,10 +20,10 @@ FILTER = ("search", "--query", "re", "--match", "Crear recurso", "--absent", "Qu
 MARKS = ("multiselect", "--query", "ge", "--minimum", "2", "--answer")
 FILTER_RULES = {"CLI031", "CLI071", "CLI072", "CLI075", "CLI076", "CLI077", "CLI078", "CLI079", "CLI081", "CLI091", "VIS042", "VIS043"}
 # Cada corrida espera casi todo el tiempo a que la pantalla se asiente.
-WORKERS = 8
+WORKERS = min(8, MAXIMUM_WORKERS)
 
 
-@unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+@needs_pty
 class MenuAuditTest(unittest.TestCase):
     run_audit = test_audit.AuditTest.run_audit
 

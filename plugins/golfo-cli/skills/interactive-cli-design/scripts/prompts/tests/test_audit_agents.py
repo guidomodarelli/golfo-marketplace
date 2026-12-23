@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from test_lint import PROMPTS, TOOLS, run_tool
+from test_lint import MAXIMUM_WORKERS, PROMPTS, TOOLS, needs_pty, needs_termios, run_tool
 
 sys.path.insert(0, str(TOOLS))
 from outcome import inspect_equivalent
@@ -26,10 +26,14 @@ STEP = ("--profile", "cancel", "--at", "Publicando")
 COMMAND = ("--profile", "equivalent", "--answer", "--at", "Nombre")
 # Los procesos que quedan vivos se leen de /proc.
 CLEAN_STEP = {"CLI128"} if sys.platform.startswith("linux") else set()
-WORKERS = 6
+# En Windows el comando se pega en sus dos shells.
+REPEATED = "CLI146" if sys.platform == "win32" else "CLI109"
+WORKERS = min(6, MAXIMUM_WORKERS)
+# Abrir una consola de Windows cuesta más, y `--all` abre muchas a la vez.
+PATIENT = ("--timeout", "20") if sys.platform == "win32" else ()
 
 
-@unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
+@needs_pty
 class AgentAuditTest(unittest.TestCase):
     def check(self, cases):
         """Corre en paralelo `(argumentos, comando, entorno, reglas que pasan, reglas que fallan)`."""
@@ -44,6 +48,7 @@ class AgentAuditTest(unittest.TestCase):
                     self.assertEqual({finding["rule"] for finding in report["findings"]}, set(failed), report["findings"])
                     self.assertLessEqual(set(passed), set(report["passed"]))
 
+    @needs_termios
     def test_the_contract_for_agents(self):
         demo = [sys.executable, TESTS / "agent_demo.py"]
         self.check([(("--all",), demo, {"AGENT_DEMO_FAULT": fault}, (), {rule}) for fault, rule in AGENT_FAULTS.items()]
@@ -51,8 +56,8 @@ class AgentAuditTest(unittest.TestCase):
 
     def test_secrets_numbers_configuration_and_builder(self):
         demo = [sys.executable, TESTS / "strict_demo.py"]
-        self.check([(("--all",), demo, {"STRICT_DEMO_FAULT": fault}, (), {rule}) for fault, rule in STRICT_FAULTS.items()]
-                   + [(("--all",), demo, {}, set(STRICT_FAULTS.values()), ())])
+        self.check([(("--all", *PATIENT), demo, {"STRICT_DEMO_FAULT": fault}, (), {rule}) for fault, rule in STRICT_FAULTS.items()]
+                   + [(("--all", *PATIENT), demo, {}, set(STRICT_FAULTS.values()), ())])
 
     def test_a_number_is_checked_without_running_the_action(self):
         for fault, group in (("", "passed"), ("numero", "findings"), ("primer-error", "unchecked")):
@@ -64,6 +69,7 @@ class AgentAuditTest(unittest.TestCase):
                 self.assertIn("CLI107", rules, error)
                 self.assertEqual(log.read_text(encoding="utf-8") if log.exists() else "", "")
 
+    @needs_termios
     def test_the_end_of_a_run(self):
         demo = [sys.executable, TESTS / "outcome_demo.py"]
         cases = [(("--profile", "empty"), [*demo, "vacio", *extra], {}, {"CLI114"}, ()) for extra in ((), ("--json",))]
@@ -78,6 +84,7 @@ class AgentAuditTest(unittest.TestCase):
                   for fault, rule in (("sin-comando", "CLI109"), ("incompleto", "CLI109"), ("pegado", "VIS049"))]
         self.check(cases)
 
+    @needs_termios
     def test_without_a_separate_stdout_only_the_exit_code_is_compared(self):
         """En Windows la pseudoconsola junta stdout con la pantalla."""
         command = [sys.executable, str(TESTS / "outcome_demo.py"), "comando"]
@@ -93,6 +100,7 @@ class AgentAuditTest(unittest.TestCase):
                 self.assertEqual({finding["rule"] for finding in report.findings}, broken)
                 self.assertNotIn("CLI109", report.result()["passed"])
 
+    @needs_termios
     def test_an_ambiguous_result_stays_unchecked(self):
         _, report, _ = run_tool("audit.py", "--profile", "empty", "--", sys.executable, TESTS / "outcome_demo.py", "vacio", "--json", env={"OUTCOME_DEMO_FAULT": "mixta"})
         self.assertIn("CLI114", report["unchecked"])
@@ -104,7 +112,7 @@ class AgentAuditTest(unittest.TestCase):
             given = ("--environment", "staging", "--services", "api", "--tag", "beta", "--message", "Prueba", "--token-file", token)
             kits = ([sys.executable, PROMPTS / "python/example.py"], ["node", PROMPTS / "node/example.mjs"])
             self.check([case for kit in kits for case in (
-                (("--profile", "equivalent", "--answer", "--at", "¿Publico"), [*kit, *given], {"PROMPTS_DEMO_STEP_MS": "1"}, {"CLI109", "VIS049"}, ()),
+                (("--profile", "equivalent", "--answer", "--at", "¿Publico"), [*kit, *given], {"PROMPTS_DEMO_STEP_MS": "1"}, {REPEATED, "VIS049"}, ()),
                 (("--profile", "cancel", "--at", "1/3"), [*kit, *given, "--yes"], {}, {"CLI126", *CLEAN_STEP}, ()))])
 
 
