@@ -59,14 +59,18 @@ class ShellLintTest(unittest.TestCase):
 
     def test_naming_a_command_in_a_text_does_not_run_it(self):
         for name, source in (("a.ps1", "Write-Output 'Use Invoke-RestMethod to fetch data.'"), ("a.ps1", '$help = "Usá iwr o Read-Host; Remove-Item -Recurse borra todo"'),
-                             ("a.sh", "help='Probá: x; curl https://example.com; rm -rf build; read -p nombre'")):
+                             ("a.sh", "help='Probá: x; curl https://example.com; rm -rf build; read -p nombre'"),
+                             ("a.ps1", 'Write-Output "Hoy: $(Get-Date). Usá Write-Host, iwr o Read-Host."'), ("a.ps1", '$ready -and "Usá Write-Host"'),
+                             ("a.sh", 'help="Hoy: $(date "+%F"); curl https://example.com"')):
             with self.subTest(source=source):
                 self.assertEqual(self.lint(name, source), [])
-        # Lo que va dentro de `$(…)` sí se ejecuta, y un límite nombrado en un texto no limita nada.
+        # Lo que va dentro de `$(…)` o después de `&` sí se ejecuta, y un límite nombrado en un texto no limita nada.
         for name, source in (("a.ps1", 'Write-Output "Estado: $(Invoke-RestMethod $address)"'), ("a.sh", 'echo "estado: $(curl "$address")"'),
+                             ("a.ps1", '& "Invoke-RestMethod" $address'), ("a.ps1", "$body = & 'iwr' $address"), ("a.ps1", '"$(& "irm" $address) listo"'),
                              ("a.ps1", "$body = Invoke-RestMethod $address -Body 'usá -TimeoutSec 5'")):
             with self.subTest(source=source):
                 self.assertEqual(self.lint(name, source), [("LINT008", 1)])
+        self.assertEqual(self.lint("a.ps1", "$name = & 'Read-Host' 'Nombre'"), [("LINT006", 1)])
 
     def test_reads_a_launcher_without_extension_by_its_first_line(self):
         for first_line, body, rule in (("#!/usr/bin/env bash", "echo '✓ listo'", "LINT003"), ("#!/usr/bin/env python3", "print('✓ listo')", "LINT003"),

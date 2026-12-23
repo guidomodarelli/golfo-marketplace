@@ -31,6 +31,8 @@ SHELL_PROMPT = re.compile(SHELL_START + r"(read\s+(?:-\w+\s+)*-\w*[ps]\w*|gum\s+
 SHELL_HIDDEN = re.compile(r"\[\?25l|\btput\s+civis\b")
 SHELL_RESTORES = re.compile(r"\btrap\s.*\bEXIT\b")
 
+# `& "orden"` o `. "orden"`: el texto que sigue es la orden.
+POWERSHELL_CALL = re.compile(r"(?:(?<!&)&|(?:^|[;{(|=])\s*\.)\s*\Z")
 POWERSHELL_PRESENCE = re.compile(r"(?:\bif\s*\(\s*(?:-not\s+|!\s*)?|[^\w)]!\s*|-not\s+)\$env:(" + CAPABILITIES + r")\s*(?:\)|-and|-or|$)|Test-Path\s+['\"]?env:\\?(" + CAPABILITIES + r")\b", re.IGNORECASE)
 POWERSHELL_REQUEST = re.compile(r"\b(Invoke-RestMethod|Invoke-WebRequest|irm|iwr)\b([^|;]*)", re.IGNORECASE)
 POWERSHELL_LIMIT = re.compile(r"-(?:TimeoutSec|OperationTimeoutSeconds|ConnectionTimeoutSeconds)\b|(?:^|\s)@\w+", re.IGNORECASE)
@@ -94,14 +96,44 @@ def commands(lines, escape):
     return found + ([Command(pending, start)] if pending else [])
 
 
-def mask_literals(text):
-    """Tapa los textos entre comillas sin cambiar las posiciones: nombrar una orden no es correrla. Lo que sigue a `$(` se ejecuta."""
-    def mask(match):
-        literal = match[0]
-        start = literal.find("$(") if literal.startswith('"') else -1
-        end = len(literal) if start < 0 else start
-        return re.sub(r"[^\n]", LITERAL_FILLER, literal[:end]) + literal[end:]
-    return QUOTED.sub(mask, text)
+def mask_literals(text, escape):
+    """Tapa los textos entre comillas sin cambiar las posiciones: nombrar una orden no es correrla.
+
+    Lo que va dentro de `$(…)` se ejecuta y queda a la vista, igual que el nombre que sigue a `&` en PowerShell."""
+    masked, contexts, index = [], [], 0  # cada contexto abierto: `"` es un texto y `(`, código
+    while index < len(text):
+        character, start = text[index], index
+        index += 1
+        is_text = bool(contexts) and contexts[-1] == '"'
+        if character == escape:
+            index += 1
+        elif is_text and text.startswith("$(", start):
+            index += 1
+            contexts.append("(")
+            is_text = False
+        elif character == '"':
+            if not is_text and escape == "`" and POWERSHELL_CALL.search(text, 0, start):
+                index = end_of_literal(text, index, character)
+            elif is_text:
+                contexts.pop()
+            else:
+                contexts.append(character)
+                is_text = True
+        elif not is_text and character == "'":
+            index = end_of_literal(text, index, character)
+            is_text = escape != "`" or not POWERSHELL_CALL.search(text, 0, start)
+        elif not is_text and character == "(":
+            contexts.append(character)
+        elif not is_text and character == ")" and contexts:
+            contexts.pop()
+        piece = text[start:index]
+        masked.append(re.sub(r"[^\n]", LITERAL_FILLER, piece) if is_text else piece)
+    return "".join(masked)
+
+
+def end_of_literal(text, index, quote):
+    end = text.find(quote, index)
+    return len(text) if end < 0 else end + 1
 
 
 def message_of(arguments):
@@ -144,7 +176,7 @@ def read_shell(facts, source):
             facts.add("LINT009", line, "$(tput cols)")
         if re.search(r"\$\([^()]*" + SHELL_TERMINAL, text) or any(re.search(r"\$\(\s*" + re.escape(name) + r"\b", text) for name in asks_terminal):
             facts.add("LINT009", line, "[ -t 1 ] dentro de $(…)")
-        executable = mask_literals(text)
+        executable = mask_literals(text, "\\")
         for match in SHELL_REQUEST.finditer(executable):
             arguments = text[slice(*match.span(2))]
             if not SHELL_LIMIT.search(arguments):
@@ -187,7 +219,7 @@ def read_powershell(facts, source):
         for match in POWERSHELL_PRESENCE.finditer(text):
             if not compares_value(text, match[1] or match[2]):
                 facts.add("LINT009", line, (match[1] or match[2]).upper())
-        executable = mask_literals(text)
+        executable = mask_literals(text, "`")
         for match in POWERSHELL_REQUEST.finditer(executable):
             if not POWERSHELL_LIMIT.search(match[2]) and not text.lstrip().lower().startswith(("function", "set-alias")):
                 facts.add("LINT008", line, match[1])
