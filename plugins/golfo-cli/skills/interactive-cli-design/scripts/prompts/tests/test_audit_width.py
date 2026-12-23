@@ -50,19 +50,20 @@ class CalculatedWidthTest(unittest.TestCase):
 class AnsweredWidthTest(unittest.TestCase):
     """La prueba hace de terminal: contesta cada pedido con el ancho que se le indica."""
 
-    def audit(self, text, measure):
+    def audit(self, text, measure, columns=100):
+        """Como una terminal, en el margen derecho el cursor no avanza."""
         with tempfile.TemporaryDirectory() as directory:
             capture, result = Path(directory) / "salida.txt", Path(directory) / "informe.json"
             capture.write_text(text, encoding="utf-8")
             audit = [sys.executable, str(AUDIT), "--json", "--profile", "width", "--capture", str(capture)]
-            process = PtyProcess([sys.executable, "-c", TO_FILE, str(result), *audit])
+            process = PtyProcess([sys.executable, "-c", TO_FILE, str(result), *audit], columns=columns)
             try:
                 answered, deadline = 0, time.monotonic() + 15
                 while process.is_running and time.monotonic() < deadline:
                     requests = process.raw.split(CURSOR_POSITION_REQUEST)[:-1]
                     for request in requests[answered:] if measure else ():
                         written = ANSI_PATTERN.sub("", request).rpartition("\r")[2]
-                        process.send_text(f"\x1b[1;{measure(written) + 1}R", 0)
+                        process.send_text(f"\x1b[1;{min(measure(written) + 1, columns)}R", 0)
                         answered += 1
                     time.sleep(0.005)
                 process.wait(1)
@@ -75,6 +76,13 @@ class AnsweredWidthTest(unittest.TestCase):
         report = self.audit(TABLE, width)
         self.assertEqual(report["findings"], [])
         self.assertIn("VIS068", report["passed"])
+
+    def test_a_narrow_terminal_is_not_measured_at_its_edge(self):
+        for columns, rules in ((20, "passed"), (8, "passed"), (3, "unchecked")):
+            with self.subTest(columns=columns):
+                report = self.audit("🚀abcdefghijklmnopqr\n日本日本日本日本日本日本\n", width, columns)
+                self.assertEqual(report["findings"], [])
+                self.assertIn("VIS068", report[rules])
 
     def test_each_kind_of_glyph_with_another_width_is_reported(self):
         for row, glyph, code in ((1, "🚀", "U+1F680"), (2, "日", "U+65E5"), (3, "🇦🇷", "U+1F1E6 U+1F1F7")):
@@ -100,14 +108,14 @@ class AnsweredWidthTest(unittest.TestCase):
 class RealWidthTest(unittest.TestCase):
     """tmux es una terminal de verdad: mide con sus propias tablas y contesta la posición del cursor."""
 
-    def audit(self, text):
+    def audit(self, text, columns=80):
         with tempfile.TemporaryDirectory() as directory:
             result, demo = Path(directory) / "informe.json", Path(directory) / "demo.py"
             demo.write_text(f"print({text!r})", encoding="utf-8")
             tmux = ["tmux", "-S", str(Path(directory) / "tmux"), "-f", os.devnull]
             line = f"'{sys.executable}' '{AUDIT}' --json --profile width -- '{sys.executable}' '{demo}' > '{result}.tmp'; mv '{result}.tmp' '{result}'"
             environment = {**os.environ, "LC_ALL": "C.UTF-8", "PYTHONIOENCODING": "utf-8"}
-            subprocess.run([*tmux, "new-session", "-d", "-x", "80", "-y", "24", line], env=environment, check=True, timeout=TMUX_TIMEOUT)
+            subprocess.run([*tmux, "new-session", "-d", "-x", str(columns), "-y", "24", line], env=environment, check=True, timeout=TMUX_TIMEOUT)
             try:
                 deadline = time.monotonic() + TMUX_TIMEOUT
                 while not result.exists() and time.monotonic() < deadline:
@@ -117,9 +125,11 @@ class RealWidthTest(unittest.TestCase):
                 subprocess.run([*tmux, "kill-server"], capture_output=True, timeout=TMUX_TIMEOUT)
 
     def test_the_table_is_measured_in_a_real_terminal(self):
-        report = self.audit("🚀 Publicar   listo\n日本 Tokio    listo\n")
-        self.assertEqual(report["findings"], [])
-        self.assertIn("VIS068", report["passed"])
+        for columns in (80, 20):
+            with self.subTest(columns=columns):
+                report = self.audit("🚀 Publicar   listo\n日本 Tokio    listo\n🚀abcdefghijklmnopqr\n", columns)
+                self.assertEqual(report["findings"], [])
+                self.assertIn("VIS068", report["passed"])
 
 
 if __name__ == "__main__":

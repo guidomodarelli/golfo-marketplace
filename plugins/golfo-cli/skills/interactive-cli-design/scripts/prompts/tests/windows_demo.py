@@ -36,7 +36,8 @@ def wait_for_enter():
 for stream in (sys.stdout, sys.stderr):
     stream.reconfigure(encoding="utf-8")
 if "--message" in ARGUMENTS:
-    print(ARGUMENTS[ARGUMENTS.index("--message") + 1])
+    value = ARGUMENTS[ARGUMENTS.index("--message") + 1]
+    print({"espacios": value.replace(" ", ""), "alfabeto": value.replace("日本", "韓国")}.get(FAULT, value))
     sys.exit(0 if "--yes" in ARGUMENTS else 2)
 signal.signal(signal.SIGINT, cancel)
 if hasattr(signal, "SIGBREAK") and FAULT != "break":
