@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "golfo-testing",
-  "version": "0.129.0",
+  "version": "0.130.0",
   "description": "Skills de testing: planificación de casos y cobertura y diagnóstico de tests rotos o flaky en cualquier lenguaje, y escritura de tests y suites más rápidas con Vitest y Testing Library.",
   "author": {
     "name": "Guido Modarelli"
