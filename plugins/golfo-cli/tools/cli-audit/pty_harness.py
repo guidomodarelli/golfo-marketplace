@@ -13,6 +13,7 @@ import sys
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 PTY_UNAVAILABLE_REASON = None
 if sys.platform == "win32":
@@ -241,16 +242,36 @@ class ScreenEmulator:
 
 @dataclass(frozen=True)
 class InputMode:
-    """Cómo lee la terminal: con eco, por renglón, con señales y con Ctrl+S."""
+    """Si Ctrl+S congela la salida, y todo lo que un programa puede dejar cambiado para el siguiente."""
 
-    has_echo: bool
-    is_line_buffered: bool
-    has_signals: bool
     has_flow_control: bool
-    maps_return: bool
+    settings: tuple
 
 
 CURSOR_POSITION_REQUEST = "\x1b[6n"
+# Una pausa más corta es a propósito (teclas pegadas o partidas) y no se alarga.
+SETTLED_PAUSE_SECONDS = 0.1
+# Con la máquina cargada, el programa puede no haber tenido turno en toda la pausa.
+IDLE_LIMIT_SECONDS = 1.5
+IDLE_POLL_SECONDS = 0.02
+# Si estaba ocupado, cuántas muestras quietas alcanzan: juntan más que los 50 ms con los que se resuelve un Esc suelto.
+# No tienen que ser seguidas, porque un encabezado animado nunca descansa tanto entre dos cuadros.
+IDLE_SAMPLES = 4
+
+
+def busy_processes(pid):
+    """Si `pid` o un descendiente está usando o esperando el procesador. Sin `/proc` (macOS, Windows) no se sabe: `False`."""
+    pending = [pid]
+    while pending:
+        tasks = Path("/proc", str(pending.pop()), "task")
+        try:
+            for task in list(tasks.iterdir()):
+                if (task / "stat").read_text(encoding="utf-8", errors="replace").rpartition(")")[2].split()[0] in ("R", "D"):
+                    return True
+                pending += [int(child) for child in (task / "children").read_text(encoding="utf-8").split()]
+        except (OSError, ValueError):
+            continue  # terminó mientras se leía
+    return False
 
 
 class PtyProcess:
@@ -285,6 +306,10 @@ class PtyProcess:
                 signal.signal(signal.SIGINT, signal.SIG_DFL)
 
             master, slave = os.openpty()
+            # Al recibir Ctrl+C, la terminal descarta lo que todavía no se leyó: se perdería un aviso que el programa sí escribió.
+            modes = termios.tcgetattr(slave)
+            modes[3] |= termios.NOFLSH
+            termios.tcsetattr(slave, termios.TCSANOW, modes)
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
             self._master = master
             self.initial_mode = self.input_mode()
@@ -398,11 +423,15 @@ class PtyProcess:
         import termios
 
         try:
-            input_flags, _, _, local_flags, *_ = termios.tcgetattr(self._master)
+            input_flags, output_flags, _, local_flags, _, _, characters = termios.tcgetattr(self._master)
         except termios.error:
             return None
-        return InputMode(bool(local_flags & termios.ECHO), bool(local_flags & termios.ICANON), bool(local_flags & termios.ISIG),
-                         bool(input_flags & termios.IXON), bool(input_flags & termios.ICRNL))
+        # `stty sane` cambia estas opciones sin que se note al escribir, y `NOFLSH` la pone este módulo.
+        unnoticed_input = termios.BRKINT | termios.IMAXBEL
+        unnoticed_local = termios.NOFLSH | getattr(termios, "PENDIN", 0)
+        # `VMIN` y `VTIME` solo cuentan en modo crudo.
+        control = tuple(character for index, character in enumerate(characters) if index not in (termios.VMIN, termios.VTIME))
+        return InputMode(bool(input_flags & termios.IXON), (input_flags & ~unnoticed_input, output_flags, local_flags & ~unnoticed_local, control))
 
     def hang_up(self) -> None:
         """Cierra la terminal con el proceso vivo, como quien cierra la ventana (solo POSIX)."""
@@ -437,12 +466,31 @@ class PtyProcess:
         """Manda cada tecla (nombre de `KEYS` o texto literal) con una pausa entre una y otra."""
         for key in keys:
             self._write(KEYS.get(key, key))
-            time.sleep(pause)
+            self.settle(pause)
 
     def send_text(self, text: str, pause: float = 0.12) -> None:
         """Manda el texto tal cual en una sola escritura. `send` leería «end» o «space» como el nombre de una tecla."""
         self._write(text)
+        self.settle(pause)
+
+    def settle(self, pause: float) -> None:
+        """Espera `pause` y, si el programa sigue ocupado, a que termine. Un tope corta con los que nunca descansan."""
         time.sleep(pause)
+        if pause < SETTLED_PAUSE_SECONDS or sys.platform == "win32" or not self._is_busy():
+            return
+        deadline = time.monotonic() + IDLE_LIMIT_SECONDS
+        idle_samples = 0
+        while idle_samples < IDLE_SAMPLES and time.monotonic() < deadline:
+            time.sleep(IDLE_POLL_SECONDS)
+            idle_samples += not self._is_busy()
+
+    def _is_busy(self) -> bool:
+        """También cuenta como ocupado si queda salida sin leer: el programa puede estar esperando que se vacíe."""
+        try:
+            has_unread_output = bool(self._master is not None and select.select([self._master], [], [], 0)[0])
+        except (OSError, ValueError):
+            return False
+        return self._process.poll() is None and (has_unread_output or busy_processes(self._process.pid))
 
     def _write(self, data: str) -> None:
         if sys.platform == "win32":

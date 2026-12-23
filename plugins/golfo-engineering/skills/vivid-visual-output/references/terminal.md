@@ -251,7 +251,7 @@ Para roles fijos de la interfaz, no para valores: el comando para repetir la cor
 
 Restaurar cursor y línea en toda salida: normal, error y Ctrl+C. El estado de salida ante Ctrl+C es 130.
 
-- **Node:** en Windows las escrituras a una TTY son asíncronas, así que `process.exit()` puede perderlas. En el handler de `exit` usar `fs.writeSync`. En el flujo normal, asignar `process.exitCode` en vez de llamar a `process.exit()`, que también puede cortar datos en un pipe en POSIX.
+- **Node:** `process.exit()` tira lo que todavía está en cola, también en una terminal de Linux o macOS: corta el final de una ayuda o deja el cursor oculto. En el flujo normal, asignar `process.exitCode`. Si hay que terminar ya (Ctrl+C, una señal, trabajo que sigue vivo), usar `exitAfterOutput(código)` de `live-session.mjs`, que espera a que la terminal reciba todo, con tope de un segundo. En el handler de `exit` usar `fs.writeSync`.
 - **PowerShell:** usar `try/finally`. `trap` no corre en Ctrl+C.
 - **bash y zsh:** usar `trap` en el nivel superior del script, porque en zsh un `trap ... EXIT` dentro de una función es local a esa función.
 

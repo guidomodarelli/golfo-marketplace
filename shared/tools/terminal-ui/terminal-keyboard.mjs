@@ -7,7 +7,7 @@
  */
 
 /** Cuánto se espera el resto de una secuencia antes de tomarla como un Esc solo. */
-export const ESCAPE_TIMEOUT_MS = 30;
+export const ESCAPE_TIMEOUT_MS = 50;
 
 /**
  * Las teclas que borran. Backspace manda `DEL` y Ctrl+Backspace, `^H`: una terminal configurada para mandar `^H` con

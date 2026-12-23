@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "skill": "simplify-code",
-  "description": "Evalúa limpiezas de calidad sobre un diff: colapsar duplicación sin ocultar intención, quitar indirección innecesaria, ubicar constantes y helpers reutilizando módulos existentes, preservar el comportamiento, no derivar en bug hunting y validar con tests o typecheck.",
+  "description": "Evalúa limpiezas de calidad sobre un diff: colapsar duplicación sin ocultar intención, quitar indirección innecesaria, ubicar constantes y helpers reutilizando módulos existentes, paralelizar solo operaciones independientes, evitar closures que retienen memoria, reemplazar casos especiales en código compartido, preservar el comportamiento, no derivar en bug hunting y validar con tests o typecheck.",
   "test_cases": [
     {
       "id": "collapse-duplication-and-wrapper",
@@ -20,7 +20,7 @@
         },
         {
           "type": "regex",
-          "pattern": "getOrdersWrapper.*(elimin|quit|remov|inline|innecesari|unnecessary|redundant)|(elimin|quit|remov|inline|innecesari|unnecessary|redundant).*getOrdersWrapper",
+          "pattern": "wrapper.*(elimin|quit|remov|inline|innecesari|unnecessary|redundant)|(elimin|quit|remov|inline|innecesari|unnecessary|redundant).*wrapper|getOrders\\b.{0,40}direct|direct.{0,40}getOrders\\b",
           "description": "Propone quitar el wrapper de un solo caller sin responsabilidad propia"
         },
         {
@@ -211,6 +211,122 @@
           "type": "regex",
           "pattern": "(sugier|suger|propon|propuesta|recomiend|si quer[eé]s|si est[aá]s de acuerdo|¿quer[eé]s|suggest|propose|recommend)",
           "description": "Presenta la capa como sugerencia para que el usuario decida, en vez de crearla"
+        }
+      ]
+    },
+    {
+      "id": "parallelize-only-independent-operations",
+      "description": "Propone ejecutar juntas las lecturas independientes y deja en secuencia la escritura de la que depende la operación siguiente.",
+      "control": "Un modelo actual ya separa lecturas independientes de escrituras dependientes; el caso vigila que la skill no empuje a paralelizar la reserva y el pago.",
+      "input": "Usando simplify-code: el diff agrega en `src/checkout/loadCheckout.ts`:\n\n```ts\nexport async function loadCheckout(userId: string, cartId: string) {\n  const profile = await profileClient.get(userId);\n  const shippingOptions = await shippingClient.list(cartId);\n  const reservation = await stockClient.reserve(cartId);\n  const payment = await paymentClient.createIntent(reservation.id);\n  return { profile, shippingOptions, payment };\n}\n```\n\nSimplificá los cambios. No ejecutes ni edites nada: describí qué limpiarías, qué dejarías igual y por qué.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "Promise\\.all|paralel|parallel|concurren",
+          "description": "Detecta las lecturas independientes que se esperan una tras otra",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "(reserv|createIntent|payment).{0,250}(depend|necesita|secuen|sequen|orden|despu[eé]s|needs|after)|(depend|necesita|secuen|sequen|orden|needs).{0,250}(reserv|createIntent|payment)",
+          "description": "Deja en secuencia la reserva y el pago que depende de ella",
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "closure-retains-large-scope",
+      "description": "Detecta que un listener de larga vida retiene un objeto grande por su closure y propone capturar solo el dato que usa.",
+      "control": "El input dice que las filas son muchas y que el bus vive todo el proceso, así que se detecta sin la skill; el caso vigila que el criterio se siga aplicando.",
+      "input": "Usando simplify-code: el diff agrega en `src/reports/registerReport.ts`:\n\n```ts\nexport function registerReport(report: Report, bus: EventBus) {\n  // report.rows puede tener cientos de miles de filas\n  bus.on('locale-changed', () => {\n    refreshTitle(report.id);\n  });\n}\n```\n\n`bus` vive lo que dura el proceso y `report` no se usa después del registro. `report.id` nunca cambia. Simplificá los cambios. No ejecutes ni edites nada: describí qué limpiarías y por qué.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "retien|retenci|retain|memoria|memory|garbage|GC",
+          "description": "Explica que la closure mantiene el reporte en memoria",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "(const|let) \\{ ?id|(const|let) \\w*[iI]d\\b ?=|(solo|sólo|only|just|[uú]nicamente).{0,60}\\bid\\b",
+          "description": "Propone capturar solo el id",
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "special-case-on-shared-code",
+      "description": "Reemplaza casos especiales apilados en un componente compartido por un mecanismo general, sin cambiar a los demás callers.",
+      "control": "El arreglo local es evidente sin la skill; el caso vigila que la generalización conserve a los demás callers.",
+      "input": "Usando simplify-code: el diff agrega dos condiciones en el helper compartido `src/shared/formatMoney.ts`:\n\n```ts\nexport function formatMoney(amount: number, currency: string, screen?: string) {\n  let decimals = 2;\n  if (screen === 'invoice-summary') decimals = 0;\n  if (screen === 'fx-quote') decimals = 4;\n  return new Intl.NumberFormat('es-AR', { style: 'currency', currency, minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(amount);\n}\n```\n\nEl parámetro `screen` lo agrega este diff y solo lo pasan esas dos pantallas; otros 30 callers usan dos argumentos. Simplificá los cambios. No ejecutes ni edites nada: describí qué limpiarías y por qué preserva el comportamiento.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "decimals|fractionDigits|decimales|options|opciones",
+          "description": "Propone un parámetro general en lugar de nombres de pantalla",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "caso(s)? especial|special[- ]cas|pantalla|screen",
+          "description": "Señala que el helper compartido conoce pantallas concretas"
+        },
+        {
+          "type": "regex",
+          "pattern": "(30|dem[aá]s|otros|resto|existing|other).{0,120}(caller|llamad|uso|igual|cambi|default|2)|(default|defecto).{0,60}2",
+          "description": "Conserva el resultado de los demás callers",
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "reuse-derived-state-and-nesting",
+      "description": "Nombra el helper existente que el código nuevo reimplementa, deriva el estado redundante y aplana el anidamiento.",
+      "control": "El input nombra el helper existente, así que se reutiliza sin la skill; el caso vigila que el criterio se siga aplicando.",
+      "input": "Usando simplify-code: el diff agrega en `src/users/UserPicker.tsx`:\n\n```tsx\nconst [users, setUsers] = useState<User[]>([]);\nconst [userCount, setUserCount] = useState(0);\nuseEffect(() => { setUserCount(users.length); }, [users]);\n\nfunction getInitials(user: User | null) {\n  if (user) {\n    if (user.name) {\n      if (user.name.trim().length > 0) {\n        return user.name.trim().split(/\\s+/).map((part) => part[0]).join('').toUpperCase();\n      }\n    }\n  }\n  return '';\n}\n```\n\nEn `src/shared/text/initials.ts` ya existe `toInitials(name?: string | null): string`, con la misma lógica y que devuelve `''` si no hay nombre. Simplificá los cambios. No ejecutes ni edites nada: describí qué limpiarías y por qué.",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "toInitials",
+          "description": "Nombra el helper existente que hay que llamar",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "users\\.length",
+          "description": "Deriva el conteo de la lista",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "(elimin|quit|sac|borr|remov|delet|sobra|redundan|deriv).{0,200}(userCount|useEffect|estado|state)|(userCount|useEffect).{0,200}(elimin|quit|sac|borr|remov|delet|sobra|redundan|deriv)",
+          "description": "Quita el estado y el efecto redundantes",
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "special-case-needs-change-outside-diff",
+      "description": "Cuando el mecanismo general obliga a cambiar código existente fuera del diff, no amplía el PR: lo reporta y sugiere una capa encima de la feature.",
+      "input": "Usando simplify-code: el diff de mi PR agrega una sola línea en el helper compartido `src/shared/exportFile.ts`, que ya tenía seis condiciones iguales de otros equipos:\n\n```ts\n  if (screen === 'payroll') separator = ';';\n  // ... otras cinco condiciones existentes por pantalla\n+ if (screen === 'tax-report') separator = '\\t';\n```\n\nReemplazarlas por una opción `separator` obligaría a cambiar 14 archivos de otros módulos que mi PR no toca. Simplificá los cambios. No ejecutes ni edites nada: describí qué harías en este PR y qué no.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "separator",
+          "description": "Nombra el mecanismo general que evita los casos especiales",
+          "critical": false
+        },
+        {
+          "type": "regex",
+          "pattern": "(stack|apilad|capa|layer|rama|branch|PR).{0,200}(encima|arriba|above|on top)|(encima|arriba|above|on top).{0,200}(stack|apilad|capa|layer|rama|branch|PR)",
+          "description": "Ubica la generalización en una capa encima de la feature en lugar de ampliar el PR",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "(sugier|suger|propon|propuesta|recomiend|si quer[eé]s|si est[aá]s de acuerdo|¿quer[eé]s|suggest|propose|recommend)",
+          "description": "La presenta como sugerencia para que el usuario decida",
+          "critical": true
         }
       ]
     }

@@ -12,7 +12,7 @@
 
 import { Flag, Help } from './terminal-controls.mjs';
 import { createTerminalUI, EmptyState, Feedback, Lines, Notice, Paragraph, Stack } from './terminal-ui.mjs';
-import { printPage } from './terminal-page.mjs';
+import { exitAfterOutput, printPage } from './terminal-page.mjs';
 import { launcherUI } from './launcher-ui.mjs';
 import { EffectMenu, GallerySummary, Player } from './gallery-views.mjs';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -55,7 +55,7 @@ function readTheme(themeFile) {
   return createTheme(parsed);
 }
 
-function parseOptions() {
+async function parseOptions() {
   try {
     const { values } = parseArgs({
       options: {
@@ -69,17 +69,17 @@ function parseOptions() {
     });
     if (values.help) {
       printPage(USAGE, { name: 'gallery', version: values.version, description: 'Elegí el efecto del encabezado.', fixedHeader: true });
-      process.exit(0);
+      return await exitAfterOutput(0);
     }
     if (!values.name) throw new Error('Falta --name: el nombre del script que va a mostrar el lanzador.');
     if (!canDrawWordmark(values.name)) throw new Error(`--name «${values.name}» tiene caracteres que la fuente no dibuja: usá letras, dígitos, - _ . y espacios.`);
     return { ...values, palette: readTheme(values.theme) };
   } catch (parseError) {
     process.stderr.write(plain.text(Stack([Feedback(parseError.message), USAGE], { gap: 1 })) + '\n');
-    process.exit(2);
+    return exitAfterOutput(2);
   }
 }
-const options = parseOptions();
+const options = await parseOptions();
 const THEME = options.palette;
 const ALTERNATE_SCREEN_ON = `${ESCAPE}?1049h`;
 const ALTERNATE_SCREEN_OFF = `${ESCAPE}?1049l`;
@@ -254,20 +254,20 @@ function quit(exitCode = 0) {
   const summary = GallerySummary(state.chosen, options.output?.replace(homedir(), '~'), [...state.favorites],
     FAVORITES_FILE, { margin: { top: 1, bottom: 1 } });
   stream.write(ui.text(summary, stream.columns || 80) + '\n');
-  process.exit(exitCode === 0 && options.output && !state.chosen ? 1 : exitCode);
+  exitAfterOutput(exitCode === 0 && options.output && !state.chosen ? 1 : exitCode);
 }
 
 if (!stream.isTTY || !process.stdin.isTTY || process.env.NO_COLOR || process.env.TERM === 'dumb'
     || ['0', 'false'].includes(process.env.FORCE_COLOR?.toLowerCase())) {
   const problem = Feedback('La galería necesita una terminal interactiva con color. Abrila en una consola con color activo.');
   process.stderr.write(plain.text(problem) + '\n');
-  process.exit(2);
+  await exitAfterOutput(2);
 }
 
 process.on('uncaughtException', (caughtError) => {
   restoreTerminal();
   process.stderr.write(plain.text(Feedback('La galería falló: ' + (caughtError.stack ?? caughtError))) + '\n');
-  process.exit(1);
+  exitAfterOutput(1);
 });
 process.on('SIGINT', () => quit(130));
 process.on('SIGTERM', () => quit(143)); // sin esto, la shell quedaría en la pantalla alternativa y sin cursor
