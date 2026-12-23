@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import unittest
 
 import test_audit
-from test_lint import MAXIMUM_WORKERS, TOOLS, needs_pty, needs_termios
+from test_lint import MAXIMUM_WORKERS, TOOLS, needs_pty, needs_termios, run_tool
 
 sys.path.insert(0, str(TOOLS))
 from pty_harness import PtyProcess
@@ -19,8 +19,11 @@ PROMPTS = TESTS.parent
 KITS = ([sys.executable, PROMPTS / "python/example.py"], ["node", PROMPTS / "node/example.mjs"])
 QUESTION_FAULTS = {"leyenda": "VIS047", "pegada": "VIS047", "efectos": "CLI096", "ixon": "CLI097", "partida": "CLI098", "juntas": "CLI098",
                    "cierre": "CLI100", "colgado": "CLI100", "mouse": "VIS048", "modo": "VIS048", "retorno": "VIS048", "tamano": "VIS062"}
+# El modo de entrada y el cierre de la terminal no existen en una ConPTY.
+POSIX_FAULTS = {"ixon", "cierre", "colgado", "modo", "retorno"} if sys.platform == "win32" else set()
 REPORT_FAULTS = {"no-color": "VIS057", "ci": "VIS057", "profundidad": "VIS058", "ancha": "VIS065", "recorte": "VIS066", "numeros": "VIS066", "abierto": "VIS067", "aire": "VIS070"}
 WORKERS = min(8, MAXIMUM_WORKERS)
+TIMEOUT = "15" if sys.platform == "win32" else "3"  # abrir una consola de Windows cuesta más
 
 
 @needs_pty
@@ -30,24 +33,23 @@ class SessionAuditTest(unittest.TestCase):
     def check(self, profile, faults, *command):
         """La demo sin fallas pasa todas las reglas y cada falla rompe solo la suya."""
         def audit(fault):
-            demo = ("env", f"SESSION_DEMO_FAULT={fault}", sys.executable, TESTS / "session_demo.py", *command)
-            return fault, self.run_audit("--profile", *profile, "--timeout", "3", "--", *demo, status=int(bool(fault)))
+            demo = (sys.executable, TESTS / "session_demo.py", *command)
+            return fault, run_tool("audit.py", "--profile", *profile, "--timeout", TIMEOUT, "--", *demo, env={"SESSION_DEMO_FAULT": fault})
         with ThreadPoolExecutor(WORKERS) as pool:
-            for fault, report in pool.map(audit, ("", *faults)):
+            for fault, (status, report, error) in pool.map(audit, ("", *faults)):
                 with self.subTest(fault=fault):
+                    self.assertIn(status, (0, 1), error)
                     self.assertEqual({finding["rule"] for finding in report["findings"]}, {faults[fault]} if fault else set())
                     if not fault:
                         self.assertLessEqual(set(faults.values()), set(report["passed"]))
 
-    @needs_termios
     def test_each_question_failure_breaks_its_rule(self):
-        self.check(("session", "--query", "te", "--at", "¿Zona?"), QUESTION_FAULTS, "pregunta")
+        faults = {fault: rule for fault, rule in QUESTION_FAULTS.items() if fault not in POSIX_FAULTS}
+        self.check(("session", "--query", "te", "--at", "¿Zona?"), faults, "pregunta")
 
-    @needs_termios
     def test_a_split_arrow_is_tested_in_a_list_of_three(self):
         self.check(("session", "--at", "¿Zona?"), {"partida": "CLI098"}, "pregunta", "tres")
 
-    @needs_termios
     def test_a_late_second_half_is_not_blamed_on_the_program(self):
         """Si el auditor se demora entre las dos partes, el intento no cuenta y el filtro vuelve a quedar vacío."""
         class SlowTerminal(PtyProcess):

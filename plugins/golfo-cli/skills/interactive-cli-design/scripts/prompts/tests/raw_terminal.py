@@ -3,8 +3,10 @@
 from contextlib import contextmanager
 import os
 import sys
+import time
 
 READ_BYTES = 1024
+POLL_SECONDS = 0.01
 # Windows: teclas como secuencias VT en la entrada; escapes procesados y sin salto automático en la salida.
 VT_INPUT, VT_OUTPUT = 0x0200, 0x0001 | 0x0004 | 0x0008
 STANDARD_INPUT, STANDARD_ERROR = -10, -12
@@ -47,6 +49,21 @@ def raw_terminal():
         yield
     finally:
         termios.tcsetattr(sys.stdin, termios.TCSANOW, previous)
+
+
+def has_input(seconds):
+    """Si llega una tecla antes de que pasen `seconds`. En Windows espera de a poco: así Python atiende Ctrl+Break."""
+    if sys.platform != "win32":
+        import select
+        return bool(select.select([sys.stdin], [], [], seconds)[0])
+    import msvcrt
+
+    deadline = time.monotonic() + seconds
+    while not msvcrt.kbhit():
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(POLL_SECONDS)
+    return True
 
 
 def read_input():

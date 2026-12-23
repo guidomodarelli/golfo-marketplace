@@ -4,22 +4,26 @@
 - `informe`: una tabla que se adapta al ancho y a los colores de la terminal."""
 import os
 import re
-import select
 import shutil
 import signal
 import sys
-import termios
 import time
-import tty
+
+from raw_terminal import has_input, raw_terminal, read_input
 
 KIND, FAULT = sys.argv[1], os.environ.get("SESSION_DEMO_FAULT", "")
 LABELS = ["norte", "sur", "este", "oeste"][:3 if "tres" in sys.argv else None]
 SEQUENCE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]|\x1b|.", re.S)
-ESCAPE_SECONDS = 0.08
+ESCAPE_SECONDS, RESIZE_SECONDS = 0.08, 0.05
 
 
 def write(text):
-    os.write(2, text.replace("\n", "\r\n").encode())
+    data = text.replace("\n", "\r\n").encode()
+    if sys.platform == "win32":
+        sys.stderr.buffer.write(data)
+        sys.stderr.flush()
+    else:
+        os.write(2, data)  # la señal de tamaño puede llegar mientras se escribe, y ese buffer no admite reentrar
 
 
 class Question:
@@ -59,23 +63,36 @@ class Question:
             self.query, self.cursor = self.query + sequence, 0
 
 
+def wait_for_key(question):
+    """Windows no avisa que cambió el tamaño: se compara mientras se espera una tecla."""
+    size = os.get_terminal_size(2)
+    while sys.platform == "win32" and not has_input(RESIZE_SECONDS):
+        if size != os.get_terminal_size(2):
+            size = os.get_terminal_size(2)
+            question.resized()
+
+
 def ask():
     question = Question()
-    signal.signal(signal.SIGWINCH, question.resized)
-    signal.signal(signal.SIGHUP, signal.SIG_IGN if FAULT in ("cierre", "colgado") else signal.SIG_DFL)
+    if sys.platform == "win32":
+        signal.signal(signal.SIGBREAK, lambda *_: sys.exit(130))
+    else:
+        signal.signal(signal.SIGWINCH, question.resized)
+        signal.signal(signal.SIGHUP, signal.SIG_IGN if FAULT in ("cierre", "colgado") else signal.SIG_DFL)
     write("\x1b[?1000h")
     question.draw()
     while True:
         try:
-            data = os.read(0, 1024)
+            wait_for_key(question)
+            data = read_input()
         except OSError:
             data = b""
         if not data:
             while FAULT == "colgado":
                 signal.pause()
             return 0 if FAULT == "cierre" else 1
-        while FAULT != "partida" and data.endswith((b"\x1b", b"\x1b[")) and select.select([0], [], [], ESCAPE_SECONDS)[0]:
-            data += os.read(0, 1024)
+        while FAULT != "partida" and data.endswith((b"\x1b", b"\x1b[")) and has_input(ESCAPE_SECONDS):
+            data += read_input()
         text = data.decode()
         for sequence in [text] if FAULT == "juntas" else SEQUENCE.findall(text):
             if sequence == "\x03":
@@ -115,22 +132,30 @@ def report():
 
 if KIND == "informe":
     sys.exit(report())
-previous = termios.tcgetattr(0)
-tty.setraw(0)
-if FAULT == "ixon":
+
+
+def change_input_mode(added):
+    import termios
     mode = termios.tcgetattr(0)
-    mode[0] |= termios.IXON
+    mode[0] |= getattr(termios, added)
     termios.tcsetattr(0, termios.TCSANOW, mode)
+
+
 status = 1
 try:
-    status = ask()
-finally:
-    try:
-        write("\n" if FAULT == "mouse" else "\x1b[?1000l\n")
-        if FAULT == "retorno":
-            previous[0] |= termios.IGNCR
-        if FAULT != "modo":
-            termios.tcsetattr(0, termios.TCSANOW, previous)
-    except (OSError, termios.error):
-        pass  # la terminal ya se cerró
+    with raw_terminal():
+        if FAULT == "ixon":
+            change_input_mode("IXON")
+        try:
+            status = ask()
+        finally:
+            write("\n" if FAULT == "mouse" else "\x1b[?1000l\n")
+            if FAULT == "modo":
+                os._exit(status)
+    if FAULT == "retorno":
+        change_input_mode("IGNCR")
+except Exception as error:
+    # La terminal se cerró: `termios.error` no es un `OSError`.
+    if not isinstance(error, OSError) and type(error).__module__ != "termios":
+        raise
 sys.exit(status)

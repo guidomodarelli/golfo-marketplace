@@ -251,6 +251,7 @@ class InputMode:
 
 
 CURSOR_POSITION_REQUEST = "\x1b[6n"
+RESIZE_REQUEST_SECONDS = 1.0
 # Ctrl+Break no tiene un byte: la ConPTY lo recibe como evento de teclado (tecla; escaneo; carácter; apretada; Ctrl; veces).
 CTRL_BREAK = "\x1b[3;70;3;1;8;1_"
 # Una pausa más corta es a propósito (teclas pegadas o partidas) y no se alarga.
@@ -414,6 +415,7 @@ class PtyProcess:
 
     def resize(self, *, rows: int, columns: int) -> None:
         """Cambia la ventana real de la pseudoconsola, incluido el aviso de resize al proceso."""
+        requests = self.raw.count(CURSOR_POSITION_REQUEST)
         if sys.platform == "win32":
             self._process.setwinsize(rows, columns)
         else:
@@ -423,6 +425,23 @@ class PtyProcess:
 
             fcntl.ioctl(self._master, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
         self.rows, self.columns = rows, columns
+        # La ConPTY pide la posición y, si nadie le contesta, el programa se entera del cambio medio segundo después.
+        if sys.platform == "win32" and self._wait_for_position_request(requests, RESIZE_REQUEST_SECONDS):
+            self._answer_position()
+
+    def _wait_for_position_request(self, previous: int, timeout: float) -> bool:
+        deadline = time.monotonic() + timeout
+        while self.raw.count(CURSOR_POSITION_REQUEST) == previous:
+            if time.monotonic() > deadline:
+                return False
+            time.sleep(0.02)
+        return True
+
+    def _answer_position(self) -> None:
+        """La terminal contesta por donde está el cursor al leer el pedido, no por lo que llegue después."""
+        raw = self.raw
+        screen = ScreenEmulator(self.rows, self.columns).feed(raw[:raw.rindex(CURSOR_POSITION_REQUEST)])
+        self.send(f"\x1b[{screen.row + 1};{screen.column + 1}R")
 
     def input_mode(self):
         """El modo de entrada de la terminal, o `None` si el sistema no deja leerlo."""
@@ -461,14 +480,9 @@ class PtyProcess:
         position = f"{line.index(text) + 1};{row + 1}"
         requests = self.raw.count(CURSOR_POSITION_REQUEST)
         self.send(f"\x1b[<0;{position}M", f"\x1b[<0;{position}m", pause=0.02)
-        deadline = time.monotonic() + timeout
-        while self.raw.count(CURSOR_POSITION_REQUEST) == requests:
-            if time.monotonic() > deadline:
-                raise AssertionError(f"El clic sobre «{text}» no pidió la posición del cursor: el mouse no está activo.")
-            time.sleep(0.02)
-        # La terminal contesta por donde está el cursor al leer el pedido, no por lo que llegue después.
-        screen = ScreenEmulator(self.rows, self.columns).feed(self.raw[:self.raw.rindex(CURSOR_POSITION_REQUEST)])
-        self.send(f"\x1b[{screen.row + 1};{screen.column + 1}R")
+        if not self._wait_for_position_request(requests, timeout):
+            raise AssertionError(f"El clic sobre «{text}» no pidió la posición del cursor: el mouse no está activo.")
+        self._answer_position()
 
     def send(self, *keys: str, pause: float = 0.12) -> None:
         """Manda cada tecla (nombre de `KEYS` o texto literal) con una pausa entre una y otra."""
