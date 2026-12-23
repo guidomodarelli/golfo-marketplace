@@ -328,8 +328,11 @@ def inspect_short(report, open_question, options):
             process.close()
 
 
-def inspect_recent(report, open_question, options, configuration, settle):
-    """Elige la segunda opción, vuelve a abrir y rompe el archivo. `configuration` es un directorio temporal."""
+USAGE = 2
+
+
+def inspect_recent(report, open_question, options, configuration, settle, agent_status=None):
+    """`agent_status` corre la orden bajo un agente y devuelve su código. Elige la segunda opción, vuelve a abrir y rompe el archivo. `configuration` es un directorio temporal."""
     process = open_question()
     if process is None:
         return
@@ -357,6 +360,9 @@ def inspect_recent(report, open_question, options, configuration, settle):
         process.close()
     saved = [path for path in configuration.rglob("*") if path.is_file()]
     report.check("CLI093", bool(saved), "archivo")
+    if saved and agent_status is not None:
+        status = agent_status()
+        report.check("CLI121", status == USAGE, "modo agente con una respuesta guardada", actual=status)
     for path in saved:
         path.write_text("{roto", encoding="utf-8")
     process = open_question()

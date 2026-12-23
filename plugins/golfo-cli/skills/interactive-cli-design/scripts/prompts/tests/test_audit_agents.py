@@ -18,7 +18,10 @@ TESTS = Path(__file__).resolve().parent
 AGENT_FAULTS = {
     "ayuda": "CLI110", "ayuda-tapada": "CLI111", "stdout": "CLI113", "stdout-tty": "CLI113", "abreviado": "CLI115", "traza": "CLI116", "senal": "CLI118",
     "override": "CLI118", "valores": "CLI119", "reintento": "CLI119", "resumen": "CLI119", "json": "CLI120", "json-faltantes": "CLI120", "json-malformado": "CLI120", "paginador": "CLI124", "sigterm": "CLI125",
-    "avisos": "CLI126", "archivos": "CLI127", "emoji": "VIS053"}
+    "avisos": "CLI126", "archivos": "CLI127", "emoji": "VIS053", "ayuda-agentes": "CLI149"}
+# `argumento` y `eco` filtran un secreto de dos formas; el resto son números, configuración y armador.
+STRICT_FAULTS = {"eco": "CLI104", "numero": "CLI107", "posicion": "CLI117", "lista": "CLI117", "null": "CLI117", "secreto-config": "CLI117",
+                 "filas": "CLI112", "motivo": "CLI112"}
 STEP = ("--profile", "cancel", "--at", "Publicando")
 COMMAND = ("--profile", "equivalent", "--answer", "--at", "Nombre")
 # Los procesos que quedan vivos se leen de /proc.
@@ -45,6 +48,21 @@ class AgentAuditTest(unittest.TestCase):
         demo = [sys.executable, TESTS / "agent_demo.py"]
         self.check([(("--all",), demo, {"AGENT_DEMO_FAULT": fault}, (), {rule}) for fault, rule in AGENT_FAULTS.items()]
                    + [(("--all",), demo, {}, set(AGENT_FAULTS.values()), ())])
+
+    def test_secrets_numbers_configuration_and_builder(self):
+        demo = [sys.executable, TESTS / "strict_demo.py"]
+        self.check([(("--all",), demo, {"STRICT_DEMO_FAULT": fault}, (), {rule}) for fault, rule in STRICT_FAULTS.items()]
+                   + [(("--all",), demo, {}, set(STRICT_FAULTS.values()), ())])
+
+    def test_a_number_is_checked_without_running_the_action(self):
+        for fault, group in (("", "passed"), ("numero", "findings"), ("primer-error", "unchecked")):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as directory:
+                log = Path(directory) / "acciones.txt"
+                _, report, error = run_tool("audit.py", "--all", "--", sys.executable, TESTS / "count_demo.py",
+                                            env={"VIVID_LAUNCHER_CONFIG_DIR": directory, "COUNT_DEMO_LOG": str(log), "COUNT_DEMO_FAULT": fault})
+                rules = {finding["rule"] for finding in report["findings"]} if group == "findings" else set(report[group])
+                self.assertIn("CLI107", rules, error)
+                self.assertEqual(log.read_text(encoding="utf-8") if log.exists() else "", "")
 
     def test_the_end_of_a_run(self):
         demo = [sys.executable, TESTS / "outcome_demo.py"]

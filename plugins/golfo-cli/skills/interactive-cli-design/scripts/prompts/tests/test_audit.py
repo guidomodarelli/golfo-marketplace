@@ -539,6 +539,10 @@ session.close();"""
             capture.write_text(valid.replace("Luna  ", "Luna "), encoding="utf-8")
             invalid = self.run_audit("--profile", "table", "--capture", capture, status=1)
             self.assertIn("VIS034", [item["rule"] for item in invalid["findings"]])
+            self.assertIn("VIS075", result["passed"])
+            capture.write_text("Nombre  Total\nSol     3\nLuna    15\n", encoding="utf-8")
+            numbers = self.run_audit("--profile", "table", "--capture", capture, status=1)
+            self.assertEqual({item["rule"] for item in numbers["findings"]}, {"VIS075"})
             command = "import sys; assert not sys.stdin.read(); print(" + repr(valid) + ")"
             report = self.run_audit("--profile", "table", "--", sys.executable, "-c", command)
             self.assertIn("CLI010", report["passed"])

@@ -10,6 +10,7 @@ import subprocess
 import time
 
 from scripted import ScriptedUse
+from strict import StrictUse
 from rules import has_unbreakable_overflow, visible_width
 from pty_harness import PTY_UNAVAILABLE_REASON, PtyProcess, ScreenEmulator, strip_ansi
 
@@ -208,6 +209,7 @@ class Contract:
                 if flag["type"] in CLOSED_TYPES and not flag.get("open") and not flag.get("when") and not flag.get("positional"):
                     yield self.invalid_value, (path, flag)
         yield from ScriptedUse(self, UNKNOWN_FLAG, names_flag, agent_variable).cases()
+        yield from StrictUse(self, UNKNOWN_FLAG, names_flag, agent_variable, BUILDER_TITLE).cases()
 
 
 def viewport(process):
@@ -228,7 +230,7 @@ def inspect_builder(process, check, schema=None, timeout=5):
         command = [line for line in viewport(process).splitlines() if toggle in line and not re.search(r"[◯◉]", line)]
         check("CLI063", "1 flag" in viewport(process) and command, toggle)
         process.type_text("u")
-        time.sleep(SETTLE)
+        process.settle(SETTLE)
         check("CLI064", "0 flags" in viewport(process), "deshacer")
         process.send("space", pause=SETTLE)
         process.send("escape", pause=SETTLE)

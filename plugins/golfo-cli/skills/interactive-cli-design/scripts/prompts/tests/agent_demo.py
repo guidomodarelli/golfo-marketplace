@@ -22,6 +22,9 @@ HELP = """Publica un servicio.
   --version                Versión
   --help                   Esta ayuda
 
+Uso desde agentes:
+  PUBLICAR_AGENT=1 evita las preguntas. error.code: missing_flags o unknown_flag
+
 Ejemplo:
   publicar --environment staging --token abc
 
@@ -94,7 +97,8 @@ unknown = next((argument.split("=")[0] for argument in arguments if argument.sta
 if "--help" in arguments and not (FAULT == "ayuda-tapada" and unknown):
     if FAULT == "paginador" and is_agent():
         subprocess.run([os.environ["PAGER"]], check=False)
-    print(json.dumps(SCHEMA) if "--json" in arguments else HELP.split("\nCódigos")[0] if FAULT == "ayuda" else HELP)
+    shown = {"ayuda": HELP.split("\nCódigos")[0], "ayuda-agentes": HELP.replace("o unknown_flag", "u otro")}.get(FAULT, HELP)
+    print(json.dumps(SCHEMA) if "--json" in arguments else shown)
     sys.exit(0)
 if "--version" in arguments:
     print("1.0.0")

@@ -144,3 +144,17 @@ def inspect_restored(report, process):
     mode = process.input_mode()
     if mode is not None and process.initial_mode is not None:
         report.check("VIS048", mode == process.initial_mode, "salida")
+
+
+def inspect_ignored_interrupt(report, process, timeout):
+    """Un lanzador que ignora SIGINT se lo hereda al CLI: Ctrl+C tiene que llegar igual, como una tecla."""
+    if process is None:
+        return
+    try:
+        process.send("ctrl_c")
+        status = process.wait(timeout)
+        report.check("CLI129", status == 130, "Ctrl+C con SIGINT ignorado", actual=status)
+    except AssertionError:
+        report.check("CLI129", False, "Ctrl+C con SIGINT ignorado", actual="sigue abierto")
+    finally:
+        process.close()

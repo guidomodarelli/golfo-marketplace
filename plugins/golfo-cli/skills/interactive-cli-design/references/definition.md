@@ -199,6 +199,7 @@ sys.exit(run_argparse(parser, run, schema=schema))
 ```
 
 - `values` y `required` describen lo que se valida fuera del parser, sin validarlo. Un flag que no existe en el parser falla al armar el esquema. Lo declarado con `help=argparse.SUPPRESS` queda afuera.
+- La ayuda termina sola con la sección «Uso desde agentes y scripts»: la variable que fuerza el modo y los `error.code`, incluidos los de `errors`.
 - `result.show_error` muestra el error y lo guarda para el JSON. `result.done` y `result.resume_command` cuentan lo hecho si falla después.
 - No pregunta lo que falta. Para eso resolvé los valores con `PromptSession` dentro de `run`, o pasá a `define_cli`.
 

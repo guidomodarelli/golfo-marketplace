@@ -3,8 +3,9 @@
 import json
 import re
 
-from .definition import NONE_VALUE, _as_list, listed, scope_of, write_value
+from .definition import NONE_VALUE, _as_list, error_codes, listed, scope_of, write_value
 from .terminal_controls import Flag, Help, HelpOptions
+from .terminal_env import agent_override_variable
 from .terminal_reports import Definitions
 from .terminal_ui import Notice, Paragraph, Stack, Text
 
@@ -56,6 +57,18 @@ def shown_flag(item):
     return "no-" + item.flag if item.kind == "toggle" and item.default is True else item.flag
 
 
+AGENT_SECTION = "Uso desde agentes y scripts:"
+
+
+def agent_usage(name, codes=None):
+    """Cómo usar el CLI sin una persona delante: la variable que fuerza el modo y, con `--json`, su forma y sus códigos."""
+    usage = [f"{agent_override_variable(name)}=1 evita las preguntas y deja la salida en texto plano. Con 0, vuelve a preguntar."]
+    if codes:
+        usage.append('--json escribe { "ok": true, "data" } o { "ok": false, "error": { "code", "message" } }. error.code es uno de: '
+                     + ", ".join(codes) + ".")
+    return usage
+
+
 def cli_help(definition, command=None):
     """Página declarativa, sin encabezado, del CLI o de un subcomando."""
     scope = scope_of(definition, command)
@@ -73,7 +86,9 @@ def cli_help(definition, command=None):
     options += [(Flag(flag, short=short), description) for flag, short, description in builtin_options(definition)]
     examples = [section("Ejemplos:"), *(Paragraph(example, margin={"left": 2}) for example in scope.examples)] if scope.examples else []
     exits = ", ".join(f"{code} {meaning}" for code, meaning in definition.exit_codes.items())
-    footer = Stack(*examples, Paragraph(f"La ayuda de cada uno: {definition.command} <subcomando> --help", margin={"top": 1}) if choosing else None,
+    agents = [] if command else [section(AGENT_SECTION), *(
+        Paragraph(text, margin={"left": 2}) for text in agent_usage(definition.name, error_codes(definition) if definition.json else None))]
+    footer = Stack(*examples, *agents, Paragraph(f"La ayuda de cada uno: {definition.command} <subcomando> --help", margin={"top": 1}) if choosing else None,
                    Paragraph(f"Salida: {exits}.", margin={"top": 1}))
     intro = Stack(Paragraph(_sentence(scope.description), margin={"top": 1}) if command else None, commands, section("Opciones:"))
     return Help(usage, options, intro=intro, footer=footer, indent=2)

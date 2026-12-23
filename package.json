@@ -14,6 +14,7 @@
     "compat:render": "node scripts/render-compatibility-report.js",
     "compat:validate": "node scripts/validate-compatibility-report.js",
     "validate-portable-plugins": "node scripts/validate-portable-plugins.js",
+    "update-kit-history": "node scripts/update-kit-history.js",
     "sync-shared-files": "node scripts/sync-shared-files.js",
     "check-plugin-boundaries": "node scripts/check-plugin-boundaries.js",
     "test": "pnpm run test:shell && pnpm run test:review-fix-loop && pnpm run test:sibling-worktree && pnpm run test:skill-coverage && pnpm run test:pr-reply-hook && pnpm run test:vivid-launcher && pnpm run test:explain-in-layers && pnpm run test:user-manual && pnpm run test:pr-flow-graph && pnpm run test:ui-simplification && pnpm run test:kiss && pnpm run test:vivid-emoji && pnpm run test:cross-language-parity && pnpm run test:edit-android-demo-recording && pnpm run test:demo-tech-deck && pnpm run test:demo-ux-product && pnpm run test:demo-ux-slides",

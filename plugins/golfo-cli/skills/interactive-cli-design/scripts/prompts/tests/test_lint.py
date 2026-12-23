@@ -16,6 +16,41 @@ from pty_harness import PTY_UNAVAILABLE_REASON
 
 # Regla → (Node, Python) que la incumplen y su versión corregida.
 CASES = {
+    "LINT008": [
+        ("a.py", "requests.post(address, json=data)", "requests.post(address, json=data, timeout=10)\nrequests.get(address, **options)"),
+        ("a.py", "urllib.request.urlopen(request)", "urllib.request.urlopen(request, None, 5)"),
+        ("a.mjs", "await fetch(address, { method: 'POST' });", "await fetch(address, { signal: AbortSignal.timeout(5000) });\nawait fetch(address, options);\nawait client.fetch(address);"),
+        ("a.mjs", "await fetch(address);", "import { fetch } from './client.mjs';\nawait fetch(address);")],
+    "LINT009": [
+        ("a.py", "if os.environ.get('CI'):\n    pass", "if os.environ.get('CI', '').lower() in ('1', 'true'):\n    pass\nif os.environ.get('NO_COLOR'):\n    pass"),
+        ("a.py", "is_color = bool(os.getenv('FORCE_COLOR'))", "is_color = os.getenv('FORCE_COLOR') not in (None, '', '0')"),
+        ("a.py", "plain = 1 if 'CI' in os.environ else 0", "plain = 1 if 'NO_COLOR' in os.environ else 0"),
+        ("a.mjs", "const isColor = Boolean(process.env.FORCE_COLOR);", "const isColor = isEnabled(process.env.FORCE_COLOR);"),
+        ("a.mjs", "if (!process.env.CI) start();", "if (process.env.CI !== 'true') start();")],
+    "LINT010": [
+        ("a.py", "session = PromptSession()\nname = input('Nombre: ')", "session = PromptSession()\nname = session.text('Nombre', flag='--name')"),
+        ("a.mjs", "const session = createPromptSession();\nrl.question('Nombre: ', save);", "const session = createPromptSession();\nawait session.text({ message: 'Nombre', flag: '--name' });")],
+    "LINT011": [
+        ("a.py", "for delay in DELAYS:\n    try:\n        requests.post(address, json=data, timeout=5)\n        break\n    except requests.Timeout:\n        time.sleep(delay)",
+         "for delay in DELAYS:\n    try:\n        requests.post(address, json=data, timeout=5)\n        break\n    except requests.Timeout:\n        if find_order(reference): break\n        time.sleep(delay)\n"
+         "for delay in DELAYS:\n    try:\n        requests.post(address, json=data, timeout=5)\n    except ConnectionRefusedError:\n        time.sleep(delay)\n"
+         "for item in items:\n    try:\n        requests.post(address, json=item, timeout=5)\n    except requests.Timeout:\n        raise"),
+        ("a.mjs", "for (const delay of DELAYS) {\n  try {\n    await fetch(address, { method: 'POST', signal });\n    break;\n  } catch {\n    await sleep(delay);\n  }\n}",
+         "for (const delay of DELAYS) {\n  try {\n    await fetch(address, { method: 'POST', signal });\n    break;\n  } catch {\n    if (await findOrder(reference)) break;\n    await sleep(delay);\n  }\n}\n"
+         "for (const delay of DELAYS) {\n  try {\n    await fetch(address, { signal });\n  } catch {\n    await sleep(delay);\n  }\n}\n"
+         "for (const item of items) {\n  await fetch(address, { method: 'POST', signal }).catch(showError);\n}\n"
+         "for (const item of items) {\n  await fetch(address, { method: 'POST', signal }).catch(() => { sleep(1); });\n}"),
+        ("a.mjs", "for (const delay of DELAYS) {\n  try {\n    await fetch(address, { method: 'POST', signal });\n    break;\n  } catch ({ status }) {\n    await sleep(delay);\n  }\n}",
+         "for (const delay of DELAYS) {\n  try {\n    await fetch(address, { method: 'POST', signal });\n    break;\n  } catch ({ status }) {\n    throw new Error(status);\n  }\n}")],
+    "LINT012": [
+        ("a.py", "try:\n    send()\nexcept requests.HTTPError as error:\n    fail(f'No pude crear el pedido: {error}')",
+         "try:\n    send()\nexcept requests.HTTPError as error:\n    fail(f'No pude crear el pedido: HTTP {error.response.status_code}')\ntry:\n    load()\nexcept ValueError as error:\n    fail(str(error))"),
+        ("a.py", "try:\n    send()\nexcept (urllib.error.URLError, ValueError) as error:\n    fail(str(error))",
+         "try:\n    send()\nexcept (urllib.error.URLError, ValueError) as error:\n    raise ClientError('crear el pedido') from error")],
+    "LINT014": [
+        ("a.py", "name = questionary.text('Nombre').ask()\nrun(name)", "name = questionary.text('Nombre').ask()\nif name is None: stop()\nrun(name)"),
+        ("a.mjs", "import * as p from '@clack/prompts';\nconst name = await p.text({ message: 'Nombre' });",
+         "import * as p from '@clack/prompts';\nconst name = await p.text({ message: 'Nombre' });\nif (p.isCancel(name)) stop();")],
     "LINT001": [
         ("a.mjs", "const cli = defineCli({ params: { tag: text({}), extra: text({}) } });\nrun(({ values }) => values.tag + values.otra);",
          "const cli = defineCli({ params: { tag: text({}), dryRun: toggle({}) } });\nrun(({ values: { tag, dryRun } }) => tag + dryRun + Object.values(tag));"),
@@ -140,7 +175,7 @@ class LintTest(unittest.TestCase):
         self.assertEqual(self.lint("a.py", source.replace("args.func(", "args.otra(")), [("LINT001", 4)])
 
     def test_http_query_params_are_not_flag_definitions(self):
-        http = "response = requests.get(url, params={'include_archived': 'false', 'page': 2})\nprint(response)"
+        http = "response = requests.get(url, params={'include_archived': 'false', 'page': 2}, timeout=5)\nprint(response)"
         self.assertEqual(self.lint("a.py", http), [])
         definition = "cli = build(params={'tag': text(), 'extra': text()})\nvalues = cli.parse()\nprint(values['tag'])"
         self.assertEqual(self.lint("a.py", definition), [("LINT001", 1)])
@@ -151,9 +186,9 @@ class LintTest(unittest.TestCase):
             (root / "cli.mjs").write_text("export const cli = defineCli({ params: { tag: text({}) } });", encoding="utf-8")
             self.assertEqual(run_tool("lint.py", root)[0], 1)
             (root / "run.mjs").write_text("export const run = ({ tag }) => tag;", encoding="utf-8")
-            (root / "deploy.sh").write_text("echo", encoding="utf-8")
+            (root / "deploy.go").write_text("package main", encoding="utf-8")
             status, report, _ = run_tool("lint.py", root)
-            self.assertEqual((status, report["unchecked"]), (0, [str(root / "deploy.sh")]))
+            self.assertEqual((status, report["unchecked"]), (0, [str(root / "deploy.go")]))
             (root / "roto.py").write_text("def (", encoding="utf-8")
             self.assertEqual(run_tool("lint.py", root)[0], 2)
             self.assertEqual(run_tool("lint.py", root / "no-existe")[0], 2)
