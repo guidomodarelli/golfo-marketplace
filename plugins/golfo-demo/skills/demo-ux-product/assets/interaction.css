@@ -147,8 +147,5 @@ dialog::backdrop{background:#0b1220b3;backdrop-filter:blur(6px)}
   @keyframes press{45%{scale:.74;background:#fff}}
   @keyframes ripple{25%{scale:.7;opacity:.9}to{scale:2.6;opacity:0}}
   [data-move] #points button{opacity:0}
-  :root:not([data-move]) .entering #points button{animation:reveal .22s ease-out}
   .scene button{transition:background-color .18s,color .18s,box-shadow .18s}
-  dialog[open]{animation:reveal .22s ease-out}
-  @keyframes reveal{from{opacity:0}}
 }

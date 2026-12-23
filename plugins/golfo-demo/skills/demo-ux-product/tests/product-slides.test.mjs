@@ -137,7 +137,10 @@ test('iframe sin red ni almacenamiento compartido permite explorar, recuperar y 
     { target: 2, es: 'Elegir 10', 'pt-BR': 'Escolher 10', point: [0.25, 0.4] },
     { target: 3, es: 'Elegir 11', 'pt-BR': 'Escolher 11', point: [0.75, 0.4] },
   ];
-  scenes[2].choices = [{ target: 2, es: 'Otro horario', 'pt-BR': 'Outro horário' }];
+  scenes[2].choices = [
+    { target: 2, es: 'Otro horario', 'pt-BR': 'Outro horário' },
+    { target: 1, es: 'Volver al inicio', 'pt-BR': 'Voltar ao início' },
+  ];
   scenes[1].choices = [{ target: 4, es: 'Terminar', 'pt-BR': 'Terminar' }];
   const html = execFileSync('python3', ['-B', '-c',
     'import json, sys, product_slides; print(product_slides.render(json.load(sys.stdin)))'],
@@ -167,6 +170,22 @@ test('iframe sin red ni almacenamiento compartido permite explorar, recuperar y 
   assert.equal(await dialog.getByText(/Visitado/).count(), 1);
   await dialog.getByRole('button', { name: 'Fechar' }).click();
   await demo.locator('#choices').getByRole('button', { name: 'Escolher 10' }).click();
+  await showsTitle(demo, 'Pronto');
+  // Reiniciar olvida el camino aunque ya se esté en la primera escena.
+  await demo.getByRole('button', { name: 'Reiniciar' }).click();
+  await showsTitle(demo, 'Início');
+  await demo.locator('#choices').getByRole('button', { name: 'Escolher 11' }).click();
+  await showsTitle(demo, 'Indisponível');
+  await demo.getByRole('button', { name: 'Voltar ao início' }).click();
+  await showsTitle(demo, 'Início');
+  await demo.getByRole('button', { name: 'Reiniciar' }).click();
+  assert.equal(await demo.getByRole('button', { name: 'Anterior' }).isDisabled(), true);
+  await demo.locator('#choices').getByRole('button', { name: 'Escolher 11' }).click();
+  await showsTitle(demo, 'Indisponível');
+  await demo.getByRole('button', { name: 'Anterior' }).click();
+  await showsTitle(demo, 'Início');
+  await demo.getByRole('button', { name: 'Reiniciar' }).click();
+  await demo.locator('#next').click();
   await showsTitle(demo, 'Pronto');
   assert.deepEqual(requests, []);
   assert.deepEqual(errors, []);

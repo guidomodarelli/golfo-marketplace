@@ -97,6 +97,21 @@ async function moves(skill, steps, key, from = 1) {
   return { seen, parts: [...parts] };
 }
 
+test('al terminar el viaje las marcas de la captura ya están quietas y a la vista', async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  await page.goto(pathToFileURL(pages['demo-ux-product']).href + '#2');
+  const arrival = await page.evaluate(() => new Promise(resolve => {
+    new MutationObserver((_, observer) => {
+      if (document.documentElement.dataset.move) return;
+      observer.disconnect();
+      const marker = document.querySelector('.scene:not(.leaving) #points button');
+      resolve({ opacity: getComputedStyle(marker).opacity, animations: marker.getAnimations().length });
+    }).observe(document.documentElement, { attributeFilter: ['data-move'] });
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  }));
+  assert.deepEqual(arrival, { opacity: '1', animations: 0 });
+});
+
 test('volver deshace el movimiento que hizo avanzar', async () => {
   const [forward, back] = await Promise.all([
     moves('spatial-slide-deck', 5, 'ArrowRight'), moves('spatial-slide-deck', 5, 'ArrowLeft', 6)]);

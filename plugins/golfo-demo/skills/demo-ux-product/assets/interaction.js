@@ -39,12 +39,12 @@ const cases = slides.flatMap((slide, result) => {
   return [{start, result}];
 });
 const caseAt = position => cases.find(({start, result}) => position >= start && position <= result);
-/** Sin tablero, un resultado está un nivel más adentro que la decisión que lo origina. Con tablero, todo pasa de costado. */
 /** Orden en que se cuentan los casos: primero los que salen bien. */
 const route = ['success', 'error'].flatMap(outcome => cases.filter(({result}) => slides[result].kind === outcome));
 /** Casos ya contados en esta vuelta, en orden. Volver a empezar los cuenta de nuevo. */
 let told = caseAt(index) ? route.slice(0, route.indexOf(caseAt(index))) : route.filter(({result}) => result < index);
 let lastResult;
+/** Sin tablero, un resultado está un nivel más adentro que la decisión que lo origina. Con tablero, todo pasa de costado. */
 const isInside = position => boardIndex < 0 && isOutcome(slides[position]);
 /** Un caso que falla, con los pasos que llevan a él, muestra el teléfono del otro lado. */
 const isFailing = position => slides[caseAt(position)?.result]?.kind === 'error';
@@ -115,11 +115,16 @@ function tap(marker) {
   return Promise.allSettled(animations.map(animation => animation.finished));
 }
 
+/** Olvida las decisiones tomadas: «Anterior» y «Siguiente» dejan de repetirlas. */
+function forgetDecisions() {
+  decided.length = 0;
+  undecided.length = 0;
+}
+
 /** Un salto a otro lugar de la presentación empieza un camino nuevo: las flechas siguen desde ahí. */
 function jump(target) {
   if (!slides[target]) return;
-  decided.length = 0;
-  undecided.length = 0;
+  forgetDecisions();
   tellCurrent();
   if (target === 0) told = [];
   if (target > (cases.at(-1)?.result ?? target)) told = [...route];
@@ -407,6 +412,8 @@ document.querySelector('#reset').onclick = () => {
   lastResult = undefined;
   visited.clear();
   visited.add(0);
+  forgetDecisions();
+  told = [];
   if (index === 0) render();
   else jump(0);
 };
