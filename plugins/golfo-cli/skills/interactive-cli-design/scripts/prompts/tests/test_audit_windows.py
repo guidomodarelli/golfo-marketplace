@@ -36,7 +36,10 @@ class PastedOutputTest(unittest.TestCase):
                 ('{"message":"Ana Maria"}\r\n', '{"message":"Ana Maria"}\n', True), ('{"message":"Ana Maria"}', '{"message":"AnaMaria"}', False),
                 ("Ana  Maria", "Ana Maria", False), ("AnaMaria", "Ana Maria", False), ("日本", "韓国", False), ("María", "Mara", False),
                 ("Ana\x1b[2X\x1b[2CMaria", "Ana  Maria", True), ("Ana Ma\r\nria", "Ana Maria", True), ("Ana\r\nMaria", "Ana Maria", True),
-                ("\x1b[32m✓\x1b[m Uno\r\n\x1b[32m✓\x1b[m Dos", "Uno\nDos\n", True), ("Uno\r\nDos", "Uno\nTres\n", False)):
+                ("\x1b[32m✓\x1b[m Uno\r\n\x1b[32m✓\x1b[m Dos", "Uno\nDos\n", True), ("Uno\r\nDos", "Uno\nTres\n", False),
+                ("name\tvalue\r\n", "name\tvalue\n", True), ("name\x1b[4Cvalue", "name\tvalue\n", True), ("namevalue", "name\tvalue\n", False),
+                ("Uno\r\nDos", "Dos\nUno\n", False), ("Uno\r\n", "Uno\nUno\n", False), ("Uno\r\nUno\r\n", "Uno\nUno\n", True),
+                ("✓ listo", "\x1b[32m✓\x1b[m listo\n", True)):
             with self.subTest(seen=seen, output=output):
                 self.assertEqual(shows(shown_text(seen), output), is_equal)
 

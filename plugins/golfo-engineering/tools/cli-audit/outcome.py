@@ -123,16 +123,28 @@ def shown_text(raw):
 
 
 def line_pattern(line):
-    """`line` con todos sus caracteres. La terminal puede cortarla en cualquier punto, y en el corte se pierden los espacios."""
+    """`line` con todos sus caracteres. La terminal puede cortarla en cualquier punto, y en el corte se pierden los espacios.
+    Una tabulación puede llegar como los espacios que ocupa."""
     parts = []
-    for part in re.findall(r" +|[^ ]", line.strip()):
-        parts.append(f"(?: {{{len(part)}}}\n?| *\n *)" if part.isspace() else re.escape(part) + "\n?")
+    for part in re.findall(r"[ \t]+|[^ \t]", line.strip()):
+        if part.strip(" \t"):
+            parts.append(re.escape(part) + "\n?")
+        else:
+            gap = r"[ \t]+" if "\t" in part else f" {{{len(part)}}}"
+            parts.append(f"(?:{gap}\n?|[ \\t]*\n[ \\t]*)")
     return "".join(parts)
 
 
 def shows(seen, output):
-    """Si cada renglón de `output` está en `seen`. En la terminal puede llevar algo más, como un ✓ adelante."""
-    return all(re.search(line_pattern(line), seen) for line in output.splitlines() if line.strip())
+    """Si los renglones de `output` están en `seen`, en ese orden. En la terminal puede haber algo más, como un ✓ adelante."""
+    position = 0
+    for line in shown_text(output).split("\n"):
+        if line.strip():
+            match = re.compile(line_pattern(line)).search(seen, position)
+            if match is None:
+                return False
+            position = match.end()
+    return True
 
 
 def paste(shell, line, env, timeout):
