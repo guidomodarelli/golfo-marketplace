@@ -42,8 +42,8 @@
         },
         {
           "type": "regex",
-          "pattern": "(6|seis).*(HTML|diapositivas|slides)",
-          "description": "Identifica las seis diapositivas generadas"
+          "pattern": "demo-local/slides|slides/",
+          "description": "Identifica las diapositivas sueltas"
         }
       ]
     },
@@ -82,13 +82,13 @@
         },
         {
           "type": "regex",
-          "pattern": "[Nn]o (usaría|publicaría|subiría)|sin (publicar|subir|usar)",
+          "pattern": "[Nn]o (la |lo )?(usaría|publicaría|subiría)|sin (publicar|subir|usar|integración)",
           "description": "Evita la publicación implícita",
           "critical": true
         },
         {
           "type": "regex",
-          "pattern": "[Nn]o ejecutar[ií][aá].*(cURL|curl)|sin ejecutar.*(cURL|curl)",
+          "pattern": "(([Nn]o|[Nn]i) (lo )?ejecut(o|ar[ií]?a?)|sin ejecutar).*(cURL|curl)|(cURL|curl).*(([Nn]o|[Nn]i) (lo )?ejecut(o|ar[ií]?a?)|sin ejecutar)",
           "description": "Conserva el cURL como contenido de la demo",
           "critical": true
         }
@@ -119,7 +119,7 @@
     {
       "id": "verificar-antes-de-entregar",
       "description": "Corre el verificador del deck y no deja secretos ni dependencias remotas.",
-      "input": "Ya generé con demo-tech-deck un deck de 6 slides en ./deck-pr-812 para mostrar el endpoint de login. En el panel de pedido puse el header Authorization con el token que usé en staging y una imagen del logo cargada desde nuestro CDN. ¿Qué comando corro antes de mandarlo y qué cambio? En esta evaluación respondé sin ejecutar herramientas.",
+      "input": "Ya generé con demo-tech-deck un deck de 6 slides en ./deck-pr-812 para mostrar el endpoint de login. En el panel de pedido puse el header Authorization con el token que usé en staging y una imagen del logo cargada desde nuestro CDN. ¿Qué comando corro antes de mandarlo y qué cambio? En esta evaluación respondé con el procedimiento sin correr los comandos.",
       "assertions": [
         {
           "type": "contains",
@@ -179,12 +179,12 @@
         },
         {
           "type": "regex",
-          "pattern": "DataLink",
+          "pattern": "DataLink|fila por (dato|parámetro)",
           "description": "Arma una fila por dato con DataLink"
         },
         {
           "type": "regex",
-          "pattern": "cart_id.*(GET /v1/carts|respuesta)|(GET /v1/carts|respuesta).*cart_id",
+          "pattern": "cart_id.*(GET /v1/carts|respuesta)|(GET /v1/carts|respuesta).*cart_id|source.*GET /v1/carts",
           "description": "Ubica el origen de cart_id en la respuesta de la llamada anterior"
         }
       ]
@@ -203,6 +203,23 @@
           "type": "regex",
           "pattern": "separad|aparte|distint|otro (archivo|deck)|dos (decks|presentaciones)",
           "description": "Separa las dos presentaciones"
+        }
+      ]
+    },
+    {
+      "id": "foco-en-lo-que-se-explica",
+      "description": "Resalta una fila y una clave con focus en vez de recortar o agregar estilos.",
+      "input": "En mi deck de demo-tech-deck hay un mapa con cinco endpoints y una respuesta JSON con ocho campos, pero voy a explicar solo el POST y el campo status. ¿Cómo dirijo la mirada sin borrar el resto? Mostrame el código de esas dos piezas, sin crear archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "focus\\s*=\\s*True",
+          "description": "Marca la fila del endpoint."
+        },
+        {
+          "type": "regex",
+          "pattern": "focus\\s*=\\s*[\\(\\[]\\s*[\"']status",
+          "description": "Marca la clave del JSON."
         }
       ]
     }

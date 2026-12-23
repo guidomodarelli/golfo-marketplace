@@ -1,64 +1,154 @@
-:root {--accent:#1d4ed8; --marker:#db2777; --line:#dce3ee}
-#map,#zoom,#reset,#choices button,#summary button,#details button {
-  font-size:.95rem; line-height:1.3; padding:.625rem 1rem; font-weight:650; min-width:0;
+/* Solo lo propio de la demo de producto: escena con captura, tablero de casos, decisiones, idioma y ventana de exploración. */
+:root{--pane-radius:21px;--tap-time:320ms}
+[hidden]{display:none!important}
+.scene{flex-direction:row;align-items:stretch;justify-content:center;gap:96px;padding-block:30px calc(30px + var(--hud-height));overflow-wrap:anywhere}
+.scene .shot{position:relative;flex:none;max-width:52%;min-width:0;justify-content:center}
+.scene .shot .frame{width:fit-content;max-width:100%}
+.scene .shot img{width:auto;max-width:100%;max-height:calc(100svh/var(--fit) - 126px)}
+/* El origen de la captura va al pie del texto: así el teléfono ocupa todo el alto. */
+.scene .shot figcaption{position:absolute;left:calc(100% + 96px);bottom:6px;width:40ch;text-align:left}
+/* El lado también dice cómo termina: a la izquierda lo que sale bien, a la derecha lo que falla. */
+@media(min-width:48rem){
+  .scene.failing{flex-direction:row-reverse}
+  .scene.failing .shot figcaption{left:auto;right:calc(100% + 96px);width:600px}
 }
-#map {margin-left:auto}
-#zoom,#reset {color:var(--accent); border-color:transparent; background:transparent}
-#zoom:hover,#reset:hover {background:#dbeafe}
-#zoom {margin-top:-.75rem}
-#zoom::before {content:'⤢'; font-size:1.25rem}
-#zoom,#map {display:flex; gap:.5rem; align-items:center}
-#map::before {content:""; width:1rem; height:1rem; background:conic-gradient(currentColor 0 0) 0 0/42% 42% space}
-h1:focus {outline:none}
-#points button {
-  position:absolute; transform:translate(-50%,-50%); border:0; min-width:0; min-height:0; width:2.25rem;
-  height:2.25rem; border-radius:50%; background:var(--marker); color:white; font-size:1rem;
-  border:2px solid white; box-shadow:0 0 0 .32rem #db277744
+.story{flex:0 1 600px;min-width:0;padding-bottom:26px;display:flex;flex-direction:column;justify-content:center;gap:34px}
+.scene .head{grid-template-columns:minmax(0,1fr)}
+.scene h1{font-size:64px}
+.scene .body{flex:none;gap:26px}
+.scene .exit h2{margin:0 0 4px;font-size:18px;font-weight:600;letter-spacing:0;color:var(--muted)}
+.scene .exit p{font-size:27px;line-height:1.28;letter-spacing:-.01em;color:var(--ink);text-wrap:pretty}
+.scene.bold{justify-content:flex-start;padding-block:46px calc(40px + var(--hud-height))}
+.scene.bold .story{flex:1;justify-content:flex-end;padding-bottom:0}
+/* Portada y cierre: el teléfono de la demo, en perspectiva y cortado por el borde. */
+.scene.bold .shot{position:absolute;right:120px;top:64px;max-width:none}
+.scene.bold .shot img{max-height:760px}
+.scene.bold .shot .frame{transform:perspective(var(--perspective)) rotateY(-20deg) rotateX(7deg) rotate(3deg);box-shadow:-34px 50px 90px rgba(2,8,23,.5)}
+.scene.bold .shot figcaption{display:none}
+.scene.bold:has(.shot:not([hidden])) .story{max-width:640px}
+.scene.bold:has(.shot:not([hidden])) h1{font-size:84px}
+.scene.bold .head{flex:none}
+.scene.bold h1{font-size:104px}
+.bold #result{display:none}
+.bold .exit p{font-size:27px;line-height:1.35;max-width:44ch;text-wrap:balance;color:var(--accent-glow)}
+.bold #decisions h2,.bold #summary h2{color:#fff}
+
+.scene button,dialog button{font:650 18px/1.25 var(--font);min-height:46px;padding:10px 18px;border:0;border-radius:10px;cursor:pointer}
+#decisions h2,#summary h2{font-size:20px;margin:0 0 12px}
+#choices,#summary{display:flex;flex-wrap:wrap;gap:12px}
+#summary h2{flex-basis:100%;margin:0}
+#choices button,#summary button,#details button{display:flex;align-items:center;gap:12px;text-align:left;color:var(--accent-ink);background:var(--accent-soft)}
+#choices button[data-order]::before,#details button::before{content:attr(data-order);flex:none;display:grid;place-items:center;width:27px;height:27px;border-radius:50%;color:#fff;background:var(--marker);font-size:15px}
+#choices button:first-child,#details button[aria-current]{background:var(--accent);color:#fff}
+#choices button:hover,#choices button.linked,#summary button:hover,#details button:hover{background:var(--accent-deep);color:#fff}
+.bold #choices button,.bold #summary button{background:#fff;color:var(--accent-ink)}
+.bold :is(#choices,#summary) button:hover{background:var(--accent-soft)}
+.bold :focus-visible{outline-color:#fff}
+/* Dónde toca la persona: una yema translúcida. Al avanzar se hunde, deja una onda y recién ahí cambia la pantalla. */
+#points button{position:absolute;translate:-50% -50%;min-height:0;width:46px;height:46px;padding:0;border:2px solid #fff;border-radius:50%;background:#ffffffc7;color:var(--ink);font-size:18px;box-shadow:0 0 0 2px #0b122066,0 8px 20px #0b122066}
+#points button::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:3px solid var(--accent);opacity:0}
+#points button.linked,#points button:hover,#points button:focus-visible{background:#fff;box-shadow:0 0 0 4px var(--accent),0 8px 20px #0b122066}
+
+/* Qué va a salir bien y qué puede fallar, antes de empezar. Cada pantalla lleva a su caso. */
+.verdict{--tone:#166534;display:flex;align-items:center;gap:10px;margin:0 0 -18px;font-size:20px;font-weight:700;color:var(--tone)}
+.verdict::before,.case-group h2::before{content:"✓";content:"✓" / "";flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--tone);color:#fff;font-size:15px;font-weight:800}
+.verdict.error,.case-group.error{--tone:#B42318}
+.verdict.error::before,.case-group.error h2::before{content:"!";content:"!" / ""}
+.scene.board .story{flex:1;justify-content:space-between;gap:16px;padding-bottom:0}
+.scene.board{padding-block:40px calc(24px + var(--hud-height))}
+.scene.board h1{padding-right:120px}
+.scene.board h1{font-size:54px}
+.scene.board #result{display:none}
+.scene.board .exit p{font-size:20px;max-width:70ch}
+.scene.board .body{margin-top:-6px}
+#cases{display:flex;gap:56px}
+.case-group{--tone:#166534;flex:1;min-width:0}
+.case-group h2{display:flex;align-items:center;gap:10px;margin:0 0 18px;padding-top:16px;border-top:4px solid var(--tone);font-size:22px;letter-spacing:-.015em;color:var(--tone)}
+.case-list{display:flex;gap:20px}
+.scene .case{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;min-height:0;padding:0;border-radius:18px;background:none;color:var(--ink);text-align:center}
+.scene .case .frame{position:relative;width:auto;height:calc(100svh/var(--fit) - 372px);min-height:180px;aspect-ratio:var(--ratio,9/19.5);margin-bottom:12px;border:4px solid var(--ink);border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 14px 30px rgba(11,18,32,.22)}
+.case .frame img{display:block;width:100%;height:100%;object-fit:cover}
+.case .frame.empty{border-style:dashed;border-color:#8795AC;box-shadow:none;background:transparent}
+.case .caption{display:flex;flex-direction:column;gap:4px;min-width:0}
+.case b{font-size:20px;line-height:1.2;letter-spacing:-.015em}
+.case small{font-size:15px;font-weight:500;color:var(--muted)}
+.case small .next{font-weight:700;color:var(--accent)}
+.scene .case.up-next .frame{box-shadow:0 0 0 3px #fff,0 0 0 6px var(--accent),0 14px 30px rgba(11,18,32,.22)}
+.case small .seen{font-weight:700;color:#166534}
+.dense .case-group{flex:var(--columns)}
+.dense .case-list{display:grid;grid-template-rows:repeat(5,auto);grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:14px 28px}
+.scene .dense .case{flex-direction:row;gap:14px;text-align:left}
+.scene .dense .case .frame{flex:none;height:64px;min-height:0;margin:0;border-width:2px;border-radius:6px;box-shadow:0 4px 10px rgba(11,18,32,.2)}
+.scene .dense .case.up-next .frame{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--accent),0 4px 10px rgba(11,18,32,.2)}
+.dense .case b{font-size:17px}
+.dense .case small{font-size:14px}
+.case:hover b{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+
+/* Idioma: control segmentado. La pastilla se desliza a la opción elegida. */
+.corner fieldset{position:relative;display:grid;grid-template-columns:1fr 1fr;margin:0;padding:3px;border:0;border-radius:18px;background:color-mix(in srgb,var(--control-ink) 9%,transparent)}
+.stage:has(.slide.bold:not([hidden],.leaving)) .corner fieldset{background:var(--accent-deep)}
+.corner fieldset::before{content:"";position:absolute;inset:3px 50% 3px 3px;border-radius:15px;background:#fff;box-shadow:0 1px 3px #0b122033,0 0 0 .5px #0b12201a}
+.corner fieldset:has(label:last-child input:checked)::before{translate:100% 0}
+.corner label{position:relative;cursor:pointer}
+.corner input{position:absolute;z-index:1;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.corner label span{position:relative;display:grid;place-items:center;min-width:40px;min-height:28px;border-radius:15px;font-size:13px;font-weight:650;color:var(--control-muted)}
+.corner input:checked + span{color:var(--ink);background:#fff}
+.corner input:focus-visible + span{outline:2px solid var(--control-focus);outline-offset:1px}
+
+#board:disabled{visibility:hidden}
+dialog{width:min(90vw,44rem);max-height:92vh;border:0;padding:26px;color:inherit;border-radius:16px;box-shadow:var(--sheet-shadow)}
+dialog::backdrop{background:#0b1220b3;backdrop-filter:blur(6px)}
+.dialog-top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}
+.dialog-top h2{margin:0;font-size:26px;letter-spacing:-.015em}
+#close{color:var(--ink);background:transparent;font-size:26px;padding:4px 14px}
+#close:hover{background:var(--accent-soft)}
+#details{display:grid;gap:8px}
+#details small{margin-left:auto;font-weight:500;text-align:right}
+
+@media(max-width:60rem){
+  .scene{gap:36px;padding:36px 32px calc(36px + var(--hud-height))}
+  .scene h1{font-size:48px}
+  .scene.bold h1{font-size:72px}
 }
-#points button.linked,#points button:hover,#points button:focus-visible {background:var(--accent); box-shadow:0 0 0 .4rem #2563eb55}
-#decisions,#summary {margin-top:.4rem}
-#decisions h2,#summary h2 {font-size:1rem; margin:0 0 .65rem}
-#choices,#summary {display:flex; flex-wrap:wrap; gap:.65rem}
-#summary h2 {flex-basis:100%}
-#choices button,#details button {display:flex; align-items:center; gap:.75rem; text-align:left; border-radius:.85rem}
-#choices button::before,#details.map button::before {
-  content:attr(data-order); flex:none; display:grid; place-items:center; width:1.55rem; height:1.55rem; border-radius:50%;
-  color:white; background:var(--marker); font-size:.85rem
-}
-#choices button:first-child,#details button[aria-current],#choices button.linked {
-  background:var(--accent); color:white; border-color:var(--accent)
-}
-#choices button:hover,#choices button.linked {background:#15399e; color:white}
-#progress {display:flex; flex:1; gap:.25rem; min-width:3rem}
-#progress span {height:.35rem; flex:1; border-radius:1rem; background:var(--line)}
-#progress .seen {background:#93b4f5}
-#progress .current {background:linear-gradient(90deg,var(--accent),#6d28d9)}
-dialog {width:min(90vw,44rem); max-height:92vh; border:0; padding:1.5rem; color:inherit; border-radius:1.25rem}
-dialog::backdrop {background:#0b122099; backdrop-filter:blur(6px)}
-.dialog-top {display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:1rem}
-.dialog-top h2 {margin:0; font-size:1.25rem}
-#details {display:grid; gap:.6rem}
-#details small {margin-left:auto; font-weight:500; text-align:right}
-#details.zoom {text-align:center; justify-items:center}
-#details.zoom {min-width:0; grid-template-columns:minmax(0,1fr)}
-.viewport {overflow:auto; max-width:100%; max-height:60vh}
-#details img {display:block; max-width:100%; max-height:60vh; height:auto; cursor:zoom-in}
-#details img.expanded {max-width:none; max-height:none; cursor:zoom-out; justify-self:start}
-dialog:has(.zoom) {width:fit-content; max-width:96vw}
 @media(max-width:47.99rem){
-  .top {gap:.35rem}
-  .brand {flex-basis:100%}
-  #map {margin:0 auto 0 0}
-  .stage.no-thumbnails {gap:1rem}
-  .shot img {max-height:50svh}
-  #choices button {width:100%}
-  #progress {order:-1; flex-basis:100%}
-  #details button {flex-wrap:wrap}
+  :root{--hud-height:92px}
+  .scene{flex-direction:column;gap:24px;padding:68px 20px calc(28px + var(--hud-height))}
+  .scene .shot{max-width:100%}
+  .scene .shot figcaption{position:static;width:auto;text-align:center}
+  .scene.bold .shot{display:none}
+  .scene .story{flex:1;padding-bottom:0}
+  .scene .shot img{max-height:50svh}
+  .scene h1{font-size:38px}
+  .scene.bold h1,.scene.bold:has(.shot:not([hidden])) h1{font-size:50px}
+  .scene .exit p{font-size:21px}
+  .story{justify-content:flex-start}
+  .bold .exit p{font-size:22px}
+  .scene.board h1{font-size:38px}
+  #cases{flex-direction:column;gap:28px}
+  .scene .case .frame{height:auto;width:100%;min-height:0}
+  .dense .case-list{grid-template-rows:none;grid-auto-flow:row}
+  .scene .dense .case .frame{width:auto}
+  .verdict{margin-bottom:-8px}
+  #choices button{width:100%}
+  #details button{flex-wrap:wrap}
+  .hud{flex-wrap:wrap;align-content:center;gap:4px 8px;padding:0 14px}
+  .hud .progress{flex-basis:100%}
+  .hud .brand{display:none}
+  .hud nav{margin-left:auto}
+  .hud button{min-height:44px;padding:0 8px}
 }
 @media(prefers-reduced-motion:no-preference){
-  button,label span,#progress span {transition:background-color .18s,color .18s,box-shadow .18s}
-  #points button {animation:signal 1.6s ease-out 2}
-  dialog[open] {animation:reveal .22s ease-out}
-  @keyframes signal {from {box-shadow:0 0 0 .1rem #db277799} to {box-shadow:0 0 0 .85rem #db277700}}
-  @keyframes reveal {from {opacity:0; transform:translateY(.8rem)}}
+  /* El punto aparece cuando la pantalla ya está quieta. */
+  #points button.tapped{animation:press var(--tap-time) ease-in-out both}
+  #points button.tapped::after{animation:ripple var(--tap-time) ease-out both}
+  /* El fondo propio de la opción aparece cuando la pastilla ya llegó. */
+  .corner input:checked + span{transition:background-color 0s .28s}
+  .corner fieldset::before{transition:translate .28s cubic-bezier(.32,.72,0,1)}
+  @keyframes press{45%{scale:.74;background:#fff}}
+  @keyframes ripple{25%{scale:.7;opacity:.9}to{scale:2.6;opacity:0}}
+  [data-move] #points button{opacity:0}
+  :root:not([data-move]) .entering #points button{animation:reveal .22s ease-out}
+  .scene button{transition:background-color .18s,color .18s,box-shadow .18s}
+  dialog[open]{animation:reveal .22s ease-out}
+  @keyframes reveal{from{opacity:0}}
 }

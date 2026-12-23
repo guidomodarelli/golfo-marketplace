@@ -93,7 +93,7 @@ class ComponentTests(unittest.TestCase):
     def test_tables_preserve_evidence_and_track_kind(self):
         endpoint = deck_components.Endpoint("1", "Listar", "GET", "/slots?test=1&offset=0", "Agenda", "contract")
         table = deck_components.endpoint_map([endpoint])
-        self.assertIn("GET</span>/slots?test=1&amp;offset=0", table)
+        self.assertIn(">/slots?test=1&amp;offset=0</span>", table)
         self.assertIn(">Contrato<", table)
         self.assertIn('<th scope="col">Evidencia</th>', table)
         track = deck_components.Track("/demo/redirect", "Evento", "<confirmar>", is_new=True)
@@ -159,15 +159,15 @@ class ComponentTests(unittest.TestCase):
             slides = sorted((root / "slides").glob("*.html"))
             titles = json.loads((root / "titles.json").read_text(encoding="utf-8"))
             self.assertEqual(len(slides), len(titles))
-            self.assertEqual(len(slides), 6)
+            self.assertEqual(len(slides), 7)
             for slide, title in zip(slides, titles):
                 rendered = slide.read_text(encoding="utf-8")
                 self.assertIn(f"<title>{title}</title>", rendered)
                 self.assertEqual(rendered.count("<section"), 1)
                 self.assertNotIn('src="https://', rendered)
                 self.assertNotIn(">Ejemplo real<", rendered)
-            self.assertIn("Captura de una pantalla sintética", slides[1].read_text(encoding="utf-8"))
-            data_slide = slides[4].read_text(encoding="utf-8")
+            self.assertIn("Captura de una pantalla sintética", slides[2].read_text(encoding="utf-8"))
+            data_slide = slides[5].read_text(encoding="utf-8")
             for expected in ("De dónde sale cada dato", "slots[].id", "body.slot_id", "reservation_id"):
                 self.assertIn(expected, data_slide)
 
@@ -199,7 +199,7 @@ class CheckDeckTests(unittest.TestCase):
         self.assertEqual(check_deck.check_deck(self.root), [])
         exit_code, stdout, _ = run_check_cli(self.root)
         self.assertEqual(exit_code, 0)
-        self.assertIn("6 slides autocontenidas", stdout)
+        self.assertIn("7 slides autocontenidas", stdout)
 
     def test_flags_real_secrets_but_accepts_placeholders(self):
         panel = deck_components.request_panel(
@@ -344,8 +344,23 @@ class CheckDeckTests(unittest.TestCase):
 
     def test_flags_wrong_counter_and_empty_folder(self):
         rendered = self.first_slide.read_text(encoding="utf-8")
-        self.first_slide.write_text(rendered.replace(">1 / 6<", ">1 / 4<"), encoding="utf-8")
+        self.first_slide.write_text(rendered.replace(">1 / 7<", ">1 / 4<"), encoding="utf-8")
         messages = " ".join(problem.message for problem in check_deck.check_deck(self.root))
-        self.assertIn("se esperaba 1 / 6", messages)
+        self.assertIn("se esperaba 1 / 7", messages)
         with tempfile.TemporaryDirectory() as empty:
             self.assertIn("no hay slides", check_deck.check_deck(Path(empty))[0].message)
+
+
+class FocusTests(unittest.TestCase):
+    def test_focus_highlights_the_explained_key_and_row(self):
+        body = deck_components.pretty({"id": "demo-1", "status": "confirmed"}, inline_limit=0)
+        panel = deck_components.response_panel("200", "", body, "contract", focus=("status",))
+        self.assertEqual(panel.count('class="focus"'), 1)
+        self.assertIn("status", panel.split('class="focus"')[1].split("\n")[0])
+        rows = deck_components.endpoint_map([deck_components.Endpoint("1", "Listar", "GET", "/a", "A", "contract"),
+                                  deck_components.Endpoint("2", "Guardar", "POST", "/b", "B", "contract", focus=True)])
+        self.assertEqual(rows.count('<tr class="focus">'), 1)
+
+    def test_focus_rejects_a_key_that_is_not_in_the_body(self):
+        with self.assertRaisesRegex(ValueError, "response_panel: focus nombra una clave"):
+            deck_components.response_panel("200", "", "{}", "contract", focus=("estado",))

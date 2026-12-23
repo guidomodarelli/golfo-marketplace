@@ -1,8 +1,8 @@
 """Componentes para diapositivas de demo técnica (1280x720): panel de pedido HTTP,
 panel de respuesta con estado, JSON resaltado, botón «Copiar cURL» y marco de diapositiva.
 
-Uso: importar el módulo, llamar a `configure(...)` una vez y armar cada diapositiva con `slide(...)`.
-Solo usa la librería estándar de Python (3.9 o posterior). Los errores de entrada se informan con
+Uso: importar el módulo, llamar a `configure(...)` una vez, declarar cada diapositiva con `Slide(...)`
+y escribir el deck con `write_deck(...)`. Solo usa la librería estándar de Python (3.9 o posterior). Los errores de entrada se informan con
 `ValueError` y un mensaje que nombra la función y el valor rechazado.
 """
 import base64
@@ -11,8 +11,15 @@ import html
 import json
 import re
 import shlex
+import sys
 from pathlib import Path
 from typing import NamedTuple
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import deck_stage  # noqa: E402
+from deck_blocks import (  # noqa: E402,F401  (los bloques comunes son parte de esta API)
+    callout, card, chips, code, columns, distance, drawing, emblem, esc, focus_lines, invalid, stack,
+)
 
 HTTP_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS")
 EVIDENCE_LABELS = {"real": "Ejemplo real", "contract": "Contrato"}
@@ -25,11 +32,7 @@ URL_PATTERN = re.compile(r"(https?://[^/?#\s]+)(/[^?#\s]*)?(\?[^#\s]*)?$")
 
 
 def _invalid(function_name, problem, value):
-    """Arma el ValueError común: función, problema y valor rechazado (truncado)."""
-    shown = repr(value)
-    if len(shown) > 80:
-        shown = shown[:77] + "..."
-    return ValueError(f"deck_components.{function_name}: {problem}: {shown}")
+    return invalid(f"deck_components.{function_name}", problem, value)
 
 
 def _require_method(function_name, method):
@@ -66,6 +69,7 @@ class Endpoint(NamedTuple):
     path: str
     service: str
     evidence: str
+    focus: bool = False
 
 
 class DataLink(NamedTuple):
@@ -75,6 +79,7 @@ class DataLink(NamedTuple):
     source: str
     target: str
     note: str = ""
+    focus: bool = False
 
 
 class Track(NamedTuple):
@@ -83,39 +88,41 @@ class Track(NamedTuple):
     description: str
     is_new: bool = False
     description_html: str = ""
+    focus: bool = False
 
 
 # Se fijan con configure(); los valores por defecto evitan errores si se olvida llamarla.
 TOTAL = 1
 BLOB = ""
 BRAND = "DEMO"
+ACCENT = ""
+# Las láminas técnicas pasan enteras: con menos cambio que seguir, el paso es más corto que en las otras presentaciones.
+PACE = ":root{--travel-time:600ms}"
 
 
-def configure(total, blob_base, brand="DEMO"):
+def configure(total, blob_base, brand="DEMO", accent=""):
     """Configura el marco del deck una vez.
 
     total: cantidad de diapositivas, para el contador «n / total».
     blob_base: prefijo HTTPS de las fuentes que arma `link` (p. ej. la URL blob de un commit), o "".
-    brand: texto de la marca en la barra superior.
+    brand: texto de la marca al pie de la lámina.
+    accent: color de marca (#RRGGBB) del que salen la portada y los acentos. Vacío usa el azul del sistema.
     """
-    global TOTAL, BLOB, BRAND
+    global TOTAL, BLOB, BRAND, ACCENT
     if type(total) is not int or total <= 0:
         raise _invalid("configure", "total debe ser un entero positivo", total)
-    TOTAL, BLOB, BRAND = total, blob_base, brand
+    TOTAL, BLOB, BRAND, ACCENT = total, blob_base, brand, accent and deck_stage.readable_accent(accent)
 
 
 FORMAT_GUIDE = """<!-- DEMO_TECH_DECK_FORMAT_GUIDE
-Tema claro. Lienzo 1280x720, fondo claro #F6F8FC, texto #0F172A, acento azul #1D4ED8.
-Estructura: barra superior con marca y contador, título, contenido y pie con fuentes.
+Láminas claras dentro de un espacio 3D oscuro. Lienzo 1280x720, texto #0B1220, un solo color de marca.
+Estructura: título, contenido y fuentes en la lámina; marca, recorrido y contador al pie.
 Endpoints: panel de pedido HTTP (método, URL, headers, body, botón Copiar cURL) y panel de respuesta con estado.
 Etiquetas: REAL = respaldado por una captura HTTP; CONTRATO = tomado del código y sus tests.
 Conservar el español, la densidad y estos componentes en las diapositivas nuevas.
 END_DEMO_TECH_DECK_FORMAT_GUIDE -->"""
 
-CSS = "\n" + (Path(__file__).resolve().parents[3] / "assets" / "deck.css").read_text(encoding="utf-8")
-
-SCRIPT = """<script>
-(function(){
+SCRIPT = """(function(){
   function legacyCopy(text){var area=document.createElement('textarea');area.value=text;area.style.position='fixed';area.style.opacity='0';document.body.appendChild(area);area.select();var ok=false;try{ok=document.execCommand('copy');}catch(copyError){ok=false;}area.remove();return ok;}
   function copyText(text){
     if(navigator.clipboard&&navigator.clipboard.writeText){return navigator.clipboard.writeText(text).then(function(){return true;},function(){return legacyCopy(text);});}
@@ -129,53 +136,37 @@ SCRIPT = """<script>
       setTimeout(function(){button.textContent=original;button.classList.remove('done');},1800);
     });
   });
-})();
-</script>"""
-
-
-def esc(text):
-    return html.escape(text, quote=False)
-
-
-def code(value):
-    """Envuelve texto escapado en código en línea."""
-    return f'<code>{esc(value)}</code>'
-
-
-def callout(text="", *, warning=False, body_html=""):
-    """Nota informativa o de advertencia. body_html admite fragmentos confiables."""
-    style = "note warn" if warning else "note"
-    return f'<aside class="{style}">{body_html or esc(text)}</aside>'
-
-
-def card(title, body_html):
-    """Tarjeta con título escapado y un bloque compuesto por otros componentes."""
-    return f'<div class="card"><h2>{esc(title)}</h2>{body_html}</div>'
-
-
-def chips(*labels, html_labels=()):
-    """Grupo de chips. html_labels admite fragmentos confiables como code()."""
-    items = (*map(esc, labels), *html_labels)
-    cells = "".join(f'<span class="chip">{item}</span>' for item in items)
-    return f'<div class="chips">{cells}</div>'
-
-
-def columns(left, right, *, wide_right=False):
-    """Compone dos columnas con fragmentos HTML de la biblioteca."""
-    variant = " offset" if wide_right else ""
-    return f'<div class="cols c2{variant}">{left}{right}</div>'
-
-
-def stack(*fragments, title="", subtitle="", compact=False):
-    """Apila fragmentos con un encabezado opcional y espaciado regular o compacto."""
-    variant = " compact" if compact else ""
-    detail = f' <span>{esc(subtitle)}</span>' if title and subtitle else ""
-    heading = f'<h2 class="stack-title">{esc(title)}{detail}</h2>' if title else ""
-    return f'<div class="deck-stack{variant}">{heading}{"".join(fragments)}</div>'
+})();"""
 
 
 def _new_label(is_new):
     return '<span class="tag pr">Nuevo</span>' if is_new else ""
+
+
+def _path_label(path):
+    return f'<span class="path">{esc(path)}</span>'
+
+
+def _endpoint_code(endpoint):
+    """Separa «MÉTODO /ruta» para que solo la ruta viaje entre láminas. Otro texto queda como código simple."""
+    method, separator, path = endpoint.partition(" ")
+    if not separator or method not in HTTP_METHODS:
+        return code(endpoint)
+    return f'<code>{method} {_path_label(path)}</code>'
+
+
+def route_art(method, path):
+    """Portada con la ruta principal en grande, cortada por el borde."""
+    _require_method("route_art", method)
+    if not path.startswith("/"):
+        raise _invalid("route_art", "la ruta empieza con «/»", path)
+    return f'<div class="banner"><small>{method}</small>{_path_label(path)}</div>'
+
+
+def _row(*classes):
+    """Abre una fila con las clases activas."""
+    names = " ".join(name for name in classes if name)
+    return f'<tr class="{names}">' if names else "<tr>"
 
 
 def flow_overview(steps, decision, outcomes, *, legend=True):
@@ -185,7 +176,7 @@ def flow_overview(steps, decision, outcomes, *, legend=True):
         logical_steps.append(
             f'<div class="step"><span class="num">{number}</span><div>'
             f'<span class="tag logic">Paso lógico</span><h3>{esc(step.title)}</h3>'
-            f'<div class="svc">{esc(step.service)}</div>{code(step.endpoint)}</div></div>'
+            f'<div class="svc">{esc(step.service)}</div>{_endpoint_code(step.endpoint)}</div></div>'
         )
     branches = []
     for outcome in outcomes:
@@ -197,7 +188,7 @@ def flow_overview(steps, decision, outcomes, *, legend=True):
             f'<p>{esc(outcome.description)}</p><div class="visual">'
             f'<span class="tag visual">Paso visual</span> {esc(outcome.screen)}</div></div>'
         )
-    arrows = '<span class="arrow" aria-hidden="true">›</span>'.join(logical_steps)
+    arrows = '<span class="arrow" aria-hidden="true"></span>'.join(logical_steps)
     guide = (
         '<div class="legend"><span class="tag logic">Paso lógico</span> prepara, decide o consulta '
         '<span class="tag visual">Paso visual</span> pantalla o redirección</div>'
@@ -223,7 +214,7 @@ def annotated_screen(screenshot, controls, *, thumbnails=(), context=""):
     variant = "" if thumbnails else " no-thumbnails"
     note = callout(context) if context else ""
     return (
-        f'<div class="stage{variant}">{screenshot}'
+        f'<div class="stage-shot{variant}">{screenshot}'
         f'<div class="exits">{"".join(actions)}{note}</div>{side}</div>'
     )
 
@@ -236,8 +227,8 @@ def endpoint_map(endpoints):
         if entry.evidence not in EVIDENCE_LABELS:
             raise _invalid("endpoint_map", "evidencia no admitida (usar real o contract)", entry.evidence)
         rows.append(
-            f'<tr><td>{esc(entry.step)}</td><td><b>{esc(entry.action)}</b></td>'
-            f'<td class="ep mono"><span class="m {entry.method}">{entry.method}</span>{esc(entry.path)}</td>'
+            f'{_row(entry.focus and "focus")}<td>{esc(entry.step)}</td><td><b>{esc(entry.action)}</b></td>'
+            f'<td class="ep mono"><span class="m {entry.method}">{entry.method}</span>{_path_label(entry.path)}</td>'
             f'<td>{esc(entry.service)}</td><td><span class="tag {entry.evidence}">'
             f'{EVIDENCE_LABELS[entry.evidence]}</span></td></tr>'
         )
@@ -253,10 +244,9 @@ def telemetry_table(tracks):
     """Tabla de Track, con etiqueta «Nuevo» cuando is_new está activo."""
     rows = []
     for track in tracks:
-        variant = ' class="new"' if track.is_new else ""
         description = track.description_html or esc(track.description)
         rows.append(
-            f'<tr{variant}><td class="mono">{esc(track.path)}</td><td>{esc(track.kind)}</td>'
+            f'{_row(track.is_new and "new", track.focus and "focus")}<td class="mono">{esc(track.path)}</td><td>{esc(track.kind)}</td>'
             f'<td>{description}</td><td>{_new_label(track.is_new)}</td></tr>'
         )
     return (
@@ -275,7 +265,7 @@ def data_flow(links):
     for link_entry in links:
         note = f'<div class="flow-note">{esc(link_entry.note)}</div>' if link_entry.note else ""
         rows.append(
-            f'<tr><td class="mono">{esc(link_entry.value)}</td><td>{esc(link_entry.source)}</td>'
+            f'{_row(link_entry.focus and "focus")}<td class="mono">{esc(link_entry.value)}</td><td>{esc(link_entry.source)}</td>'
             f'<td>{esc(link_entry.target)}{note}</td></tr>'
         )
     return (
@@ -305,6 +295,18 @@ def highlight_json(text):
         position = match.end()
     result.append(esc(text[position:]))
     return "".join(result)
+
+
+def _focused_json(function_name, text, focus):
+    """JSON coloreado. `focus` nombra las claves cuyas líneas se explican; el resto se apaga."""
+    lines, wanted = text.split("\n"), set()
+    for name in focus:
+        found = {number for number, line in enumerate(lines, 1) if f"{json.dumps(name, ensure_ascii=False)}:" in line}
+        if not found:
+            raise _invalid(function_name, "focus nombra una clave que no está en el JSON", name)
+        wanted |= found
+    # Con una clave por línea se destaca el dato. pretty(valor, inline_limit=0) abre los objetos cortos.
+    return focus_lines(function_name, highlight_json(text).split("\n"), wanted)
 
 
 def pretty(value, indent=0, inline_limit=64):
@@ -349,15 +351,15 @@ def curl_text(method, url, headers, body):
     return " \\\n".join(parts)
 
 
-def request_panel(method, url, headers, body=None, curl=None, label="Copiar cURL"):
-    """Muestra un pedido autorizado para difusión y un comando cURL copiable."""
+def request_panel(method, url, headers, body=None, curl=None, label="Copiar cURL", *, focus=()):
+    """Muestra un pedido autorizado para difusión y un comando cURL copiable. `focus` nombra claves del body."""
     _require_method("request_panel", method)
     headers = tuple(headers)
     curl = curl or curl_text(method, url, headers, body)
     header_lines = "\n".join(f'<span class="hk">{esc(name)}</span>: {esc(value)}' for name, value in headers)
     sections = f'<div class="sec">Headers</div><pre>{header_lines}</pre>' if headers else ""
     if body:
-        sections += f'<div class="sec">Body · JSON</div><pre>{highlight_json(body)}</pre>'
+        sections += f'<div class="sec">Body · JSON</div><pre>{_focused_json("request_panel", body, focus)}</pre>'
     return (
         '<div class="api"><div class="bar">'
         f'<span class="m {method}">{method}</span><span class="url mono">{split_url(url)}</span>'
@@ -398,18 +400,18 @@ def _status_kind(status):
     return "ok" if match and match.group(1) in "123" else "err"
 
 
-def response_panel(status, meta, text, source, extra="", *, capture=None):
+def response_panel(status, meta, text, source, extra="", *, capture=None, focus=()):
     """Panel de respuesta. source="real" deriva estado y rótulo de `capture`; "contract" usa `status`.
 
     Un 401/403 observado se rotula «Intento bloqueado» y no se inventa la respuesta esperada.
-    `extra` admite HTML de confianza que va entre la barra y el cuerpo.
+    `extra` admite HTML de confianza que va entre la barra y el cuerpo. `focus` nombra las claves que se explican.
     """
-    source_label = "◐ Contrato · código o fixture"
+    source_label = "Contrato · código o fixture"
     if source == "real":
         code, method, environment, captured_at = _parse_capture(capture)
         status = f"HTTP {code}"
         label = "Intento bloqueado" if code in BLOCKED_STATUSES else "Real"
-        source_label = f"● {label} · {method} · {environment} · {captured_at.date()}"
+        source_label = f"{label} · {method} · {environment} · {captured_at.date()}"
         if not capture["body_retained"]:
             text = "Cuerpo omitido de la captura." if capture["body_received"] else "Sin cuerpo."
     elif source != "contract":
@@ -418,7 +420,7 @@ def response_panel(status, meta, text, source, extra="", *, capture=None):
     return (
         f'<div class="api"><div class="bar"><span class="st {kind}">{esc(status if status != "empty" else "sin respuesta")}</span>'
         f'<span class="meta">{esc(meta)}</span><span class="sp"></span><span class="src {source}">{source_label}</span></div>'
-        f'{extra}<pre>{highlight_json(text)}</pre></div>'
+        f'{extra}<pre>{_focused_json("response_panel", text, focus)}</pre></div>'
     )
 
 
@@ -431,24 +433,46 @@ def link(path, label, line=None):
     return f'<a href="{html.escape(href)}" target="_blank" rel="noopener">{esc(label)}</a>'
 
 
-def slide(index, kicker, title, lead, body, sources):
-    """Arma el HTML autocontenido a partir de fragmentos HTML confiables."""
-    footer = "".join(sources)
-    footer = f'<footer aria-label="Fuentes"><span>Fuentes</span>{footer}</footer>' if footer else ""
-    return f"""<!doctype html>
-<html lang="es" data-theme="light">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)}</title><style>{CSS}</style></head>
-<body>
-<section class="slide" data-slide aria-labelledby="titulo">
-{FORMAT_GUIDE}
-<div class="top"><div class="brand"><b>{esc(BRAND)}</b><span>{esc(kicker)}</span></div><span class="count">{index} / {TOTAL}</span></div>
-<header><h1 id="titulo">{esc(title)}</h1><p class="lead">{lead}</p></header>
-<div class="body">{body}</div>
-{footer}
-</section>
-{SCRIPT}
-</body></html>
-"""
+class Slide(NamedTuple):
+    """Una diapositiva del deck.
+
+    `tone="bold"` es para portadas y admite `art`, como route_art().
+    """
+
+    kicker: str
+    title: str
+    lead: str
+    body: str
+    sources: tuple = ()
+    tone: str = "paper"
+    art: str = ""
+
+
+def _sheet(entry):
+    return deck_stage.Sheet(title=entry.title, lead=entry.lead, body=entry.body, kicker=entry.kicker,
+                            tone=entry.tone, sources=tuple(entry.sources), art=entry.art)
+
+
+def slide(index, kicker, title, lead, body, sources, *, tone="paper", art=""):
+    """Arma el HTML autocontenido de una diapositiva suelta a partir de fragmentos HTML confiables."""
+    return deck_stage.standalone(_sheet(Slide(kicker, title, lead, body, sources, tone=tone, art=art)), index, TOTAL,
+                                 brand=BRAND, guide=FORMAT_GUIDE, css=(PACE,), scripts=(SCRIPT,), accent=ACCENT)
+
+
+def write_deck(output, slides):
+    """Escribe `deck.html` (el deck navegable), `slides/` (una diapositiva por archivo) y `titles.json`."""
+    slides, output = list(slides), Path(output)
+    if len(slides) != TOTAL:
+        raise _invalid("write_deck", f"configure() anunció {TOTAL} diapositivas y llegaron", len(slides))
+    document = deck_stage.document(map(_sheet, slides), brand=BRAND, guide=FORMAT_GUIDE, css=(PACE,), scripts=(SCRIPT,), accent=ACCENT)
+    folder = output / "slides"
+    folder.mkdir(parents=True, exist_ok=True)
+    (output / "deck.html").write_text(document, encoding="utf-8")
+    for number, entry in enumerate(slides, 1):
+        rendered = slide(number, entry.kicker, entry.title, entry.lead, entry.body, entry.sources, tone=entry.tone, art=entry.art)
+        (folder / f"slide-{number:02d}.html").write_text(rendered, encoding="utf-8")
+    titles = json.dumps([entry.title for entry in slides], ensure_ascii=False, indent=2)
+    (output / "titles.json").write_text(titles + "\n", encoding="utf-8")
 
 
 def device_screenshot(jpeg_path, display_width, dots=(), caption=""):

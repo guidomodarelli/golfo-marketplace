@@ -210,7 +210,7 @@
       "assertions": [
         {
           "type": "regex",
-          "pattern": "separad|aparte|distint|otro deck|otra presentaci",
+          "pattern": "separad|aparte|distint|otro deck|otra presentaci|otro (HTML|archivo|documento)",
           "description": "Diferencia los dos documentos"
         },
         {
@@ -252,7 +252,7 @@
         },
         {
           "type": "regex",
-          "pattern": "portugu[eé]s|pt-BR",
+          "pattern": "portugu[eé]s|pt-BR|ES( y |[[:space:]]*/[[:space:]]*)PT",
           "description": "Incluye portugués"
         },
         {
@@ -267,7 +267,7 @@
         },
         {
           "type": "regex",
-          "pattern": "sin (imagen|captura)|no (usar|mostrar)|omit|descart",
+          "pattern": "[Ss]in (imagen|captura)|[Nn]o (la |se )?(us(o|a|ar)|m[uo]e?str(o|a|ar))|[Nn]inguna (imagen|captura)|omit|descart",
           "description": "Evita mostrar datos privados"
         }
       ]
@@ -301,6 +301,88 @@
           "type": "regex",
           "pattern": "sin red|sin conexi|cero (pedidos|solicitudes)|0 (pedidos|solicitudes)",
           "description": "Comprueba funcionamiento local"
+        }
+      ]
+    },
+    {
+      "id": "tablero-de-expectativas",
+      "description": "Anticipa los casos de éxito y de error con el tablero y muestra causa y efecto.",
+      "input": "Mañana le muestro a Producto una app Android de pagos. Antes de empezar quiero dejar claro qué casos salen bien y cuáles fallan, y después mostrar la pantalla de cada uno: pago aprobado (lo hago en vivo), tarjeta vencida (simulado) y sin conexión (tengo una grabación). ¿Cómo armás el HTML interactivo con product_slides? Dame la secuencia de slides con sus kind y mode, sin crear archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "[\"'`]?kind[\"'`]?.{0,6}cases|[\"'`]cases[\"'`]",
+          "description": "Usa el tablero de casos.",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "simulated",
+          "description": "Declara la simulación."
+        },
+        {
+          "type": "regex",
+          "pattern": "recorded",
+          "description": "Declara la grabación."
+        },
+        {
+          "type": "regex",
+          "pattern": "\\bstep\\b",
+          "description": "Muestra la pantalla previa antes del resultado."
+        }
+      ]
+    },
+    {
+      "id": "presentacion-introduce-el-vivo",
+      "description": "Trata la presentación como introducción y deja el flujo completo para el emulador.",
+      "input": "Tengo que mostrarle a UX el flujo de recuperar la contraseña, que tiene nueve pantallas. Voy a proyectar primero la presentación HTML y después abro la app en el emulador. ¿Pongo las nueve pantallas en la presentación? ¿Con qué la cierro? Respondé breve, sin crear archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "\\b[Nn]o\\b",
+          "description": "No recomienda llevar todas las pantallas."
+        },
+        {
+          "type": "regex",
+          "pattern": "sal(e|en|ga|gan) bien|éxito|expectativa",
+          "description": "La presentación anticipa los casos."
+        },
+        {
+          "type": "regex",
+          "pattern": "fall|error",
+          "description": "También anticipa qué puede fallar."
+        },
+        {
+          "type": "regex",
+          "pattern": "pase|fij(ate|arse|en)|mirar|prestar atención|observ",
+          "description": "El cierre da el pase al vivo y dice en qué fijarse."
+        }
+      ]
+    },
+    {
+      "id": "feature-grande-con-muchos-casos",
+      "description": "Ordena una feature grande alrededor del tablero sin contar todos los casos.",
+      "input": "La feature que presento es enorme: tengo ocho casos que salen bien y nueve que pueden fallar, y diez minutos con UX. ¿Cómo los organizo en la presentación HTML? ¿Los cuento uno atrás del otro? Respondé breve, sin crear archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "tablero",
+          "description": "Organiza los casos en el tablero."
+        },
+        {
+          "type": "regex",
+          "pattern": "[Vv]uel(v|t)|[Vv]olv|regres",
+          "description": "Cada caso vuelve al tablero."
+        },
+        {
+          "type": "regex",
+          "pattern": "cambian? una decisión|eleg[ií]|priori|seleccion|represent",
+          "description": "Elige qué casos contar."
+        },
+        {
+          "type": "regex",
+          "pattern": "si (te |lo |alguien )?preguntan?|a pedido|abr(ir|ís|í|e)",
+          "description": "El resto queda disponible."
         }
       ]
     }

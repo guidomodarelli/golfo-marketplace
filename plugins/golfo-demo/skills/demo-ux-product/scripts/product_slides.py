@@ -1,37 +1,37 @@
 """Construye una presentación local con traducciones y capturas provistas por el autor."""
 
-import base64
 import json
+import sys
 from pathlib import Path
 
-TEMPLATE = Path(__file__).resolve().parents[1] / "assets" / "product-slides.html"
-STYLESHEET = Path(__file__).resolve().parents[3] / "assets" / "deck.css"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import deck_stage  # noqa: E402
+from deck_blocks import image_uri  # noqa: E402
+
+ASSETS = Path(__file__).resolve().parents[1] / "assets"
 LANGUAGES = ("es", "pt-BR")
 OUTCOMES = ("success", "error")
-
-
-def _image_uri(path):
-    data = Path(path).read_bytes()
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        mime = "image/png"
-    elif data.startswith(b"\xff\xd8\xff"):
-        mime = "image/jpeg"
-    else:
-        raise ValueError(f"Captura inválida en {path}. Usá PNG o JPEG.")
-    return f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
+# Lo que entra en el tablero a 1280 × 720 sin achicar el texto.
+BOARD_LIMIT = 10
+# Cómo se muestra un resultado: se corre delante de la audiencia, se simula, ya se grabó o falta ensayarlo.
+MODES = ("live", "simulated", "recorded", "pending")
 
 
 def _prepare(slide, number):
     """Incluye solo campos públicos y exige una explicación si falta evidencia."""
     kind = slide.get("kind")
-    if kind not in (*OUTCOMES, "intro", "closing", "step"):
+    if kind not in (*OUTCOMES, "intro", "closing", "step", "cases"):
         raise ValueError(f"Slide {number}: tipo desconocido {kind!r}")
     result = {"kind": kind}
+    if "mode" in slide:
+        if kind not in OUTCOMES or slide["mode"] not in MODES:
+            raise ValueError(f"Slide {number}: mode va en un caso de éxito o error y admite {', '.join(MODES)}: {slide['mode']!r}")
+        result["mode"] = slide["mode"]
     fields = ["title", "body"]
     if any("action" in slide.get(language, {}) for language in LANGUAGES if isinstance(slide.get(language), dict)):
         fields.append("action")
     if slide.get("image"):
-        result["image"] = _image_uri(slide["image"])
+        result["image"] = image_uri(slide["image"])
         fields.extend(("alt", "source"))
     elif kind in OUTCOMES:
         fields.append("reason")
@@ -44,6 +44,20 @@ def _prepare(slide, number):
                 raise ValueError(f"Slide {number}: completá {language}.{field}")
             result[language][field] = value.strip()
     return result
+
+
+def _check_board(slides):
+    """El tablero anticipa los casos: necesita uno que salga bien y uno que falle, y va antes que ellos."""
+    kinds = [slide["kind"] for slide in slides]
+    boards = [number for number, kind in enumerate(kinds, 1) if kind == "cases"]
+    if len(boards) > 1:
+        raise ValueError(f"Slide {boards[1]}: la demo admite un solo tablero de casos")
+    if boards and (set(OUTCOMES) - set(kinds[boards[0]:]) or set(OUTCOMES) & set(kinds[:boards[0]])):
+        raise ValueError(f"Slide {boards[0]}: el tablero va antes de los casos y necesita al menos uno de éxito y uno de error")
+    for kind in OUTCOMES if boards else ():
+        if kinds.count(kind) > BOARD_LIMIT:
+            raise ValueError(f"Slide {boards[0]}: hay {kinds.count(kind)} casos {kind!r} y el tablero admite {BOARD_LIMIT}. "
+                             "Dividí la demo por parte de la feature, con un tablero en cada una")
 
 
 def _choices(slide, number, total):
@@ -73,8 +87,8 @@ def _choices(slide, number, total):
     return result
 
 
-def render(slides):
-    """Devuelve HTML autónomo. Las imágenes se leen desde el directorio de ejecución."""
+def render(slides, *, brand="Demo", accent=""):
+    """Devuelve HTML autónomo. `accent` es el color de marca (#RRGGBB). Las imágenes se leen desde el directorio de ejecución."""
     slides = list(slides)
     prepared = []
     for number, slide in enumerate(slides, 1):
@@ -83,11 +97,15 @@ def render(slides):
         prepared.append(item)
     if not prepared:
         raise ValueError("Agregá al menos una diapositiva a la presentación.")
+    _check_board(prepared)
     # Evita que el texto de una captura o título pueda cerrar el bloque de datos.
     payload = json.dumps(prepared, ensure_ascii=False).replace("<", "\\u003c")
-    styles = STYLESHEET.read_text(encoding="utf-8")
-    template = TEMPLATE.read_text(encoding="utf-8").replace("/*deck-css*/", "\n" + styles)
-    for asset in ("interaction.css", "interaction.js"):
-        source = TEMPLATE.with_name(asset).read_text(encoding="utf-8")
-        template = template.replace(f"/*{asset}*/", source)
-    return template.replace("<!--slides-->", payload)
+    template = (ASSETS / "product-slides.html").read_text(encoding="utf-8")
+    scene, rest = template.split("<!--tools-->")
+    tools, rest = rest.split("<!--corner-->")
+    corner, extra = rest.split("<!--extra-->")
+    own = {name: (ASSETS / name).read_text(encoding="utf-8") for name in ("interaction.css", "interaction.js")}
+    return deck_stage.shell(
+        title=prepared[0]["es"]["title"], brand=brand, accent=accent, sections=scene, count=f"1 / {len(prepared)}", fit="fluid",
+        tools=tools, corner=corner, nav=deck_stage.navigation(), extra=extra.replace("{{slides}}", payload),
+        css=(own["interaction.css"],), scripts=(own["interaction.js"],))

@@ -1,0 +1,16 @@
+[
+  {"query": "armame una presentación de 8 slides sobre la historia del café para una charla el sábado, que se vea como las de Apple", "should_trigger": true},
+  {"query": "hacé un pitch deck para presentarle mi app de turnos a un inversor, con transiciones copadas", "should_trigger": true},
+  {"query": "tengo este documento con los resultados del trimestre y lo quiero convertir en diapositivas para mostrarle al directorio", "should_trigger": true},
+  {"query": "necesito unas slides html con efecto morph y animaciones 3d para dar una clase sobre el sistema solar", "should_trigger": true},
+  {"query": "preparame la presentación de la capacitación de seguridad e higiene, unas 10 láminas, tiene que andar sin internet", "should_trigger": true},
+  {"query": "quiero algo tipo prezi para contar la estrategia del año que viene al equipo", "should_trigger": true},
+  {"query": "armame un deck para la keynote de la conferencia: por qué los equipos chicos entregan más rápido", "should_trigger": true},
+  {"query": "armame slides HTML que expliquen los endpoints nuevos del PR 412 con el cURL de cada llamada", "should_trigger": false},
+  {"query": "el jueves le muestro a producto el nuevo checkout en staging, ayudame a preparar la demo en vivo y el plan B", "should_trigger": false},
+  {"query": "agregale una transición de página a mi app de next.js con view transitions", "should_trigger": false},
+  {"query": "editá el archivo ventas-q3.pptx y cambiá el gráfico de la diapositiva 4", "should_trigger": false},
+  {"query": "hacé un informe escrito de dos páginas con los resultados del trimestre", "should_trigger": false},
+  {"query": "animá en 3d el logo de la landing cuando el usuario hace scroll", "should_trigger": false},
+  {"query": "resumime esta charla de youtube en cinco puntos", "should_trigger": false}
+]

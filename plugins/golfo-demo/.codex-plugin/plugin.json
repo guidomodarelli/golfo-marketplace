@@ -1,7 +1,7 @@
 {
   "name": "golfo-demo",
   "version": "1.1.1",
-  "description": "Prepara y ensaya demos de UX y producto en vivo y genera presentaciones técnicas en HTML para PRs, APIs e integraciones.",
+  "description": "Presentaciones HTML sin conexión con transiciones 3D: de cualquier tema, técnicas para PRs y APIs, y recorridos interactivos de producto. También prepara y ensaya demos en vivo.",
   "author": {
     "name": "Guido Modarelli",
     "email": "",
@@ -16,12 +16,13 @@
     "ux",
     "product",
     "slides",
+    "presentation",
     "api"
   ],
   "skills": "./skills/",
   "interface": {
     "displayName": "Golfo Demo",
-    "shortDescription": "Demos de producto en vivo y presentaciones técnicas en HTML.",
+    "shortDescription": "Presentaciones HTML con transiciones 3D y demos de producto en vivo.",
     "category": "Productivity",
     "capabilities": [
       "Read",

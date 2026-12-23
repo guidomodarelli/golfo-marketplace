@@ -1,75 +1,34 @@
-<!doctype html>
-<html lang="es">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Demo</title>
-<style>
-/*deck-css*/
-[hidden] {display:none!important}
-.slide {margin:auto; width:min(100%, 96rem); height:auto; min-height:100vh; min-height:100svh;
-  padding-inline:clamp(1rem,4.0625vw,4rem); overflow:visible; overflow-wrap:anywhere}
-.top,footer,nav,fieldset {display:flex; align-items:center; flex-wrap:wrap; gap:.75rem}
-.top {padding-bottom:1rem}
-fieldset {margin:0; padding:.16rem; border:1px solid #cbd5e1; background:#f1f5f9; border-radius:2rem; gap:0}
-label {position:relative}
-input {position:absolute; opacity:0; margin:0; inset:0; width:100%; height:100%; cursor:pointer}
-label span,button {display:grid; place-items:center; min-width:3.25rem; min-height:2.75rem; border-radius:2rem;
-  font-size:.875rem; font-family:inherit; font-weight:700; color:#334155}
-input:checked + span,button:enabled:hover {background:#1D4ED8; color:white}
-input:focus-visible + span,button:focus-visible {outline:3px solid #6D28D9; outline-offset:3px}
-button {cursor:pointer; border:1px solid #cbd5e1; background:white; font-size:1.35rem}
-button:disabled {opacity:.4; cursor:default}
-.slide .body {flex:auto; padding-block:1rem; gap:1.25rem}
-h1 {text-wrap:balance}
-.stage.no-thumbnails {grid-template-columns:minmax(0,1fr); align-items:start}
-.shot .frame {width:fit-content; max-width:100%}
-.shot img {width:auto; max-width:100%; max-height:clamp(12rem,calc(100svh - 24rem),64vh)}
-.shot {gap:1rem; min-width:0}
-.shot figcaption {max-width:40ch}
-footer {justify-content:space-between}
-@media(min-width:48rem) {
-  .illustrated .stage.no-thumbnails {grid-template-columns:fit-content(50%) minmax(0,1fr)}
-}
-/*interaction.css*/
-</style>
-<body>
-<div class="slide">
-<div class="top">
-  <div class="brand"><b>DEMO</b><span id="kind"></span></div>
-  <button id="map" aria-haspopup="dialog"></button>
-  <fieldset aria-label="Idioma">
-    <label><input type="radio" name="language" value="es" checked aria-label="Español" lang="es"><span>ES</span></label>
-    <label><input type="radio" name="language" value="pt-BR" aria-label="Português" lang="pt-BR"><span>PT</span></label>
-  </fieldset>
-</div>
-<main class="body" aria-live="polite" aria-atomic="true">
-  <h1 tabindex="-1"></h1>
-  <div class="stage no-thumbnails">
-    <figure class="shot" hidden><div class="frame"><img alt=""><div id="points"></div></div><figcaption></figcaption><button id="zoom" aria-haspopup="dialog"></button></figure>
-    <div class="exits">
-      <div class="exit main"><span class="n" aria-hidden="true">1</span><div><h2 id="result"></h2><p></p></div></div>
-      <div class="exit" id="action" hidden><span class="n" aria-hidden="true">2</span><div><h2></h2><p></p></div></div>
-      <aside class="note warn" hidden></aside>
-      <div id="decisions" hidden><h2></h2><div id="choices"></div></div>
-      <div id="summary" hidden></div>
-    </div>
+<section class="slide paper scene" data-slide aria-live="polite" aria-atomic="true">
+<figure class="shot" hidden>
+  <div class="frame" data-morph="device" data-morph-kind="stretch"><img alt="" data-morph="screen" data-morph-kind="pane"><div id="points"></div></div>
+  <figcaption></figcaption>
+</figure>
+<div class="story">
+  <p class="verdict" hidden></p>
+  <header class="head"><h1 tabindex="-1"></h1></header>
+  <div class="exits body">
+    <div class="exit main"><div><h2 id="result"></h2><p></p></div></div>
+    <div class="exit" id="action" hidden><div><h2></h2><p></p></div></div>
+    <aside class="note warn" hidden></aside>
+    <div id="decisions" hidden><h2></h2><div id="choices"></div></div>
+    <div id="summary" hidden></div>
   </div>
-</main>
-<footer>
-  <output class="count"></output>
-  <div id="progress" aria-hidden="true"></div>
-  <button id="reset"></button>
-  <nav><button id="previous">←</button><button id="next">→</button></nav>
-</footer>
+  <div id="cases" hidden></div>
 </div>
+</section>
+<noscript><p class="no-script">Activá JavaScript para explorar la demo. Ative o JavaScript para explorar a demo.</p></noscript>
+<!--tools-->
+<button type="button" id="board" hidden></button>
+<button type="button" id="map" aria-haspopup="dialog"></button>
+<button type="button" id="reset"></button>
+<!--corner-->
+<fieldset aria-label="Idioma">
+  <label><input type="radio" name="language" value="es" checked aria-label="Español" lang="es"><span>ES</span></label>
+  <label><input type="radio" name="language" value="pt-BR" aria-label="Português" lang="pt-BR"><span>PT</span></label>
+</fieldset>
+<!--extra-->
 <dialog aria-labelledby="dialog-title">
-  <div class="dialog-top"><h2 id="dialog-title"></h2><button id="close">×</button></div>
+  <div class="dialog-top"><h2 id="dialog-title"></h2><button type="button" id="close">×</button></div>
   <div id="details"></div>
 </dialog>
-<noscript>Activá JavaScript para explorar la demo. Ative o JavaScript para explorar a demo.</noscript>
-<script type="application/json" id="slides"><!--slides--></script>
-<script>
-/*interaction.js*/
-</script>
-</body>
-</html>
+<script type="application/json" id="slides">{{slides}}</script>

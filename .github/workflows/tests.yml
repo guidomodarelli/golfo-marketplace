@@ -32,11 +32,11 @@ jobs:
           - shard: android
             suites: edit-android-demo-recording
           - shard: browser
-            suites: explain-in-layers kiss user-manual pr-flow-graph ui-simplification demo-ux-slides
+            suites: explain-in-layers kiss user-manual pr-flow-graph ui-simplification demo-ux-slides demo-stage
           - shard: emoji
             suites: vivid-emoji
           - shard: python39
-            suites: demo-tech-deck demo-ux-product
+            suites: demo-tech-deck demo-ux-product deck-stage
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -116,6 +116,10 @@ jobs:
         if: matrix.shard == 'python39'
         run: |
           "$(uv python find 3.9)" -B -m unittest discover -s plugins/golfo-demo/skills/demo-ux-product/tests -p "test_*.py"
+      - name: Shared presentation library and spatial-slide-deck on Python 3.9, the version they promise
+        if: matrix.shard == 'python39'
+        run: |
+          "$(uv python find 3.9)" -B -m unittest discover -s plugins/golfo-demo/tests -p "test_*.py"
       - name: vivid-visual-output pinned header, terminal kit and showcase parity (Node ↔ Python) on Python 3.9
         if: matrix.shard == 'python39'
         run: |
