@@ -13,6 +13,8 @@ INTERPOLATION = re.compile(r"\$\{[^{}]*\}|\$\([^()]*\)|\$[A-Za-z_]\w*|\$env:\w+|
 PAINT = re.compile(r"(?:\\(?:033|e|x1b)|`e|\x1b)\[[\d;]*m", re.IGNORECASE)
 HERE_DOCUMENT = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)([A-Za-z_]\w*)\1")
 QUOTED = re.compile(r"""\$?'((?:[^'])*)'|"((?:[^"\\`]|[\\`].)*)\"""", re.DOTALL)
+# Ocupa el lugar de un texto: no es una letra ni un separador de órdenes.
+LITERAL_FILLER = "\ufffd"
 
 SHELL_PRESENCE = re.compile(r"(?:\[\[?\s+(?:!\s+)?(?:-[nz]\s+)?\"?\$(?:\{)?(" + CAPABILITIES + r")(?::?-)?\}?\"?\s+\]\]?|\$\{(" + CAPABILITIES + r"):?\+)")
 SHELL_WIDTH = re.compile(r"(?:\$\(|`)\s*tput\s+(?:cols|lines)")
@@ -92,6 +94,16 @@ def commands(lines, escape):
     return found + ([Command(pending, start)] if pending else [])
 
 
+def mask_literals(text):
+    """Tapa los textos entre comillas sin cambiar las posiciones: nombrar una orden no es correrla. Lo que sigue a `$(` se ejecuta."""
+    def mask(match):
+        literal = match[0]
+        start = literal.find("$(") if literal.startswith('"') else -1
+        end = len(literal) if start < 0 else start
+        return re.sub(r"[^\n]", LITERAL_FILLER, literal[:end]) + literal[end:]
+    return QUOTED.sub(mask, text)
+
+
 def message_of(arguments):
     """El primer texto que imprime una orden, con los valores interpolados como huecos."""
     match = QUOTED.match(arguments.strip())
@@ -132,10 +144,12 @@ def read_shell(facts, source):
             facts.add("LINT009", line, "$(tput cols)")
         if re.search(r"\$\([^()]*" + SHELL_TERMINAL, text) or any(re.search(r"\$\(\s*" + re.escape(name) + r"\b", text) for name in asks_terminal):
             facts.add("LINT009", line, "[ -t 1 ] dentro de $(…)")
-        for match in SHELL_REQUEST.finditer(text):
-            if not SHELL_LIMIT.search(match[2]):
+        executable = mask_literals(text)
+        for match in SHELL_REQUEST.finditer(executable):
+            arguments = text[slice(*match.span(2))]
+            if not SHELL_LIMIT.search(arguments):
                 facts.add("LINT008", line, match[1])
-            if SHELL_SECRET.search(match[2]):
+            if SHELL_SECRET.search(arguments):
                 facts.add("LINT015", line, match[1])
         output = SHELL_OUTPUT.search(text)
         if output:
@@ -144,12 +158,13 @@ def read_shell(facts, source):
             is_redirected = re.search(r">\s*(?:&2|/dev/(?:tty|stderr)|[\"$\w./])|\|", QUOTED.sub('"', output[2])) or "$(" in text[:output.start(1)]
             if not is_redirected and line not in to_error and STATUS.match(message):
                 facts.add("LINT003", line, output[1])
-        removal = SHELL_REMOVAL.search(text)
-        if removal and not can_delete and not TEMPORARY.search(removal[1]) and not any(re.search(r"\$\{?" + name + r"\b", removal[1]) for name in temporary):
+        removal = SHELL_REMOVAL.search(executable)
+        target = text[slice(*removal.span(1))] if removal else ""
+        if removal and not can_delete and not TEMPORARY.search(target) and not any(re.search(r"\$\{?" + name + r"\b", target) for name in temporary):
             facts.add("LINT005", line, "rm -r")
         if SHELL_GUM.search(text) and "||" not in text and not stops_on_error and not re.match(r"\s*(?:if|while|until)\b", text):
             facts.add("LINT014", line, SHELL_GUM.search(text)[1])
-        prompt = SHELL_PROMPT.search(text)
+        prompt = SHELL_PROMPT.search(executable)
         if prompt and not flags:
             facts.add("LINT006", line, " ".join(prompt[1].split()[:2]))
         if hidden is None and SHELL_HIDDEN.search(text):
@@ -172,10 +187,11 @@ def read_powershell(facts, source):
         for match in POWERSHELL_PRESENCE.finditer(text):
             if not compares_value(text, match[1] or match[2]):
                 facts.add("LINT009", line, (match[1] or match[2]).upper())
-        for match in POWERSHELL_REQUEST.finditer(text):
+        executable = mask_literals(text)
+        for match in POWERSHELL_REQUEST.finditer(executable):
             if not POWERSHELL_LIMIT.search(match[2]) and not text.lstrip().lower().startswith(("function", "set-alias")):
                 facts.add("LINT008", line, match[1])
-        if re.search(r"\bWrite-Host\b", QUOTED.sub("", text), re.IGNORECASE):
+        if re.search(r"\bWrite-Host\b", executable, re.IGNORECASE):
             facts.add("LINT003", line, "Write-Host")
         output = POWERSHELL_OUTPUT.search(text)
         if output:
@@ -183,11 +199,12 @@ def read_powershell(facts, source):
             facts.message(message, line)
             if STATUS.match(message):
                 facts.add("LINT003", line, output[1])
-        removal = POWERSHELL_REMOVAL.search(text)
-        if removal and unconfirmed(facts, flags, POWERSHELL_CONFIRMATIONS) and not TEMPORARY.search(removal[1]) \
-                and not any(re.search(r"\$" + name + r"\b", removal[1], re.IGNORECASE) for name in temporary):
+        removal = POWERSHELL_REMOVAL.search(executable)
+        target = text[slice(*removal.span(1))] if removal else ""
+        if removal and unconfirmed(facts, flags, POWERSHELL_CONFIRMATIONS) and not TEMPORARY.search(target) \
+                and not any(re.search(r"\$" + name + r"\b", target, re.IGNORECASE) for name in temporary):
             facts.add("LINT005", line, "Remove-Item")
-        if re.search(r"\bRead-Host\b", text, re.IGNORECASE) and not flags:
+        if re.search(r"\bRead-Host\b", executable, re.IGNORECASE) and not flags:
             facts.add("LINT006", line, "Read-Host")
         if hidden is None and POWERSHELL_HIDDEN.search(text):
             hidden = line

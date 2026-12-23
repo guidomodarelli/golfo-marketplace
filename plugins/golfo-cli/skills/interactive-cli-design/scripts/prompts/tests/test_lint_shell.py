@@ -57,6 +57,17 @@ class ShellLintTest(unittest.TestCase):
         self.assertEqual(self.lint("a.ps1", "<#\nWrite-Host 'x'\n#>\n$text = @'\nWrite-Host 'x'\n'@\nWrite-Host 'x'"), [("LINT003", 7)])
         self.assertEqual(self.lint("a.sh", "# cli-lint: permitir LINT008 el servidor corta solo\ncurl \"$address\""), [])
 
+    def test_naming_a_command_in_a_text_does_not_run_it(self):
+        for name, source in (("a.ps1", "Write-Output 'Use Invoke-RestMethod to fetch data.'"), ("a.ps1", '$help = "Usá iwr o Read-Host; Remove-Item -Recurse borra todo"'),
+                             ("a.sh", "help='Probá: x; curl https://example.com; rm -rf build; read -p nombre'")):
+            with self.subTest(source=source):
+                self.assertEqual(self.lint(name, source), [])
+        # Lo que va dentro de `$(…)` sí se ejecuta, y un límite nombrado en un texto no limita nada.
+        for name, source in (("a.ps1", 'Write-Output "Estado: $(Invoke-RestMethod $address)"'), ("a.sh", 'echo "estado: $(curl "$address")"'),
+                             ("a.ps1", "$body = Invoke-RestMethod $address -Body 'usá -TimeoutSec 5'")):
+            with self.subTest(source=source):
+                self.assertEqual(self.lint(name, source), [("LINT008", 1)])
+
     def test_reads_a_launcher_without_extension_by_its_first_line(self):
         for first_line, body, rule in (("#!/usr/bin/env bash", "echo '✓ listo'", "LINT003"), ("#!/usr/bin/env python3", "print('✓ listo')", "LINT003"),
                                        ("#!/usr/bin/env node", "console.log('✓ listo');", "LINT003")):

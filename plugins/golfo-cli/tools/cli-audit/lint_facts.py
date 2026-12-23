@@ -23,7 +23,7 @@ RULES = {
     "LINT013": ("Oculta el cursor y no asegura volver a mostrarlo", "Mostralo en trap … EXIT, en el nivel superior del script. En PowerShell, en finally."),
     "LINT014": ("Una pregunta cancelada sigue con un valor vacío", "Salí con 130 si se canceló: || exit 130 con gum, isCancel con clack y None con questionary."),
     "LINT015": ("Un secreto viaja en los argumentos de otro programa", "Queda a la vista en ps. Pasalo por stdin o por un archivo: curl --header @archivo o --config -."),
-    "LINT016": ("La copia del kit quedó vieja", "Actualizala con: python3 tools/cli-audit/kit.py update <carpeta>. No pisa los módulos que modificaste."),
+    "LINT016": ("La copia del kit quedó vieja o le faltan módulos", "Actualizala con: python3 tools/cli-audit/kit.py update <carpeta>. No pisa los módulos que modificaste."),
 }
 CONTROL_KEYS = {key.lower(): reason for group in json.loads((Path(__file__).resolve().parents[1] / "terminal-ui" / "control-keys.json")
                                                             .read_text(encoding="utf-8")).values() for key, reason in group.items()}

@@ -81,6 +81,19 @@ class KitTest(unittest.TestCase):
             self.assertEqual((self.copy / name).read_bytes(), (SOURCES["node"] / name).read_bytes())
         self.assertEqual(run(tools / "lint.py", "--json", self.project / "src")[0], 0)
 
+    def test_restores_a_missing_module_when_the_rest_is_current(self):
+        for runtime, name in (("node", "flow.mjs"), ("python", "flow.py"), ("node", "palettes.json")):
+            with self.subTest(runtime=runtime, name=name):
+                self.copy = self.project / runtime / name.replace(".", "-")
+                self.install(runtime)
+                (self.copy / name).unlink()
+                status, report = run("kit.py", "check", self.copy)
+                self.assertEqual((status, report["ok"], report["copies"][0]["missing"]), (1, False, [name]))
+                self.assertEqual([finding["rule"] for finding in run("lint.py", "--json", self.copy)[1]["findings"]], ["LINT016"])
+                status, report = run("kit.py", "update", self.copy)
+                self.assertEqual((status, report["copies"][0]["updated"]), (0, [name]))
+                self.assertEqual(run("kit.py", "check", self.copy)[0], 0)
+
     def test_a_modified_copy_is_not_an_old_one(self):
         self.install()
         (self.copy / "style.mjs").write_text(MANUAL, encoding="utf-8")

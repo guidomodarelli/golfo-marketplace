@@ -32,13 +32,22 @@ DATA = ".json"
 DIGEST_LENGTH = 12
 FILE_MODE = 0o644
 
-# Una carpeta con módulos de un kit. `modified` son los que no coinciden con ninguna versión publicada.
-Copy = namedtuple("Copy", "kit directory suffixes current outdated modified")
+# Una carpeta con módulos de un kit. `modified` son los que no coinciden con ninguna versión publicada y `missing`, los que
+# faltan en un kit que se copia entero.
+Copy = namedtuple("Copy", "kit directory suffixes current outdated modified missing")
 
 
 def digest(content):
     """Un checkout con autocrlf da la misma huella que uno con LF."""
     return hashlib.sha256(content.replace(b"\r\n", b"\n")).hexdigest()[:DIGEST_LENGTH]
+
+
+def module_names(kit, suffixes):
+    """Los módulos del kit para esos lenguajes. Si el kit está en otro plugin, los que conoce la historia."""
+    sources = [PLUGIN / kit.sources[suffix] for suffix in suffixes]
+    is_here = all(source.is_dir() for source in sources)
+    return {name for name in HISTORY[kit.name] if Path(name).suffix in (*suffixes, DATA)
+            and (not is_here or any((source / name).is_file() for source in sources))}
 
 
 def read_copy(kit, directory):
@@ -54,7 +63,8 @@ def read_copy(kit, directory):
         value = digest(path.read_bytes())
         group = current if value == versions[path.name][-1] else outdated if value in versions[path.name] else modified
         group.append(path.name)
-    return Copy(kit, directory, suffixes, current, outdated, modified) if current or outdated else None
+    missing = sorted(module_names(kit, suffixes) - {*current, *outdated, *modified}) if kit.whole else []
+    return Copy(kit, directory, suffixes, current, outdated, modified, missing) if current or outdated else None
 
 
 def find_copies(directories):
@@ -99,9 +109,7 @@ def bring_up_to_date(copy, replaced, is_dry_run):
     """Todo o nada: módulos de dos versiones mezclados no andan."""
     modules = modules_of(copy.kit, copy.suffixes)
     conflicts = [name for name in copy.modified if name not in replaced]
-    present = {*copy.current, *copy.outdated, *copy.modified}
-    pending = sorted(name for name in modules if name in copy.outdated or name in replaced and name in copy.modified
-                     or copy.kit.whole and name not in present)
+    pending = sorted(name for name in modules if name in (*copy.outdated, *copy.missing) or name in replaced and name in copy.modified)
     # Un enlace apunta a un archivo de otro lugar: no se escribe a través de él.
     conflicts += [name for name in pending if (copy.directory / name).is_symlink()]
     if not conflicts and not is_dry_run:
@@ -142,8 +150,8 @@ def directories_in(paths):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     actions = parser.add_subparsers(dest="action", required=True, metavar="acción")
-    check = actions.add_parser("check", help="decir qué copias quedaron viejas")
-    update = actions.add_parser("update", help="poner al día las copias viejas")
+    check = actions.add_parser("check", help="decir qué copias quedaron viejas o incompletas")
+    update = actions.add_parser("update", help="poner al día las copias viejas o incompletas")
     for action in (check, update):
         action.add_argument("paths", nargs="+", type=Path, metavar="ruta", help="carpetas o archivos del proyecto")
     update.add_argument("--replace", action="append", default=[], metavar="MÓDULO", help="pisar este módulo aunque esté modificado; repetible")
@@ -161,10 +169,12 @@ def main():
             copies = find_copies(directories_in(options.paths))
             if options.action == "check":
                 results = [{"kit": copy.kit.name, "directory": str(copy.directory), "current": len(copy.current), "outdated": copy.outdated,
-                            "modified": copy.modified} for copy in copies]
-                print(json.dumps({"ok": not any(copy.outdated for copy in copies), "copies": results}, ensure_ascii=False))
-                return int(any(copy.outdated for copy in copies))
-            results = [bring_up_to_date(copy, options.replace, options.dry_run) for copy in copies if copy.outdated or set(copy.modified) & set(options.replace)]
+                            "missing": copy.missing, "modified": copy.modified} for copy in copies]
+                is_behind = any(copy.outdated or copy.missing for copy in copies)
+                print(json.dumps({"ok": not is_behind, "copies": results}, ensure_ascii=False))
+                return int(is_behind)
+            results = [bring_up_to_date(copy, options.replace, options.dry_run) for copy in copies
+                       if copy.outdated or copy.missing or set(copy.modified) & set(options.replace)]
     except (OSError, ValueError) as error:
         print(json.dumps({"ok": False, "error": f"kit {options.action}: {error}"}, ensure_ascii=False))
         return 2

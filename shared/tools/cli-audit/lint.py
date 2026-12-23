@@ -605,9 +605,9 @@ def read_kits(files):
     for copy in find_copies(path.parent for path in files):
         modules |= {copy.directory / name for name in (*copy.current, *copy.outdated, *copy.modified)}
         unchecked += [str(copy.directory / name) for name in copy.modified]
-        if copy.outdated:
+        if copy.outdated or copy.missing:
             total = len(copy.current) + len(copy.outdated) + len(copy.modified)
-            changed = f", {len(copy.modified)} modificados" if copy.modified else ""
+            changed = (f", {len(copy.missing)} ausentes" if copy.missing else "") + (f", {len(copy.modified)} modificados" if copy.modified else "")
             findings.append(Finding("LINT016", str(copy.directory), 1, f"{copy.kit.name}: {len(copy.outdated)} de {total} módulos viejos{changed}"))
     return findings, unchecked, modules
 
