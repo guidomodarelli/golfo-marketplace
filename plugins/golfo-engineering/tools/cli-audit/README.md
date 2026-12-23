@@ -240,7 +240,7 @@ Los demás perfiles usan el mismo servidor y también exigen `--answer` y `--ser
 | `retry` | 503 a todo, lecturas y escrituras | `CLI130` |
 | `access` | 403 y 500 a `--check-access` | `CLI136` |
 | `live` | Los valores de `--responses`, sin el que pide la orden. `--match` es el parecido que tiene que sugerir | `CLI135` |
-| `existing` | El recurso ya existe, según `--responses` | `CLI137` |
+| `existing` | El recurso ya existe, según `--responses`. La orden tiene que consultarlo y salir con 0 | `CLI137` |
 | `decline` | Contesta «no» en la confirmación de `--at` | `CLI137` |
 | `optional` | 403 en la ruta de `--optional` | `CLI148` |
 | `record` | Dos altas a la vez con la carpeta de `--record-flag` (`--output-dir`), y después `--history` | `CLI140` |

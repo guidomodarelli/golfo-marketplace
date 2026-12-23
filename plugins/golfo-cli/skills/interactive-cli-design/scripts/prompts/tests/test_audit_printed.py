@@ -2,10 +2,18 @@
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
+import signal
+import subprocess
 import sys
+import tempfile
+import time
 import unittest
 
 import test_audit
+from test_lint import TOOLS
+
+sys.path.insert(0, str(TOOLS))
+from waiting import longest_silence
 
 DEMO = Path(__file__).resolve().parent / "printed_demo.py"
 WORKERS = 6
@@ -51,6 +59,36 @@ class PrintedAuditTest(unittest.TestCase):
 
     def test_each_printed_failure_breaks_its_rule(self):
         self.check(SCENARIOS, WORKERS)
+
+    def test_a_child_that_keeps_the_output_open_does_not_hold_the_audit(self):
+        """El hijo hereda stdout. En otra sesión, además, no muere con el programa."""
+        limit, child_seconds = 1, 30
+        for has_own_session in (False, True):
+            with self.subTest(has_own_session=has_own_session), tempfile.TemporaryDirectory() as directory:
+                noted = Path(directory) / "hijo.txt"
+                child = f"[sys.executable, '-c', 'import time; time.sleep({child_seconds})']"
+                program = (f"import pathlib, subprocess, sys, time; child = subprocess.Popen({child}, start_new_session={has_own_session}); "
+                           f"pathlib.Path({str(noted)!r}).write_text(str(child.pid)); print('Consultando', flush=True); time.sleep({child_seconds})")
+                started = time.monotonic()
+                try:
+                    _, output = longest_silence([sys.executable, "-c", program], dict(os.environ), limit)
+                    self.assertLess(time.monotonic() - started, child_seconds / 3)
+                    self.assertIn("Consultando", output)
+                    if not has_own_session:
+                        self.assertFalse(self.is_alive(int(noted.read_text())))
+                finally:
+                    if has_own_session and noted.exists():
+                        os.kill(int(noted.read_text()), signal.SIGKILL)
+
+    @staticmethod
+    def is_alive(identifier):
+        """Un zombi que nadie recogió todavía ya terminó."""
+        for _ in range(20):
+            state = subprocess.run(["ps", "-o", "stat=", "-p", str(identifier)], capture_output=True, text=True).stdout.strip()
+            if not state or state.startswith("Z"):
+                return False
+            time.sleep(0.1)
+        return True
 
     def test_each_wait_failure_breaks_its_rule(self):
         self.check(TIMED_SCENARIOS, TIMED_WORKERS)

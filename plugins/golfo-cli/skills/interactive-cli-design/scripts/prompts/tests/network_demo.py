@@ -65,7 +65,7 @@ def create():
 
 def live():
     """El estado se compara con los que devuelve la API antes de crear nada."""
-    status, available = value_of("--status"), call("GET", "/statuses")
+    status, available = value_of("--status"), ["active", "inactive"] if FAULT == "vivo-copiado" else call("GET", "/statuses")
     if FAULT == "vivo-tarde":
         create()
     if status not in available:
@@ -76,6 +76,13 @@ def live():
 
 
 def existing():
+    if FAULT == "existe-antes":
+        say("Falta --token-file.")
+        return EXIT_USAGE
+    if FAULT == "existe-corta":
+        call("GET", "/orders")
+        say("No se pudo leer la respuesta.")
+        return EXIT_FAILED
     if call("GET", "/orders"):
         if FAULT != "existe-callado":
             say("El pedido ya existe: no se creó otro.")

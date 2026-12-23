@@ -58,6 +58,14 @@ class NetworkAuditTest(unittest.TestCase):
                 broken = {finding["rule"] for finding in report["findings"]}
                 self.assertEqual(rule in broken, bool(fault), report["findings"])
 
+    def test_a_run_that_does_not_reach_the_check_proves_nothing(self):
+        scenarios = {profile: (profile, options, arguments, rule) for profile, options, arguments, rule, _ in SCENARIOS}
+        for profile, fault, reason in (("existing", "existe-antes", "no consultó"), ("existing", "existe-corta", "salió con 1"), ("live", "vivo-copiado", "no consultó")):
+            with self.subTest(fault=fault):
+                (_, (status, _, error)), = self.run_cases([(*scenarios[profile], fault)])
+                self.assertEqual(status, 2)
+                self.assertIn(reason, json.loads(error)["error"])
+
     def test_explains_what_it_needs(self):
         for profile, options, arguments, reason in (("retry", (), ("retry",), "--answer"), ("retry", ("--answer",), ("existing",), "no reintentó"),
                                                     ("optional", ("--answer", "--optional", "/otra"), ("optional",), "/otra"),

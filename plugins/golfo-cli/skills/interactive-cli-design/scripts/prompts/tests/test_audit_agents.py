@@ -54,6 +54,16 @@ class AgentAuditTest(unittest.TestCase):
         self.check([(("--all",), demo, {"STRICT_DEMO_FAULT": fault}, (), {rule}) for fault, rule in STRICT_FAULTS.items()]
                    + [(("--all",), demo, {}, set(STRICT_FAULTS.values()), ())])
 
+    def test_a_number_is_checked_without_running_the_action(self):
+        for fault, group in (("", "passed"), ("numero", "findings"), ("primer-error", "unchecked")):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as directory:
+                log = Path(directory) / "acciones.txt"
+                _, report, error = run_tool("audit.py", "--all", "--", sys.executable, TESTS / "count_demo.py",
+                                            env={"VIVID_LAUNCHER_CONFIG_DIR": directory, "COUNT_DEMO_LOG": str(log), "COUNT_DEMO_FAULT": fault})
+                rules = {finding["rule"] for finding in report["findings"]} if group == "findings" else set(report[group])
+                self.assertIn("CLI107", rules, error)
+                self.assertEqual(log.read_text(encoding="utf-8") if log.exists() else "", "")
+
     def test_the_end_of_a_run(self):
         demo = [sys.executable, TESTS / "outcome_demo.py"]
         cases = [(("--profile", "empty"), [*demo, "vacio", *extra], {}, {"CLI114"}, ()) for extra in ((), ("--json",))]

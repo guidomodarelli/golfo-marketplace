@@ -21,7 +21,7 @@ FEW_ROWS = 12
 SETTLE = 0.2
 POSITION = re.compile(r"\b(?:l[ií]nea|line|rengl[oó]n)\D{0,3}(\d+).*?\b(?:col\w*)\D{0,3}(\d+)|:(\d+):(\d+)", re.I | re.S)
 NOT_AN_OBJECT = re.compile(r"objeto|object|diccionario|mapping|lista|array", re.I)
-VALID_NUMBER = "2"
+VALID_NUMBER, NEVER_A_NUMBER = "2", "cli-audit"
 BROKEN_JSON, BROKEN_LINE = '{\n  "cli_audit": ,\n}\n', 2
 
 
@@ -54,11 +54,14 @@ class StrictUse:
 
         def explanation(value):
             """Los renglones que nombran el flag, sin el valor: así se compara con lo que dice de un número válido."""
-            status, output, error = self.rejected(path, f"{flag['flag']}={value}")
+            # El flag que no existe corta la corrida antes de la acción, también si el CLI acepta el valor.
+            status, output, error = self.rejected(path, f"{flag['flag']}={value}", self.unknown_flag)
             named = {line.replace(value, "N").replace(VALID_NUMBER, "N") for line in error.splitlines() if self.names_flag(line, flag["flag"])}
             return status == USAGE and not output, named
 
         _, usual = explanation(VALID_NUMBER)
+        if not explanation(NEVER_A_NUMBER)[1] - usual:
+            return []  # nombra solo el flag que no existe: sin ejecutar la acción no se sabe si aceptó el número
         # Salir con 2 no alcanza: puede ser por otro flag que falta, y el comando para reintentar repite este.
         accepted = [value for value, (is_usage_error, named) in ((value, explanation(value)) for value in values) if not is_usage_error or not named - usual]
         return [("CLI107", not accepted, flag["flag"], " ".join(accepted) or None)]

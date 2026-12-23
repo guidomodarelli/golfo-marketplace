@@ -3,9 +3,13 @@
 La orden se ejecuta varias veces. Usá una simulación o datos de prueba."""
 
 import json
+import os
+import queue
 import re
+import signal
 import statistics
 import subprocess
+import sys
 import threading
 import time
 
@@ -57,22 +61,47 @@ def inspect_spinner(report, process, options):
     report.check("VIS054", SPINNER.search(process.snapshot().viewport()) is None, "al terminar", actual="quedó un cuadro")
 
 
+def stop_tree(process):
+    """Corta el proceso y los que haya lanzado: un hijo que sigue vivo mantiene abierta la salida."""
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], stdin=subprocess.DEVNULL, capture_output=True, check=False)
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass  # ya terminaron todos (macOS contesta con el segundo si solo queda un zombi)
+    if process.poll() is None:
+        process.kill()
+    process.wait()
+
+
 def longest_silence(command, env, timeout):
-    """El hueco más largo entre dos escrituras, sin terminal, y todo lo que se escribió."""
-    process = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    timer = threading.Timer(timeout, process.kill)
-    timer.start()
-    previous, longest, chunks = time.monotonic(), 0.0, []
+    """El hueco más largo entre dos escrituras, sin terminal, y todo lo que se escribió. Nunca tarda más que `timeout`."""
+    started = time.monotonic()
+    process = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+    written = queue.Queue()
+
+    def read():
+        # Un hijo en otra sesión sobrevive a `stop_tree`. Leer en un hilo evita que eso frene la auditoría.
+        with process.stdout as stream:
+            while chunk := stream.read1(65536):
+                written.put((time.monotonic(), chunk))
+        written.put((time.monotonic(), b""))
+
+    threading.Thread(target=read, daemon=True).start()
+    previous, longest, chunks = started, 0.0, []
     try:
-        while chunk := process.stdout.read1(65536):
-            now = time.monotonic()
+        while True:
+            try:
+                now, chunk = written.get(timeout=max(0, started + timeout - time.monotonic()))
+            except queue.Empty:
+                now, chunk = time.monotonic(), b""
             longest, previous = max(longest, now - previous), now
+            if not chunk:
+                break
             chunks.append(chunk)
-        longest = max(longest, time.monotonic() - previous)
-        process.wait()
     finally:
-        timer.cancel()
-        process.stdout.close()
+        stop_tree(process)
     return longest, b"".join(chunks).decode("utf-8", errors="replace")
 
 

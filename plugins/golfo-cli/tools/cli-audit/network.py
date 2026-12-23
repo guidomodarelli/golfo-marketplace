@@ -56,6 +56,11 @@ def load_responses(source):
     return lambda request: (200, responses.get(f"{request.method} {request.path.partition('?')[0]}", {}))
 
 
+def require_requests(session):
+    if not session.server.requests:
+        raise ValueError(f"la orden no consultó el servidor. Revisá que lea su dirección de {session.options.server_env}")
+
+
 def always(status):
     return lambda request: (status, {})
 
@@ -100,8 +105,7 @@ def inspect_access(report, session):
     for status_code in (FAILED, FORBIDDEN):
         session.server.reply = always(status_code)
         status, output, error = session.run()
-        if not session.server.requests:
-            raise ValueError(f"la orden no consultó el servidor. Revisá que lea su dirección de {session.options.server_env}")
+        require_requests(session)
         problem = f"{len(session.writes)} escrituras" if session.writes else "salida 0" if status == 0 else "traza" if TRACE.search(output + error) else None
         report.check("CLI136", problem is None, f"respuesta {status_code}", actual=problem)
 
@@ -109,6 +113,7 @@ def inspect_access(report, session):
 def inspect_live(report, session):
     """La orden lleva un valor con un error de tipeo y `--match` es el correcto, que está en la respuesta."""
     status, output, error = session.run()
+    require_requests(session)
     text = output + error
     problem = (f"{len(session.writes)} escrituras" if session.writes else status if status != USAGE
                else "sin sugerencia" if not SUGGESTION.search(text) or session.options.match not in text else f"sin {LIST_FLAG}" if LIST_FLAG not in text else None)
@@ -117,7 +122,10 @@ def inspect_live(report, session):
 
 def inspect_existing(report, session):
     """El recurso ya está en la respuesta: se avisa y no se crea otro."""
-    _, output, error = session.run()
+    status, output, error = session.run()
+    require_requests(session)
+    if status and not session.writes:
+        raise ValueError(f"la orden salió con {status}: no se sabe si encontró el recurso. Corregila hasta que salga con 0 cuando ya existe")
     problem = f"{len(session.writes)} escrituras" if session.writes else None if (output + error).strip() else "sin aviso"
     report.check("CLI137", problem is None, "el recurso ya existe", actual=problem)
 
