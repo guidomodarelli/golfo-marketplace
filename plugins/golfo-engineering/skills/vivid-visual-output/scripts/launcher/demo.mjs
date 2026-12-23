@@ -13,7 +13,7 @@ import { Answer, AppTitle, createTerminalUI, Detail, Feedback, Legend, Notice, P
 import { Flag, Help, TextPrompt } from './terminal-controls.mjs';
 import { launcherUI } from './launcher-ui.mjs';
 import { isAgentSession, isContinuousIntegration } from './terminal-env.mjs';
-import { createLiveSession, printPage } from './live-session.mjs';
+import { createLiveSession, exitAfterOutput, printPage } from './live-session.mjs';
 import { parseArgs } from 'node:util';
 import { ESCAPE, LAUNCHER_EFFECTS, RESET, canDrawWordmark, createTheme } from './effects.mjs';
 import { ENTER_KEYS, createKeyboard } from './keyboard.mjs';
@@ -52,23 +52,23 @@ const USAGE = Help('node demo.mjs [--name <nombre>] [--launcher-effect <efecto>]
   [Flag('help', { short: 'h' }), 'muestra esta ayuda'],
 ], { indent: 2, footer: Paragraph('VIVID_LAUNCHER_CONFIG_DIR reemplaza la carpeta donde se guardan las preferencias del encabezado.') });
 
-function parseOptions() {
+async function parseOptions() {
   try {
     const { values } = parseArgs({ options: { name: { type: 'string', default: TOOL_NAME }, 'launcher-effect': { type: 'string' }, auto: { type: 'boolean' }, manual: { type: 'boolean' }, fast: { type: 'boolean' }, time: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
     if (values.help) {
       printPage(USAGE, { name: TOOL_NAME, version: TOOL_VERSION, description: TOOL_DESCRIPTION, theme: THEME, fixedHeader: true });
-      process.exit(0);
+      return await exitAfterOutput(0);
     }
     if (values.manual && values.auto) throw new Error('Elegí --auto o --manual.');
     if (!canDrawWordmark(values.name)) throw new Error(`--name «${values.name}» tiene caracteres que la fuente no dibuja.`);
     return values;
   } catch (parseError) {
     report(parseError.message);
-    process.exit(2);
+    return exitAfterOutput(2);
   }
 }
 
-const options = parseOptions();
+const options = await parseOptions();
 const description = options.time ? 'Elegí la hora de inicio y la duración de la pausa.' : TOOL_DESCRIPTION;
 const configFile = launcherConfigFile(options.name, { overrideDirectory: process.env.VIVID_LAUNCHER_CONFIG_DIR });
 const keyboard = createKeyboard({ onInterrupt: interrupt });
@@ -78,7 +78,7 @@ try {
     theme: THEME, automatic: options.manual ? false : options.auto, stream, requested: options['launcher-effect'], configFile, projectEffect: PROJECT_LAUNCHER_EFFECT, onWarning: message => report(message, true) });
 } catch (effectError) {
   report(effectError.message);
-  process.exit(2);
+  await exitAfterOutput(2);
 }
 
 function restoreTerminal() {
@@ -90,7 +90,7 @@ function restoreTerminal() {
 function interrupt() {
   restoreTerminal();
   stream.write(ui.text(Notice('Interrumpido.', { margin: { top: 1 } })) + '\n');
-  process.exit(130);
+  exitAfterOutput(130);
 }
 
 const session = createLiveSession({ header, keyboard, ui, columns: () => stream.columns || 80 });
@@ -157,7 +157,7 @@ async function main() {
 process.on('uncaughtException', (caughtError) => {
   restoreTerminal();
   report('demo.mjs falló: ' + (caughtError.stack ?? caughtError));
-  process.exit(1);
+  exitAfterOutput(1);
 });
 
 // Un SIGTERM o un SIGINT de verdad (del proceso padre o de `kill`; el Ctrl+C del teclado llega como tecla) no pasan
@@ -166,8 +166,8 @@ process.on('uncaughtException', (caughtError) => {
 for (const [signalName, exitCode] of [['SIGTERM', 143], ['SIGINT', 130]]) {
   process.on(signalName, () => {
     restoreTerminal();
-    process.exit(exitCode);
+    exitAfterOutput(exitCode);
   });
 }
 
-process.exit(await main());
+await exitAfterOutput(await main());

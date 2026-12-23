@@ -12,6 +12,8 @@ import subprocess
 import sys
 import threading
 import time
+from dataclasses import dataclass
+from pathlib import Path
 
 PTY_UNAVAILABLE_REASON = None
 if sys.platform == "win32":
@@ -238,7 +240,38 @@ class ScreenEmulator:
         return "\n".join(self.lines())
 
 
+@dataclass(frozen=True)
+class InputMode:
+    """Si Ctrl+S congela la salida, y todo lo que un programa puede dejar cambiado para el siguiente."""
+
+    has_flow_control: bool
+    settings: tuple
+
+
 CURSOR_POSITION_REQUEST = "\x1b[6n"
+# Una pausa más corta es a propósito (teclas pegadas o partidas) y no se alarga.
+SETTLED_PAUSE_SECONDS = 0.1
+# Con la máquina cargada, el programa puede no haber tenido turno en toda la pausa.
+IDLE_LIMIT_SECONDS = 1.5
+IDLE_POLL_SECONDS = 0.02
+# Si estaba ocupado, cuántas muestras quietas alcanzan: juntan más que los 50 ms con los que se resuelve un Esc suelto.
+# No tienen que ser seguidas, porque un encabezado animado nunca descansa tanto entre dos cuadros.
+IDLE_SAMPLES = 4
+
+
+def busy_processes(pid):
+    """Si `pid` o un descendiente está usando o esperando el procesador. Sin `/proc` (macOS, Windows) no se sabe: `False`."""
+    pending = [pid]
+    while pending:
+        tasks = Path("/proc", str(pending.pop()), "task")
+        try:
+            for task in list(tasks.iterdir()):
+                if (task / "stat").read_text(encoding="utf-8", errors="replace").rpartition(")")[2].split()[0] in ("R", "D"):
+                    return True
+                pending += [int(child) for child in (task / "children").read_text(encoding="utf-8").split()]
+        except (OSError, ValueError):
+            continue  # terminó mientras se leía
+    return False
 
 
 class PtyProcess:
@@ -253,6 +286,8 @@ class PtyProcess:
         self._lock = threading.Lock()
         self._finished = threading.Event()
         self.exit_code = None
+        self.initial_mode = None
+        self._hanging_up = threading.Event()
         merged_env = dict(env if env is not None else os.environ)
         if sys.platform == "win32":
             self._process = winpty.PtyProcess.spawn(
@@ -277,6 +312,7 @@ class PtyProcess:
             termios.tcsetattr(slave, termios.TCSANOW, modes)
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
             self._master = master
+            self.initial_mode = self.input_mode()
             self._process = subprocess.Popen(
                 self.command, stdin=slave, stdout=slave if stdout is None else stdout, stderr=slave, env=merged_env, cwd=cwd,
                 start_new_session=True, close_fds=True,
@@ -308,6 +344,8 @@ class PtyProcess:
         while True:
             try:
                 ready, _, _ = select.select([self._master], [], [], 0.1)
+                if self._hanging_up.is_set():
+                    break
                 if not ready:
                     if self._process.poll() is not None:
                         # Lo último que quedó en el buffer
@@ -378,6 +416,30 @@ class PtyProcess:
             fcntl.ioctl(self._master, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
         self.rows, self.columns = rows, columns
 
+    def input_mode(self):
+        """El modo de entrada de la terminal, o `None` si el sistema no deja leerlo."""
+        if sys.platform == "win32":
+            return None
+        import termios
+
+        try:
+            input_flags, output_flags, _, local_flags, _, _, characters = termios.tcgetattr(self._master)
+        except termios.error:
+            return None
+        # `stty sane` cambia estas opciones sin que se note al escribir, y `NOFLSH` la pone este módulo.
+        unnoticed_input = termios.BRKINT | termios.IMAXBEL
+        unnoticed_local = termios.NOFLSH | getattr(termios, "PENDIN", 0)
+        # `VMIN` y `VTIME` solo cuentan en modo crudo.
+        control = tuple(character for index, character in enumerate(characters) if index not in (termios.VMIN, termios.VTIME))
+        return InputMode(bool(input_flags & termios.IXON), (input_flags & ~unnoticed_input, output_flags, local_flags & ~unnoticed_local, control))
+
+    def hang_up(self) -> None:
+        """Cierra la terminal con el proceso vivo, como quien cierra la ventana (solo POSIX)."""
+        self._hanging_up.set()
+        self._finished.wait(2)
+        os.close(self._master)
+        self._master = None
+
     def terminate(self) -> None:
         """Manda SIGTERM (solo POSIX: en Windows no hay una señal equivalente que mandarle a la ConPTY)."""
         import signal as signal_module
@@ -404,12 +466,31 @@ class PtyProcess:
         """Manda cada tecla (nombre de `KEYS` o texto literal) con una pausa entre una y otra."""
         for key in keys:
             self._write(KEYS.get(key, key))
-            time.sleep(pause)
+            self.settle(pause)
 
     def send_text(self, text: str, pause: float = 0.12) -> None:
         """Manda el texto tal cual en una sola escritura. `send` leería «end» o «space» como el nombre de una tecla."""
         self._write(text)
+        self.settle(pause)
+
+    def settle(self, pause: float) -> None:
+        """Espera `pause` y, si el programa sigue ocupado, a que termine. Un tope corta con los que nunca descansan."""
         time.sleep(pause)
+        if pause < SETTLED_PAUSE_SECONDS or sys.platform == "win32" or not self._is_busy():
+            return
+        deadline = time.monotonic() + IDLE_LIMIT_SECONDS
+        idle_samples = 0
+        while idle_samples < IDLE_SAMPLES and time.monotonic() < deadline:
+            time.sleep(IDLE_POLL_SECONDS)
+            idle_samples += not self._is_busy()
+
+    def _is_busy(self) -> bool:
+        """También cuenta como ocupado si queda salida sin leer: el programa puede estar esperando que se vacíe."""
+        try:
+            has_unread_output = bool(self._master is not None and select.select([self._master], [], [], 0)[0])
+        except (OSError, ValueError):
+            return False
+        return self._process.poll() is None and (has_unread_output or busy_processes(self._process.pid))
 
     def _write(self, data: str) -> None:
         if sys.platform == "win32":
@@ -462,6 +543,7 @@ class PtyProcess:
                 # Evitar que el lector que seguía en select consuma datos de otro descriptor reutilizado.
                 self._process.wait()
                 self._finished.wait(2)
-                os.close(self._master)
+                if self._master is not None:
+                    os.close(self._master)
         except OSError:
             pass

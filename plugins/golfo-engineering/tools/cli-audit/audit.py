@@ -17,16 +17,18 @@ from controls import CONTROL_PROFILES, inspect_control
 from environment import agent_free, isolated_configuration
 from listing import read_list
 from menus import MenuAudit, inspect_recent, inspect_short
+from appearance import inspect_appearance
 from outcome import inspect_cancel, inspect_empty, inspect_equivalent
 from pty_harness import KEYS, PTY_UNAVAILABLE_REASON, SEPARATES_STDOUT, PtyProcess, ScreenEmulator, strip_ansi
 from search import inspect_search
+from session import SessionAudit, inspect_hangup, inspect_restored
 from rules import BEGIN, BOX, HEADER_CONTROLS, RULES, Report, checklist, custom_keys, focused, launcher, machine, plain, preserved_marks, terminal, toggled
 
 MENU_PROFILES = ("answer", "back", "search-all", "multiselect", "detail", "loop", "numbered", "short", "recent")
-INTERACTIVE_PROFILES = ("checklist", "launcher", "prompt256", "no-color", "keys", "choices", "menu", "rating", "builder", "cancel", "equivalent", *CONTROL_PROFILES, *MENU_PROFILES)
+INTERACTIVE_PROFILES = ("checklist", "launcher", "prompt256", "no-color", "keys", "choices", "menu", "rating", "builder", "cancel", "equivalent", "session", *CONTROL_PROFILES, *MENU_PROFILES)
 # Confirman una respuesta: solo con --answer, sobre datos de prueba.
 ANSWERING_PROFILES = ("answer", "loop", "recent", "equivalent")
-PLAIN_PROFILES = ("pipe", "json", "ci", "dumb", "agent", "table", "empty")
+PLAIN_PROFILES = ("pipe", "json", "ci", "dumb", "agent", "table", "empty", "appearance")
 INTERACTIVE_COLUMNS = 100
 PLAIN_COLUMNS = 80
 PROFILES = (*INTERACTIVE_PROFILES, *PLAIN_PROFILES)
@@ -185,7 +187,7 @@ def open_question(report, options, env, rows=None, stdout=None):
             except AssertionError:
                 report.check("CLI012", False, f"paso {number}")
                 return None
-            time.sleep(SETTLE)
+            process.settle(SETTLE)
             options.lists_before = options.lists_before + 1 if read_list(process, prompt).items else 0
             process.send(key)
         try:
@@ -193,7 +195,7 @@ def open_question(report, options, env, rows=None, stdout=None):
         except AssertionError:
             report.check("CLI012", False, "pregunta")
             return None
-        time.sleep(SETTLE)
+        process.settle(SETTLE)
         is_ready = options.at in screen(process)
         report.check("CLI012", is_ready, "pregunta")
         return process if is_ready else None
@@ -225,7 +227,7 @@ def interactive(report, options, env):
             if process is not None:
                 try:
                     inspect_equivalent(report, process, options, env, output if SEPARATES_STDOUT else None)
-                    terminal(report, process.raw)
+                    terminal(report, process.raw, process.rows)
                 finally:
                     process.close()
         return
@@ -233,9 +235,11 @@ def interactive(report, options, env):
     if process is None:
         return
     try:
+        if options.profile == "session":
+            SessionAudit(report, process, options, SETTLE).inspect()
         if options.profile == "cancel":
             inspect_cancel(report, process, options)
-            terminal(report, process.raw)
+            terminal(report, process.raw, process.rows)
             return
         if options.profile == "search":
             inspect_search(report, process, options, SETTLE)
@@ -264,12 +268,12 @@ def interactive(report, options, env):
             plain(report, process.raw, options.columns, "NO_COLOR")
         elif options.profile == "builder":
             inspect_builder(process, report.check, timeout=options.timeout)  # sale con Esc y entrega el comando
-            terminal(report, process.raw)
+            terminal(report, process.raw, process.rows)
             return
         if options.answer and not process.is_running:
             # La respuesta era la última: el CLI ya terminó y no hay nada que cancelar.
             report.check("CLI010", process.wait(options.timeout) == options.exit, "salida", actual=process.exit_code)
-            terminal(report, process.raw)
+            terminal(report, process.raw, process.rows)
             return
         menu = options.profile == "menu"
         exit_key = "ctrl_c"
@@ -283,7 +287,15 @@ def interactive(report, options, env):
                          "salir" if menu else "cancelar", actual=process.exit_code)
         except AssertionError:
             report.check("CLI011", False, "cancelar")
-        terminal(report, process.raw)
+        terminal(report, process.raw, process.rows)
+        if options.profile == "session" and sys.platform != "win32":
+            inspect_restored(report, process)
+            again = open_question(report, options, env)
+            if again is not None:
+                try:
+                    inspect_hangup(report, again, options.timeout)
+                finally:
+                    again.close()
     finally:
         process.close()
 
@@ -307,6 +319,11 @@ def execute(report, options):
         return
     if options.profile == "empty":
         inspect_empty(report, options, env)
+        return
+    if options.profile == "appearance":
+        if PTY_UNAVAILABLE_REASON:
+            raise ValueError(PTY_UNAVAILABLE_REASON)
+        inspect_appearance(report, options, agent_free(env))
         return
     if options.profile in ("ci", "dumb", "agent"):
         env.update({"ci": {"CI": "1"}, "dumb": {"TERM": "dumb"}, "agent": {"AI_AGENT": "1"}}[options.profile])
@@ -406,7 +423,7 @@ def main():
         if options.profile not in ("choices", "menu") or not re.fullmatch(r"#[0-9a-fA-F]{6}", options.accent):
             parser.error("--accent requiere choices o menu y un valor #RRGGBB")
         options.accent = tuple(bytes.fromhex(options.accent[1:]))
-    if options.capture and options.profile in (*CONTROL_PROFILES, *MENU_PROFILES, "prompt256", "builder", "cancel", "equivalent", "empty"):
+    if options.capture and options.profile in (*CONTROL_PROFILES, *MENU_PROFILES, "prompt256", "builder", "cancel", "equivalent", "empty", "session", "appearance"):
         parser.error(f"{options.profile} requiere una terminal real")
     if options.profile == "placeholder" and not options.hint:
         parser.error("placeholder requiere --hint")

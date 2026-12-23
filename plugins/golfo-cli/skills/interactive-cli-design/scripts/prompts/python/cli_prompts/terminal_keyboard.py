@@ -15,7 +15,7 @@ import threading
 import time
 
 # Cuánto se espera el resto de una secuencia antes de tomarla como un Esc solo.
-ESCAPE_TIMEOUT_MS = 30
+ESCAPE_TIMEOUT_MS = 50
 READ_MAXIMUM_BYTES = 64
 POLL_INTERVAL_SECONDS = 0.02
 IDLE_TIMEOUT_SECONDS = 0.1

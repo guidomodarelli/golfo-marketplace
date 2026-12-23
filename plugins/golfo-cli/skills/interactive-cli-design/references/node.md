@@ -129,7 +129,7 @@ main(process.argv.slice(2)).catch((error) => {
 });
 ```
 
-Asignar `process.exitCode` en vez de llamar a `process.exit()`, que puede cortar datos todavía sin escribir en un pipe.
+Asignar `process.exitCode` en vez de llamar a `process.exit()`, que tira los datos todavía sin escribir, en un pipe y también en una terminal. Si hay que terminar ya, usar `exitAfterOutput(código)` de `prompts/terminal-page.mjs`.
 
 ## Comando equivalente
 

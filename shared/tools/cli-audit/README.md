@@ -151,6 +151,20 @@ python3 tools/cli-audit/audit.py --json --profile search --at 'Región' --query 
 python3 tools/cli-audit/audit.py --json --profile multiselect --at 'Servicios' --query pag --minimum 1 --answer -- mi-cli --dry-run
 ```
 
+## La sesión y el aspecto
+
+| Perfil | Qué hace | Reglas |
+|---|---|---|
+| `session` | En la pregunta de `--at`, manda flechas juntas y partidas, escribe `--query`, abre y cierra los efectos, cambia el tamaño, cancela y, en otra corrida, cierra la terminal | `CLI096` a `CLI098`, `CLI100`, `VIS047`, `VIS048`, `VIS062` |
+| `appearance` | Corre la orden a 120, 40 y 160 columnas y con otras variables de color | `VIS057`, `VIS058`, `VIS065` a `VIS067`, `VIS070` |
+
+`session` no contesta la pregunta. Las flechas se prueban con una lista de tres opciones o más. El modo de entrada y el cierre de la terminal solo se comprueban en Linux y macOS. `appearance` ejecuta la orden hasta diez veces: usá una consulta que termine sola. Si la salida tiene una animación, solo se comprueba el color.
+
+```bash
+python3 tools/cli-audit/audit.py --json --profile session --query sta --at '¿A qué entorno' -- mi-cli
+python3 tools/cli-audit/audit.py --json --profile appearance -- mi-cli --list
+```
+
 ## Cómo termina una corrida
 
 | Perfil | Qué hace | Reglas |

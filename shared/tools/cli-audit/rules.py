@@ -154,6 +154,19 @@ RULES = {
     "CLI127": ("Cancelar dejó archivos", "No escribas nada antes de la última respuesta."),
     "CLI128": ("Cancelar un paso deja procesos o la línea sin limpiar", "Terminá los procesos hijos y borrá el spinner antes de salir."),
     "VIS049": ("El bloque del comando no se puede copiar", "Sangralo, poné un flag por renglón y terminá cada renglón, menos el último, con un espacio y una barra invertida."),
+    "CLI096": ("Un atajo global pierde lo escrito", "Al volver del panel de efectos, repintá la pregunta con el mismo filtro y el mismo foco."),
+    "CLI097": ("Ctrl+S congela la salida", "Apagá IXON mientras leés teclas, así Ctrl+S y Ctrl+Q llegan al programa."),
+    "CLI098": ("Las teclas juntas o partidas se leen mal", "Separá la entrada por secuencias y no por lecturas. Esperá unos 50 ms antes de tomar un Esc suelto."),
+    "CLI100": ("Cerrar la terminal cuenta como una respuesta", "Tratá el fin de la entrada y SIGHUP como una cancelación, con un código distinto de 0."),
+    "VIS047": ("La leyenda no corresponde a la pregunta", "Mostrá solo las teclas que sirven en ese momento, debajo de la lista y después de un renglón en blanco."),
+    "VIS048": ("La terminal no quedó como estaba", "Al salir, apagá el mouse y el pegado marcado, y restaurá la región de desplazamiento y el modo de entrada."),
+    "VIS057": ("No se respeta la variable de color", "NO_COLOR con cualquier valor y FORCE_COLOR=0 quitan el color, y NO_COLOR gana. CI=false no es CI."),
+    "VIS058": ("Más colores de los que admite la terminal", "Usá 24 bits solo con COLORTERM=truecolor, 256 si lo dice TERM y 16 en las demás."),
+    "VIS062": ("Cambiar el tamaño rompe la pantalla", "Al recibir SIGWINCH, repintá el encabezado y la pregunta con el filtro y el foco intactos."),
+    "VIS065": ("Tabla o recuadro demasiado ancho", "No pases de 80 columnas aunque la terminal sea más ancha."),
+    "VIS066": ("Se pierden datos en una terminal angosta", "Apilá los datos o partí el texto entre palabras. No recortes, y dejá enteros los datos que se copian."),
+    "VIS067": ("El color pasa de renglón o corta un emoji", "Cerrá el estilo al final de cada renglón y no pongas escapes adentro de un emoji compuesto."),
+    "VIS070": ("Renglones en blanco de más", "Separá los bloques con un solo renglón en blanco."),
     "VIS053": ("La salida plana lleva emojis o íconos", "Sin terminal usá texto y símbolos simples como ✓, ✗ y →."),
     "VIS042": ("Las letras que coinciden no se distinguen", "Marcá esas letras, y ninguna otra, con inverso en la fila enfocada y subrayado en las demás. El color solo no alcanza."),
     "VIS043": ("Lo escrito en el filtro no se ve en la pregunta", "Mostralo después de ›, en el acento y en negrita. La leyenda no lleva «Filtrar»."),
@@ -242,11 +255,28 @@ def toggled(report, before, after, step):
         report.check("CLI007", current and int(current[1]) == int(previous[1]) + delta, step)
 
 
-def terminal(report, raw):
+# Mouse, foco y pegado marcado.
+LEFT_ON_MODES = ("1000", "1002", "1003", "1004", "1006", "2004")
+SCROLL_REGION = re.compile(r"\x1b\[(\d*(?:;\d*)?)r")
+
+
+def is_full_region(parameters, rows):
+    """`\\x1b[r`, o los límites escritos a mano: del primer renglón al último o más allá."""
+    top, _, bottom = parameters.partition(";")
+    return int(top or 1) <= 1 and (int(bottom or 0) == 0 or int(bottom) >= rows)
+
+
+def terminal(report, raw, rows):
     for code, mode, start, end in (("VIS003", "25", "l", "h"), ("VIS004", "1049", "h", "l")):
         prefix = "\x1b[?" + mode
         if prefix + start in raw:
             report.check(code, raw.rfind(prefix + end) > raw.rfind(prefix + start), "salida")
+    for mode in LEFT_ON_MODES:
+        if f"\x1b[?{mode}h" in raw:
+            report.check("VIS048", raw.rfind(f"\x1b[?{mode}l") > raw.rfind(f"\x1b[?{mode}h"), "salida", actual=f"?{mode}")
+    regions = SCROLL_REGION.findall(raw)
+    if any(regions):
+        report.check("VIS048", is_full_region(regions[-1], rows), "salida", actual="región de desplazamiento")
     if BEGIN in raw or END in raw:
         controls = re.findall(r"\x1b\[\?2026[hl]", raw)
         report.check("VIS005", controls == [BEGIN, END] * (len(controls) // 2), "salida")

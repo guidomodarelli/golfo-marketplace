@@ -600,6 +600,37 @@ describe('las demos ante una señal de verdad', () => {
   }
 });
 
+describe('una terminal que no recibe todo de una', () => {
+  const PYTHON = process.env.LAUNCHER_PYTHON ?? process.env.EMOJI_PYTHON ?? 'python3';
+  const portFile = (name) => fileURLToPath(new URL('./ports/' + name, import.meta.url));
+  const script = (name) => fileURLToPath(new URL('../scripts/' + name + '.mjs', import.meta.url));
+  const run = (...command) => {
+    const result = spawnSync(PYTHON, [portFile('slow-reader-pty-driver.py'), process.execPath, '--import', portFile('slow-terminal.mjs'), ...command],
+      { encoding: 'utf8', timeout: 60000 });
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  const skip = process.platform === 'win32' && 'necesita pty de POSIX';
+  for (const [name, lastOption] of [['launcher/gallery', '--output'], ['launcher/demo', '--fast'], ['terminal/showcase', '--help']]) {
+    test(`${name}: la ayuda sale entera y devuelve el cursor`, { skip }, () => {
+      const { status, output } = run(script(name), '--help');
+      assert.equal(status, 0);
+      assert.ok(stripAnsi(output).includes(lastOption), 'falta el final de la ayuda');
+      assert.ok(output.lastIndexOf(`${ESC}[?25h`) > output.lastIndexOf(`${ESC}[?25l`), 'el cursor quedó oculto');
+    });
+  }
+
+  test('el primer código de salida manda y no se pierde nada de lo escrito', { skip }, () => {
+    const page = new URL('../scripts/launcher/terminal-page.mjs', import.meta.url);
+    const { status, output } = run('--input-type=module', '-e', `import { exitAfterOutput } from ${JSON.stringify(page.href)};
+      process.stdout.write('x'.repeat(40000) + 'FIN');
+      exitAfterOutput(130);
+      exitAfterOutput(0);`);
+    assert.equal(status, 130);
+    assert.ok(output.endsWith('FIN'));
+  });
+});
+
 describe('instalador del lanzador', () => {
   const python = process.env.LAUNCHER_PYTHON ?? process.env.EMOJI_PYTHON ?? 'python3';
   const installer = fileURLToPath(new URL('../scripts/launcher/install-launcher.py', import.meta.url));
