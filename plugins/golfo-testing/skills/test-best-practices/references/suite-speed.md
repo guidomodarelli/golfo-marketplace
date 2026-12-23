@@ -207,7 +207,7 @@ node <skill>/scripts/check-suite-parity.mjs --before before.json \
   --rename .test.ts=.node.test.ts
 ```
 
-- Sale con 1 si un archivo dejó de correr (`SUITE001`) o corre de más (`SUITE002`), o si un test desapareció (`SUITE003`), quedó salteado (`SUITE004`) o empezó a fallar (`SUITE005`). Corregir y repetir hasta que salga con 0.
+- Sale con 1 si un archivo dejó de correr (`SUITE001`) o corre de más (`SUITE002`), o si un test desapareció (`SUITE003`), quedó salteado (`SUITE004`) o empezó a fallar (`SUITE005`), o si el archivo falla fuera de sus tests, por ejemplo en un `afterAll` (`SUITE006`). El reporte no incluye los errores no capturados: exigir también que Vitest salga con 0. Corregir y repetir hasta que salga con 0.
 - `--rename` empareja los archivos renombrados para el project `logic`. `--root <carpeta>` saca el prefijo de las rutas cuando las corridas usaron carpetas distintas, como la máquina local y la CI.
 - Comparar corridas del mismo código: un test agregado o borrado en otro commit también aparece como diferencia.
 

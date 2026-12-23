@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
@@ -69,6 +69,19 @@ test('un archivo que ya corría en dos projects no cuenta como duplicado y perde
   const run = ['/r/a.test.ts', { one: 'passed' }];
   assert.equal(compare('--before', writeReport([run, run]), '--after', writeReport([run, run])).status, 0);
   assert.deepEqual(compare('--before', writeReport([run, run]), '--after', writeReport([run])).rules, [['SUITE001', '/r/a.test.ts']]);
+});
+
+test('un archivo que falla fuera de sus tests falla con SUITE006, salvo que ya fallara antes', () => {
+  const failSuite = (reportPath) => {
+    const report = JSON.parse(readFileSync(reportPath, 'utf8'));
+    report.testResults[0].status = 'failed';
+    writeFileSync(reportPath, JSON.stringify(report));
+    return reportPath;
+  };
+  const { status, rules } = compare('--before', baseline(), '--after', failSuite(baseline()));
+  assert.equal(status, 1);
+  assert.deepEqual(rules, [['SUITE006', '/r/a.test.ts']]);
+  assert.equal(compare('--before', failSuite(baseline()), '--after', failSuite(baseline())).status, 0);
 });
 
 test('un test borrado, salteado o roto falla con su regla', () => {

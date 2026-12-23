@@ -15,6 +15,7 @@ export const RULES = Object.freeze({
   SUITE003: 'El test ya no está en el archivo: restaurarlo.',
   SUITE004: 'El test corría y ahora se saltea: sacar el skip o todo.',
   SUITE005: 'El test pasaba y ahora falla: corregir la causa, por ejemplo estado compartido con isolate: false.',
+  SUITE006: 'El archivo falla fuera de sus tests: corregir el hook (beforeAll, afterAll) o el import que se rompió.',
 });
 
 const NOT_RUN_STATUSES = new Set(['skipped', 'pending', 'todo', 'disabled']);
@@ -28,6 +29,8 @@ Compara reportes de «vitest run --reporter=json --outputFile=<reporte>».
   --rename <antes>=<ahora>  archivos renombrados, por ejemplo .test.ts=.node.test.ts (repetible)
   --json                    salida JSON
   --help                    esta ayuda
+
+El reporte no incluye los errores no capturados fuera de un test: exigir también que Vitest salga con 0.
 
 Salida: 0 sin diferencias, 1 si se perdió, duplicó, salteó o rompió algo, 2 si los argumentos o un reporte fallan.`;
 
@@ -70,6 +73,8 @@ function countTests(runs) {
   return counts;
 }
 
+const countSuiteErrors = (runs) => runs.filter((run) => run.hasSuiteError).length;
+
 /**
  * Compara dos conjuntos de resultados.
  * @param {ReturnType<typeof readReport>} before
@@ -95,6 +100,7 @@ export function compareSuites(before, after, { roots = [], renames = [] } = {}) 
     if (currentRuns.length < runs.length) report('SUITE001', file);
     if (currentRuns.length > runs.length) report('SUITE002', file);
     if (currentRuns.length === 0) continue;
+    if (countSuiteErrors(currentRuns) > countSuiteErrors(runs)) report('SUITE006', file);
     const currentTests = countTests(currentRuns);
     for (const [name, previous] of countTests(runs)) {
       const current = currentTests.get(name) ?? { total: 0, notRun: 0, failed: 0 };

@@ -13,7 +13,8 @@ export class ReportError extends Error {}
 /**
  * Lee un reporte JSON de Vitest.
  * @param {string} reportPath
- * @returns {{file: string, durationMs: number, tests: {name: string, status: string, durationMs: number}[]}[]}
+ * @returns {{file: string, durationMs: number, hasSuiteError: boolean, tests: {name: string, status: string, durationMs: number}[]}[]}
+ * `hasSuiteError` marca un archivo que falló sin que falle ninguno de sus tests: un hook como `afterAll` o un import roto.
  * @throws {ReportError} Si el archivo no se puede leer o no es un reporte de Vitest.
  */
 export function readReport(reportPath) {
@@ -29,6 +30,7 @@ export function readReport(reportPath) {
   return report.testResults.map((result) => ({
     file: result.name.replaceAll('\\', '/'),
     durationMs: Math.max(0, (result.endTime ?? 0) - (result.startTime ?? 0)),
+    hasSuiteError: result.status === 'failed' && !(result.assertionResults ?? []).some((test) => test.status === 'failed'),
     tests: (result.assertionResults ?? []).map((test) => ({
       name: test.fullName,
       status: test.status,
