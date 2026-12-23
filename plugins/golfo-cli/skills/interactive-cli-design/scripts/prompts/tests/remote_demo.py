@@ -9,10 +9,23 @@ FAULT, TOKEN = os.environ.get("REMOTE_DEMO_FAULT", ""), os.environ.get("DEMO_TOK
 API = os.environ["DEMO_API"] if FAULT != "otra-variable" else None
 
 
-def call(method, path):
-    request = urllib.request.Request(API + path, method=method, headers={"Authorization": f"Bearer {TOKEN}"}, data=b"{}" if method == "POST" else None)
+def call(method, path, body=b"{}"):
+    request = urllib.request.Request(API + path, method=method, headers={"Authorization": f"Bearer {TOKEN}"}, data=body if method == "POST" else None)
     with urllib.request.urlopen(request, timeout=5) as response:
         return json.load(response)
+
+
+def create_batch():
+    """Sigue con el resto aunque uno falle: son escrituras distintas a la misma ruta. En partes, urllib no manda el largo."""
+    failed = 0
+    for name in ("uno", "dos"):
+        body = json.dumps({"name": name}).encode()
+        try:
+            call("POST", "/items", iter([body]) if FAULT == "lote-en-partes" else body)
+        except urllib.error.HTTPError as error:
+            print(f"No se pudo crear {name}: la API respondió {error.code}.", file=sys.stderr)
+            failed += 1
+    return int(bool(failed))
 
 
 def create():
@@ -31,7 +44,9 @@ def create():
             if attempt or not can_retry:
                 print(f"La API respondió {error.code}." + (f" Token {TOKEN}" if FAULT == "secreto" else ""), file=sys.stderr)
                 return 0 if FAULT == "exito" else 1
-            if FAULT not in ("a-ciegas", "insiste") and call("GET", "/items/demo"):
+            if FAULT == "lee-otra-cosa":
+                call("GET", "/health")
+            elif FAULT not in ("a-ciegas", "insiste") and call("GET", "/items/demo"):
                 return 0
 
 
@@ -43,4 +58,4 @@ if not TOKEN:
 if "--dry-run" in sys.argv and FAULT != "ensayo":
     print("Se crearía 1 recurso.")
     sys.exit(0)
-sys.exit(create())
+sys.exit(create_batch() if FAULT.startswith("lote") else create())

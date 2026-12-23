@@ -24,6 +24,15 @@ class RemoteAuditTest(unittest.TestCase):
             with self.subTest(fault=fault):
                 self.assertEqual({finding["rule"] for finding in self.audit(fault, "--answer", status=1)["findings"]}, {rule})
 
+    def test_different_writes_to_the_same_address_are_not_retries(self):
+        for fault in ("lote", "lote-en-partes"):
+            with self.subTest(fault=fault):
+                self.assertIn("CLI138", self.audit(fault, "--answer")["passed"])
+
+    def test_an_unrelated_read_does_not_prove_that_the_retry_is_safe(self):
+        report = self.audit("lee-otra-cosa", "--answer")
+        self.assertEqual((report["findings"], "CLI138" in report["passed"], "CLI138" in report["unchecked"]), ([], False, True))
+
     def test_needs_consent_and_a_cli_that_reads_the_address(self):
         for fault, extra, reason in (("", (), "--answer"), ("otra-variable", ("--answer",), "DEMO_API")):
             with self.subTest(fault=fault), self.assertRaisesRegex(AssertionError, reason):

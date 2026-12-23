@@ -36,7 +36,7 @@ python3 tools/cli-audit/lint.py --json src/cli
 
 ### La copia del kit
 
-Los módulos del kit que hay en un proyecto no se revisan como código propio. `LINT016` avisa cuando quedaron viejos, y se corrige con:
+Los módulos del kit que hay en un proyecto no se revisan como código propio. `LINT016` avisa cuando quedaron viejos o falta alguno, y se corrige con:
 
 ```bash
 python3 tools/cli-audit/kit.py update src/prompts      # --dry-run muestra los cambios
@@ -226,7 +226,7 @@ python3 tools/cli-audit/audit.py --json --profile appearance -- mi-cli --list
 
 ## Un CLI que llama a una API
 
-`remote` levanta un servidor en 127.0.0.1 y corre la acción tres veces: con `--dry-run`, con un 400 y con un 500 en cada escritura. Comprueba que el ensayo no escriba (`CLI141`), que no repita una escritura a ciegas (`CLI138`), que la falla no se dé por buena (`CLI139`) y que el secreto no aparezca en la salida ni en una dirección (`CLI133`).
+`remote` levanta un servidor en 127.0.0.1 y corre la acción tres veces: con `--dry-run`, con un 400 y con un 500 en cada escritura. Comprueba que el ensayo no escriba (`CLI141`), que no repita una escritura a ciegas (`CLI138`, que queda en `unchecked` si antes de repetir leyó otro recurso), que la falla no se dé por buena (`CLI139`) y que el secreto no aparezca en la salida ni en una dirección (`CLI133`).
 
 ```bash
 python3 tools/cli-audit/audit.py --json --profile remote --answer --server-env MI_API --secret-env MI_TOKEN -- mi-cli --name prueba --yes
