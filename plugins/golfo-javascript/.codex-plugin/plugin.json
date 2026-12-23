@@ -1,7 +1,7 @@
 {
   "name": "golfo-javascript",
   "version": "0.135.0",
-  "description": "Skills exclusivas de JavaScript y TypeScript, en front o back: errores tipados, JSDoc/TSDoc y aislamiento de dependencias en tests con puertos inyectados y nock. No aplican a otros lenguajes.",
+  "description": "Skills exclusivas de JavaScript y TypeScript, en front o back: errores tipados, JSDoc/TSDoc, adopción de golfo-lint y publicación de paquetes @golfo en npm. No aplican a otros lenguajes.",
   "author": {
     "name": "Guido Modarelli",
     "email": "",
@@ -15,8 +15,8 @@
     "javascript",
     "typescript",
     "jsdoc",
-    "vitest",
-    "testing"
+    "lint",
+    "npm"
   ],
   "skills": "./skills/",
   "interface": {

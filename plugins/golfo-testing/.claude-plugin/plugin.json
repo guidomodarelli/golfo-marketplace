@@ -1,6 +1,6 @@
 {
   "name": "golfo-testing",
-  "description": "Skills de testing: planificación de casos y cobertura y diagnóstico de tests rotos o flaky en cualquier lenguaje, y escritura de tests y suites más rápidas con Vitest y Testing Library.",
+  "description": "Skills de testing: planificación de casos y cobertura y diagnóstico de tests rotos o flaky en cualquier lenguaje, y escritura de tests, aislamiento de dependencias y suites más rápidas con Vitest y Testing Library.",
   "version": "0.130.0",
   "author": {
     "name": "Guido Modarelli"

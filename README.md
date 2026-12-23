@@ -55,8 +55,8 @@ Cada plugin tiene un ámbito: una plataforma o una tecnología. Una skill va al 
 |---|---|---|
 | `golfo-kit` | Núcleo para trabajar con agentes | skill-optimizer, be-ambitious, deepen-prompt, repensar, kiss, explain-in-layers, cross-agent-skill-portability, windows-git-bash-agent-gotchas |
 | `golfo-engineering` | Cualquier lenguaje, front, back o CLI | constants-refactor, refactor-modularize-code, simplify-code, systematic-debugging, async-operation-error-handling, error-observability-diagnostics, review-maintainability, review-performance, review-security, vivid-visual-output, undocumented-protocol-client, cross-language-parity |
-| `golfo-javascript` | Solo JavaScript y TypeScript, front o back | typed-errors-refactor, enforce-jsdoc-tsdoc, mock-first-testing-design, golfo-lint-adoption, golfo-npm-package-release |
-| `golfo-testing` | Testing: planificación y diagnóstico en cualquier lenguaje, y escritura y velocidad de suites con Vitest | test-planning, fix-tests-intelligently, test-best-practices |
+| `golfo-javascript` | Solo JavaScript y TypeScript, front o back | typed-errors-refactor, enforce-jsdoc-tsdoc, golfo-lint-adoption, golfo-npm-package-release |
+| `golfo-testing` | Testing: planificación y diagnóstico en cualquier lenguaje, y escritura y velocidad de suites con Vitest | test-planning, fix-tests-intelligently, test-best-practices, mock-first-testing-design |
 | `golfo-frontend` | Cualquier tecnología de UI (web, mobile nativo o React) | ui-ux-flow-patterns, optimistic-action-mutations, ui-simplification, widget-ui-proposals |
 | `golfo-react` | Solo React, web y React Native | react-render-performance-patterns |
 | `golfo-web` | Solo web, cualquier framework | measured-performance-optimization, semantic-html-a11y, mobile-first-responsive-layout, user-manual, installed-pwa-platform-quirks, device-visual-bug-repro |

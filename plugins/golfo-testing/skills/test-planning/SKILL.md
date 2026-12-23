@@ -3,12 +3,11 @@ name: test-planning
 description: Plans tests before writing them. Cases mode lists base cases, edge cases, and data mocks aligned to the real shape. Coverage mode maps existing tests, finds gaps by route, module, or state, and prioritizes them P0/P1/P2. Use when test scenarios, initial test plans, mock data, coverage audits, or test prioritization are requested.
 license: MIT
 metadata:
-  version: "1.0.0"
+  version: "1.0.1"
   author: "Guido Modarelli"
   category: "testing"
   tags: "testing, test-plan, edge-cases, coverage, prioritization"
   command: "/test-planning"
-  plugin-dependencies: "golfo-javascript"
 ---
 
 # Test Planning
@@ -26,4 +25,4 @@ Pick the mode from the request. If it asks for both, run coverage first and gene
 - **Coverage**: inventory routes, modules, and key units, map them to existing tests, mark gaps, and order the plan by impact with the test type for each gap.
 - In both modes, plan only observable behavior and public contracts, and reuse the project's factories, helpers, and testing conventions.
 
-This skill plans tests. Writing them follows `test-best-practices`, and the decision about mocks follows `mock-first-testing-design`.
+This skill plans tests. Writing them follows [`test-best-practices`](../test-best-practices/SKILL.md), and the decision about mocks follows [`mock-first-testing-design`](../mock-first-testing-design/SKILL.md).

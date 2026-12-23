@@ -5,7 +5,7 @@
 - Isolate only at two boundaries:
   - **Domain ports passed by injection** (repository, gateway, notifier, clock): pass an in-memory or recording implementation of the port through the constructor, factory, prop, or the project's provider.
   - **Outbound HTTP**: intercept it with `nock` record/replay fixtures (`nock.back`) in Vitest's `node` environment.
-- If a dependency can only be replaced by mocking a module import, do not mock it: test it at its real boundary, and propose an injection point only when it improves the real design (see `mock-first-testing-design`, plugin `golfo-javascript`). If there is doubt, call out the risk and ask.
+- If a dependency can only be replaced by mocking a module import, do not mock it: test it at its real boundary, and propose an injection point only when it improves the real design (see [`mock-first-testing-design`](../../mock-first-testing-design/SKILL.md)). If there is doubt, call out the risk and ask.
 
 ## Never mock
 

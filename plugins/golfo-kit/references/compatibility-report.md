@@ -2326,7 +2326,7 @@ Pendiente de verificar:
 
 **Identificación**
 
-- Nombre: Mock First Testing Design; versión: 2.0.0; SKILL.md: `plugins/golfo-javascript/skills/mock-first-testing-design/SKILL.md`.
+- Nombre: Mock First Testing Design; versión: 2.0.0; SKILL.md: `plugins/golfo-testing/skills/mock-first-testing-design/SKILL.md`.
 - Propósito: Decide cómo aislar dependencias en tests sin contaminar el código de producción.
 - Funcionalidades principales: integración real primero; dobles solo en puertos de dominio.
 - Agentes soportados declarados: no declara.
@@ -4124,7 +4124,7 @@ Pendiente de verificar:
 
 **Identificación**
 
-- Nombre: test-best-practices; versión: 2.0.0; SKILL.md: `plugins/golfo-testing/skills/test-best-practices/SKILL.md`.
+- Nombre: test-best-practices; versión: 2.2.1; SKILL.md: `plugins/golfo-testing/skills/test-best-practices/SKILL.md`.
 - Propósito: Estandariza tests con Vitest y Testing Library.
 - Funcionalidades principales: naming y AAA; aserciones estrictas.
 - Agentes soportados declarados: no declara.
@@ -4191,7 +4191,7 @@ Pendiente de verificar:
 
 **Identificación**
 
-- Nombre: Test Planning; versión: 1.0.0; SKILL.md: `plugins/golfo-testing/skills/test-planning/SKILL.md`.
+- Nombre: Test Planning; versión: 1.0.1; SKILL.md: `plugins/golfo-testing/skills/test-planning/SKILL.md`.
 - Propósito: Planifica casos y cobertura de tests antes de escribirlos.
 - Funcionalidades principales: modo casos; modo cobertura.
 - Agentes soportados declarados: no declara.

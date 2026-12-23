@@ -5538,7 +5538,7 @@
       "id": "mock-first-testing-design",
       "name": "Mock First Testing Design",
       "version": "2.0.0",
-      "path": "plugins/golfo-javascript/skills/mock-first-testing-design/SKILL.md",
+      "path": "plugins/golfo-testing/skills/mock-first-testing-design/SKILL.md",
       "purpose": "Decide cómo aislar dependencias en tests sin contaminar el código de producción.",
       "main_features": [
         "integración real primero",
@@ -9600,7 +9600,7 @@
     {
       "id": "test-best-practices",
       "name": "test-best-practices",
-      "version": "2.0.0",
+      "version": "2.2.1",
       "path": "plugins/golfo-testing/skills/test-best-practices/SKILL.md",
       "purpose": "Estandariza tests con Vitest y Testing Library.",
       "main_features": [
@@ -9724,7 +9724,7 @@
     {
       "id": "test-planning",
       "name": "Test Planning",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "path": "plugins/golfo-testing/skills/test-planning/SKILL.md",
       "purpose": "Planifica casos y cobertura de tests antes de escribirlos.",
       "main_features": [

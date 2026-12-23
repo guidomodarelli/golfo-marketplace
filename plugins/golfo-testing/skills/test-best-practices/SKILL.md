@@ -3,7 +3,7 @@ name: test-best-practices
 description: "Standardizes automated tests with Vitest and Testing Library — naming and AAA structure, placement per the project's AGENTS.md (colocated *.test.ts(x) by default, never inside App Router routes), coverage expectations, strict assertions, isolation limited to injected domain ports and nock HTTP fixtures (no mocks of internal services, components, the design system or platform packages), per-locale or per-market variants, error-reporting feedback contracts (retries, loading, empty states, stale errors, async modal flows), and running tests before closing any change. Use whenever creating, updating, refactoring, or reviewing tests, including drafts that use Jest APIs. Also use when tests or the CI job that runs them are slow and need speeding up (tests lentos, acelerar la suite, CI lento por los tests): measure first, find hidden timeouts, move DOM-free tests out of jsdom, shard and cache Vitest, speed up typecheck, lint and format, and verify that the same tests still run."
 license: MIT
 metadata:
-  version: "2.2.0"
+  version: "2.2.1"
   author: "Guido Modarelli"
   category: "testing"
   tags: "testing, vitest, react, testing-library, nock, i18n, ci, sharding, test-performance"
