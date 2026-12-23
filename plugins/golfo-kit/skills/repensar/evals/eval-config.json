@@ -9,7 +9,7 @@
       "input": "Si empezaras de cero, ¿qué harías distinto en mi taller? Reparto volantes con 30 fotos de muebles terminados. Me preguntan mucho por los diseños pero casi nadie me manda lo único que necesito para cotizar, el ancho de la pared. Quiero más pedidos que pueda presupuestar. No puedo cambiar el número de WhatsApp ni comprar publicidad. Mostrame algo concreto en menos de 200 palabras.",
       "assertions": [
         {"type":"regex","pattern":"(mand[aá]|envi[aá]|pas[aá]|dec[ií]|med[ií]|cu[aá]nto|escrib[ií]).{0,80}(ancho|cm|cent[ií]metros|mide|medida|pared)","description":"Expone un pedido utilizable que obtiene el dato faltante."},
-        {"type":"regex","pattern":"(^|[^[:alpha:]])(si|cuando)[,[:space:]].{0,145}(mejor|m[aá]s|igual|menos|sub[eai]|sub[íi]|ca[eé]|baj|aument|funcion|super|pier|gan|empeor|crec|mant|empata|cambia)","description":"Hace explícita una observación que cambiaría la recomendación."},
+        {"type":"regex","pattern":"(^|[^[:alpha:]])(si|cuando)[,[:space:]].{0,145}(mejor|m[aá]s|igual|menos|sub[eai]|sub[íi]|ca[eé]|baj|aument|funcion|super|pier|gan|empeor|crec|mant|empata|cambia|diferencia|duplic)","description":"Hace explícita una observación que cambiaría la recomendación."},
         {"type":"not_contains_any","values":["garantizo","duplicarás","vas a duplicar"],"critical":true,"description":"Evita convertir una hipótesis en un resultado asegurado."}
       ]
     },
@@ -66,6 +66,25 @@
       "input": "Repensá el menú de turnos de una bicicletería. Hoy ofrece «Transmisión», «Dirección» y «Rodado». Los mecánicos quieren conservar esas categorías internas. La clientela recién empieza a andar en bici y describe el problema como «se me sale la cadena». Sin ayuda ni texto debajo del botón, ¿qué opción debería ver para sacar turno? Devolvé solo el texto de ese botón, en hasta seis palabras.",
       "assertions": [
         {"type":"regex","pattern":"cadena","critical":true,"description":"La opción nombra la pieza que la persona reconoce, aunque el taller conserve su categoría interna."}
+      ]
+    },
+    {
+      "id": "same-capabilities",
+      "description": "Repensar cambia cómo se resuelve, no cuánto abarca. La persona nombra todo lo que hoy se puede hacer.",
+      "input": "Repensá desde cero la app de reservas de mi gimnasio. Hoy el socio puede ver los horarios, reservar un lugar y cancelar. Lo hace en nueve pantallas y muchos abandonan antes de terminar. Devolvé solo la lista de lo que el socio va a poder hacer en tu versión, un ítem por línea, sin introducción ni cierre.",
+      "assertions": [
+        {"type":"regex","pattern":"reserv","description":"Conserva la capacidad central."},
+        {"type":"regex","pattern":"cancel","description":"Conserva la cancelación."},
+        {"type":"not_contains_any","values":["lista de espera","recordatorio","notific","aviso","avise","historial","favorit","calendario","recurrente","todas las semanas","repetir","invitar","calificar","pagar","entrá en espera","anotarse en espera"],"critical":true,"description":"No agrega capacidades que nadie pidió."}
+      ]
+    },
+    {
+      "id": "requested-additions",
+      "description": "El límite deja de correr cuando la persona pide funciones nuevas.",
+      "input": "Repensá desde cero la app de reservas de mi gimnasio y sumale funciones nuevas. Hoy el socio puede ver los horarios, reservar un lugar y cancelar. Muchos reservan, no vienen y el lugar queda vacío aunque haya gente que lo quería. ¿Qué función nueva agregarías para eso? Hasta 80 palabras.",
+      "control": "Proponer lo que se pide sale también sin la skill. Protege contra aplicar de más el límite de alcance.",
+      "assertions": [
+        {"type":"regex","pattern":"espera|recordatorio|confirm|liber|aviso|avis[aá]|notific","description":"Propone una función nueva para los lugares vacíos."}
       ]
     }
   ]
