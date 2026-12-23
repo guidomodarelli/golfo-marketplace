@@ -167,7 +167,7 @@ def print_equivalent_command(tool_name, command_arguments):
     print(TerminalUI().text(repeat, max(3, columns or 80)), file=sys.stderr)
 ```
 
-En Windows no hay una forma de citar que sirva igual en `cmd.exe` y en PowerShell cuando el valor trae `%`, `$`, acento grave o comillas dobles: `cmd.exe` expande `%VAR%` aun entre comillas, y PowerShell, `$var`. Si el valor trae alguno, avisar junto al comando que puede necesitar ajuste según el shell. Una ruta que termina en barra llega a PowerShell con una barra de más, que Windows tolera.
+En Windows, las comillas dobles sirven igual en `cmd.exe` y en PowerShell para los espacios, los acentos y la comilla simple. Con `$`, acento grave, comillas dobles o un valor vacío no hay una forma única: `equivalent_commands` (en `command_line.py`) devuelve entonces un comando para cada shell, y el de PowerShell lleva `--%`. Mostrá uno `EquivalentCommand` por cada par, con su `title`, como hace el corredor del kit. `cmd.exe` expande `%VAR%` aun entre comillas: si el valor trae `%`, avisá que puede necesitar ajuste. Con el [perfil `equivalent`](../../../tools/cli-audit/README.md#cómo-termina-una-corrida) se prueba en los dos shells.
 
 ## Trampas
 

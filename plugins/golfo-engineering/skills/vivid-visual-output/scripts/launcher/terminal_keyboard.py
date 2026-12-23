@@ -22,6 +22,8 @@ IDLE_TIMEOUT_SECONDS = 0.1
 STOP_TIMEOUT_SECONDS = 0.5
 WINDOWS_STANDARD_INPUT_HANDLE = -10
 WINDOWS_ENABLE_PROCESSED_INPUT = 0x0001
+# Con la entrada por renglones, la consola se queda con Ctrl+S y congela la salida.
+WINDOWS_ENABLE_LINE_INPUT, WINDOWS_ENABLE_ECHO_INPUT = 0x0002, 0x0004
 WINDOWS_ENABLE_VIRTUAL_TERMINAL_INPUT = 0x0200
 # `msvcrt.getwch` entrega las teclas especiales como un prefijo y un código.
 WINDOWS_EXTENDED_PREFIXES = ("\x00", "\xe0")
@@ -164,7 +166,7 @@ class SequenceReader:
         if sys.platform == "win32":
             current = _windows_console_mode()
             if current is not None:
-                raw = current & ~WINDOWS_ENABLE_PROCESSED_INPUT
+                raw = current & ~(WINDOWS_ENABLE_PROCESSED_INPUT | WINDOWS_ENABLE_LINE_INPUT | WINDOWS_ENABLE_ECHO_INPUT)
                 self._previous_windows_mode = _windows_console_mode(raw | WINDOWS_ENABLE_VIRTUAL_TERMINAL_INPUT)
                 self._sends_vt = self._previous_windows_mode is not None
                 if not self._sends_vt:

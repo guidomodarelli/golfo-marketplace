@@ -8,7 +8,7 @@ import * as kit from '../node/definition.mjs';
 import { cliHelp, usageReport } from '../node/definition-help.mjs';
 import { createTerminalUI } from '../node/terminal-ui.mjs';
 import { build } from './definition-builders.mjs';
-import { commandParts, editDistance, missingError, parseCommandLine, quoteArgument, SHELLS, suggest, UsageError, usageDocument, withDefaults } from '../node/command-line.mjs';
+import { commandParts, editDistance, equivalentCommands, missingError, parseCommandLine, quoteArgument, SHELLS, suggest, UsageError, usageDocument, withDefaults } from '../node/command-line.mjs';
 
 const sources = JSON.parse(readFileSync(new URL('definition-cases.json', import.meta.url), 'utf8'));
 const publish = build(sources.publish);
@@ -22,7 +22,10 @@ const complete = ['-e', 'staging', '-s', 'api,web', '--token-file', '/run/token'
 
 function run(request) {
   if (request.distance) return [editDistance(request.distance[0], request.distance[1]), suggest(request.distance[0], request.distance.slice(1)) ?? null];
-  if (request.quote !== undefined) return SHELLS.map(shell => quoteArgument(request.quote, shell));
+  if (request.quote !== undefined) return SHELLS.flatMap(shell => {
+    const argument = quoteArgument(request.quote, shell);
+    return [argument, ...equivalentCommands(['tool', '--name', argument], shell).map(({ title, parts }) => [title, parts])];
+  });
   const definition = definitions[request.cli];
   if (request.help !== undefined) return createTerminalUI().text(cliHelp(definition, request.help), request.columns);
   if (request.wait) return kit.waitNote(definition, ...request.wait);
@@ -61,6 +64,17 @@ test('junta todos los errores, sugiere el nombre parecido y nunca acepta abrevia
   assert.equal(problems[1].suggestion, '--message');
   assert.equal(problems[5].suggestion, 'api');
   assert.match(problems[6].message, /Usá letras/);
+});
+
+test('en Windows, un valor que PowerShell lee distinto lleva un comando para cada shell', () => {
+  const commands = value => equivalentCommands(['tool', '--name', quoteArgument(value, 'windows')], 'windows').map(({ parts }) => parts.join(' '));
+  for (const value of ['Ana María', "it's", 'a & b']) assert.equal(commands(value).length, 1, value);
+  for (const value of ['dijo "hola"', '$HOME', 'a`b', '', 'C:\\con espacio\\']) {
+    const plain = 'tool --name ' + quoteArgument(value, 'windows');
+    assert.deepEqual(commands(value), [plain.replace('tool', 'tool --%'), plain], value);
+  }
+  assert.equal(quoteArgument('@equipo', 'windows'), '"@equipo"');
+  assert.equal(equivalentCommands(['tool', "'$HOME'"], 'posix').length, 1);
 });
 
 test('la ayuda gana a cualquier error, también con --json', () => {

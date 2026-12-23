@@ -7,7 +7,7 @@ import os
 import sys
 from types import SimpleNamespace
 
-from .command_line import (UsageError, command_parts, cross_problems, missing_error, missing_parameters,
+from .command_line import (UsageError, command_parts, cross_problems, equivalent_commands, missing_error, missing_parameters,
                            parse_command_line, usage_document, with_defaults)
 from .definition import describe_cli, scope_of, value_problem
 from .definition_help import cli_help, progress_report, usage_report
@@ -220,9 +220,10 @@ def run_cli(definition, run, *, prepare=None, argv=None, session=None):
         return EXIT_OK
     if asked and not is_agent_session(definition.name):
         is_terminal = sys.stderr.isatty()
-        repeat = EquivalentCommand(parts, nerd_font=is_terminal and os.environ.get("NERD_FONT") != "0",
-                                   multiline=is_terminal and sys.platform != "win32", indent=2, margin={"top": 1})
-        sys.stderr.write(TerminalUI().text(repeat, max(5, prompt_session.columns)) + "\n")
+        for title, shown_parts in equivalent_commands(parts):
+            repeat = EquivalentCommand(shown_parts, title=title, nerd_font=is_terminal and os.environ.get("NERD_FONT") != "0",
+                                       multiline=is_terminal and sys.platform != "win32", indent=2, margin={"top": 1})
+            sys.stderr.write(TerminalUI().text(repeat, max(5, prompt_session.columns)) + "\n")
     if result.get("text"):
         sys.stdout.write(result["text"] + "\n")
     return EXIT_OK

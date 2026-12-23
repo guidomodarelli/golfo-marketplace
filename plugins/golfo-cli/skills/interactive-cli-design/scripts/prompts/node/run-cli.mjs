@@ -5,7 +5,7 @@
  * @module run-cli
  */
 import { readFileSync, writeSync } from 'node:fs';
-import { commandParts, crossProblems, missingError, missingParameters, parseCommandLine, UsageError, usageDocument, withDefaults } from './command-line.mjs';
+import { commandParts, crossProblems, equivalentCommands, missingError, missingParameters, parseCommandLine, UsageError, usageDocument, withDefaults } from './command-line.mjs';
 import { describeCli, scopeOf, valueProblem } from './definition.mjs';
 import { cliHelp, progressReport, usageReport } from './definition-help.mjs';
 import { canOpenHelp, openHelp } from './interactive-help.mjs';
@@ -163,9 +163,11 @@ export async function runCli(definition, { run, prepare, argv = process.argv.sli
     }
     if (asked && !isAgentSession(definition.name)) {
       const isTerminal = Boolean(process.stderr.isTTY);
-      const repeat = EquivalentCommand(parts, { nerdFont: isTerminal && process.env.NERD_FONT !== '0',
-        multiline: isTerminal && process.platform !== 'win32', indent: 2, margin: { top: 1 } });
-      process.stderr.write(createTerminalUI().text(repeat, Math.max(5, columns)) + '\n');
+      for (const { title, parts: shownParts } of equivalentCommands(parts)) {
+        const repeat = EquivalentCommand(shownParts, { title, nerdFont: isTerminal && process.env.NERD_FONT !== '0',
+          multiline: isTerminal && process.platform !== 'win32', indent: 2, margin: { top: 1 } });
+        process.stderr.write(createTerminalUI().text(repeat, Math.max(5, columns)) + '\n');
+      }
     }
     if (result.text) process.stdout.write(result.text + '\n');
     return EXIT_OK;
