@@ -15,7 +15,7 @@
 import { createTheme } from '../launcher/effects.mjs';
 import { ENTER_KEYS, createKeyboard, isPrintableKey } from '../launcher/keyboard.mjs';
 import { createPinnedHeader, launcherConfigFile } from '../launcher/pinned-header.mjs';
-import { ARROW_DOWN, ARROW_UP, createLiveSession, printPage } from '../launcher/live-session.mjs';
+import { ARROW_DOWN, ARROW_UP, createLiveSession, exitAfterOutput, printPage } from '../launcher/live-session.mjs';
 import { Checklist, FilterSelect, Flag, Help, IconLabel, InlineQuestion, PromptFooter } from '../launcher/terminal-controls.mjs';
 import { createReportUI, Definitions, LaunchBanner, Status, Summary, Table } from '../launcher/terminal-reports.mjs';
 import { Answer, createTerminalUI, Detail, EmptyState, Feedback, Notice, ResultTitle, Stack, Step, Text } from '../launcher/terminal-ui.mjs';
@@ -73,12 +73,12 @@ const argv = process.argv.slice(2);
 if (argv.includes('-h') || argv.includes('--help')) {
   printPage(USAGE, { name: TOOL_NAME, version: TOOL_VERSION, description: TOOL_DESCRIPTION,
     theme: LAUNCHER_THEME, agent: kit.isAgentSession(), fixedHeader: true });
-  process.exit(0);
+  await exitAfterOutput(0);
 }
 const unknownOption = argv.find((argument) => argument !== '--fast');
 if (unknownOption !== undefined) {
   process.stderr.write(plain.text(Stack([Feedback('Opción desconocida: ' + unknownOption), USAGE])) + '\n');
-  process.exit(2);
+  await exitAfterOutput(2);
 }
 const options = { fast: argv.includes('--fast') };
 
@@ -112,7 +112,7 @@ function restoreTerminal() {
 function interrupt() {
   restoreTerminal();
   stream.write(ui.text(Notice('Interrumpido: no se creó nada.', { margin: { top: 1 } })) + '\n');
-  process.exit(130);
+  exitAfterOutput(130);
 }
 
 /** Texto libre: se escribe en el lugar; el error aparece debajo al confirmar y se va al volver a escribir. */
@@ -299,13 +299,13 @@ async function main() {
 process.on('uncaughtException', (caughtError) => {
   restoreTerminal();
   process.stderr.write(plain.text(Feedback('showcase.mjs falló: ' + (caughtError.stack ?? caughtError))) + '\n');
-  process.exit(1);
+  exitAfterOutput(1);
 });
 for (const [signalName, exitCode] of [['SIGTERM', 143], ['SIGINT', 130]]) {
   process.on(signalName, () => {
     restoreTerminal();
-    process.exit(exitCode);
+    exitAfterOutput(exitCode);
   });
 }
 
-process.exit(await main());
+await exitAfterOutput(await main());

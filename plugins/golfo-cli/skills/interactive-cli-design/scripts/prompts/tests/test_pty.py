@@ -845,5 +845,25 @@ with PromptSession("demo") as session:
 
 
 
+@unittest.skipIf(PTY_UNAVAILABLE_REASON or sys.platform == "win32", PTY_UNAVAILABLE_REASON or "La ConPTY recibe todo de una")
+class SlowTerminalTest(unittest.TestCase):
+    def test_cancelling_waits_until_the_terminal_gets_everything(self):
+        """`process.exit()` tiraba lo que Node tenía en cola: el final del aviso y el escape que devuelve el cursor."""
+        script = """import { createPromptSession } from './node/index.mjs';
+const session = createPromptSession({ toolName: 'demo', version: '1', onInterrupt() {
+  process.stderr.write('x'.repeat(40000));
+  return 'Cancelado a pedido';
+} });
+await session.text({ message: 'Nombre' });"""
+        preload = os.path.join(PROMPTS_DIRECTORY, "tests", "slow-terminal.mjs")
+        process = PtyProcess(["node", "--import", preload, "--input-type=module", "-e", script], env=environment(), cwd=PROMPTS_DIRECTORY)
+        self.addCleanup(process.close)
+        process.expect("Nombre")
+        process.send("ctrl_c")
+        self.assertEqual(process.wait(), 130)
+        self.assertIn("Cancelado a pedido", process.visible)
+        self.assertGreater(process.raw.rfind("\x1b[?25h"), process.raw.rfind("\x1b[?25l"))
+
+
 if __name__ == "__main__":
     unittest.main()
