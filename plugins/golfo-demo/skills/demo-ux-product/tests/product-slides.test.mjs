@@ -9,16 +9,24 @@ import { chromium } from 'playwright-core';
 
 async function visualStyle(page) {
   return page.evaluate(() => {
+    // Cada demo elige su acento: con el mismo, todo lo derivado tiene que coincidir.
+    document.documentElement.style.setProperty('--accent', '#1D4ED8');
     const style = (selector, pseudo) => getComputedStyle(document.querySelector(selector), pseudo);
     return {
-      accent: style('.slide', '::before').backgroundImage,
-      heading: style('h1').font,
-      badge: style('.brand b').backgroundColor,
+      sheet: style('.slide').backgroundImage,
+      bar: style('html').backgroundColor,
+      typeface: style('h1').fontFamily,
+      brand: style('.brand b').font,
       frame: style('.shot .frame').border,
-      marker: style('.exit .n').backgroundColor,
     };
   });
 }
+
+/** Espera el título de una escena y que termine el viaje: hasta entonces también está la que sale. */
+const showsTitle = async (container, name) => {
+  await container.getByRole('heading', { level: 1, name, exact: true }).waitFor();
+  await container.locator('.leaving').first().waitFor({ state: 'detached' });
+};
 
 test('ES y PT conservan el caso, el idioma y la evidencia local al navegar', async context => {
   const directory = await mkdtemp(join(tmpdir(), 'demo-ux-'));
@@ -31,9 +39,9 @@ test('ES y PT conservan el caso, el idioma y la evidencia local al navegar', asy
   execFileSync('python3', ['-B', 'offline_deck.py', directory], {
     cwd: new URL('../../demo-tech-deck/examples/', import.meta.url),
   });
-  await page.goto(pathToFileURL(join(directory, 'slides', 'slide-02.html')).href);
+  await page.goto(pathToFileURL(join(directory, 'slides', 'slide-03.html')).href);
   const reference = await visualStyle(page);
-  assert.notEqual(reference.accent, 'none');
+  assert.notEqual(reference.sheet, 'none');
   const slides = [{
     kind: 'intro',
     es: { title: 'Elegí un turno', body: 'Reservá en un paso' },
@@ -65,40 +73,41 @@ test('ES y PT conservan el caso, el idioma y la evidencia local al navegar', asy
   await rm(slides[1].image);
   await rm(slides[2].image);
   await page.goto(pathToFileURL(file).href);
-  const heading = page.getByRole('heading', { level: 1 });
-  assert.equal(await heading.innerText(), 'Elegí un turno');
+  await showsTitle(page, 'Elegí un turno');
   await page.getByRole('radio', { name: 'Português' }).click();
-  assert.equal(await heading.innerText(), 'Escolha um horário');
+  await showsTitle(page, 'Escolha um horário');
   assert.equal(await page.locator('html').getAttribute('lang'), 'pt-BR');
   for (const slide of slides.slice(1, 3)) {
     await page.getByRole('button', { name: 'Próximo' }).click();
+    await showsTitle(page, slide['pt-BR'].title);
     const image = page.getByRole('img', { name: slide['pt-BR'].alt });
     await image.evaluate(element => element.decode());
-    assert.equal(await heading.innerText(), slide['pt-BR'].title);
     assert.equal(await page.locator('#action p').innerText(), 'Consultar horários');
     assert.deepEqual(await visualStyle(page), reference);
-    assert.equal(await image.evaluate(element => element.getBoundingClientRect().right <
-      document.querySelector('.exits').getBoundingClientRect().left), true);
+    // El lado dice cómo termina: lo que sale bien a la izquierda del texto y lo que falla a la derecha.
+    const [capture, text] = await Promise.all([image, page.locator('.exits')].map(part => part.boundingBox()));
+    assert.ok(slide.kind === 'success' ? capture.x + capture.width < text.x : text.x + text.width < capture.x, slide.kind);
     assert.equal(await page.locator('figcaption').innerText(), 'Ensaio 1.2');
     assert.equal(await page.locator('.exit.main p').innerText(), 'Ver horários');
     assert.equal(await page.evaluate(() => document.body.scrollHeight <= innerHeight), true);
   }
   await page.getByRole('radio', { name: 'Português' }).press('ArrowLeft');
-  assert.equal(await heading.innerText(), 'Turno ocupado');
+  await showsTitle(page, 'Turno ocupado');
   assert.equal(await page.locator('figcaption').innerText(), 'Ensayo 1.2');
   await page.setViewportSize({ width: 360, height: 740 });
   assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true);
   await page.getByRole('button', { name: 'Siguiente' }).click();
+  await showsTitle(page, 'Sin red');
   assert.equal(await page.getByRole('img').count(), 0);
   assert.match(await page.locator('aside').innerText(), /Sin permiso/);
   assert.equal(await page.locator('.exit.main p').innerText(), slides[3].es.body);
   await page.getByRole('radio', { name: 'Português' }).click();
   assert.match(await page.locator('aside').innerText(), /Sem permissão/);
   await page.getByRole('button', { name: 'Anterior' }).click();
-  assert.equal(await heading.innerText(), 'Horário indisponível');
+  await showsTitle(page, 'Horário indisponível');
   await page.goto(pathToFileURL(file).href + '#2');
   await page.reload();
-  assert.equal(await heading.innerText(), 'Turno confirmado');
+  await showsTitle(page, 'Turno confirmado');
   assert.deepEqual(errors, []);
 });
 
@@ -128,7 +137,10 @@ test('iframe sin red ni almacenamiento compartido permite explorar, recuperar y 
     { target: 2, es: 'Elegir 10', 'pt-BR': 'Escolher 10', point: [0.25, 0.4] },
     { target: 3, es: 'Elegir 11', 'pt-BR': 'Escolher 11', point: [0.75, 0.4] },
   ];
-  scenes[2].choices = [{ target: 2, es: 'Otro horario', 'pt-BR': 'Outro horário' }];
+  scenes[2].choices = [
+    { target: 2, es: 'Otro horario', 'pt-BR': 'Outro horário' },
+    { target: 1, es: 'Volver al inicio', 'pt-BR': 'Voltar ao início' },
+  ];
   scenes[1].choices = [{ target: 4, es: 'Terminar', 'pt-BR': 'Terminar' }];
   const html = execFileSync('python3', ['-B', '-c',
     'import json, sys, product_slides; print(product_slides.render(json.load(sys.stdin)))'],
@@ -139,29 +151,42 @@ test('iframe sin red ni almacenamiento compartido permite explorar, recuperar y 
   const demo = page.frameLocator('iframe');
   const title = demo.locator('h1');
   await demo.locator('#points').getByRole('button', { name: 'Elegir 11' }).click();
-  assert.equal(await title.innerText(), 'Ocupado');
+  await showsTitle(demo, 'Ocupado');
   await demo.getByRole('radio', { name: 'Português' }).click();
   await demo.getByRole('button', { name: 'Outro horário' }).press('Enter');
-  assert.equal(await title.innerText(), 'Pronto');
+  await showsTitle(demo, 'Pronto');
   assert.equal(await title.evaluate(element => element.ownerDocument.getAnimations().length), 0);
   await demo.getByRole('button', { name: 'Anterior' }).click();
-  assert.equal(await title.innerText(), 'Indisponível');
-  await demo.getByRole('button', { name: 'Ampliar captura' }).click();
+  await showsTitle(demo, 'Indisponível');
   const dialog = demo.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'Tamanho original' }).click();
-  await dialog.getByRole('button', { name: 'Ajustar' }).press('Escape');
   await demo.getByRole('button', { name: 'Explorar' }).click();
   await dialog.getByRole('button', { name: /Pronto.*Visitado/ }).click();
   await demo.getByRole('button', { name: 'Terminar' }).click();
-  assert.equal(await title.innerText(), 'Fim');
+  await showsTitle(demo, 'Fim');
   assert.equal(await demo.locator('#summary button').count(), 3);
   await demo.getByRole('button', { name: 'Reiniciar' }).click();
-  assert.equal(await title.innerText(), 'Início');
+  await showsTitle(demo, 'Início');
   await demo.getByRole('button', { name: 'Explorar' }).click();
   assert.equal(await dialog.getByText(/Visitado/).count(), 1);
   await dialog.getByRole('button', { name: 'Fechar' }).click();
   await demo.locator('#choices').getByRole('button', { name: 'Escolher 10' }).click();
-  assert.equal(await title.innerText(), 'Pronto');
+  await showsTitle(demo, 'Pronto');
+  // Reiniciar olvida el camino aunque ya se esté en la primera escena.
+  await demo.getByRole('button', { name: 'Reiniciar' }).click();
+  await showsTitle(demo, 'Início');
+  await demo.locator('#choices').getByRole('button', { name: 'Escolher 11' }).click();
+  await showsTitle(demo, 'Indisponível');
+  await demo.getByRole('button', { name: 'Voltar ao início' }).click();
+  await showsTitle(demo, 'Início');
+  await demo.getByRole('button', { name: 'Reiniciar' }).click();
+  assert.equal(await demo.getByRole('button', { name: 'Anterior' }).isDisabled(), true);
+  await demo.locator('#choices').getByRole('button', { name: 'Escolher 11' }).click();
+  await showsTitle(demo, 'Indisponível');
+  await demo.getByRole('button', { name: 'Anterior' }).click();
+  await showsTitle(demo, 'Início');
+  await demo.getByRole('button', { name: 'Reiniciar' }).click();
+  await demo.locator('#next').click();
+  await showsTitle(demo, 'Pronto');
   assert.deepEqual(requests, []);
   assert.deepEqual(errors, []);
 });

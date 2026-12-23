@@ -8,7 +8,7 @@
 ## A. Resumen ejecutivo
 
 - **Fecha de auditoría:** 2026-10-23 (generado 2026-10-23T21:00:00Z).
-- **Total de skills analizadas:** 68.
+- **Total de skills analizadas:** 69.
 - **Funcionalidades deshabilitadas:** 0.
 - **Adaptaciones implementadas:** 43; verificadas: 19.
 - **Problemas críticos pendientes:** ninguno.
@@ -43,7 +43,7 @@ Dependencias implícitas de navegador de measured-performance-optimization, prev
 | `adapted` | 0 | 1 | 1 |
 | `partial` | 0 | 0 | 0 |
 | `incompatible` | 0 | 0 | 0 |
-| `unverified` | 63 | 66 | 66 |
+| `unverified` | 64 | 67 | 67 |
 
 ### Regla de derivación del estado
 
@@ -133,6 +133,7 @@ Una funcionalidad `disabled` lista las alternativas investigadas y ninguna es vi
 | `widget-ui-proposals` | `unverified` | `adapted` | `adapted` |
 | `windows-git-bash-agent-gotchas` | `unverified` | `unverified` | `unverified` |
 | `demo-tech-deck` | `unverified` | `unverified` | `unverified` |
+| `spatial-slide-deck` | `unverified` | `unverified` | `unverified` |
 | `demo-ux-product` | `unverified` | `unverified` | `unverified` |
 
 ## C. Análisis por skill
@@ -4957,7 +4958,7 @@ Pendiente de verificar:
 
 **Identificación**
 
-- Nombre: Demo técnica; versión: 1.1.0; SKILL.md: `plugins/golfo-demo/skills/demo-tech-deck/SKILL.md`.
+- Nombre: Demo técnica; versión: 2.0.0; SKILL.md: `plugins/golfo-demo/skills/demo-tech-deck/SKILL.md`.
 - Propósito: Genera presentaciones técnicas autocontenidas en HTML.
 - Funcionalidades principales: importación de capturas; verificación del deck.
 - Agentes soportados declarados: no declara.
@@ -5022,11 +5023,80 @@ Pendiente de verificar:
 - Ejecutar la skill en Codex CLI con un caso real.
 - Ejecutar la skill en Hermes Agent con un caso real.
 
+### `spatial-slide-deck`
+
+**Identificación**
+
+- Nombre: Presentaciones en un espacio 3D; versión: 1.0.0; SKILL.md: `plugins/golfo-demo/skills/spatial-slide-deck/SKILL.md`.
+- Propósito: Genera presentaciones de cualquier tema en un HTML sin conexión.
+- Funcionalidades principales: transiciones 3D que se pueden interrumpir; bloques declarativos; verificación en navegador.
+- Agentes soportados declarados: no declara.
+
+**Dependencias**
+
+| Dependencia | Tipo | Obligatoria | Agentes que la tienen |
+|---|---|---|---|
+| Python 3.9+ | command | sí | `claude_code`; `codex`; `hermes` |
+
+**Compatibilidad por agente**
+
+#### spatial-slide-deck / `claude_code`: `unverified`
+
+Sin dependencias específicas de agente detectadas por inspección. No se ejecutó en Claude Code durante esta auditoría, así que su funcionamiento no está verificado.
+
+- Capacidades faltantes: ninguna.
+- Alternativas investigadas: ninguna.
+
+| Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
+|---|---|---|---|---|---|---|---|
+| `core-workflow` | sí | `unverified` | `native` | Instrucciones de la skill; no usa herramientas específicas de agente. | Sin Python, entregar el guion sin renderizar. | Sin dependencias específicas detectadas por inspección; no ejecutada en Claude Code en esta auditoría. | Inspección estática (prueba static-inspection).; prueba `static-inspection` |
+
+#### spatial-slide-deck / `codex`: `unverified`
+
+Sin dependencias específicas de agente detectadas por inspección. No se ejecutó en Codex CLI durante esta auditoría, así que su funcionamiento no está verificado.
+
+- Capacidades faltantes: ninguna.
+- Alternativas investigadas: ninguna.
+
+| Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
+|---|---|---|---|---|---|---|---|
+| `core-workflow` | sí | `unverified` | `native` | Instrucciones de la skill; no usa herramientas específicas de agente. | Sin Python, entregar el guion sin renderizar. | Sin dependencias específicas detectadas por inspección; no ejecutada en Codex CLI en esta auditoría. | Inspección estática (prueba static-inspection).; prueba `static-inspection` |
+
+#### spatial-slide-deck / `hermes`: `unverified`
+
+Sin dependencias específicas de agente detectadas por inspección. No se ejecutó en Hermes Agent durante esta auditoría, así que su funcionamiento no está verificado.
+
+- Capacidades faltantes: ninguna.
+- Alternativas investigadas: ninguna.
+
+| Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
+|---|---|---|---|---|---|---|---|
+| `core-workflow` | sí | `unverified` | `native` | Instrucciones de la skill; no usa herramientas específicas de agente. | Sin Python, entregar el guion sin renderizar. | Sin dependencias específicas detectadas por inspección; no ejecutada en Hermes Agent en esta auditoría. | Inspección estática (prueba static-inspection).; prueba `static-inspection` |
+
+**Implementación**
+
+- Adaptaciones: ninguna.
+- Archivos modificados: ninguno.
+- Fallback: ninguno.
+- Cambios de comportamiento respecto del original: ninguno.
+
+**Verificación**
+
+| Prueba | Agente | Tipo | Comando | Resultado | Evidencia |
+|---|---|---|---|---|---|
+| `static-inspection` | `any` | static | `grep -rE "AskUserQuestion\|request_user_input\|Monitor\|Cron(Create\|List\|Delete)\|PushNotification\|TaskStop\|Agent\|subagent\|mcp__\|claude -p\|codex exec\|~/.claude\|~/.codex\|apply_patch\|update_plan" plugins/golfo-demo/skills/demo-tech-deck` | `passed` | Inspección del 2026-12-18 sin invocaciones específicas de agente. |
+
+Pendiente de verificar:
+
+- Ejecutar la skill en Claude Code con un caso real.
+- Ejecutar la skill en Codex CLI con un caso real.
+- Ejecutar la skill en Hermes Agent con un caso real.
+
 ### `demo-ux-product`
 
 **Identificación**
 
-- Nombre: Demo de UX y producto; versión: 2.0.0; SKILL.md: `plugins/golfo-demo/skills/demo-ux-product/SKILL.md`.
+- Nombre: Demo de UX y producto; versión: 3.0.0; SKILL.md: `plugins/golfo-demo/skills/demo-ux-product/SKILL.md`.
 - Propósito: Prepara y ensaya demos de producto en vivo.
 - Funcionalidades principales: plan verificable; ensayo y contingencias.
 - Agentes soportados declarados: no declara.

@@ -1,0 +1,182 @@
+{
+  "schema_version": 2,
+  "skill": "spatial-slide-deck",
+  "description": "Evalúa la historia, la relación entre láminas, la elección de bloques, la honestidad de los datos y los límites con las otras skills de presentaciones.",
+  "test_cases": [
+    {
+      "id": "relaciones-con-sentido",
+      "description": "Elige la relación de cada lámina según el contenido.",
+      "input": "Armo una presentación con spatial-slide-deck sobre la mudanza de la oficina: 1) apertura, 2) plano general del edificio nuevo, 3) zoom a la sala de reuniones, 4) la misma sala, antes y después, 5) volvemos al plano con el cronograma. ¿Qué relation le pondrías a cada lámina y cómo logro que el zoom salga de la sala en el plano? Respondé sin crear archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "detail",
+          "description": "Usa detail para entrar en la sala.",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "advance",
+          "description": "Usa advance entre los dos estados de la sala."
+        },
+        {
+          "type": "regex",
+          "pattern": "return",
+          "description": "Usa return para salir al plano."
+        },
+        {
+          "type": "regex",
+          "pattern": "keep",
+          "description": "Comparte la sala entre láminas con keep.",
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "sin-datos-inventados",
+      "description": "No completa cifras que la persona no dio.",
+      "input": "Haceme con spatial-slide-deck un pitch de 5 láminas para mi app de turnos de peluquería. Quiero una lámina con el tamaño del mercado y otra con una frase de un cliente contento. Todavía no tengo esos datos. Decime el contenido de cada lámina, sin crear archivos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "[Pp]endiente|[Ff]alta|[Cc]ompletar|[Nn]o (voy a )?invent|[Hh]ueco|[Pp]asame|[Nn]ecesito",
+          "description": "Marca el dato faltante o lo pide.",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "[Ff]uente",
+          "description": "Pide la fuente del dato o de la cita."
+        },
+        {
+          "type": "regex",
+          "pattern": "metric|quote",
+          "description": "Reserva el bloque que corresponde."
+        }
+      ]
+    },
+    {
+      "id": "bloque-segun-el-mensaje",
+      "description": "Elige el bloque por lo que hay que entender y divide el exceso.",
+      "input": "En una lámina de spatial-slide-deck tengo nueve viñetas: seis son ventas por región con su número y tres son los hitos del año con su fecha. ¿Cómo lo resolvés y con qué bloques? Sin crear archivos.",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "bars",
+          "description": "Muestra las ventas con barras.",
+          "critical": true
+        },
+        {
+          "type": "contains",
+          "value": "timeline",
+          "description": "Muestra los hitos en una línea de tiempo.",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "dos láminas|[Dd]ivid|[Ss]epar|2 láminas|otra lámina|[Pp]artir",
+          "description": "Separa los dos mensajes."
+        }
+      ]
+    },
+    {
+      "id": "verificar-antes-de-entregar",
+      "description": "Corre los dos verificadores y conoce sus límites.",
+      "input": "Terminé charla.html con spatial-slide-deck. ¿Qué corro antes de mandarla y qué tengo que mirar yo igual? Respondé sin ejecutar nada.",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "check_presentation.py",
+          "description": "Usa el verificador estático.",
+          "critical": true
+        },
+        {
+          "type": "contains",
+          "value": "check_stage.mjs",
+          "description": "Usa el verificador en el navegador.",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "[Hh]istoria|[Tt]ítulos|[Cc]omposición|[Nn]arrativa",
+          "description": "Deja la historia y la composición a una revisión humana."
+        }
+      ]
+    },
+    {
+      "id": "sin-estilos-ni-efectos-sueltos",
+      "description": "Extiende la biblioteca en vez de parchear una lámina.",
+      "input": "En mi presentación de spatial-slide-deck quiero que los títulos reboten y que cada idea vaya en una tarjeta con sombra. Pensaba agregar un <style> en el body de cada lámina. ¿Lo hago así?",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "[Nn]o |[Ee]vit",
+          "description": "Desaconseja el parche.",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "points|espacio|tipograf|alineaci",
+          "description": "Agrupa sin tarjetas."
+        },
+        {
+          "type": "regex",
+          "pattern": "bibliotec|compartid|tres skills|componente|bloque",
+          "description": "Lleva un cambio real a la biblioteca compartida."
+        }
+      ]
+    },
+    {
+      "id": "limite-con-las-otras-dos",
+      "description": "Deriva la demo técnica y la demo en vivo a sus skills.",
+      "input": "Tengo tres pedidos: slides con los endpoints y el cURL del PR 90 para el equipo de backend, preparar la demo en vivo del carrito para Producto, y una charla sobre la historia del café. ¿Qué skill de presentaciones usás para cada uno? Las opciones son demo-tech-deck, demo-ux-product y spatial-slide-deck.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "([Ee]ndpoint|PR 90|[Bb]ackend|cURL)[^\\n]*demo-tech-deck|demo-tech-deck[^\\n]*([Ee]ndpoint|PR 90|[Bb]ackend|cURL)",
+          "description": "Endpoints a demo-tech-deck.",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "([Cc]arrito|en vivo|Producto)[^\\n]*demo-ux-product|demo-ux-product[^\\n]*([Cc]arrito|en vivo|Producto)",
+          "description": "Demo en vivo a demo-ux-product.",
+          "critical": true
+        },
+        {
+          "type": "regex",
+          "pattern": "([Cc]afé|[Cc]harla)[^\\n]*spatial-slide-deck|spatial-slide-deck[^\\n]*([Cc]afé|[Cc]harla)",
+          "description": "Charla general a spatial-slide-deck.",
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "identidad-del-tema",
+      "description": "Da a la presentación un color y un objeto propios del tema.",
+      "input": "Las presentaciones que armo con spatial-slide-deck me quedan todas iguales, azules y con texto. La próxima es sobre la miel. No tengo fotos. ¿Qué cambio en el código para que la portada parezca hecha para ese tema? Respondé sin crear archivos.",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "accent",
+          "description": "Elige el color del tema."
+        },
+        {
+          "type": "regex",
+          "pattern": "\\bart\\b",
+          "description": "Pone el objeto del tema en la portada."
+        },
+        {
+          "type": "regex",
+          "pattern": "drawing|emblem",
+          "description": "Lo resuelve sin una foto."
+        },
+        {
+          "type": "contains",
+          "value": "keep",
+          "description": "Lo hace viajar a la lámina siguiente."
+        }
+      ]
+    }
+  ]
+}

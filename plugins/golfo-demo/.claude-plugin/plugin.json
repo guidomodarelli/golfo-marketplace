@@ -1,7 +1,7 @@
 {
   "name": "golfo-demo",
-  "description": "Prepara y ensaya demos de UX y producto en vivo y genera presentaciones técnicas en HTML para PRs, APIs e integraciones.",
-  "version": "1.1.1",
+  "description": "Presentaciones HTML sin conexión con transiciones 3D: de cualquier tema, técnicas para PRs y APIs, y recorridos interactivos de producto. También prepara y ensaya demos en vivo.",
+  "version": "1.2.0",
   "author": {
     "name": "Guido Modarelli"
   },
@@ -13,6 +13,7 @@
     "ux",
     "product",
     "slides",
+    "presentation",
     "api"
   ]
 }

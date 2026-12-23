@@ -126,7 +126,7 @@ def import_capture(har, environment, match=None, keep=()):
     }
     # Valida los metadatos con la misma regla del panel REAL, así el extracto no falla al renderizar.
     deck_components.response_panel("", "", "", "real", capture=extract["capture"])
-    secrets = check_deck._secret_problems("extracto", (json.dumps(excerpt, ensure_ascii=False),))
+    secrets = check_deck.secret_problems("extracto", (json.dumps(excerpt, ensure_ascii=False),))
     if secrets:
         raise CaptureError("el extracto parece contener un secreto: " + "; ".join(problem.message for problem in secrets))
     return extract

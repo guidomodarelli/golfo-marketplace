@@ -1,0 +1,93 @@
+/* Espacio 3D compartido: una cámara, una luz y una profundidad para todas las láminas.
+   Las láminas quedan de frente y quietas al llegar; solo se mueven mientras dura el viaje. */
+:root{
+  /* Un solo gesto de cámara. El tiempo acompaña cuánto cambia: la escena entera necesita más que una pantalla dentro del teléfono. */
+  --travel-time:950ms;
+  --ease-travel:cubic-bezier(.45,.05,.1,1);
+  /* Un viaje interrumpido ya venía en movimiento: sigue sin arrancar de nuevo. */
+  --ease-interrupted:cubic-bezier(.2,.65,.25,1);
+  /* Un teléfono que cambia de lugar se sigue con la vista: necesita más tiempo y una curva más pareja. */
+  --carry-time:1200ms;
+  --ease-carry:cubic-bezier(.5,0,.2,1);
+  --anchored-time:600ms;
+  --ease-anchored:cubic-bezier(.32,.72,0,1);
+  --perspective:1900px;
+  --camera-turn:3.5deg;
+  --camera-back:.955;
+  --sheet-gap:36px;
+  --depth:1.42;
+  --depth-content:1.04;
+  --sheet-shadow:0 40px 90px rgba(2,8,23,.55),0 6px 18px rgba(2,8,23,.35);
+  --hud-height:48px;
+  --fit:1;
+}
+html{background:var(--room)}
+body{margin:0;min-height:100vh;min-height:100svh;overflow-x:clip}
+.room{position:fixed;inset:-12% -12% 0;z-index:-1;background:
+  radial-gradient(60% 70% at 30% 8%,color-mix(in oklab,var(--accent) 46%,#0A0F1C) 0,transparent 70%),
+  linear-gradient(180deg,color-mix(in oklab,var(--accent) 22%,#0A0F1C) 0,var(--room) 74%)}
+.stage{position:relative;display:flex;flex-direction:column}
+.space{position:relative;flex:1}
+
+/* Lienzo fijo de 1280x720 que se escala completo para llenar la pantalla. */
+[data-fit=canvas] body{display:grid;place-content:safe center}
+[data-fit=canvas] .stage{width:1280px;height:720px}
+.stage{zoom:var(--fit)}
+/* El modo fluido se adapta al ancho, admite desplazamiento y solo crece en pantallas grandes. */
+[data-fit=fluid] .stage{min-height:calc(100vh/var(--fit));min-height:calc(100svh/var(--fit))}
+[data-fit=fluid] .space{display:grid}
+[data-fit=fluid] .slide{height:auto}
+[data-fit=fluid] .hud{position:sticky;bottom:0}
+
+/* Los controles flotan sobre la lámina, sin barra. Toman la tinta de la lámina que tienen detrás. */
+.stage{--control-ink:var(--ink);--control-muted:var(--muted);--control-focus:var(--accent);--veil:color-mix(in oklab,var(--paper-shade) 50%,#fff)}
+.stage:has(.slide.bold:not([hidden],.leaving)){--control-ink:#fff;--control-muted:var(--accent-glow);--control-focus:#fff;--veil:var(--accent-deep)}
+.hud{position:relative;z-index:2;display:flex;align-items:center;gap:16px;height:var(--hud-height);margin-top:calc(-1*var(--hud-height));padding:0 28px 0 52px;color:var(--control-muted);font-size:14px}
+/* Un velo del color de la lámina separa los controles de una imagen cortada por el borde. */
+.hud::before{content:"";position:absolute;z-index:-1;inset:-44px 0 0;pointer-events:none;background:linear-gradient(to top,var(--veil) 30%,transparent)}
+[data-move] .hud::before{opacity:0}
+.brand{display:flex;flex:1;gap:10px;align-items:baseline;white-space:nowrap}
+.brand b{font-weight:650}
+.count{font-variant-numeric:tabular-nums;white-space:nowrap}
+.progress{display:flex;flex:0 1 210px;gap:4px;min-width:48px}
+.progress span{height:3px;flex:1;border-radius:3px;background:color-mix(in srgb,var(--control-ink) 14%,transparent)}
+.progress .seen{background:color-mix(in srgb,var(--control-ink) 38%,transparent)}
+.progress .current{background:var(--control-focus)}
+.hud button{display:grid;place-items:center;min-width:36px;min-height:34px;padding:0 10px;border:0;border-radius:17px;background:transparent;color:var(--control-muted);font:600 14px/1 var(--font);cursor:pointer}
+.hud button:enabled:hover{background:color-mix(in srgb,var(--control-ink) 9%,transparent);color:var(--control-ink)}
+.hud button:disabled{color:color-mix(in srgb,var(--control-ink) 30%,transparent);cursor:default}
+.hud nav{display:flex;gap:2px}
+.hud nav svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.hud :focus-visible{outline:2px solid var(--control-focus);outline-offset:1px}
+/* Un ajuste de toda la presentación, como el idioma, va en la esquina superior derecha. */
+.corner{position:absolute;z-index:2;top:20px;right:28px}
+.slide[hidden]{display:none}
+/* Al presentar queda solo el recorrido. Mover el mouse, usar Tab o enfocar un control trae el resto. */
+@media(hover:hover){
+  [data-quiet]{cursor:none}
+  [data-quiet] .hud:not(:focus-within)::before,[data-quiet] .hud:not(:focus-within)>:not(.progress),[data-quiet] .corner:not(:focus-within){opacity:0}
+}
+
+@media print{
+  @page{size:1280px 720px;margin:0}
+  .hud,.corner,.room{display:none}
+  [data-fit=canvas] .stage{height:auto;zoom:1}
+  .slide,.slide[hidden]{display:flex;break-after:page;height:720px}
+}
+
+:root[data-anchored]:not([data-anchored=moving]){--travel-time:var(--anchored-time);--ease-travel:var(--ease-anchored)}
+
+/* Durante un viaje cada lámina es un fondo y, por delante, su contenido. motion.js mueve las dos cosas y limpia al llegar. */
+.stage{perspective:var(--perspective)}
+.leaving{position:absolute;inset:0;pointer-events:none}
+.slide.bare{z-index:1;background:none}
+.slide.bare:not(.leaving){z-index:2}
+.unclipped{overflow:visible}
+.sheet-paper{box-shadow:var(--sheet-shadow)}
+.flying{position:relative;z-index:3}
+.pane-copy{position:absolute;inset:0;width:100%!important;height:100%;max-width:none!important;max-height:none!important;object-fit:cover;object-position:0 0}
+@media (prefers-reduced-motion:no-preference){
+  .hud,.hud::before,.hud>:not(.progress),.corner{transition:opacity .35s ease-out}
+  /* Los controles se apartan mientras las láminas pasan de costado: así no quedan sobre el fondo. */
+  :is([data-move=advance],[data-move=back]):not([data-anchored]) :is(.hud,.corner){opacity:0;transition-duration:.12s}
+}

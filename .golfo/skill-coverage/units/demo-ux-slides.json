@@ -14,6 +14,18 @@
       "symbol": "*"
     },
     {
+      "path": "plugins/golfo-demo/assets/stage.css",
+      "symbol": "*"
+    },
+    {
+      "path": "plugins/golfo-demo/assets/stage.js",
+      "symbol": "*"
+    },
+    {
+      "path": "plugins/golfo-demo/assets/stage.html",
+      "symbol": "*"
+    },
+    {
       "path": "plugins/golfo-demo/skills/demo-ux-product/assets/product-slides.html",
       "symbol": "*"
     },

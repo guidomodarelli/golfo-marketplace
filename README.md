@@ -64,7 +64,7 @@ Cada plugin tiene un ámbito: una plataforma o una tecnología. Una skill va al 
 | `golfo-nextjs` | Solo Next.js App Router | nextjs-route-ui-boundaries |
 | `golfo-node-backend` | Solo backend en Node.js | node-runtime-debugging |
 | `golfo-cli` | Solo CLIs, cualquier lenguaje | interactive-cli-design |
-| `golfo-demo` | Demos de UX y producto en vivo y presentaciones técnicas en HTML | demo-ux-product, demo-tech-deck |
+| `golfo-demo` | Presentaciones HTML con transiciones 3D (de cualquier tema, técnicas y de producto) y demos en vivo | demo-ux-product, demo-tech-deck, spatial-slide-deck |
 | `golfo-android` | Solo apps Android | android-flow-automation, edit-android-demo-recording |
 | `golfo-git` | Git con cualquier host | sibling-worktree, generate-commit-messages, fix-in-ephemeral-clone, review-fix-loop, pr-flow-graph |
 | `golfo-github` | Solo GitHub | feature-branch-pr, pr-description-template, pr-inline-comment-template, stacked-pr, codex-autofix-loop, claude-autofix-loop, codex-comment-closeout, inline-thread-autofix, pr-feedback-sweep, parallel-pr-hygiene |
@@ -405,6 +405,8 @@ Durante una tarea, corré solo lo que cubre el cambio y dejá la suite completa 
 | `demo-tech-deck` (`plugins/golfo-demo/skills/demo-tech-deck/scripts/`: componentes, verificador `check_deck.py`, importador `import_capture.py` y ejemplo offline) | `pnpm run test:demo-tech-deck` (la CI la repite con Python 3.9, la versión mínima que promete) |
 | Helper de `jira-ticket` (`scripts/jira-ticket.py`) | `pnpm run test:jira-ticket` (necesita `pytest`: `python3 -m pip install pytest`) |
 | Verificador de planes de `demo-ux-product` (`plugins/golfo-demo/skills/demo-ux-product/scripts/check_demo_plan.py` o `assets/demo-plan-template.md`) | `pnpm run test:demo-ux-product` (la CI la repite con Python 3.9) |
+| Biblioteca de `spatial-slide-deck` y armado compartido de las presentaciones (`plugins/golfo-demo/tools/`) | `pnpm run test:deck-stage` (la CI la repite con Python 3.9) |
+| Sistema visual compartido (`plugins/golfo-demo/assets/`) y verificador `check_stage.mjs`, probados con el ejemplo de cada skill | `pnpm run test:demo-stage` (Chromium) |
 | Diapositivas bilingües de `demo-ux-product` | `pnpm run test:demo-ux-product` y `pnpm run test:demo-ux-slides` (Chromium) |
 | Frontmatter de una skill o `plugin.json` de un plugin | `pnpm validate-portable-plugins` |
 
