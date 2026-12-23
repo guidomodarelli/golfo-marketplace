@@ -1,5 +1,6 @@
 """Lógica pura de `cli_prompts`: filtro, ventana, teclas, leyenda, ancho y capacidades (mismos casos que Node)."""
 
+import io
 import math
 import os
 import sys
@@ -147,6 +148,24 @@ class SearchKeyTest(unittest.TestCase):
 
 
 class KeysTest(unittest.TestCase):
+    @unittest.skipIf(sys.platform == "win32", "Señales POSIX")
+    def test_a_second_interrupt_does_not_break_the_cancellation(self):
+        import signal
+
+        class InterruptedWhileClosing(PromptSession):
+            def __exit__(self, *failure):
+                os.kill(os.getpid(), signal.SIGINT)
+                return super().__exit__(*failure)
+
+        previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+        self.addCleanup(signal.signal, signal.SIGINT, previous)
+        output = io.StringIO()
+        with self.assertRaises(SystemExit) as caught, InterruptedWhileClosing("demo", no_input=True, output_stream=output, environment={}):
+            os.kill(os.getpid(), signal.SIGINT)
+            signal.pause()
+        self.assertEqual(caught.exception.code, 130)
+        self.assertEqual(output.getvalue().count("Cancelado"), 1)
+
     @unittest.skipIf(sys.platform == "win32", "Configuración de TTY POSIX")
     def test_keyboard_reads_interrupt_as_a_key_when_the_signal_is_ignored(self):
         import queue

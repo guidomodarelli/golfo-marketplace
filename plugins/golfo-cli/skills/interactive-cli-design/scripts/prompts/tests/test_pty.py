@@ -6,6 +6,7 @@ numerado y modo agente. Correr con `python -m unittest discover -s tests -p "tes
 """
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import subprocess
@@ -203,6 +204,22 @@ class PtyScenarios:
         process.send("ctrl_c")
         self.assertEqual(process.wait(), 130)
         self.assertIn("Cancelado: no se cambió nada.", process.screen())
+
+    def test_two_ctrl_c_in_a_row_cancel_only_once(self):
+        """El segundo llega mientras la sesión se cierra: cada separación cae en otro momento del cierre."""
+        def cancel(pause):
+            process = self.start()
+            process.expect("¿A qué entorno publico?")
+            try:
+                process.send("ctrl_c", "ctrl_c", pause=pause)
+            except OSError:
+                pass  # terminó antes de la segunda tecla
+            return process.wait(), process.visible
+        with ThreadPoolExecutor(8) as pool:
+            for status, visible in pool.map(cancel, [0, 0.0005, 0.001, 0.002, 0.004, 0.008] * 5):
+                self.assertEqual(status, 130, visible[-600:])
+                self.assertNotIn("Traceback", visible)
+                self.assertEqual(visible.count("Cancelado: no se cambió nada."), 1)
 
     @unittest.skipIf(sys.platform == "win32", "SIGTERM no existe para un proceso de una ConPTY")
     def test_sigterm_inside_a_question_exits_143(self):
