@@ -16,7 +16,7 @@ import { capture, Navigate, navigationByKey, navigationCommands, pageSize, panel
  * @module prompts
  */
 import { createPinnedHeader, launcherConfigFile } from './pinned-header.mjs';
-import { printPage } from './terminal-page.mjs';
+import { exitAfterOutput, printPage } from './terminal-page.mjs';
 import { parseTime, TimePrompt, TimeSelection, timeInput, timeLabel, timePattern } from './terminal-time.mjs';
 import { createKeyboard } from './keyboard.mjs';
 import { describeKey } from './keys.mjs';
@@ -235,7 +235,7 @@ export function createPromptSession({
   input = process.stdin,
   output = process.stderr,
   env = process.env,
-  exit = (code) => process.exit(code),
+  exit = exitAfterOutput,
 }) {
   if (!toolName) throw new TypeError('createPromptSession: falta toolName, que decide la variable <TOOL>_AGENT');
   const messages = { ...DEFAULT_MESSAGES, ...customMessages, blockers: { ...DEFAULT_MESSAGES.blockers, ...customMessages.blockers } };

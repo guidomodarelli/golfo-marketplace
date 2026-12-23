@@ -26,7 +26,7 @@ def saved(directory):
 def choose_next_effect(process, key, settle):
     for name in (EFFECTS_KEY, "down", key):
         process.send(name, pause=settle)
-    time.sleep(settle)
+    process.settle(settle)
 
 
 def inspect_persistence(report, reopen, directory, settle):

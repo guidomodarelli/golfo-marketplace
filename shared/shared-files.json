@@ -103,7 +103,6 @@
     { "source": "tools/terminal-ui/terminal_reports.py", "target": "skills/vivid-visual-output/scripts/launcher/terminal_reports.py", "plugins": ["golfo-engineering"] },
     { "source": "tools/cli-audit/README.md", "plugins": ["golfo-cli", "golfo-engineering"] },
     { "source": "tools/cli-audit/audit.py", "plugins": ["golfo-cli", "golfo-engineering"] },
-    { "source": "tools/cli-audit/patience.py", "plugins": ["golfo-cli", "golfo-engineering"] },
     { "source": "tools/cli-audit/kit.py", "plugins": ["golfo-cli", "golfo-engineering"] },
     { "source": "tools/cli-audit/kit-history.json", "plugins": ["golfo-cli", "golfo-engineering"] },
     { "source": "tools/cli-audit/choices.py", "plugins": ["golfo-cli", "golfo-engineering"] },

@@ -230,7 +230,7 @@ def inspect_builder(process, check, schema=None, timeout=5):
         command = [line for line in viewport(process).splitlines() if toggle in line and not re.search(r"[◯◉]", line)]
         check("CLI063", "1 flag" in viewport(process) and command, toggle)
         process.type_text("u")
-        time.sleep(SETTLE)
+        process.settle(SETTLE)
         check("CLI064", "0 flags" in viewport(process), "deshacer")
         process.send("space", pause=SETTLE)
         process.send("escape", pause=SETTLE)

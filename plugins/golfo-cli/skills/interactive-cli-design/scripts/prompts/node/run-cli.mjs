@@ -14,6 +14,7 @@ import { createPromptSession, PromptUnavailableError, showHelp } from './prompts
 import { sensitiveValues, unexpectedMessage } from './safe-message.mjs';
 import { EquivalentCommand } from './terminal-controls.mjs';
 import { isAgentSession } from './terminal-env.mjs';
+import { exitAfterOutput } from './terminal-page.mjs';
 import { createTerminalUI, Notice, promptUI, Stack, Text } from './terminal-ui.mjs';
 
 const EXIT_OK = 0;
@@ -142,7 +143,7 @@ export async function runCli(definition, { run, prepare, argv = process.argv.sli
         const pending = progressReport(progress.done, progress.resumeCommand);
         if (pending) report(pending);
       }
-      (sessionOptions.exit ?? process.exit)(code);
+      (sessionOptions.exit ?? exitAfterOutput)(code);
     } });
   const missing = !session.canPrompt && missingError(definition, withDefaults(scope, parsed.values), command, 'No puedo preguntar: ' + session.blockerDescription + '.');
   if (missing) {

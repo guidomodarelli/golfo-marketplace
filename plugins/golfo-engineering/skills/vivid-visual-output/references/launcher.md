@@ -95,14 +95,14 @@ Ejecutá este ejemplo desde la carpeta instalada. El encabezado administra el cu
 import { createTheme } from './effects.mjs';
 import { createKeyboard } from './keyboard.mjs';
 import { launcherUI } from './launcher-ui.mjs';
-import { createLiveSession } from './live-session.mjs';
+import { createLiveSession, exitAfterOutput } from './live-session.mjs';
 import { createLauncher, launcherConfigFile } from './pinned-header.mjs';
 import { isAgentSession } from './terminal-env.mjs';
 import { AppTitle, createTerminalUI, Notice } from './terminal-ui.mjs';
 
 const theme = createTheme({ gradientFrom: [255, 170, 90], gradientTo: [230, 80, 120] });
 const plain = createTerminalUI();
-const keyboard = createKeyboard({ onInterrupt() { restore(); process.exit(130); } });
+const keyboard = createKeyboard({ onInterrupt() { restore(); exitAfterOutput(130); } });
 const header = createLauncher({
   keyboard, name: 'deploy', version: '2.4', description: 'Revisa la publicación.', theme,
   configFile: launcherConfigFile('deploy', { overrideDirectory: process.env.DEPLOY_CONFIG_DIR }),

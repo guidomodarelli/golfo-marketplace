@@ -25,7 +25,7 @@ def click(process, text, settle):
         process.click(text, CLICK_TIMEOUT)
     except (AssertionError, StopIteration):
         pass
-    time.sleep(settle)
+    process.settle(settle)
 
 
 def inspect_mouse(report, process, options, settle):

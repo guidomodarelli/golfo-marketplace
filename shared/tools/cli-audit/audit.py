@@ -212,7 +212,7 @@ def open_question(report, options, env, rows=None, stdout=None, ignores_interrup
             except AssertionError:
                 report.check("CLI012", False, f"paso {number}")
                 return None
-            time.sleep(SETTLE)
+            process.settle(SETTLE)
             options.lists_before = options.lists_before + 1 if read_list(process, prompt).items else 0
             process.send(key)
         try:
@@ -220,7 +220,7 @@ def open_question(report, options, env, rows=None, stdout=None, ignores_interrup
         except AssertionError:
             report.check("CLI012", False, "pregunta")
             return None
-        time.sleep(SETTLE)
+        process.settle(SETTLE)
         is_ready = options.at in screen(process)
         report.check("CLI012", is_ready, "pregunta")
         return process if is_ready else None
@@ -279,7 +279,7 @@ def interactive(report, options, env):
             if process is not None:
                 try:
                     inspect_equivalent(report, process, options, env, output if SEPARATES_STDOUT else None)
-                    terminal(report, process.raw)
+                    terminal(report, process.raw, process.rows)
                 finally:
                     process.close()
         return
@@ -297,7 +297,7 @@ def interactive(report, options, env):
             inspect_accessible(report, process, options.at)
         if options.profile == "waiting":
             inspect_wait(report, process, options, env)
-            terminal(report, process.raw)
+            terminal(report, process.raw, process.rows)
             return
         if options.profile == "parity":
             inspect_parity(report, process, options, env, SETTLE)
@@ -310,11 +310,11 @@ def interactive(report, options, env):
                 finally:
                     unaided.close()
             if not process.is_running and not options.answer:
-                terminal(report, process.raw)  # el clic cerró la pregunta: no queda nada que cancelar
+                terminal(report, process.raw, process.rows)  # el clic cerró la pregunta: no queda nada que cancelar
                 return
         if options.profile == "cancel":
             inspect_cancel(report, process, options)
-            terminal(report, process.raw)
+            terminal(report, process.raw, process.rows)
             return
         if options.profile == "search":
             inspect_search(report, process, options, SETTLE)
@@ -348,12 +348,12 @@ def interactive(report, options, env):
                 plain_hint(report, process, options)
         elif options.profile == "builder":
             inspect_builder(process, report.check, timeout=options.timeout)  # sale con Esc y entrega el comando
-            terminal(report, process.raw)
+            terminal(report, process.raw, process.rows)
             return
         if options.answer and not process.is_running:
             # La respuesta era la última: el CLI ya terminó y no hay nada que cancelar.
             report.check("CLI010", process.wait(options.timeout) == options.exit, "salida", actual=process.exit_code)
-            terminal(report, process.raw)
+            terminal(report, process.raw, process.rows)
             return
         menu = options.profile == "menu"
         exit_key = "ctrl_c"
@@ -367,7 +367,7 @@ def interactive(report, options, env):
                          "salir" if menu else "cancelar", actual=process.exit_code)
         except AssertionError:
             report.check("CLI011", False, "cancelar")
-        terminal(report, process.raw)
+        terminal(report, process.raw, process.rows)
         if options.profile == "session" and sys.platform != "win32":
             inspect_restored(report, process)
             again = open_question(report, options, env)

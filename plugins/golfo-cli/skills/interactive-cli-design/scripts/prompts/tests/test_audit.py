@@ -13,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[6]
 ENGINEERING = ROOT / "golfo-engineering"
 PROMPTS = Path(__file__).resolve().parents[1]
 AUDIT = Path("tools/cli-audit/audit.py")
+# Corta un auditor colgado; no mide velocidad. Con la máquina cargada, un perfil largo pasa los 18 s.
+HANG_LIMIT_SECONDS = 60
 LAUNCHER = ENGINEERING / "skills/vivid-visual-output/scripts/launcher"
 
 
@@ -22,7 +24,7 @@ class AuditTest(unittest.TestCase):
         self.addCleanup(config.cleanup)
         result = subprocess.run([sys.executable, ROOT / plugin / AUDIT, "--json", *args],
                                 env=dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=config.name, RELEASE_STATUS_AGENT="0", PROMPTS_DEMO_AGENT="0", TIEMPO_AGENT="0", MOUSE_DEMO_AGENT="0", FIELD_DEMO_AGENT="0", PYTHONPATH=str(PROMPTS / "python"), PROMPTS_DEMO_STEP_MS="100"),
-                                timeout=18, capture_output=True, encoding="utf-8")
+                                timeout=HANG_LIMIT_SECONDS, capture_output=True, encoding="utf-8")
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         self.assertTrue(result.stdout, result.stderr)
         return json.loads(result.stdout)
@@ -401,7 +403,7 @@ finally:
             capture = Path(directory) / "menu"
             capture.write_text(screen.replace("\n", "\r\n"), encoding="utf-8")
             result = subprocess.run([sys.executable, ROOT / "golfo-cli" / AUDIT, "--json", "--profile", profile, *options, "--capture", capture],
-                                    capture_output=True, encoding="utf-8", timeout=18)
+                                    capture_output=True, encoding="utf-8", timeout=HANG_LIMIT_SECONDS)
             report = json.loads(result.stdout)
             self.assertEqual(result.returncode, int(bool(report["findings"])), result.stderr)
             return {item["rule"] for item in report["findings"]}, set(report["passed"])
@@ -483,7 +485,7 @@ with PromptSession('prompts-demo', version='1.0.0', description='Prueba', effect
                 broken.write_text(content, encoding="utf-8")
 
                 def audit(*args):
-                    return subprocess.run([sys.executable, ROOT / "golfo-cli" / AUDIT, "--json", *args], timeout=18, capture_output=True, encoding="utf-8",
+                    return subprocess.run([sys.executable, ROOT / "golfo-cli" / AUDIT, "--json", *args], timeout=HANG_LIMIT_SECONDS, capture_output=True, encoding="utf-8",
                                           env=dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=directory, PROMPTS_DEMO_AGENT="0", PYTHONPATH=str(PROMPTS / "python")))
                 self.assertEqual(audit("--profile", "json", "--", sys.executable, "-c", "print('{}')").returncode, 0)
                 if os.name != "nt":
