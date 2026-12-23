@@ -56,6 +56,7 @@ Every plugin covers one scope, and its name says where it does not apply (`golfo
 - **No links across plugins**: each plugin is installed on its own, so a relative link into another plugin breaks once installed. Name the skill and its plugin instead, e.g. “`async-operation-error-handling` (plugin `golfo-engineering`)”.
 - **Plugin dependencies**: a skill that names a skill of another plugin lists that plugin in `metadata.plugin-dependencies` of its `SKILL.md`, as a comma-separated string (`plugin-dependencies: "golfo-engineering, golfo-nextjs"`).
 - **Shared files**: a reference or tool used by several plugins lives once in `shared/`. Declare which plugins carry it in `shared/shared-files.json`, edit only the source and run `pnpm sync-shared-files`; never edit the copies under `plugins/`. Bump the version of every plugin whose copy changed.
+- **Terminal kits**: projects carry copies of the modules under `interactive-cli-design/scripts/prompts/` and `vivid-visual-output/scripts/{launcher,terminal,emoji}/`, and `cli-audit/kit.py` updates them by comparing hashes. After changing one of those modules run `pnpm update-kit-history` and then `pnpm sync-shared-files`; CI runs `pnpm update-kit-history --check`.
 - `pnpm check-plugin-boundaries` (`scripts/check-plugin-boundaries.js`) and `pnpm sync-shared-files --check` (`scripts/sync-shared-files.js`) run in CI and enforce all of this; run both after moving a skill, changing a link between skills or editing `shared/`.
 
 ## Plugin Structure

@@ -1,6 +1,7 @@
 import { isAgentSession, isContinuousIntegration, isFalsyFlag } from './terminal-env.mjs';
 export { AGENT_ENVIRONMENT_SIGNALS, agentOverrideVariable, isAgentSession, isContinuousIntegration } from './terminal-env.mjs';
 
+import { legible } from './header-colors.mjs';
 import { themedKey } from './terminal-ui.mjs';
 /**
  * Capacidades y pintura del stream donde se dibujan los prompts (stderr). Sigue el contrato de
@@ -13,6 +14,8 @@ import { themedKey } from './terminal-ui.mjs';
 const ESCAPE = '\x1b[';
 export const RESET = `${ESCAPE}0m`;
 const BOLD = `${ESCAPE}1m`;
+/** Blanco sobre rojo en los 16 colores básicos: se ve igual en cualquier profundidad. */
+const DANGER = `${ESCAPE}1;97;41m`;
 
 /**
  * Tema por defecto, con la forma del kit de `vivid-visual-output`. Reemplazarlo por el carácter del proyecto.
@@ -84,6 +87,25 @@ function colorCode(color, depth) {
   return String(color.ansi16);
 }
 
+/** El cubo de 256 colores: seis niveles por canal desde el índice 16. */
+const cubeLevel = channel => (channel < 48 ? 0 : channel < 115 ? 1 : Math.floor((channel - 35) / 40));
+
+/**
+ * El tema con cada color oscurecido lo justo para leerse sobre un fondo claro. En uno oscuro queda como está. Los 16 colores
+ * básicos los define la terminal y no se tocan.
+ * @param {typeof DEFAULT_THEME} theme
+ * @param {'light' | 'dark'} background
+ */
+export function themeForBackground(theme, background) {
+  if (background !== 'light') return theme;
+  const colors = { ...DEFAULT_THEME.colors, ...theme.colors };
+  return { ...theme, colors: Object.fromEntries(Object.entries(colors).map(([name, color]) => {
+    const rgb = legible(color.rgb, background);
+    const [red, green, blue] = rgb.map(cubeLevel);
+    return [name, { ...color, rgb, ansi256: 16 + 36 * red + 6 * green + blue }];
+  })) };
+}
+
 /**
  * @typedef {object} Painter
  * @property {boolean} plain Sin color: los prompts se dibujan sin redibujar (menú numerado).
@@ -92,6 +114,7 @@ function colorCode(color, depth) {
  * @property {(text: string, options?: { bold?: boolean }) => string} accent
  * @property {(text: string) => string} muted
  * @property {(text: string) => string} bold
+ * @property {(text: string) => string} danger Cartel de un entorno peligroso, como producción.
  * @property {(key: string) => string} key Chip de una tecla de la leyenda.
  */
 
@@ -116,6 +139,7 @@ export function createPainter(depth, theme = DEFAULT_THEME) {
     accent: (text, options) => paint('accent', text, options),
     muted: (text) => paint('muted', text),
     bold: (text) => (plain ? String(text) : `${BOLD}${text}${RESET}`),
+    danger: (text) => (plain ? `│ ${text} │` : `${DANGER} ${text} ${RESET}`),
     key: key => themedKey(key, depth, text => paint('accent', text, { bold: true })),
   };
 }

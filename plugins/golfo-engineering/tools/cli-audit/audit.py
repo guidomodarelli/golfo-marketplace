@@ -15,21 +15,34 @@ from choices import choices
 from contract import BUILDER_TITLE, audit_contract, inspect_builder, review
 from controls import CONTROL_PROFILES, inspect_control
 from environment import agent_free, isolated_configuration
+from fields import FIELD_PROFILES, FieldAudit, inspect_parity, plain_hint, text_below
+from header_style import inspect_persistence, inspect_small, single_header
+from legibility import NARROW, inspect_accessible, inspect_contrast, inspect_emojis, inspect_redirected, load_catalog
 from listing import read_list
 from menus import MenuAudit, inspect_recent, inspect_short
 from appearance import inspect_appearance
-from outcome import inspect_cancel, inspect_empty, inspect_equivalent
+from network import NETWORK_PROFILES, WRITING_PROFILES, Session, inspect_confirmation, inspect_gates, inspect_network
+from outcome import inspect_cancel, inspect_empty, inspect_equivalent, program_length
+from pointer import MOUSE_OFF, inspect_mouse, inspect_mouse_off
+from printed import PrintedAudit
 from pty_harness import KEYS, PTY_UNAVAILABLE_REASON, SEPARATES_STDOUT, PtyProcess, ScreenEmulator, strip_ansi
-from remote import inspect_remote
+from remote import TestServer, inspect_remote
+from reserved import reserved_shortcuts
 from search import inspect_search
-from session import SessionAudit, inspect_hangup, inspect_restored
+from session import SessionAudit, inspect_hangup, inspect_ignored_interrupt, inspect_restored
+from waiting import inspect_deadline, inspect_speed, inspect_wait
 from rules import BEGIN, BOX, HEADER_CONTROLS, RULES, Report, checklist, custom_keys, focused, launcher, machine, plain, preserved_marks, terminal, toggled
 
 MENU_PROFILES = ("answer", "back", "search-all", "multiselect", "detail", "loop", "numbered", "short", "recent")
-INTERACTIVE_PROFILES = ("checklist", "launcher", "prompt256", "no-color", "keys", "choices", "menu", "rating", "builder", "cancel", "equivalent", "session", *CONTROL_PROFILES, *MENU_PROFILES)
+INTERACTIVE_PROFILES = ("checklist", "launcher", "prompt256", "no-color", "keys", "choices", "menu", "rating", "builder", "cancel", "equivalent", "session", *CONTROL_PROFILES, *MENU_PROFILES,
+                        "parity", "mouse", "style", "waiting", "contrast", "redirected", "accessible", "decline")
 # Confirman una respuesta: solo con --answer, sobre datos de prueba.
-ANSWERING_PROFILES = ("answer", "loop", "recent", "equivalent", "remote")
-PLAIN_PROFILES = ("pipe", "json", "ci", "dumb", "agent", "table", "empty", "appearance", "remote")
+ANSWERING_PROFILES = ("answer", "loop", "recent", "equivalent", "remote", "parity", *WRITING_PROFILES)
+SERVER_PROFILES = ("remote", "decline", *NETWORK_PROFILES)
+# Miran un estilo que hay que dibujar o corren más de una vez: una captura no alcanza.
+PRINTED_PROFILES = {"help": PrintedAudit.help, "report": PrintedAudit.printed, "batch": PrintedAudit.batch}
+PLAIN_PROFILES = ("pipe", "json", "ci", "dumb", "agent", "table", "empty", "appearance", "remote", "deadline", "speed", *PRINTED_PROFILES, *NETWORK_PROFILES)
+REQUIRED_OPTIONS = {"parity": ("flag", "value"), "optional": ("optional",), "live": ("responses", "match"), "existing": ("responses",)}
 INTERACTIVE_COLUMNS = 100
 PLAIN_COLUMNS = 80
 PROFILES = (*INTERACTIVE_PROFILES, *PLAIN_PROFILES)
@@ -38,6 +51,7 @@ ANIMATION_SAMPLE = 0.45
 COUNTDOWN_SAMPLE = 1.1
 MODE_TIMEOUT = 1.5
 MODE_POLL = 0.05
+EDITOR_TIMEOUT = 5
 # Con qué arranca el encabezado del kit si el proyecto no declara ni guardó otra cosa, en el orden en que se ve.
 INITIAL_DEFAULTS = {"effect": "brillo", "palette": "tokyo-night", "font": "original", "mode": "manual"}
 HEADER_CHOICE = re.compile(r"· (\S+)")
@@ -133,6 +147,16 @@ def wait_for_mode(process, label, expected):
         time.sleep(MODE_POLL)
 
 
+def shows(process, text):
+    """Espera el texto en la pantalla: abrir el editor de colores lleva más que una pausa en una máquina ocupada."""
+    deadline = time.monotonic() + EDITOR_TIMEOUT
+    while text not in screen(process):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(MODE_POLL)
+    return True
+
+
 def inspect_header(report, process, prompt, initial_mode, expected_effect, expected_palette, expected_font):
     time.sleep(ANIMATION_SAMPLE)
     raw = process.raw
@@ -159,14 +183,14 @@ def inspect_header(report, process, prompt, initial_mode, expected_effect, expec
         preview = screen(process)
         if action["kind"] == "palette":
             # Nunca enviar Enter. Una prueba de la vista previa no debe persistir preferencias.
-            editor = bool(title_row and "Tab" in preview)
+            editor = bool(title_row and shows(process, "Tab"))
             if editor:
                 process.send("\t", pause=SETTLE)
-                editor = "Personalizada" in screen(process)
+                editor = shows(process, "Personalizada")
             if editor:
                 sample = "#5cf #fb8"
                 process.send(sample, pause=SETTLE)
-                editor = sample in screen(process)
+                editor = shows(process, sample)
             report.check("VIS038", editor, title)
         process.send("escape", pause=SETTLE)
         restored = screen(process)
@@ -174,10 +198,10 @@ def inspect_header(report, process, prompt, initial_mode, expected_effect, expec
         report.check("VIS011", prompt in restored, title)
 
 
-def open_question(report, options, env, rows=None, stdout=None):
+def open_question(report, options, env, rows=None, stdout=None, ignores_interrupt=False):
     """Recorre los pasos hasta la pregunta de `--at`. Devuelve el proceso, o `None` si no llegó."""
     rows = rows or options.rows
-    process = PtyProcess(options.command, env={**env, "LINES": str(rows)}, rows=rows, columns=options.columns, stdout=stdout)
+    process = PtyProcess(options.command, env={**env, "LINES": str(rows)}, rows=rows, columns=options.columns, stdout=stdout, ignores_interrupt=ignores_interrupt)
     is_ready = False
     options.lists_before = 0
     try:
@@ -220,8 +244,35 @@ def interactive(report, options, env):
     if options.profile == "recent":
         with tempfile.TemporaryDirectory() as directory:
             writable = isolated_configuration(env, directory)
-            inspect_recent(report, lambda: open_question(report, options, writable), options, Path(directory), SETTLE)
+            agent = {**writable, "AI_AGENT": "1"}
+            inspect_recent(report, lambda: open_question(report, options, writable), options, Path(directory), SETTLE,
+                           lambda: subprocess.run(options.command, env=agent, stdin=subprocess.DEVNULL, capture_output=True, timeout=options.timeout).returncode)
         return
+    if options.profile == "style":
+        with tempfile.TemporaryDirectory() as directory:
+            writable = isolated_configuration(env, directory)
+            inspect_persistence(report, lambda: open_question(report, options, writable), Path(directory), SETTLE)
+        inspect_small(report, lambda rows, columns: PtyProcess(options.command, env={**env, "LINES": str(rows), "COLUMNS": str(columns)}, rows=rows, columns=columns))
+        return
+    if options.profile == "contrast":
+        inspect_contrast(report, lambda **variables: open_question(report, options, {**env, **variables}))
+        return
+    if options.profile == "decline":
+        inspect_confirmation(report, options, env, lambda environment: open_question(report, options, environment))
+        return
+    if options.profile == "redirected":
+        with tempfile.TemporaryFile() as output:
+            process = open_question(report, options, env, stdout=output)
+            if process is not None:
+                try:
+                    inspect_redirected(report, process, options.columns)
+                    process.send("ctrl_c")
+                finally:
+                    process.close()
+        return
+    if options.profile == "accessible":
+        name, _, value = options.accessible_env.partition("=")
+        env = {**env, name: value or "1"}
     if options.profile == "equivalent":
         with tempfile.TemporaryFile() as output:
             process = open_question(report, options, env, stdout=output)
@@ -236,8 +287,31 @@ def interactive(report, options, env):
     if process is None:
         return
     try:
+        if options.profile in ("session", "keys", "choices", "menu"):
+            reserved_shortcuts(report, screen(process).splitlines(), "leyenda")
+        if options.profile in ("choices", "menu") and (catalog := load_catalog(options.emoji_catalog)):
+            inspect_emojis(report, read_list(process, options.at), catalog)
         if options.profile == "session":
             SessionAudit(report, process, options, SETTLE).inspect()
+        if options.profile == "accessible":
+            inspect_accessible(report, process, options.at)
+        if options.profile == "waiting":
+            inspect_wait(report, process, options, env)
+            terminal(report, process.raw, process.rows)
+            return
+        if options.profile == "parity":
+            inspect_parity(report, process, options, env, SETTLE)
+        if options.profile == "mouse":
+            inspect_mouse(report, process, options, SETTLE)
+            unaided = open_question(report, options, {**env, **MOUSE_OFF})
+            if unaided is not None:
+                try:
+                    inspect_mouse_off(report, unaided)
+                finally:
+                    unaided.close()
+            if not process.is_running and not options.answer:
+                terminal(report, process.raw, process.rows)  # el clic cerró la pregunta: no queda nada que cancelar
+                return
         if options.profile == "cancel":
             inspect_cancel(report, process, options)
             terminal(report, process.raw, process.rows)
@@ -247,7 +321,10 @@ def interactive(report, options, env):
         elif options.profile in MENU_PROFILES:
             inspect_menu(report, process, options)
         elif options.profile in CONTROL_PROFILES:
+            instructions = text_below(process, options.at)
             inspect_control(report, process, options, SETTLE)
+            if options.profile in FIELD_PROFILES:
+                FieldAudit(report, process, options, SETTLE, instructions).inspect()
         elif options.profile == "rating":
             inspect_rating(report, process)
         elif options.profile in ("choices", "menu"):
@@ -263,10 +340,13 @@ def interactive(report, options, env):
         elif options.profile == "launcher":
             inspect_header(report, process, options.at, options.initial_mode, options.initial_effect, options.initial_palette,
                            options.initial_font)
+            single_header(report, process)
         elif options.profile == "keys":
             custom_keys(report, ScreenEmulator(process.rows, process.columns).feed(process.raw), options.key)
         elif options.profile == "no-color":
             plain(report, process.raw, options.columns, "NO_COLOR")
+            if options.hint:
+                plain_hint(report, process, options)
         elif options.profile == "builder":
             inspect_builder(process, report.check, timeout=options.timeout)  # sale con Esc y entrega el comando
             terminal(report, process.raw, process.rows)
@@ -297,6 +377,7 @@ def interactive(report, options, env):
                     inspect_hangup(report, again, options.timeout)
                 finally:
                     again.close()
+            inspect_ignored_interrupt(report, open_question(report, options, env, ignores_interrupt=True), options.timeout)
     finally:
         process.close()
 
@@ -323,6 +404,23 @@ def execute(report, options):
         return
     if options.profile == "remote":
         inspect_remote(report, options, agent_free(env))
+        if not report.findings:  # sin un ensayo confiable tampoco se prueban los frenos
+            with TestServer() as server:
+                inspect_gates(report, Session(server, options, agent_free(env)))
+        return
+    if options.profile in NETWORK_PROFILES:
+        inspect_network(report, options, agent_free(env))
+        return
+    if options.profile in PRINTED_PROFILES:
+        if PTY_UNAVAILABLE_REASON:
+            raise ValueError(PTY_UNAVAILABLE_REASON)
+        PRINTED_PROFILES[options.profile](PrintedAudit(report, options, agent_free(env), options.command[:program_length(options.command)]))
+        return
+    if options.profile == "deadline":
+        inspect_deadline(report, options, env)
+        return
+    if options.profile == "speed":
+        inspect_speed(report, options, env, options.command[:program_length(options.command)])
         return
     if options.profile == "appearance":
         if PTY_UNAVAILABLE_REASON:
@@ -402,6 +500,18 @@ def main():
     parser.add_argument("--answer", action="store_true", help="confirmar con Enter. Solo con datos de prueba: el CLI puede actuar")
     parser.add_argument("--server-env", metavar="VARIABLE", help="variable de donde el CLI lee la dirección de su API (remote)")
     parser.add_argument("--secret-env", metavar="VARIABLE", help="variable de donde lee su secreto: recibe uno de prueba (remote)")
+    parser.add_argument("--confirm-flag", metavar="FLAG", help="flag de la orden que confirma la acción: se prueba sin él (remote)")
+    parser.add_argument("--responses", type=Path, metavar="JSON", help='qué contesta el servidor, como {"GET /items": []} (live, existing, decline)')
+    parser.add_argument("--optional", metavar="RUTA", help="ruta de la API de un paso opcional, que contesta 403 (optional)")
+    parser.add_argument("--record-flag", metavar="FLAG", default="--output-dir", help="flag con la carpeta del registro (record)")
+    parser.add_argument("--flag", help="flag equivalente a la pregunta (parity)")
+    parser.add_argument("--value", help="valor que se prueba en el flag y en la pregunta (parity)")
+    parser.add_argument("--limit-flag", metavar="FLAG", default="--timeout", help="flag con el tope en segundos (deadline)")
+    parser.add_argument("--budget", type=float, default=0.3, help="segundos que puede tardar de más que --version (speed)")
+    parser.add_argument("--heartbeat", type=float, default=20, help="segundos entre renglones de una espera sin terminal (waiting)")
+    parser.add_argument("--still-env", metavar="VARIABLE=VALOR", help="preferencia de movimiento reducido del CLI (waiting)")
+    parser.add_argument("--accessible-env", metavar="VARIABLE=VALOR", default="NO_COLOR=1", help="lo que activa el modo sin redibujado (accessible)")
+    parser.add_argument("--emoji-catalog", type=Path, metavar="CARPETA", help="carpeta scripts/emoji de vivid-visual-output (choices, menu)")
     parser.add_argument("--step", nargs=2, action="append", default=[], metavar=("PREGUNTA", "TECLA"))
     parser.add_argument("--columns", type=int, help="ancho (100; 80 en salida plana)")
     parser.add_argument("--rows", type=int, default=40)
@@ -421,6 +531,8 @@ def main():
         options.at = BUILDER_TITLE
     if not options.all and not options.profile or bool(options.command) == bool(options.capture):
         parser.error("indicá --all o --profile y una sola fuente, --capture archivo o -- comando")
+    if options.columns is None and options.profile == "redirected":
+        options.columns = NARROW
     if options.columns is None:
         options.columns = PLAIN_COLUMNS if options.profile in PLAIN_PROFILES else INTERACTIVE_COLUMNS
     if not (1 <= options.columns <= 1000 and 1 <= options.rows <= 500 and 0 < options.timeout <= 120):
@@ -429,7 +541,8 @@ def main():
         if options.profile not in ("choices", "menu") or not re.fullmatch(r"#[0-9a-fA-F]{6}", options.accent):
             parser.error("--accent requiere choices o menu y un valor #RRGGBB")
         options.accent = tuple(bytes.fromhex(options.accent[1:]))
-    if options.capture and options.profile in (*CONTROL_PROFILES, *MENU_PROFILES, "prompt256", "builder", "cancel", "equivalent", "empty", "session", "appearance", "remote"):
+    if options.capture and options.profile in (*CONTROL_PROFILES, *MENU_PROFILES, "prompt256", "builder", "cancel", "equivalent", "empty", "session", "appearance", "remote", "deadline", "speed", "parity", "mouse", "style", "waiting",
+                                                "contrast", "redirected", "accessible", "decline", *PRINTED_PROFILES, *NETWORK_PROFILES):
         parser.error(f"{options.profile} requiere una terminal real")
     if options.profile == "placeholder" and not options.hint:
         parser.error("placeholder requiere --hint")
@@ -440,10 +553,14 @@ def main():
     if options.query and not options.query.isprintable():
         parser.error("--query lleva solo texto, sin teclas")
     if options.profile in ANSWERING_PROFILES and not options.answer:
-        action = "ejecuta la acción" if options.profile == "remote" else "manda Enter y el CLI puede actuar"
+        action = "ejecuta la acción" if options.profile in SERVER_PROFILES else "manda Enter y el CLI puede actuar"
         parser.error(f"{options.profile} {action}. Corrélo sobre datos de prueba y sumá --answer")
-    if options.profile == "remote" and not options.server_env:
-        parser.error("remote requiere --server-env con la variable que lleva la dirección de la API")
+    if options.profile in SERVER_PROFILES and not options.server_env:
+        parser.error(f"{options.profile} requiere --server-env con la variable que lleva la dirección de la API")
+    for profile, needed in REQUIRED_OPTIONS.items():
+        missing = [name for name in needed if getattr(options, name) is None]
+        if options.profile == profile and missing:
+            parser.error(f"{profile} requiere " + " y ".join(f"--{name}" for name in missing))
     if options.profile == "back" and not options.step:
         parser.error("back necesita al menos un --step: vuelve de --at a la pregunta anterior")
     if options.back_to and options.back_to not in [question for question, _ in options.step]:

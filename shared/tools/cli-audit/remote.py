@@ -4,6 +4,7 @@ El CLI tiene que leer la dirección de su API de una variable de entorno. La pri
 
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
 import secrets
 import subprocess
 import threading
@@ -25,10 +26,10 @@ class Request:
 
 
 class TestServer:
-    """Contesta `{}` a las lecturas y `write_status` a las escrituras. Guarda método y ruta, nunca cabeceras ni cuerpo."""
+    """Contesta `{}` a las lecturas y `write_status` a las escrituras, o lo que devuelva `reply(pedido)`. Guarda método y ruta, nunca cabeceras ni cuerpo."""
 
     def __init__(self):
-        self.requests, self.write_status = [], REJECTED
+        self.requests, self.write_status, self.reply = [], REJECTED, None
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -36,8 +37,9 @@ class TestServer:
                 self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 request = Request(self.command, self.path)
                 owner.requests.append(request)
-                body = b"{}"
-                self.send_response(owner.write_status if request.is_write else 200)
+                status, document = owner.reply(request) if owner.reply else (owner.write_status if request.is_write else 200, {})
+                body = json.dumps(document).encode("utf-8")
+                self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()

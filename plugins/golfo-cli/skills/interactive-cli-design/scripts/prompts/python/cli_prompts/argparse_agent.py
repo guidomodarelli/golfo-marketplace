@@ -4,14 +4,20 @@ parser en español y un solo documento JSON por corrida. En un CLI nuevo usá `d
 import argparse
 import json
 import re
+import shutil
 import sys
+import textwrap
 
 from .definition import EXIT_CODES, SCHEMA_VERSION
+from .definition_help import AGENT_SECTION, agent_usage
 from .safe_message import unexpected_message
 from .terminal_env import is_agent_session
 from .text import strip_ansi
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
+# Lo que puede llevar `error.code` aunque el CLI no declare ninguno.
+PARSER_ERRORS = ("missing_flags", "unknown_flag", "unexpected_argument", "invalid_value", "missing_value", "conflict", "unexpected")
+MINIMUM_HELP_COLUMNS, MAXIMUM_HELP_COLUMNS = 24, 80
 # Flags que todo CLI tiene y que el auditor prueba por su cuenta.
 BUILTIN_FLAGS = {"--help", "--version", "--json", "--no-input"}
 REPEATED_ACTIONS = (argparse._AppendAction, argparse._ExtendAction) if hasattr(argparse, "_ExtendAction") else (argparse._AppendAction,)
@@ -111,6 +117,18 @@ class AgentArgumentParser(argparse.ArgumentParser):
         if hasattr(self, "color") and "color" not in options:  # Python 3.14 pinta la ayuda en toda terminal
             self.color = not is_agent_session(self.prog)
 
+    # La completa `run_argparse` en el parser principal: un subcomando no repite la sección.
+    agent_errors = None
+
+    def format_help(self):
+        shown = super().format_help()
+        if self.agent_errors is None:
+            return shown
+        usage = agent_usage(self.prog, self.agent_errors if "--json" in self._option_string_actions else None)
+        width = max(MINIMUM_HELP_COLUMNS, min(shutil.get_terminal_size().columns, MAXIMUM_HELP_COLUMNS)) - 2
+        lines = [line for text in usage for line in textwrap.wrap(text, width - 2, break_long_words=False, break_on_hyphens=False)]
+        return f"{shown}\n{AGENT_SECTION}\n" + "".join(f"  {line}\n" for line in lines)
+
     def _all_actions(self):
         for action in self._actions:
             yield action
@@ -192,6 +210,7 @@ def run_argparse(parser, run, *, argv=None, schema=None):
     El parser tiene que ser `AgentArgumentParser` y declarar `--json`. `schema` es el documento de `argparse_schema`, que
     sale con `--help --json`. `run` devuelve el código (o nada si salió bien) y anota el resultado en `result`."""
     argv = list(sys.argv[1:] if argv is None else argv)
+    parser.agent_errors = list(dict.fromkeys([*PARSER_ERRORS, *(schema or {}).get("error_codes", ())]))
     options = argv[:argv.index("--")] if "--" in argv else argv
     as_json = "--json" in options
     if as_json and schema is not None and {"-h", "--help"} & set(options):
@@ -297,5 +316,5 @@ def argparse_schema(parser, *, version, name=None, required=None, values=None, e
         "commands": [{"name": command, "description": help_by_command.get(command) or child.description or "", "flags": _describe_parser(child, required, values)}
                      for command, child in visible],
         "json": any("--json" in action.option_strings for action in parser._actions),
-        "exit_codes": EXIT_CODES, "error_codes": list(errors),
+        "exit_codes": EXIT_CODES, "error_codes": list(dict.fromkeys([*PARSER_ERRORS, *errors])),
     }

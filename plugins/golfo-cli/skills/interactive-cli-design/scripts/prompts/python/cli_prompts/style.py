@@ -1,6 +1,7 @@
 """Capacidades y pintura del stream de los prompts (stderr), con el contrato de `vivid-visual-output`
 (`references/terminal.md`, «Capacidades» y «Modo agente») y el mismo formato de tema que `style.mjs`."""
 
+from .header_colors import legible
 from .terminal_ui import themed_key
 from .terminal_env import (AGENT_ENVIRONMENT_SIGNALS, FALSY_FLAGS, TRUTHY_FLAGS, agent_override_variable,
                            is_agent_session, is_continuous_integration)
@@ -12,6 +13,8 @@ from typing import Dict, Mapping, NamedTuple, Optional
 ESCAPE = "\x1b["
 RESET = f"{ESCAPE}0m"
 BOLD = f"{ESCAPE}1m"
+# Blanco sobre rojo en los 16 colores básicos: se ve igual en cualquier profundidad.
+DANGER = f"{ESCAPE}1;97;41m"
 
 DEFAULT_THEME = {
     "colors": {
@@ -101,6 +104,24 @@ def _color_code(color: Mapping, depth: int) -> str:
     return str(color["ansi16"])
 
 
+def _cube_level(channel) -> int:
+    """El nivel de un canal en el cubo de 256 colores: seis por canal desde el índice 16."""
+    return 0 if channel < 48 else 1 if channel < 115 else int((channel - 35) // 40)
+
+
+def theme_for_background(theme: Mapping, background: str) -> Mapping:
+    """El tema con cada color oscurecido lo justo para leerse sobre un fondo claro. En uno oscuro queda como está. Los 16
+    colores básicos los define la terminal y no se tocan."""
+    if background != "light":
+        return theme
+    colors = {}
+    for name, color in {**DEFAULT_THEME["colors"], **theme.get("colors", {})}.items():
+        rgb = legible(color["rgb"], background)
+        red, green, blue = map(_cube_level, rgb)
+        colors[name] = {**color, "rgb": rgb, "ansi256": 16 + 36 * red + 6 * green + blue}
+    return {**theme, "colors": colors}
+
+
 class Painter:
     """Pinta con los colores del tema; en profundidad 1 (`plain`) devuelve el texto tal cual."""
 
@@ -128,6 +149,10 @@ class Painter:
 
     def bold(self, text: str) -> str:
         return str(text) if self.plain else f"{BOLD}{text}{RESET}"
+
+    def danger(self, text: str) -> str:
+        """Cartel de un entorno peligroso, como producción."""
+        return f"│ {text} │" if self.plain else f"{DANGER} {text} {RESET}"
 
     def key(self, key: str) -> str:
         """Chip de una tecla de la leyenda (`vivid-visual-output`, «Leyenda de teclas»)."""

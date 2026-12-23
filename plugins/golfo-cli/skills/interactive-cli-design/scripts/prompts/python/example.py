@@ -43,6 +43,7 @@ def ask_environment(session, _values):
     """En producción el entorno elegido a mano se confirma antes de seguir."""
     environment = session.select("¿A qué entorno publico?", ENVIRONMENTS, flag="--environment")
     if environment == "produccion":
+        session.print(Text("🚨 PRODUCCIÓN · los cambios llegan a clientes reales", tone=session.painter.danger, margin={"top": 1, "bottom": 1}))
         # cli-lint: permitir LINT006 sin terminal, producción se confirma con --confirm
         session.secret("🚨 Producción · Confirmación obligatoria",
                        validate=lambda value: None if value == PRODUCTION_CONFIRMATION else "La confirmación no coincide.")

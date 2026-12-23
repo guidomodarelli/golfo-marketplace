@@ -203,6 +203,9 @@ def ask():
         view.draw()
 
 
+# Bajo un agente no se pregunta, ni se usa en silencio la respuesta guardada.
+if os.environ.get("AI_AGENT") and BROKEN != "agente":
+    sys.exit(2)
 previous = termios.tcgetattr(sys.stdin)
 try:
     tty.setraw(sys.stdin)

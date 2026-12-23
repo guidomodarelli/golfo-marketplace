@@ -28,7 +28,9 @@ jobs:
           - shard: git
             suites: review-fix-loop sibling-worktree skill-coverage pr-reply-hook cross-language-parity jira-ticket
           - shard: terminal
-            suites: vivid-launcher cli-prompts
+            suites: cli-prompts
+          - shard: launcher
+            suites: vivid-launcher
           - shard: android
             suites: edit-android-demo-recording
           - shard: browser
@@ -55,6 +57,9 @@ jobs:
       - name: Shared files copied to every plugin (shared/)
         if: matrix.shard == 'shell'
         run: pnpm run sync-shared-files --check
+      - name: History of the published terminal kits is up to date
+        if: matrix.shard == 'shell'
+        run: pnpm run update-kit-history --check
       - name: Plugins link only inside themselves and declare their plugin dependencies
         if: matrix.shard == 'shell'
         run: pnpm run check-plugin-boundaries
@@ -74,7 +79,7 @@ jobs:
           command -v ffmpeg >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }
           python3 plugins/golfo-android/skills/edit-android-demo-recording/scripts/ensure_tools.py --project "$HYPERFRAMES_TEST_PROJECT" --install
       - name: Preparar zsh para los kits de terminal
-        if: matrix.shard == 'terminal'
+        if: matrix.shard == 'terminal' || matrix.shard == 'launcher'
         run: command -v zsh >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q zsh; }
       - name: Preparar Chromium
         if: matrix.shard == 'browser'

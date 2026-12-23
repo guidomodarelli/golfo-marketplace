@@ -41,6 +41,7 @@ const ACCENTS = [
 async function askEnvironment(session) {
   const environment = await session.select({ message: '¿A qué entorno publico?', choices: ENVIRONMENTS, flag: '--environment' });
   if (environment === 'produccion') {
+    session.print(Text('🚨 PRODUCCIÓN · los cambios llegan a clientes reales', { tone: session.painter.danger, margin: { top: 1, bottom: 1 } }));
     // cli-lint: permitir LINT006 sin terminal, producción se confirma con --confirm
     await session.secret({ message: '🚨 Producción · Confirmación obligatoria',
       validate: value => value === PRODUCTION_CONFIRMATION ? undefined : 'La confirmación no coincide.' });

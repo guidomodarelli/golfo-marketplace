@@ -41,8 +41,9 @@ from .terminal_controls import (Confirmation, ConfirmButtons, ConfirmLegend, His
                                 ListHeading, NumberedList, Prompt, TextPrompt, confirm_button_at, selection_page)
 from .filtering import SUGGESTIONS_TITLE, filter_choices
 from .matching import MINIMUM_VISIBLE_OPTIONS, Choice, choices_show_icons, display_label, option_groups, option_subgroups, shown_characters
+from .header_colors import terminal_background
 from .recent_choices import RecentChoices
-from .style import DEFAULT_THEME, Painter, detect_color_depth, enable_windows_virtual_terminal, prompt_availability
+from .style import DEFAULT_THEME, Painter, detect_color_depth, enable_windows_virtual_terminal, prompt_availability, theme_for_background
 from .text import edited_text, visible_width
 
 EXIT_INTERRUPTED = 130
@@ -218,7 +219,8 @@ class PromptSession:
         self.can_prompt = availability.allowed
         self.blocker = availability.reason
         self._depth = detect_color_depth(self.output, tool_name, environment)
-        self.painter = Painter(self._depth, theme or DEFAULT_THEME)
+        self._background = terminal_background(environment)
+        self.painter = Painter(self._depth, theme_for_background(theme or DEFAULT_THEME, self._background))
         self.mode = "none" if not self.can_prompt else ("plain" if self.painter.plain else "rich")
         self._mouse = Mouse(mouse and self.mode == "rich" and mouse_available(environment), self._write)
         # Con presentation=False el CLI ya se presentó con su lanzador: ni encabezado fijo ni renglón de respaldo.
@@ -391,7 +393,7 @@ class PromptSession:
     def set_theme(self, theme: Dict) -> None:
         """Cambia el tema y redibuja la pregunta abierta."""
         with self._lock:
-            self.painter = Painter(self._depth, theme)
+            self.painter = Painter(self._depth, theme_for_background(theme, self._background))
             self.redraw()
 
     def redraw(self) -> None:

@@ -95,7 +95,7 @@ class MenuAuditTest(unittest.TestCase):
             (("choices", "--tinted", "Producción"), "select", {"tinte": {"VIS046"}}, {"VIS046", "CLI092"}),
             (("choices",), "larga", {"ventana": {"VIS044"}, "avisos": {"VIS044"}}, {"VIS044", "CLI091"}),
             (("detail",), "detail", {"margen": {"VIS045"}, "pierde-foco": {"VIS045"}}, {"VIS045"}),
-            (("recent", "--answer"), "recent", {"olvida": {"CLI093"}, "archivo": {"CLI012", "CLI093"}}, {"CLI093"}))
+            (("recent", "--answer"), "recent", {"olvida": {"CLI093"}, "archivo": {"CLI012", "CLI093"}, "agente": {"CLI121"}}, {"CLI093", "CLI121"}))
         self.check([(("recent", "--answer", "--at", LIST), [sys.executable, TESTS / "list_demo.py", "recent", "--lento"], {"CLI093"}, ())])
         self.check([(("choices", "--at", LIST), [sys.executable, TESTS / "list_demo.py", "uno"], (), {"CLI092"})])
 

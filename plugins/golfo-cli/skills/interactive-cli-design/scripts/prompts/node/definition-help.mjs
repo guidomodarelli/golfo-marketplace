@@ -3,8 +3,9 @@
  *
  * @module definition-help
  */
-import { NONE_VALUE, scopeOf, writeValue } from './definition.mjs';
+import { NONE_VALUE, errorCodes, scopeOf, writeValue } from './definition.mjs';
 import { Flag, Help, HelpOptions } from './terminal-controls.mjs';
+import { agentOverrideVariable } from './terminal-env.mjs';
 import { Definitions } from './terminal-reports.mjs';
 import { Notice, Paragraph, Stack, Text } from './terminal-ui.mjs';
 
@@ -40,6 +41,13 @@ export function parameterNote(scope, item) {
 /** Un interruptor activo por defecto se muestra con el nombre que lo apaga. */
 export const shownFlag = item => item.kind === 'toggle' && item.default === true ? 'no-' + item.flag : item.flag;
 
+/** Cómo usar el CLI sin una persona delante: la variable que fuerza el modo y la forma del JSON con sus códigos. */
+function agentUsage(definition) {
+  return [`${agentOverrideVariable(definition.name)}=1 evita las preguntas y deja la salida en texto plano. Con 0, vuelve a preguntar.`,
+    ...definition.json ? ['--json escribe { "ok": true, "data" } o { "ok": false, "error": { "code", "message" } }. error.code es uno de: '
+      + errorCodes(definition).join(', ') + '.'] : []];
+}
+
 /**
  * @param {object} definition
  * @param {string|null} [command] Subcomando consultado.
@@ -59,7 +67,8 @@ export function cliHelp(definition, command = null) {
   ];
   const examples = scope.examples.length ? [section('Ejemplos:'), ...scope.examples.map(example => Paragraph(example, { margin: { left: 2 } }))] : [];
   const exits = Object.entries(definition.exitCodes).map(([code, meaning]) => code + ' ' + meaning).join(', ');
-  const footer = Stack([...examples, choosing ? Paragraph('La ayuda de cada uno: ' + definition.command + ' <subcomando> --help', { margin: { top: 1 } }) : null,
+  const agents = command ? [] : [section('Uso desde agentes y scripts:'), ...agentUsage(definition).map(text => Paragraph(text, { margin: { left: 2 } }))];
+  const footer = Stack([...examples, ...agents, choosing ? Paragraph('La ayuda de cada uno: ' + definition.command + ' <subcomando> --help', { margin: { top: 1 } }) : null,
     Paragraph('Salida: ' + exits + '.', { margin: { top: 1 } })]);
   return Help(usage, options, { intro: Stack([command ? Paragraph(sentence(scope.description), { margin: { top: 1 } }) : null, commands, section('Opciones:')]), footer, indent: 2 });
 }
