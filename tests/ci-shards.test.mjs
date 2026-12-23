@@ -30,13 +30,17 @@ test('macOS divide la misma suite en dos grupos complementarios', () => {
 
 test('el check agregado falla si cualquier matriz falla, se cancela o se omite', () => {
   const aggregate = jobs.tests;
-  assert.deepEqual(aggregate.needs.sort(), ['emoji-ports-macos', 'shell']);
-  for (const shell of ['success', 'failure', 'cancelled', 'skipped']) {
-    for (const macos of ['success', 'failure', 'cancelled', 'skipped']) {
-      const result = spawnSync('bash', ['-ec', aggregate.steps[0].run], {
-        env: { ...process.env, SHELL_RESULT: shell, EMOJI_PORTS_MACOS_RESULT: macos },
-      });
-      assert.equal(result.status, shell === 'success' && macos === 'success' ? 0 : 1, `${shell} / ${macos}`);
+  assert.deepEqual(aggregate.needs.sort(), ['cli-audit-windows', 'emoji-ports-macos', 'shell']);
+  const outcomes = ['success', 'failure', 'cancelled', 'skipped'];
+  for (const shell of outcomes) {
+    for (const macos of outcomes) {
+      for (const windows of outcomes) {
+        const result = spawnSync('bash', ['-ec', aggregate.steps[0].run], {
+          env: { ...process.env, SHELL_RESULT: shell, EMOJI_PORTS_MACOS_RESULT: macos, CLI_AUDIT_WINDOWS_RESULT: windows },
+        });
+        const everyPassed = [shell, macos, windows].every((outcome) => outcome === 'success');
+        assert.equal(result.status, everyPassed ? 0 : 1, `${shell} / ${macos} / ${windows}`);
+      }
     }
   }
 });
