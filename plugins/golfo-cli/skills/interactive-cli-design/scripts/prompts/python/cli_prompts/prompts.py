@@ -197,6 +197,22 @@ class TextField:
         return None
 
 
+def ignore_interrupt() -> None:
+    """Ignora Ctrl+C. Si uno llega justo durante el cambio, Python imprimiría un aviso con su traceback."""
+    previous_hook = sys.unraisablehook
+
+    def discard_race_warning(warning):
+        if not isinstance(warning.exc_value, OSError):
+            previous_hook(warning)
+
+    sys.unraisablehook = discard_race_warning
+    try:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGINT, signal.SIG_IGN)  # atiende acá mismo la que haya quedado pendiente
+    finally:
+        sys.unraisablehook = previous_hook
+
+
 class PromptSession:
     """Sesión de prompts. `mode`: `rich` (flechas y redibujo), `plain` (sin color: menú numerado y renglones que
     no se borran) o `none` (no se puede preguntar; `blocker` dice por qué)."""
@@ -351,7 +367,7 @@ class PromptSession:
 
     def _cancel(self, code: int) -> None:
         if threading.current_thread() is threading.main_thread():
-            signal.signal(signal.SIGINT, signal.SIG_IGN)  # desde el segundo Ctrl+C: ignorarlo mientras se cierra
+            ignore_interrupt()  # desde el segundo Ctrl+C: ignorarlo mientras se cierra
             self._previous_handlers.pop(signal.SIGINT, None)  # `close()` no lo restaura: falta escribir el aviso y salir
         notice = self.on_interrupt() if self.on_interrupt else None
         with self._lock:

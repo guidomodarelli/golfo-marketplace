@@ -3,7 +3,10 @@
 import io
 import math
 import os
+import signal
+import subprocess
 import sys
+import time
 import unittest
 from types import SimpleNamespace
 
@@ -37,6 +40,30 @@ from cli_prompts import (  # noqa: E402
 from cli_prompts.action_menu import validate_sections  # noqa: E402
 
 from cli_prompts.flow import Navigate, capture  # noqa: E402
+from cli_prompts.prompts import ignore_interrupt  # noqa: E402
+
+
+FLOOD = "import os, sys\ntry:\n  while True: os.kill(int(sys.argv[1]), 2)\nexcept OSError: pass"
+
+
+@unittest.skipIf(sys.platform == "win32", "os.kill no manda SIGINT a un proceso de Windows")
+class IgnoreInterruptTest(unittest.TestCase):
+    def test_a_signal_that_arrives_during_the_change_prints_nothing(self):
+        warnings, hook, handler = [], sys.unraisablehook, signal.signal(signal.SIGINT, lambda *_: None)
+        sys.unraisablehook = lambda warning: warnings.append(str(warning.exc_value))
+        flood = subprocess.Popen([sys.executable, "-c", FLOOD, str(os.getpid())])
+        try:
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline:
+                signal.signal(signal.SIGINT, lambda *_: None)
+                ignore_interrupt()
+                self.assertIs(signal.getsignal(signal.SIGINT), signal.SIG_IGN)
+        finally:
+            flood.kill()
+            flood.wait()
+            sys.unraisablehook = hook
+            signal.signal(signal.SIGINT, handler)
+        self.assertEqual(warnings, [])
 
 
 class CaptureTest(unittest.TestCase):
