@@ -1,6 +1,7 @@
 """`VIS068`: el ancho calculado contra la posición del cursor que informa la terminal donde corre el auditor."""
 
 import importlib.util
+import itertools
 import json
 import os
 from pathlib import Path
@@ -14,13 +15,16 @@ import unittest
 from test_lint import TOOLS, needs_pty
 
 sys.path.insert(0, str(TOOLS))
-from cells import width
+from cells import glyphs, width
 from pty_harness import ANSI_PATTERN, CURSOR_POSITION_REQUEST, PtyProcess
 
 AUDIT = TOOLS / "audit.py"
 KIT = Path(__file__).resolve().parents[6] / "golfo-engineering/skills/vivid-visual-output/scripts/terminal/kit.py"
 TABLE = "🚀 Publicar   listo\n日本 Tokio    listo\n🇦🇷 Argentina  listo\n"
-SAMPLES = ("Publicar", "🚀", "日本", "한", "🇦🇷🇧🇷", "👨‍👩‍👧", "👍🏽", "❤️", "⚠", "1️⃣", "é", "e\u0301", "✓ ─ ❯", "कि")
+SAMPLES = ("Publicar", "🚀", "日本", "한", "🇦🇷🇧🇷", "👨‍👩‍👧", "👍🏽", "❤️", "⚠", "1️⃣", "é", "e\u0301", "\u1112\u1161\u11ab", "\ud558\u11ab", "\u1112\u1112\u1161", "\ud55c\u1161", "✓ ─ ❯", "कि")
+# Un carácter de cada tipo: letra, marca, vocal que ocupa espacio, presentación, unión, tecla, tono, bandera, emoji y jamos L, V, T, LV y LVT.
+PARTS = ("a", "\u0301", "\u093f", "\ufe0e", "\ufe0f", "\u200d", "\u20e3", "\U0001f3fd", "\U0001f1e6", "\U0001f680",
+         "\u1112", "\u1161", "\u11ab", "\ud558", "\ud55c")
 TMUX_TIMEOUT = 20
 # La ConPTY no separa stdout: el informe va a un archivo desde adentro. El primer argumento es ese archivo.
 TO_FILE = "import subprocess, sys; sys.exit(subprocess.run(sys.argv[2:], stdout=open(sys.argv[1], 'wb')).returncode)"
@@ -34,8 +38,11 @@ class CalculatedWidthTest(unittest.TestCase):
         kit = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = kit
         spec.loader.exec_module(kit)
-        for sample in SAMPLES:
-            with self.subTest(sample=sample):
+        # Las combinaciones cubren cada regla de unión, también las que no deben unir.
+        combined = map("".join, itertools.product(PARTS, repeat=3))
+        for sample in (*SAMPLES, *combined):
+            with self.subTest(sample=ascii(sample)):
+                self.assertEqual(glyphs(sample), kit.graphemes(sample))
                 self.assertEqual(width(sample), kit.visible_width(sample))
 
 

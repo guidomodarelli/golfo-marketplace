@@ -106,6 +106,11 @@ def printed_command(text):
     return lines[first:last + 1]
 
 
+def joined_command(lines):
+    """El comando en un renglón. La barra final solo es continuación si sigue otro renglón: en el último es parte del valor."""
+    return " ".join([*(line.rstrip("\\").strip() for line in lines[:-1]), *(line.strip() for line in lines[-1:])])
+
+
 def comparable(text):
     """Solo ASCII visible: cada shell parte los renglones y codifica los acentos a su manera."""
     return re.sub(r"[^\x21-\x7e]+", "", text)
@@ -133,7 +138,7 @@ def pasted_arguments(text, shell):
     verbatim = [line for line in lines if VERBATIM in line.split()]
     if shell == "powershell" and verbatim:
         return verbatim[-1][verbatim[-1].index(VERBATIM):].strip()
-    line = " ".join(line.rstrip("\\").strip() for line in printed_command("\n".join(line for line in lines if line not in verbatim)))
+    line = joined_command(printed_command("\n".join(line for line in lines if line not in verbatim)))
     return line[FLAG.search(line).start():] if line else ""
 
 
@@ -167,7 +172,7 @@ def inspect_equivalent(report, process, options, env, output):
     if not lines:
         report.check("CLI109", False, "comando", actual="no aparece")
         return
-    joined = " ".join(line.rstrip("\\").strip() for line in lines)
+    joined = joined_command(lines)
     is_multiline = len(lines) > 1
     report.check("VIS049", all(line.startswith(" ") for line in lines) and all(line.endswith(" \\") for line in lines[:-1])
                  and (not is_multiline or all(len(FLAG.findall(line)) <= 1 for line in lines[1:])), "comando")

@@ -21,7 +21,9 @@ class PastedArgumentsTest(unittest.TestCase):
         both = '  tool --a "x y"\r\n'
         apart = '$ en PowerShell:\r\n  tool --% --a "\\"x\\""\r\n\r\n$ en cmd:\r\n  tool --a "\\"x\\""\r\n'
         for text, shell, expected in ((both, "cmd", '--a "x y"'), (both, "powershell", '--a "x y"'), (apart, "cmd", '--a "\\"x\\""'),
-                                      (apart, "powershell", '--% --a "\\"x\\""'), ("nada", "cmd", "")):
+                                      (apart, "powershell", '--% --a "\\"x\\""'), ("nada", "cmd", ""),
+                                      ("  tool --a literal\\\r\n", "cmd", "--a literal\\"), ("  tool --a literal\\\r\n", "powershell", "--a literal\\"),
+                                      ("  tool --a x \\\r\n    --b y\\\r\n", "cmd", "--a x --b y\\")):
             with self.subTest(text=text, shell=shell):
                 self.assertEqual(pasted_arguments(text, shell), expected)
 
