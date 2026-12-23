@@ -211,7 +211,7 @@ Un agente no tiene terminal propia. Puede abrir una con tmux, que mide con sus p
 tmux new-session -d -s ancho 'python3 tools/cli-audit/audit.py --json --profile width -- mi-cli --list > ancho.json'
 ```
 
-`--at` y `--step` llegan a una pregunta, y `--capture` mide un archivo. Cada hallazgo nombra el carácter, lo que ocupó y lo que se calculó. Sin terminal, sin respuesta o sin caracteres anchos, `VIS068` queda en `unchecked`. El resultado vale para esa terminal y esa versión.
+`--at` y `--step` llegan a una pregunta, y `--capture` mide un archivo. Cada hallazgo nombra el carácter, lo que ocupó y lo que se calculó. Los textos se miden en tramos que entran en el panel. Sin terminal, sin respuesta, con menos de cuatro columnas o sin caracteres anchos, `VIS068` queda en `unchecked`. El resultado vale para esa terminal y esa versión.
 
 ## Campos
 
@@ -278,7 +278,7 @@ El CLI tiene que leer la dirección de su API de `--server-env`. Comprobalo ante
 
 `equivalent` ejecuta la acción dos veces y por eso exige `--answer`. `cancel` corta un paso que ya empezó. Usá los dos solo con datos de prueba.
 
-En Windows, `equivalent` pega el comando en PowerShell y en `cmd`, así que corre la acción tres veces. Pasá un valor con espacios y comillas para probar las comillas. Si el CLI imprime un comando para cada shell, el de PowerShell se reconoce por `--%`.
+En Windows, `equivalent` pega el comando en PowerShell y en `cmd`, así que corre la acción tres veces. Pasá un valor con espacios y comillas para probar las comillas. Si el CLI imprime un comando para cada shell, el de PowerShell se reconoce por `--%`. La salida repetida tiene que traer los mismos caracteres, con sus espacios y acentos: solo puede cambiar dónde se cortan los renglones. Si no es UTF-8 legible, `CLI146` queda en `unchecked`.
 
 ```bash
 python3 tools/cli-audit/audit.py --json --profile empty -- mi-cli --list --query zzz

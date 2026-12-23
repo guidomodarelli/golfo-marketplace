@@ -12,7 +12,9 @@ function project(context) {
   const directory = mkdtempSync(join(tmpdir(), 'prompts-'));
   context.after(() => rmSync(directory, { recursive: true, force: true }));
   cpSync(new URL('../node/', import.meta.url), join(directory, 'prompts'), { recursive: true });
-  cpSync(new URL('../python/cli_prompts/', import.meta.url), join(directory, 'cli_prompts'), { recursive: true });
+  // Otra prueba en paralelo puede estar escribiendo ahí, y la copia fallaría.
+  const isSource = path => !/__pycache__/.test(path);
+  cpSync(new URL('../python/cli_prompts/', import.meta.url), join(directory, 'cli_prompts'), { recursive: true, filter: isSource });
   return (guide, heading, { invoke = '', columns = 80, status = 0, only } = {}) => {
     const source = readFileSync(new URL('../../../references/' + guide + '.md', import.meta.url), 'utf8');
     const section = source.split(/^## /m).find(block => block.startsWith(heading + '\n') || block.startsWith(heading + '\r\n'));

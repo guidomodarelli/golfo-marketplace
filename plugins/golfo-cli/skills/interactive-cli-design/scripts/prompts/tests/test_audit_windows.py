@@ -7,7 +7,7 @@ import unittest
 from test_lint import PROMPTS, TOOLS, needs_pty, run_tool
 
 sys.path.insert(0, str(TOOLS))
-from outcome import pasted_arguments
+from outcome import pasted_arguments, shown_text, shows
 
 DEMO = Path(__file__).resolve().parent / "windows_demo.py"
 SESSION = ("--profile", "session", "--at", "¿Publico?")
@@ -28,6 +28,22 @@ class PastedArgumentsTest(unittest.TestCase):
                 self.assertEqual(pasted_arguments(text, shell), expected)
 
 
+class PastedOutputTest(unittest.TestCase):
+    """La salida repetida tiene que traer los mismos caracteres. Solo el corte de los renglones puede cambiar."""
+
+    def test_only_the_line_breaks_may_differ(self):
+        for seen, output, is_equal in (
+                ('{"message":"Ana Maria"}\r\n', '{"message":"Ana Maria"}\n', True), ('{"message":"Ana Maria"}', '{"message":"AnaMaria"}', False),
+                ("Ana  Maria", "Ana Maria", False), ("AnaMaria", "Ana Maria", False), ("日本", "韓国", False), ("María", "Mara", False),
+                ("Ana\x1b[2X\x1b[2CMaria", "Ana  Maria", True), ("Ana Ma\r\nria", "Ana Maria", True), ("Ana\r\nMaria", "Ana Maria", True),
+                ("\x1b[32m✓\x1b[m Uno\r\n\x1b[32m✓\x1b[m Dos", "Uno\nDos\n", True), ("Uno\r\nDos", "Uno\nTres\n", False),
+                ("name\tvalue\r\n", "name\tvalue\n", True), ("name\x1b[4Cvalue", "name\tvalue\n", True), ("namevalue", "name\tvalue\n", False),
+                ("Uno\r\nDos", "Dos\nUno\n", False), ("Uno\r\n", "Uno\nUno\n", False), ("Uno\r\nUno\r\n", "Uno\nUno\n", True),
+                ("✓ listo", "\x1b[32m✓\x1b[m listo\n", True)):
+            with self.subTest(seen=seen, output=output):
+                self.assertEqual(shows(shown_text(seen), output), is_equal)
+
+
 @unittest.skipUnless(sys.platform == "win32", "Ctrl+Break, PowerShell y cmd son de Windows")
 @needs_pty
 class WindowsAuditTest(unittest.TestCase):
@@ -44,7 +60,8 @@ class WindowsAuditTest(unittest.TestCase):
                 self.check(SESSION, [sys.executable, DEMO], broken, WINDOWS_DEMO_FAULT=fault)
 
     def test_the_printed_command_runs_in_both_shells(self):
-        for fault, message, broken in (("", "Ana's María & Cía", ()), ("simples", "Ana María", {"CLI146"}), ("incompleto", "Ana María", {"CLI109"})):
+        for fault, message, broken in (("", "Ana's María & Cía", ()), ("simples", "Ana María", {"CLI146"}), ("incompleto", "Ana María", {"CLI109"}),
+                                       ("espacios", "Ana  María", {"CLI146"}), ("alfabeto", "日本", {"CLI146"})):
             with self.subTest(fault=fault):
                 self.check(EQUIVALENT, [sys.executable, DEMO], broken, WINDOWS_DEMO_FAULT=fault, WINDOWS_DEMO_MESSAGE=message)
 

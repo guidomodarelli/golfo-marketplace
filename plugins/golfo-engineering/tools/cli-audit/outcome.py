@@ -111,14 +111,46 @@ def joined_command(lines):
     return " ".join([*(line.rstrip("\\").strip() for line in lines[:-1]), *(line.strip() for line in lines[-1:])])
 
 
-def comparable(text):
-    """Solo ASCII visible: cada shell parte los renglones y codifica los acentos a su manera."""
-    return re.sub(r"[^\x21-\x7e]+", "", text)
+# La ConPTY saltea los espacios con el cursor en vez de escribirlos.
+SKIPPED_CELLS, MOVED_CURSOR = re.compile(r"\x1b\[(\d*)C"), re.compile(r"\x1b\[[\d;]*H")
+UNREADABLE = "\ufffd"
+
+
+def shown_text(raw):
+    """Todo lo que se escribió en la terminal, en orden y con sus espacios."""
+    spaced = SKIPPED_CELLS.sub(lambda match: " " * int(match[1] or 1), raw)
+    return strip_ansi(MOVED_CURSOR.sub("\n", spaced)).replace("\r", "")
+
+
+def line_pattern(line):
+    """`line` con todos sus caracteres. La terminal puede cortarla en cualquier punto, y en el corte se pierden los espacios.
+    Una tabulación puede llegar como los espacios que ocupa."""
+    parts = []
+    for part in re.findall(r"[ \t]+|[^ \t]", line.strip()):
+        if part.strip(" \t"):
+            parts.append(re.escape(part) + "\n?")
+        else:
+            gap = r"[ \t]+" if "\t" in part else f" {{{len(part)}}}"
+            parts.append(f"(?:{gap}\n?|[ \\t]*\n[ \\t]*)")
+    return "".join(parts)
+
+
+def shows(seen, output):
+    """Si los renglones de `output` están en `seen`, en ese orden. En la terminal puede haber algo más, como un ✓ adelante."""
+    position = 0
+    for line in shown_text(output).split("\n"):
+        if line.strip():
+            match = re.compile(line_pattern(line)).search(seen, position)
+            if match is None:
+                return False
+            position = match.end()
+    return True
 
 
 def paste(shell, line, env, timeout):
     """Corre `line` como si se pegara en `powershell` o en `cmd`."""
-    options = dict(env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
+    # Sin consola, Python escribiría en la codificación regional y no se podría comparar.
+    options = dict(env={"PYTHONIOENCODING": "utf-8", **env}, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
     if shell == "cmd":
         return subprocess.run(f'cmd /d /s /c "{line}"', **options)
     with tempfile.TemporaryDirectory() as directory:
@@ -143,22 +175,23 @@ def pasted_arguments(text, shell):
 
 
 def inspect_pasted(report, program, text, env, timeout, status, shown):
-    """El comando impreso da lo mismo pegado en los dos shells de Windows. `shown` es lo que se vio en la primera corrida.
+    """El comando impreso da lo mismo pegado en los dos shells de Windows. `shown` es lo que se escribió en la primera corrida.
     Si no anda en ninguno, lo que está mal es el comando (`CLI109`) y no sus comillas (`CLI146`)."""
     results = {shell: paste(shell, f"{subprocess.list2cmdline(program)} {pasted_arguments(text, shell)}", env, timeout) for shell in WINDOWS_SHELLS}
     codes = {again.returncode for again in results.values()}
     if status not in codes:
         report.check("CLI109", False, "repetir el comando", actual=min(codes))
         return
-    seen = comparable(shown)
+    seen = shown_text(shown)
     for shell in WINDOWS_SHELLS:  # el valor también está en el comando impreso: ahí no cuenta como salida
-        seen = seen.replace(comparable(pasted_arguments(text, shell)), "")
+        if arguments := pasted_arguments(text, shell):
+            seen = re.sub(line_pattern(arguments), "\n", seen)
     for shell, again in results.items():
-        output = comparable(again.stdout.decode("utf-8", errors="replace"))
+        output = again.stdout.decode("utf-8", errors="replace").strip()
         if again.returncode != status:
             report.check("CLI146", False, f"pegar en {shell}", actual=again.returncode)
-        elif output:  # sin salida, un argumento que llegó distinto no se notaría
-            report.check("CLI146", output in seen, f"pegar en {shell}", actual="otra salida")
+        elif output and UNREADABLE not in output:  # sin una salida legible, un argumento que llegó distinto no se notaría
+            report.check("CLI146", shows(seen, output), f"pegar en {shell}", actual="otra salida")
 
 
 def inspect_equivalent(report, process, options, env, output):
@@ -178,7 +211,7 @@ def inspect_equivalent(report, process, options, env, output):
                  and (not is_multiline or all(len(FLAG.findall(line)) <= 1 for line in lines[1:])), "comando")
     program = options.command[:program_length(options.command)]
     if sys.platform == "win32":
-        inspect_pasted(report, [str(part) for part in program], strip_ansi(process.raw[start:]), env, options.timeout, status, strip_ansi(process.raw))
+        inspect_pasted(report, [str(part) for part in program], strip_ansi(process.raw[start:]), env, options.timeout, status, process.raw)
         return
     try:
         words = shlex.split(joined)

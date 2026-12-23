@@ -15,8 +15,8 @@ from pty_harness import CURSOR_POSITION_REQUEST, strip_ansi
 CURSOR_POSITION = re.compile(r"\x1b\[\d+;(\d+)R")
 CLEAR_LINE = "\r\x1b[2K"
 ANSWER_TIMEOUT = 1.0
-# Los tramos son cortos para que ninguno llegue al borde, donde el cursor no avanza.
-CHUNK_CELLS = 20
+# Ningún tramo llega al borde, donde el cursor no avanza: ahí un glifo de más no se notaría.
+CHUNK_CELLS, EDGE_CELLS, WIDEST_GLYPH = 20, 2, 2
 
 
 class PosixTerminal:
@@ -45,6 +45,9 @@ class PosixTerminal:
         # Descarta una respuesta que llegó tarde: el shell la leería como si se hubiera tecleado.
         termios.tcsetattr(self.descriptor, termios.TCSAFLUSH, self.modes)
         os.close(self.descriptor)
+
+    def columns(self):
+        return os.get_terminal_size(self.descriptor).columns
 
     def write(self, text):
         data = text.encode("utf-8")
@@ -107,6 +110,13 @@ class WindowsTerminal:
             self.kernel.SetConsoleMode(handle, mode)
             self.kernel.CloseHandle(handle)
 
+    def columns(self):
+        descriptor = os.open("CONOUT$", os.O_RDWR)
+        try:
+            return os.get_terminal_size(descriptor).columns
+        finally:
+            os.close(descriptor)
+
     def write(self, text):
         self.kernel.WriteConsoleW(self.handles[1], text, len(text.encode("utf-16-le")) // 2, self.reference(self.count()), None)
 
@@ -147,11 +157,11 @@ def measure(terminal, text):
     return None
 
 
-def chunks(line):
-    """El renglón en tramos de hasta `CHUNK_CELLS` celdas, sin partir un glifo. Solo los que tienen algo más que ASCII."""
+def chunks(line, limit):
+    """El renglón en tramos de hasta `limit` celdas, sin partir un glifo. Solo los que tienen algo más que ASCII."""
     found, current = [], []
     for glyph in glyphs(line):
-        if sum(map(glyph_width, current)) + glyph_width(glyph) > CHUNK_CELLS:
+        if sum(map(glyph_width, current)) + glyph_width(glyph) > limit:
             found.append(current)
             current = []
         current.append(glyph)
@@ -177,13 +187,16 @@ def inspect_width(report, text):
     """`text` es lo que imprimió el CLI. Sin algo ancho o sin una terminal que conteste no hay nada que aprobar."""
     # Un control suelto movería el cursor. Las uniones y selectores de los emojis no son controles.
     lines = ["".join(character for character in line if unicodedata.category(character) != "Cc") for line in strip_ansi(text).split("\n")]
-    samples = [(row, chunk) for row, line in enumerate(lines, 1) for chunk in chunks(line)]
-    if not samples:
+    if all(line.isascii() for line in lines):
         return
     with real_terminal() as terminal:
         if terminal is None:
             return
-        for row, chunk in samples:
+        # Una terminal que no informa su ancho contesta 0.
+        limit = min(CHUNK_CELLS, (terminal.columns() or CHUNK_CELLS + EDGE_CELLS) - EDGE_CELLS)
+        if limit < WIDEST_GLYPH:
+            return
+        for row, chunk in ((row, chunk) for row, line in enumerate(lines, 1) for chunk in chunks(line, limit)):
             real = measure(terminal, chunk)
             if real is None:
                 return
