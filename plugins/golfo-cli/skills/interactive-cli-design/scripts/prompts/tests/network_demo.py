@@ -9,6 +9,7 @@ import urllib.request
 
 FAULT, API = os.environ.get("NETWORK_DEMO_FAULT", ""), os.environ["DEMO_API"]
 MAXIMUM_ATTEMPTS, RETRY_PAUSE = 3, 0.02
+ENDLESS_SECONDS = 60
 TEMPORARY, FORBIDDEN = 503, 403
 PRIVATE_FILE, PRIVATE_DIRECTORY, OPEN_FILE = 0o600, 0o700, 0o644
 EXIT_FAILED, EXIT_USAGE = 1, 2
@@ -123,6 +124,10 @@ def optional():
 def record():
     """Un archivo por alta: dos corridas a la vez no se pisan."""
     directory = Path(value_of("--output-dir"))
+    if FAULT == "no-termina":
+        with open(os.environ["NETWORK_DEMO_LOG"], "a", encoding="utf-8") as log:
+            log.write(f"{os.getpid()}\n")
+        time.sleep(ENDLESS_SECONDS)
     if "--history" in arguments:
         found = sorted(directory.glob("*.json"), key=lambda path: json.loads(path.read_text(encoding="utf-8"))["at"], reverse=FAULT != "orden")
         print("\n".join(str(json.loads(path.read_text(encoding="utf-8"))["id"]) for path in found))

@@ -19,7 +19,7 @@ SCENARIOS = [
     ("codigo", ("--profile", "parity", "--answer", "--flag=--code", "--value", "abc", "--at", "Código"), "CLI106", ("paridad",)),
     ("codigo", ("--profile", "mouse", "--at", "Código"), "CLI101", ("mouse-en-campo",)),
     ("secreto", ("--profile", "secret", "--answer", "--at", "Token"), "CLI104", ("largo",)),
-    ("frase", ("--profile", "phrase", "--at", "Nombre del servicio"), "CLI108", ("frase",)),
+    ("frase", ("--profile", "phrase", "--at", "Nombre del servicio"), "CLI108", ("frase", "otra-frase")),
     ("borrar", ("--profile", "confirm", "--answer", "--at", "¿Borrar las zonas?"), "CLI102", ("foco", "ene")),
     ("borrar", ("--profile", "mouse", "--at", "¿Borrar las zonas?"), "CLI101", ("clic-borra",)),
     ("otro", ("--profile", "other", "--answer", "--at", "Etiqueta"), "CLI105", ("pierde-escrito",)),

@@ -37,10 +37,15 @@ def is_red(color):
     return red >= 110 and red > 2 * max(green, blue)
 
 
+def text_below(process, question):
+    return "\n".join(process.snapshot().viewport().rpartition(question)[2].splitlines()[1:])
+
+
 class FieldAudit:
-    def __init__(self, report, process, options, settle):
+    def __init__(self, report, process, options, settle, instructions=""):
+        """`instructions` es lo que había debajo del campo antes de contestar."""
         self.report, self.process, self.options, self.settle = report, process, options, settle
-        self.initial = self.below()
+        self.instructions, self.initial = instructions, self.below()
         self.heading = self.question_line()
 
     # Lectura
@@ -51,7 +56,7 @@ class FieldAudit:
         return next((line for line in reversed(self.viewport().splitlines()) if self.options.at in line), "")
 
     def below(self):
-        return "\n".join(self.viewport().rpartition(self.options.at)[2].splitlines()[1:])
+        return text_below(self.process, self.options.at)
 
     def has_hint(self, text):
         """La pista en su propio renglón: el mensaje de error puede llevar las mismas palabras."""
@@ -109,9 +114,9 @@ class FieldAudit:
                           and TEST_SECRET not in self.process.visible, "respuesta", actual=len(mask[0]) if mask else None)
 
     def phrase(self):
-        """La instrucción estaba debajo del campo vacío. Ahora se ve el error de una frase incorrecta."""
-        expected = {first or second for first, second in QUOTED.findall(self.initial)}
-        repeated = {first or second for first, second in QUOTED.findall(self.below())}
+        """El error de una frase incorrecta, que es lo que se ve ahora, repite la que pedía la instrucción."""
+        expected = {first or second for first, second in QUOTED.findall(self.instructions)}
+        repeated = {first or second for first, second in QUOTED.findall(self.initial)}
         self.report.check("CLI108", bool(expected) and expected <= repeated, "instrucción y error")
 
     def confirm(self):

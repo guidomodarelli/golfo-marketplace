@@ -15,7 +15,7 @@ from choices import choices
 from contract import BUILDER_TITLE, audit_contract, inspect_builder, review
 from controls import CONTROL_PROFILES, inspect_control
 from environment import agent_free, isolated_configuration
-from fields import FIELD_PROFILES, FieldAudit, inspect_parity, plain_hint
+from fields import FIELD_PROFILES, FieldAudit, inspect_parity, plain_hint, text_below
 from header_style import inspect_persistence, inspect_small, single_header
 from legibility import NARROW, inspect_accessible, inspect_contrast, inspect_emojis, inspect_redirected, load_catalog
 from listing import read_list
@@ -321,9 +321,10 @@ def interactive(report, options, env):
         elif options.profile in MENU_PROFILES:
             inspect_menu(report, process, options)
         elif options.profile in CONTROL_PROFILES:
+            instructions = text_below(process, options.at)
             inspect_control(report, process, options, SETTLE)
             if options.profile in FIELD_PROFILES:
-                FieldAudit(report, process, options, SETTLE).inspect()
+                FieldAudit(report, process, options, SETTLE, instructions).inspect()
         elif options.profile == "rating":
             inspect_rating(report, process)
         elif options.profile in ("choices", "menu"):

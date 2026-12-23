@@ -54,6 +54,7 @@ def report():
     print(paint(ACCENT, common) if FAULT == "comun-tenido" else common)
     print("  " + paint(GREEN, "✔") + (" norte entregado" if FAULT != "sin-palabra" else " 3"))
     print("  " + paint(GREEN if FAULT == "mismo-color" else RED, "✖") + " sur rechazado")
+    return EXIT_FAILED if "--strict" in arguments else 0
 
 
 def batch():

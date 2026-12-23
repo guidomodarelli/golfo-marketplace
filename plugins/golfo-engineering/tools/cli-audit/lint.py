@@ -472,6 +472,15 @@ def read_javascript(facts, source):
         facts.passes_all = True  # commander entrega las opciones con nombres que elige cada acción
 
 
+def catch_blocks(body):
+    """Dónde abre el bloque de cada `catch`. `promesa.catch(manejador)` es una llamada y no tiene bloque propio."""
+    for position, token in enumerate(body):
+        if token.value == "catch" and token.kind == "name" and is_sign(body, position - 1, "}"):
+            opening = closing(body, position + 1) + 1 if is_sign(body, position + 1, "(") else position + 1
+            if is_sign(body, opening, "{"):
+                yield opening
+
+
 def repeated_post(facts, tokens, index):
     """Un `fetch` con POST dentro de un ciclo que atrapa el error y sigue, sin leer antes el estado real."""
     opening = closing(tokens, index + 1) + 1
@@ -481,15 +490,14 @@ def repeated_post(facts, tokens, index):
     called = {token.value for position, token in enumerate(body) if token.kind == "name" and is_sign(body, position + 1, "(")}
     if any(READING.match(name) and name not in RESPONSE_READERS | {"fetch"} for name in called):
         return
-    catches = [position for position, token in enumerate(body) if token.value == "catch" and token.kind == "name"]
+    catches = list(catch_blocks(body))
     for position, token in enumerate(body):
         if token.value != "fetch" or not is_sign(body, position + 1, "("):
             continue
         arguments = body[position + 2:closing(body, position + 1)]
         posts = any(argument.value == "method" and arguments[place + 2].value == "POST" for place, argument in enumerate(arguments[:-2]))
-        handler = next((place for place in catches if place > position), None)
-        if posts and handler is not None:
-            start = next(place for place in range(handler, len(body)) if is_sign(body, place, "{"))
+        start = next((place for place in catches if place > position), None)
+        if posts and start is not None:
             if not {"throw", "return", "break"} & {item.value for item in body[start:closing(body, start)]}:
                 facts.add("LINT011", token.line, "fetch")
 

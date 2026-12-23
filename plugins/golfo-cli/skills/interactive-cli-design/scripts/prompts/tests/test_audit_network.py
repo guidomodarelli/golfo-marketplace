@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import signal
 import sys
 import tempfile
 import unittest
@@ -24,6 +25,14 @@ SCENARIOS = [
     ("optional", ("--answer", "--optional", "/labels"), ("optional", "--json"), "CLI148", ("opcional-callado",)),
     ("record", ("--answer", "--record-flag=--output-dir"), ("record",), "CLI140", ("pisa", "orden", "permisos")),
 ]
+
+
+def is_running(identifier):
+    try:
+        os.kill(identifier, 0)
+    except ProcessLookupError:
+        return False
+    return True
 
 
 @unittest.skipIf(os.name == "nt", "la CI sin pywinpty no ofrece ConPTY")
@@ -65,6 +74,18 @@ class NetworkAuditTest(unittest.TestCase):
                 (_, (status, _, error)), = self.run_cases([(*scenarios[profile], fault)])
                 self.assertEqual(status, 2)
                 self.assertIn(reason, json.loads(error)["error"])
+
+    def test_a_timeout_does_not_leave_the_parallel_runs_alive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "procesos.txt"
+            run_tool("audit.py", "--profile", "record", *SERVER, "--answer", "--record-flag=--output-dir", "--timeout", "2", "--", sys.executable, DEMO, "record",
+                     env={"NETWORK_DEMO_FAULT": "no-termina", "NETWORK_DEMO_LOG": str(log)})
+            started = [int(line) for line in log.read_text(encoding="utf-8").split()]
+            self.assertEqual(len(started), 2)
+            alive = [identifier for identifier in started if is_running(identifier)]
+            for identifier in alive:
+                os.kill(identifier, signal.SIGKILL)
+            self.assertEqual(alive, [])
 
     def test_explains_what_it_needs(self):
         for profile, options, arguments, reason in (("retry", (), ("retry",), "--answer"), ("retry", ("--answer",), ("existing",), "no reintentó"),

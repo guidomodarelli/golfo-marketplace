@@ -42,6 +42,8 @@ def break_kit():
         prompts.SECRET_SUMMARY = "•" * 12
     elif FAULT == "frase":
         messages["typed_mismatch"] = lambda _expected: "No coincide."
+    elif FAULT == "otra-frase":
+        messages["typed_mismatch"] = lambda _expected: "No coincide. Escribí «otro-servicio»."
     elif FAULT == "ene":
         prompts.NO_ANSWERS = ()
     elif FAULT == "pierde-escrito":

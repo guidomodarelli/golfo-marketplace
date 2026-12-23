@@ -15,6 +15,7 @@ import threading
 from outcome import program_length
 from remote import TestServer
 from scripted import TRACE
+from waiting import stop_tree
 
 USAGE, UNAVAILABLE, FORBIDDEN, FAILED = 2, 503, 403, 500
 RETRY_NOTE = re.compile(r"(?:reintent\w*|retry\w*)\D{0,20}(\d+)\s*/\s*(\d+)", re.I)
@@ -171,9 +172,16 @@ def inspect_record(report, session, directory):
 
     session.server.reply = reply
     command = [*options.command, options.record_flag, str(directory)]
-    running = [subprocess.Popen(command, env=session.environment, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-               for _ in range(PARALLEL_RUNS)]
-    codes = [process.wait(options.timeout) for process in running]
+    running = []
+    try:
+        for _ in range(PARALLEL_RUNS):
+            running.append(subprocess.Popen(command, env=session.environment, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                            start_new_session=True))
+        codes = [process.wait(options.timeout) for process in running]
+    finally:
+        for process in running:
+            if process.poll() is None:
+                stop_tree(process)
     if any(codes):
         raise ValueError(f"la orden con {options.record_flag} salió con {max(codes)}")
     session.run(command)

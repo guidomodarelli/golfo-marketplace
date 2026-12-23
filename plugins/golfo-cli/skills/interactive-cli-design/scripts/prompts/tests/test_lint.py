@@ -37,7 +37,11 @@ CASES = {
          "for item in items:\n    try:\n        requests.post(address, json=item, timeout=5)\n    except requests.Timeout:\n        raise"),
         ("a.mjs", "for (const delay of DELAYS) {\n  try {\n    await fetch(address, { method: 'POST', signal });\n    break;\n  } catch {\n    await sleep(delay);\n  }\n}",
          "for (const delay of DELAYS) {\n  try {\n    await fetch(address, { method: 'POST', signal });\n    break;\n  } catch {\n    if (await findOrder(reference)) break;\n    await sleep(delay);\n  }\n}\n"
-         "for (const delay of DELAYS) {\n  try {\n    await fetch(address, { signal });\n  } catch {\n    await sleep(delay);\n  }\n}")],
+         "for (const delay of DELAYS) {\n  try {\n    await fetch(address, { signal });\n  } catch {\n    await sleep(delay);\n  }\n}\n"
+         "for (const item of items) {\n  await fetch(address, { method: 'POST', signal }).catch(showError);\n}\n"
+         "for (const item of items) {\n  await fetch(address, { method: 'POST', signal }).catch(() => { sleep(1); });\n}"),
+        ("a.mjs", "for (const delay of DELAYS) {\n  try {\n    await fetch(address, { method: 'POST', signal });\n    break;\n  } catch ({ status }) {\n    await sleep(delay);\n  }\n}",
+         "for (const delay of DELAYS) {\n  try {\n    await fetch(address, { method: 'POST', signal });\n    break;\n  } catch ({ status }) {\n    throw new Error(status);\n  }\n}")],
     "LINT012": [
         ("a.py", "try:\n    send()\nexcept requests.HTTPError as error:\n    fail(f'No pude crear el pedido: {error}')",
          "try:\n    send()\nexcept requests.HTTPError as error:\n    fail(f'No pude crear el pedido: HTTP {error.response.status_code}')\ntry:\n    load()\nexcept ValueError as error:\n    fail(str(error))"),

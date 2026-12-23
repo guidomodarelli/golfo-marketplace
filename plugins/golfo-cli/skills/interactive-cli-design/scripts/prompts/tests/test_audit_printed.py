@@ -25,6 +25,7 @@ SCENARIOS = [
     (("--profile", "help"), ("--help",), {"ayuda-ancha": "VIS050", "ayuda-recorta": "VIS050", "ayuda-papeles": "VIS051", "ayuda-tenida": "VIS069"}),
     (("--profile", "report"), ("informe",), {"sin-presentacion": "VIS061", "presenta-al-agente": "VIS061", "pantalla": "VIS061", "version-larga": "VIS061",
                                             "seccion": "VIS071", "comun-tenido": "VIS069", "sin-palabra": "VIS076", "mismo-color": "VIS076"}),
+    (("--profile", "report", "--exit", "1"), ("informe", "--strict"), {"version-larga": "VIS061"}),
     (("--profile", "batch"), ("lote",), dict.fromkeys(("motivo-repetido", "cuenta", "errores-al-final", "seccion-vacia", "sin-secciones"), "VIS072")),
 ]
 TIMED_SCENARIOS = [

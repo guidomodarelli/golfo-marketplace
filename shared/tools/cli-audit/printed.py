@@ -51,12 +51,14 @@ class PrintedAudit:
         self.report, self.options, self.program = report, options, program
         self.clean = {name: value for name, value in env.items() if name not in COLOR_VARIABLES}
 
-    def capture(self, command=None, columns=WIDE, rows=None, **variables):
+    def capture(self, command=None, columns=WIDE, rows=None, expected=None, **variables):
+        """`expected` es el código de salida. Sin él vale `--exit`, que es el de la orden auditada."""
+        expected = self.options.exit if expected is None else expected
         rows = rows or self.options.rows
         environment = {**self.clean, "TERM": "xterm-256color", "COLORTERM": "truecolor", "COLUMNS": str(columns), "LINES": str(rows), **variables}
         process = PtyProcess(command or self.options.command, env=environment, rows=rows, columns=columns)
         try:
-            self.report.check("CLI010", process.wait(self.options.timeout) == self.options.exit, f"{columns} columnas", actual=process.exit_code)
+            self.report.check("CLI010", process.wait(self.options.timeout) == expected, f"{columns} columnas", actual=process.exit_code)
             return process.raw
         finally:
             process.close()
@@ -104,10 +106,10 @@ class PrintedAudit:
 
     def presentation_is_quiet(self):
         """Un script lee la versión y el JSON, y a un agente la presentación le cuesta tokens."""
-        version = strip_ansi(self.capture([*self.program, "--version"])).strip()
+        version = strip_ansi(self.capture([*self.program, "--version"], expected=0)).strip()
         self.report.check("VIS061", len(version.splitlines()) == 1 and not PRESENTATION.search(version), "--version")
         self.report.check("VIS061", not PRESENTATION.search(strip_ansi(self.capture(AI_AGENT="1"))), "modo agente")
-        help_text = strip_ansi(self.capture([*self.program, "--help"], AI_AGENT="1"))
+        help_text = strip_ansi(self.capture([*self.program, "--help"], expected=0, AI_AGENT="1"))
         for flag in QUIET_FLAGS:
             if re.search(re.escape(flag) + r"(?![\w-])", help_text) and flag not in self.options.command:
                 self.report.check("VIS061", not PRESENTATION.search(strip_ansi(self.capture([*self.options.command, flag]))), flag)
