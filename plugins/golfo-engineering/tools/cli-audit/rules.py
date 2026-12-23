@@ -3,8 +3,9 @@
 import json
 from pathlib import Path
 import re
-import unicodedata
+import sys
 
+from cells import width as visible_width
 from pty_harness import strip_ansi
 
 RULES = {
@@ -201,6 +202,7 @@ RULES = {
     "CLI140": ("El registro de lo creado pierde datos o queda expuesto", "Guardá un archivo por alta con permisos 600, en una carpeta 700, y mostrá primero la más nueva en --history."),
     "CLI147": ("Pegar varios renglones contesta la pregunta", "Con el pegado marcado activo, tratá los saltos como texto y esperá Enter."),
     "CLI148": ("Un paso opcional corta la corrida o falla en silencio", "Avisá qué no se hizo y con qué permiso se completa, seguí y salí con 0."),
+    "CLI146": ("En Windows no se comporta igual", "Tratá Ctrl+Break (SIGBREAK) como Ctrl+C e imprimí el comando con comillas que entiendan PowerShell y cmd."),
     "CLI149": ("La ayuda no explica el uso desde agentes", "Sumá una sección con la variable que fuerza el modo y los valores de error.code."),
     "CLI150": ("Una espera larga queda en silencio", "Sin terminal, escribí un renglón cada 20 s con qué se espera."),
     "VIS050": ("La ayuda no se adapta al ancho", "Limitá la tabla a 80 columnas y apilala sin perder texto en una terminal angosta."),
@@ -214,6 +216,7 @@ RULES = {
     "VIS061": ("La presentación no corresponde a la corrida", "Un informe lleva un renglón con nombre, versión y descripción. --version, --json, --quiet y un agente no llevan ninguno."),
     "VIS063": ("El estilo elegido no se guarda bien", "Guardá con Enter, descartá con Esc y arrancá la corrida siguiente con lo guardado."),
     "VIS064": ("La presentación no se adapta a poco espacio", "Con pocas filas no animes y a 40 columnas escribí nombre, versión y descripción como texto."),
+    "VIS068": ("La terminal dibuja un carácter con otro ancho", "Cambiá ese emoji, CJK o bandera por uno que mida lo calculado, o medí las columnas con width-data.json."),
     "VIS069": ("El texto común lleva color", "Dejalo en el color predeterminado de la terminal y reservá el acento para títulos, foco y estados."),
     "VIS071": ("Regla de sección demasiado larga", "Limitala a 44 columnas."),
     "VIS072": ("El cierre del lote no se puede revisar", "Agrupá por resultado con título y contador, errores primero, sin secciones vacías ni motivos repetidos."),
@@ -414,18 +417,20 @@ def launcher(report, raw, current, settled=None):
     report.check("VIS006", not re.search(r"\x1b\[2J|\x1b\[\d+;1H\x1b\[2K", raw), "animación")
 
 
-def visible_width(text):
-    return sum(0 if unicodedata.combining(char) else 2 if unicodedata.east_asian_width(char) in "WF" else 1 for char in text)
-
-
 def has_unbreakable_overflow(line, columns):
     """Una URL, un mail o un ID que no entra se deja entero: partido no se puede copiar."""
     indent = len(line) - len(line.lstrip())
     return any(INDIVISIBLE.search(word) and indent + visible_width(word) > columns for word in line.split())
 
 
+# La ConPTY redibuja lo que se desplazó y ubica el cursor por su cuenta, aunque el programa escriba texto plano.
+HOST_CURSOR = re.compile(r"\x1b\[\d+;1H")
+
+
 def plain(report, output, columns, step):
     """`columns=None` no controla el ancho."""
+    if sys.platform == "win32":
+        output = HOST_CURSOR.sub("", output)
     report.check("VIS001", "\x1b" not in output and "\r" not in output.replace("\r\n", ""), step)
     for row, line in enumerate(strip_ansi(output).splitlines(), 1):
         line = line.expandtabs(8)

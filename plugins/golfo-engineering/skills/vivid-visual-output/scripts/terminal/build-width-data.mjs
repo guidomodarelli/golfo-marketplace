@@ -10,11 +10,14 @@
 // Las propiedades salen de las expresiones regulares Unicode del Node que lo corre; la versión de Unicode queda
 // anotada en el archivo. Volver a generarlo solo cuando se quiera adoptar una versión más nueva.
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const OUTPUT_FILE = join(dirname(fileURLToPath(import.meta.url)), 'width-data.json');
+const DIRECTORY = dirname(fileURLToPath(import.meta.url));
+// En el repo la tabla de acá es una copia de la de shared/: se escribe la fuente y después `pnpm sync-shared-files`.
+const SHARED_FILE = join(DIRECTORY, '../../../../../../shared/tools/cli-audit/width-data.json');
+const OUTPUT_FILE = existsSync(SHARED_FILE) ? SHARED_FILE : join(DIRECTORY, 'width-data.json');
 const MAXIMUM_CODE_POINT = 0x10ffff;
 
 // Anchas en la terminal aunque no sean emoji: Hangul Jamo inicial, CJK, Hangul, compatibilidad CJK, formas anchas y

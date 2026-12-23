@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import re
 
-from choices import width
+from cells import width
 from pty_harness import ScreenEmulator, strip_ansi
 
 CONTROL_PROFILES = ("time", "placeholder", "secret", "digits", "integer", "validation", "segment", "number", "range", "color", "order",

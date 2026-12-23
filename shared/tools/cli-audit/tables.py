@@ -1,7 +1,7 @@
 """Auditoría de tablas impresas. Esta ruta no genera pulsaciones de teclado."""
 import re
 
-from choices import width
+from cells import width
 from pty_harness import strip_ansi
 
 SEPARATOR = re.compile(r" {2,}|[│|]")

@@ -1,7 +1,7 @@
 """Reglas observables para la lista enfocada. No se incluyen etiquetas del usuario en los informes."""
 import re
-import unicodedata
 
+from cells import width
 from rules import available_keys
 
 POINTER = "❯"
@@ -24,24 +24,6 @@ NAVIGATION_LABELS = {"Volver atrás", "Volver al menú principal"}
 NAVIGATION_ICON = re.compile(r"^[\ue000-\uf8ff←⌂] +\S")
 MINIMUM_GROUPED_OPTIONS = 6
 MINIMUM_GROUPS = 2
-
-
-def width(label):
-    """Cuenta una unión de emojis y una bandera como un solo glifo de dos celdas."""
-    cells = 0
-    joined = False
-    previous = ""
-    for character in label:
-        if character == "\ufe0f" and previous and unicodedata.east_asian_width(previous) not in "WF":
-            cells += 1
-        if character == "\u200d":
-            joined = True
-        elif joined:
-            joined = False
-        elif not (unicodedata.combining(character) or character == "\ufe0f" or "🏻" <= character <= "🏿"):
-            cells += 2 if unicodedata.east_asian_width(character) in "WF" else 1
-        previous = character
-    return cells
 
 
 def is_option(lines, row):

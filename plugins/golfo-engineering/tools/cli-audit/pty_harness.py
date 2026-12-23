@@ -27,6 +27,8 @@ else:
 
 # La ConPTY de Windows junta stdout y stderr en la pantalla.
 SEPARATES_STDOUT = sys.platform != "win32"
+# Los manda la ConPTY y no el programa: consultas al abrirse, avisos de foco y teclas como eventos de Windows.
+HOST_MODES = re.compile(r"\A(?:\x1b\[1t)?(?:\x1b\[c)?|\x1b\[\?(?:1004|9001)[hl]")
 DEFAULT_ROWS = 40
 DEFAULT_COLUMNS = 100
 DEFAULT_TIMEOUT_SECONDS = 10.0
@@ -249,6 +251,8 @@ class InputMode:
 
 
 CURSOR_POSITION_REQUEST = "\x1b[6n"
+# Ctrl+Break no tiene un byte: la ConPTY lo recibe como evento de teclado (tecla; escaneo; carácter; apretada; Ctrl; veces).
+CTRL_BREAK = "\x1b[3;70;3;1;8;1_"
 # Una pausa más corta es a propósito (teclas pegadas o partidas) y no se alarga.
 SETTLED_PAUSE_SECONDS = 0.1
 # Con la máquina cargada, el programa puede no haber tenido turno en toda la pausa.
@@ -291,8 +295,12 @@ class PtyProcess:
         self._hanging_up = threading.Event()
         merged_env = dict(env if env is not None else os.environ)
         if sys.platform == "win32":
+            import ctypes
+
+            # Lanzado en segundo plano, el auditor hereda Ctrl+C ignorado y se lo pasaría al CLI.
+            ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False)
             self._process = winpty.PtyProcess.spawn(
-                subprocess.list2cmdline(self.command), dimensions=(rows, columns), env=merged_env, cwd=cwd
+                [str(part) for part in self.command], dimensions=(rows, columns), env=merged_env, cwd=cwd
             )
             threading.Thread(target=self._drain_windows, daemon=True).start()
         else:
@@ -379,13 +387,12 @@ class PtyProcess:
 
     @property
     def visible(self) -> str:
-        with self._lock:
-            return strip_ansi(self.output)
+        return strip_ansi(self.raw)
 
     @property
     def raw(self) -> str:
         with self._lock:
-            return self.output
+            return HOST_MODES.sub("", self.output) if sys.platform == "win32" else self.output
 
     def snapshot(self) -> ScreenEmulator:
         """La pantalla de este momento. Interpreta solo la salida nueva: con muchas teclas, releer todo cada vez es lento."""
@@ -498,6 +505,12 @@ class PtyProcess:
             self._process.write(data)
         else:
             os.write(self._master, data.encode("utf-8"))
+
+    def send_break(self, pause: float = 0.12) -> None:
+        """Ctrl+Break, que solo existe en Windows."""
+        if sys.platform != "win32":
+            raise OSError("Ctrl+Break solo existe en Windows")
+        self.send_text(CTRL_BREAK, pause)
 
     def type_text(self, text: str, pause: float = 0.05) -> None:
         for character in text:

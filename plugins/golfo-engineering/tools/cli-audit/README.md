@@ -17,7 +17,7 @@ Ningún CLI necesita todas las reglas. Elegí las filas que lo describen y, en e
 |---|---|
 | Es cualquiera | `lint.py`, `--all`, `help`, `pipe`, `agent`, `speed` |
 | Da datos a otro programa | `json`, `empty` |
-| Imprime un informe, una tabla o el cierre de un lote | `report`, `appearance`, `table`, `batch` |
+| Imprime un informe, una tabla o el cierre de un lote | `report`, `appearance`, `table`, `batch` y, si usa emojis, CJK o banderas, `width` |
 | Pregunta algo | `launcher`, `keys`, `session`, `style`, `contrast`, `redirected`, `accessible`, `no-color`, `cancel`, `equivalent` |
 | Tiene una lista | `choices` o `menu`, `search`, `answer`, `short`, `numbered`, `mouse`. Según el caso, `multiselect`, `other`, `recent`, `detail`, `back`, `loop` y `search-all` |
 | Tiene un campo | El perfil de su dato (`placeholder`, `validation`, `secret`, `digits`, `integer`, `time`) y `parity` |
@@ -188,6 +188,7 @@ python3 tools/cli-audit/audit.py --json --profile multiselect --at 'Servicios' -
 |---|---|---|
 | `session` | En la pregunta de `--at`, manda flechas juntas y partidas, escribe `--query`, abre y cierra los efectos, cambia el tamaño, cancela y, en otra corrida, cierra la terminal | `CLI096` a `CLI098`, `CLI100`, `VIS047`, `VIS048`, `VIS062` |
 | `appearance` | Corre la orden a 120, 40 y 160 columnas y con otras variables de color | `VIS057`, `VIS058`, `VIS065` a `VIS067`, `VIS070` |
+| `width` | Escribe cada texto en la terminal donde corre el auditor y le pregunta dónde quedó el cursor. Ver [El ancho en una terminal real](#el-ancho-en-una-terminal-real) | `VIS068` |
 | `style` | Elige otro efecto, lo descarta con Esc, lo guarda con Enter y vuelve a abrir en poco espacio. Usa una configuración temporal | `VIS063`, `VIS064` |
 | `contrast` | Abre la pregunta sobre un fondo claro y uno oscuro y mide cada color | `VIS059` |
 | `redirected` | Manda stdout a un archivo y dibuja a 40 columnas | `VIS052` |
@@ -195,6 +196,22 @@ python3 tools/cli-audit/audit.py --json --profile multiselect --at 'Servicios' -
 | `mouse` | Rueda, clic y `PROMPT_MOUSE=0`. En una confirmación que borra, el primer clic no ejecuta | `CLI101` |
 
 Al recorrer otras pantallas también se comprueban la leyenda (`CLI099`), el pegado de varios renglones (`CLI147`), un solo encabezado (`VIS060`) y, con `--emoji-catalog`, los emojis de una lista (`VIS073`).
+
+### El ancho en una terminal real
+
+Los demás perfiles calculan el ancho con `width-data.json`. `width` lo mide: necesita una terminal que conteste la posición del cursor, y la pseudoconsola del auditor no sirve porque no dibuja. Corrélo en la terminal que te importa, con el informe a un archivo:
+
+```bash
+python3 tools/cli-audit/audit.py --json --profile width -- mi-cli --list > ancho.json
+```
+
+Un agente no tiene terminal propia. Puede abrir una con tmux, que mide con sus propias tablas:
+
+```bash
+tmux new-session -d -s ancho 'python3 tools/cli-audit/audit.py --json --profile width -- mi-cli --list > ancho.json'
+```
+
+`--at` y `--step` llegan a una pregunta, y `--capture` mide un archivo. Cada hallazgo nombra el carácter, lo que ocupó y lo que se calculó. Sin terminal, sin respuesta o sin caracteres anchos, `VIS068` queda en `unchecked`. El resultado vale para esa terminal y esa versión.
 
 ## Campos
 
@@ -217,7 +234,7 @@ python3 tools/cli-audit/audit.py --json --profile parity --answer --flag=--code 
 
 `batch`, `waiting`, `deadline` y `speed` ejecutan la orden: usá datos de prueba.
 
-`session` no contesta la pregunta. Las flechas se prueban con una lista de tres opciones o más. El modo de entrada y el cierre de la terminal solo se comprueban en Linux y macOS. `appearance` ejecuta la orden hasta diez veces: usá una consulta que termine sola. Si la salida tiene una animación, solo se comprueba el color.
+`session` no contesta la pregunta. Las flechas se prueban con una lista de tres opciones o más. El modo de entrada y el cierre de la terminal solo se comprueban en Linux y macOS. En Windows suma Ctrl+Break, que tiene que cancelar igual que Ctrl+C (`CLI146`). Ahí un mouse apagado no es un hallazgo y `CLI101` queda en `unchecked`. `appearance` ejecuta la orden hasta diez veces: usá una consulta que termine sola. Si la salida tiene una animación, solo se comprueba el color.
 
 ```bash
 python3 tools/cli-audit/audit.py --json --profile session --query sta --at '¿A qué entorno' -- mi-cli
@@ -257,9 +274,11 @@ El CLI tiene que leer la dirección de su API de `--server-env`. Comprobalo ante
 |---|---|---|
 | `empty` | Corre una consulta sin resultados, sin terminal. Con `--json`, la lista tiene que venir vacía | `CLI114` |
 | `cancel` | Manda Ctrl+C dos veces mientras se ve el paso de `--at`. En Linux también busca procesos que sigan vivos | `CLI126`, `CLI128` |
-| `equivalent` | Contesta con Enter la última pregunta (`--at`) y vuelve a correr, sin terminal, el comando que imprimió | `CLI109`, `VIS049` |
+| `equivalent` | Contesta con Enter la última pregunta (`--at`) y vuelve a correr, sin terminal, el comando que imprimió | `CLI109`, `VIS049` y, en Windows, `CLI146` |
 
 `equivalent` ejecuta la acción dos veces y por eso exige `--answer`. `cancel` corta un paso que ya empezó. Usá los dos solo con datos de prueba.
+
+En Windows, `equivalent` pega el comando en PowerShell y en `cmd`, así que corre la acción tres veces. Pasá un valor con espacios y comillas para probar las comillas. Si el CLI imprime un comando para cada shell, el de PowerShell se reconoce por `--%`.
 
 ```bash
 python3 tools/cli-audit/audit.py --json --profile empty -- mi-cli --list --query zzz
