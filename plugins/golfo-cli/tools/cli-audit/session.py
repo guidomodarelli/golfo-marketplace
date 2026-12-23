@@ -32,7 +32,7 @@ class SessionAudit:
     def press(self, *writes, pause=0.0):
         for text in writes:
             self.process.send_text(text, pause)
-        time.sleep(self.settle)
+        self.process.settle(self.settle)
         return self.view()
 
     def inspect(self):
@@ -97,7 +97,7 @@ class SessionAudit:
         while self.draft() != expected or lines - self.visible_lines():
             if time.monotonic() > deadline:
                 return False
-            time.sleep(self.settle)
+            self.process.settle(self.settle)
         return True
 
     def visible_lines(self):

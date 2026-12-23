@@ -68,6 +68,21 @@ class SessionAuditTest(unittest.TestCase):
                 terminal(report, "\x1b[2;10r" + ending, 40)
                 self.assertEqual("VIS048" in report.result()["passed"], is_restored)
 
+    @unittest.skipUnless(Path("/proc/self/task").exists(), "sin /proc no se sabe si el programa está ocupado")
+    def test_a_key_is_read_after_the_program_handles_it(self):
+        """Un programa que todavía procesa la tecla no se evalúa con la pantalla vieja; una pausa corta no se alarga."""
+        program = "import sys, time\nprint('listo', flush=True)\nsys.stdin.readline()\nend = time.process_time() + 0.4\n" \
+                  "while time.process_time() < end: pass\nprint('procesada', flush=True)\nsys.stdin.readline()"
+        for pause, is_handled in ((0.12, True), (0.02, False)):
+            with self.subTest(pause=pause):
+                process = PtyProcess([sys.executable, "-c", program])
+                try:
+                    process.expect("listo")
+                    process.send("enter", pause=pause)
+                    self.assertEqual("procesada" in process.visible, is_handled)
+                finally:
+                    process.close()
+
     def test_the_whole_input_mode_is_compared(self):
         """Un Enter ignorado, otra tecla para interrumpir o una salida sin procesar también son una terminal mal devuelta."""
         for command, is_restored in (("stty -echo; stty sane", True), ("mode=$(stty -g); stty raw -echo; stty $mode", True), ("stty igncr", False), ("stty intr ^X", False), ("stty -opost", False)):

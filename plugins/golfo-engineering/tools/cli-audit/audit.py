@@ -187,7 +187,7 @@ def open_question(report, options, env, rows=None, stdout=None):
             except AssertionError:
                 report.check("CLI012", False, f"paso {number}")
                 return None
-            time.sleep(SETTLE)
+            process.settle(SETTLE)
             options.lists_before = options.lists_before + 1 if read_list(process, prompt).items else 0
             process.send(key)
         try:
@@ -195,7 +195,7 @@ def open_question(report, options, env, rows=None, stdout=None):
         except AssertionError:
             report.check("CLI012", False, "pregunta")
             return None
-        time.sleep(SETTLE)
+        process.settle(SETTLE)
         is_ready = options.at in screen(process)
         report.check("CLI012", is_ready, "pregunta")
         return process if is_ready else None
