@@ -4124,7 +4124,7 @@ Pendiente de verificar:
 
 **Identificación**
 
-- Nombre: test-best-practices; versión: 2.0.0; SKILL.md: `plugins/golfo-javascript/skills/test-best-practices/SKILL.md`.
+- Nombre: test-best-practices; versión: 2.0.0; SKILL.md: `plugins/golfo-testing/skills/test-best-practices/SKILL.md`.
 - Propósito: Estandariza tests con Vitest y Testing Library.
 - Funcionalidades principales: naming y AAA; aserciones estrictas.
 - Agentes soportados declarados: no declara.

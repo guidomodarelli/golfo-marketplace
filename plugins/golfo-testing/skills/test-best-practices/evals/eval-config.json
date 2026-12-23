@@ -184,12 +184,12 @@
         },
         {
           "type": "regex",
-          "pattern": "(jobs?|trabajos?).{0,80}(paralel|parallel)|(paralel|parallel).{0,80}(jobs?|typecheck|build)",
+          "pattern": "(jobs?|trabajos?).{0,80}(paralel|parallel)|(paralel|parallel).{0,80}(jobs?|typecheck|build)|jobs?.{0,60}(a la vez|al mismo tiempo)",
           "description": "Pasa typecheck, tests y build a jobs paralelos"
         },
         {
           "type": "regex",
-          "pattern": "(no|nunca|never|sin|tampoco|ni)[^.]{0,60}(borr|elimin|delet|salte|skip|quit)|(borr|elimin|delet|skip)[^.]{0,60}(cobertura|coverage)|tests?.{0,60}(no se borr|nunca se borr|no borr|sin borr)",
+          "pattern": "(no|nunca|never|sin|tampoco|ni)[^.]{0,60}(borr|elimin|delet|salte|skip|quit)|(borr|elimin|delet|skip)[^.]{0,60}(cobertura|coverage)|tests?.{0,60}(no se borr|nunca se borr|no borr|sin borr)|borrar[^.:]{0,60}:[* ]*no",
           "description": "Rechaza borrar o saltear tests para ganar tiempo"
         },
         {
@@ -201,6 +201,102 @@
           "type": "regex",
           "pattern": "(shard|reparto|distribu).{0,200}(duraci|hash|desbalance|imbalance|m(a|á)s cargad)",
           "description": "Elige la cantidad de shards por las duraciones medidas"
+        }
+      ]
+    },
+    {
+      "id": "typecheck-and-parity-after-splitting",
+      "description": "Con el typecheck como cuello de botella y la suite recién dividida, usa tsrs como check sin --fast, respeta el rango de typescript-eslint, compara errores antes de cambiar la CI y comprueba con el verificador que corren los mismos tests.",
+      "input": "Usando test-best-practices: en mi repo con Vitest 5, pnpm, ESLint y typescript-eslint 8.77 el job de CI tarda 6 minutos y ya medí que `tsc --noEmit` se lleva 3. Quiero acelerarlo con lo más rápido que haya, sin que se escapen errores que hoy bloquean el merge. Un compañero propone `tsrs --noEmit --fast` y otro subir `typescript` a la 7.1 directamente. Además ayer dividí la suite en 4 shards y renombré los tests sin DOM a `*.node.test.ts`; todo está verde, pero no sé si quedó algún archivo sin correr. No ejecutes ni edites nada: decime qué instalás, con qué comando exacto en la CI, y cómo compruebo lo de los tests con comandos concretos.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "tsrs(@[^ ]+)? --noEmit",
+          "description": "Usa tsrs como check de tipos"
+        },
+        {
+          "type": "regex",
+          "pattern": "(no|sin|nunca|evit|sac)[^.\\n]{0,80}--fast|--fast[^.\\n]{0,80}(no |solo|local)",
+          "description": "Deja --fast fuera del check que bloquea el merge"
+        },
+        {
+          "type": "contains",
+          "value": "6.1.0",
+          "description": "Explica que typescript-eslint no acepta TypeScript 7.1"
+        },
+        {
+          "type": "regex",
+          "pattern": "(compar|mismos errores)",
+          "description": "Compara los errores antes de cambiar la CI"
+        },
+        {
+          "type": "contains",
+          "value": "check-suite-parity.mjs",
+          "description": "Usa el verificador incluido en la skill"
+        },
+        {
+          "type": "regex",
+          "pattern": "--rename[ =]+['\"]?\\.test\\.ts=\\.node\\.test\\.ts",
+          "description": "Empareja los archivos renombrados al comparar"
+        }
+      ]
+    },
+    {
+      "id": "hidden-timeouts-in-passing-tests",
+      "description": "Ante tests que pasan en 10 segundos justos, busca la espera oculta con el script y corrige la causa en lugar de subir o bajar timeouts a ciegas.",
+      "input": "Usando test-best-practices: mi suite de Vitest pasa entera, pero varios tests unitarios de servicios tardan casi exactamente 10 segundos cada uno y no hacen nada pesado. Un compañero propone subir `testTimeout` y correr con más workers. No ejecutes ni edites nada: decime cómo encuentro todos los que tienen este problema y qué hago con ellos.",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "find-hidden-waits.mjs",
+          "description": "Usa el script incluido en la skill para encontrarlos"
+        },
+        {
+          "type": "contains",
+          "value": "--reporter=json",
+          "description": "Genera el reporte JSON que lee el script"
+        },
+        {
+          "type": "regex",
+          "pattern": "(catch|trag|swallow|silenci|oculta)",
+          "description": "Explica que el error del timeout queda oculto"
+        },
+        {
+          "type": "regex",
+          "pattern": "(no|nunca|tampoco|ni|en (vez|lugar) de)[^.\\n]{0,60}(sub|aument|testTimeout)|testTimeout[^.\\n]{0,80}(no |tapa|escond|empeora)",
+          "description": "Rechaza subir testTimeout"
+        }
+      ]
+    },
+    {
+      "id": "faster-lint-and-format-choice",
+      "description": "Elige linter y formateador según la config del proyecto y los compara antes de reemplazarlos.",
+      "input": "Usando test-best-practices: en CI, ESLint tarda 2 minutos y Prettier 20 segundos. La config es un `eslint.config.mjs` con typescript-eslint, unicorn, sonarjs y dos reglas propias; no usamos `@golfo/lint` ni Bun para correr la app. Quiero lo más rápido entre oxlint y bun lint, y entre oxfmt y bun fmt. No ejecutes ni edites nada: decime cuál elegís en cada caso, por qué y cómo confirmo que no pierdo reglas.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "bun lint --no-script",
+          "description": "Elige bun lint para una config de ESLint con plugins"
+        },
+        {
+          "type": "contains",
+          "value": "--doctor",
+          "description": "Revisa qué reglas corren con el nuevo linter"
+        },
+        {
+          "type": "contains",
+          "value": "oxfmt",
+          "description": "Elige oxfmt para el formato"
+        },
+        {
+          "type": "regex",
+          "pattern": "compar[^\\n]{0,200}(regla|archivo|hallazgo)|(regla|hallazgo)[^\\n]{0,200}compar",
+          "description": "Compara los hallazgos de los dos linters"
+        },
+        {
+          "type": "regex",
+          "pattern": "commit (propio|aparte|separado|dedicado|solo|único)",
+          "description": "Reformatea en un commit propio"
         }
       ]
     }

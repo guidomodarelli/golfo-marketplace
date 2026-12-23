@@ -9601,7 +9601,7 @@
       "id": "test-best-practices",
       "name": "test-best-practices",
       "version": "2.0.0",
-      "path": "plugins/golfo-javascript/skills/test-best-practices/SKILL.md",
+      "path": "plugins/golfo-testing/skills/test-best-practices/SKILL.md",
       "purpose": "Estandariza tests con Vitest y Testing Library.",
       "main_features": [
         "naming y AAA",

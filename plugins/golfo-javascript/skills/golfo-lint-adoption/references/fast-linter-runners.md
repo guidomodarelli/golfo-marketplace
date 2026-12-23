@@ -1,17 +1,19 @@
 # Running the golfo-lint preset faster than ESLint
 
-The ESLint preset (`createEslintConfig`) stays the single source of truth for every runner. The adopted runner is **`bun lint`** (Bun canary until it ships in a stable release; then pin the stable version). An oxlint config generated from the preset was built, measured and dropped — keep its lessons below only for evaluating other runners.
+The ESLint preset (`createEslintConfig`) stays the single source of truth for every runner. The adopted runner is **`bun lint`** (stable since Bun 1.5.0 at the latest; pin the newest stable version). An oxlint config generated from the preset was built, measured and dropped — keep its lessons below only for evaluating other runners.
 
 ## bun lint (adopted)
 
 1. Consumer `eslint.config.mjs`: `createEslintConfig({ tsconfigRootDir: import.meta.dirname, linter: "bun", react, next, vitest })` spread with the repo's project-only overrides (import restrictions). `linter: "bun"` swaps `golfo-lint/no-unnecessary-condition` for the native `@typescript-eslint/no-unnecessary-condition`: bun runs plugin rules in JavaScript without type info, and a typed JS rule makes the run exit 2 ("rules that run in JavaScript cannot use type information") unless `--allow-unsupported`.
 2. Script: `"lint": "golfo-lint lint"` (wraps `bun lint --no-script --type-aware -f json` + the post-filter below, forwards extra args like `--fix` or files; also part of `golfo-lint all`). Running bare `bun lint` shows the unfiltered native reports. If you ever call `bun lint` from a `lint` script, `--no-script` is mandatory: without it `bun lint` runs the project's `lint` script, i.e. itself.
 3. Tests tsconfig: typed rules use each file's nearest `tsconfig.json`; if the root one excludes `tests/**`, add `tests/tsconfig.json` (`"extends": "../tsconfig.test.json"`, `"include": ["**/*.ts", "**/*.tsx"]` — includes are relative to the extending file) or tests resolve to `any` and produce hundreds of `restrict-plus-operands`/`no-unnecessary-type-assertion` false positives.
-4. CI: `oven-sh/setup-bun` (by SHA) with `bun-version: canary` (or `.bun-version` = `canary`) until the stable release; then pin it. Install it in every workflow that runs the script, `release.yml` included.
+4. CI: `oven-sh/setup-bun` (by SHA) with the pinned stable version, 1.5.0 or later (or the same value in `.bun-version`); canary is no longer needed. Install it in every workflow that runs the script, `release.yml` included.
 5. Remove what the runner replaces: oxlint configs/deps, `oxlint-tsgolint`, throwaway ESLint configs, the `lint:eslint` script and the ESLint cache steps in CI.
 6. Verify: `bun lint --no-script -c <config> --doctor` (native vs JavaScript rules per plugin, removable packages), then `bun lint --no-script -c <config> --type-aware -f json -o <C:/... path>` and diff per rule against an ESLint JSON of the same code state.
 
 Reference numbers, 3,100-file Next repo: ESLint 245–268 s (4 threads); oxlint generated config 77 s (sonarjs trimmed) / 136 s (full); **`bun lint --type-aware` ~47 s** with the same findings as ESLint (oxlint missed ~140: `no-meaningless-void-operator`, `no-unused-vars` on `_x`, `no-useless-assignment`, rules it does not implement).
+
+Re-checked in December 2026 on an 809-file repo, with Bun 1.5.0, oxlint 1.99.0 and tsrs 7.1.0: `golfo-lint lint` works on stable Bun (5.6 s). `@oxlint/migrate` still skips 116 rules of the preset and cannot load the `golfo-lint` plugin, so `bun lint` stays. Without the preset, on plain `strictTypeChecked`, oxlint with tsrs is faster (0.65 s against 1.1 s; ESLint 25 s) and each one loses something: `bun lint` missed 31 of 740 findings, all `no-deprecated` (deprecated properties inside an object literal, in the ones reviewed), and oxlint missed 12 `no-unused-vars`.
 
 ## Typed custom rules under bun lint: native rule + golfo-lint post-filter
 
