@@ -3,7 +3,7 @@ name: codex-autofix-loop
 description: "Lanza y opera UN loop por PR que auto-fixea a la vez los comentarios de Codex (chatgpt-codex-connector[bot]) y Claude (claude[bot], workflow Claude Code Review): clone efímero → fix → push → closeout del hilo, o `@codex fix` (modos `codex`/`auto`, solo Codex), con un estado por PR, tope de rondas, timeout por revisor, guard de auto-cancelación y merge sin preguntar tras la review limpia de cada revisor y el gate de CI, también al terminar la última ronda. Si el PR ya tiene loop vivo, se suma a él. Lanzarlo solo (con `~/.work`, solo a pedido) apenas el agente abre un PR con `gh pr create`. Adapta la espera a cada agente (Monitor, watcher o una ronda por invocación). Para un solo comentario, `codex-comment-closeout`. Use when the user asks to start the Codex or Claude auto-fix loop for a PR, right after the agent opens a pull request (gh pr create) even if nobody asked, set up reviewer comment auto-fixing, mentions docs/codex-autofix-loop.md, processed-PR.json, or the codex-autofix workflow."
 license: MIT
 metadata:
-  version: "1.14.0"
+  version: "1.15.0"
   author: "Guido Modarelli"
   category: "code-review"
   tags: "code-review, codex, claude, pull-request, autofix, convergence"
@@ -12,6 +12,21 @@ metadata:
 ---
 
 # Auto-fix loop de revisores bot (Codex y Claude)
+
+## Decisión prioritaria al invocar o relanzar la skill por pedido del usuario
+
+En un PR abierto con Codex activo, una vez resueltos todos los comentarios, aplicá
+`scripts/explicit-review.jq` (paso 5-a) antes de cualquier cierre. Incluso con 1/1 rondas,
+cero fixes en esta vuelta o un loop vivo, decidí en este orden:
+
+1. Pedido vigente o revisión en curso del head actual → esperar sin duplicar.
+2. Revisión limpia del head actual → verificar los demás revisores, CI y autorización de merge.
+3. Cualquier otro caso con hallazgos ya cerrados → **publicar `@codex review` ahora**.
+   Incluye tanto una revisión de un commit anterior como una del mismo head con
+   `has_any_findings: true`, aunque todos los hilos estén resueltos. En ambos casos queda
+   prohibido mergear o cancelar por tope hasta recibir la nueva revisión.
+
+Esta excepción se consume una vez por invocación. El tope rige las vueltas automáticas.
 
 > Un solo loop por PR atiende a **todos los revisores activos** del conjunto `{{REVIEWERS}}`
 > (por ejemplo Codex y Claude a la vez). El texto nombra a Codex porque es el perfil default: para
@@ -177,7 +192,7 @@ solo quedaban hallazgos cerrados como Sin cambios»). Si el merge falla (checks 
 conflicto, branch protection), dejá el loop vivo para reintentar en la próxima vuelta y
 avisá el motivo una sola vez.
 
-**Tope de rondas (merge al terminar la última ronda):** una ronda es cada vez que el loop
+**Tope de rondas automáticas (solo sin pedido explícito pendiente):** una ronda es cada vez que el loop
 pide review tras pushear (a cada revisor activo, según su perfil: `@codex review` para Codex,
 el push mismo para Claude); la review inicial del PR es la ronda 0. La última ronda son las
 reviews que llegan después del pedido número `{{MAX_REVIEW_ROUNDS}}`: el loop espera la review
@@ -202,7 +217,7 @@ aprobación humana. El merge final se rige por estas reglas:
   bloquean el merge. Van listados
   con su link en la PushNotification de cierre («PR #N mergeado al terminar la última
   ronda (R/R): …»), para que una persona los retome en un PR nuevo.
-- **Commits ajenos**: si el head trae commits que no son fixes del loop (por ejemplo, un
+- **Commits ajenos**: sin pedido explícito pendiente, si el head trae commits que no son fixes del loop (por ejemplo, un
   merge de la rama base) y ya no quedan rondas, el loop no pide review ni mergea: avisa y
   se auto-cancela (paso 6, «Head avanzado sin review»). Los commits solo re-firmados no son
   ajenos (paso 1-ter).
@@ -473,6 +488,12 @@ No lo lances, y decí en una línea por qué, cuando:
 1. Reemplazá los placeholders del prompt de `references/prompt-template.md` (`{{OWNER}}`, `{{REPO}}`,
    `{{PR}}`, `{{BRANCH}}`, `{{MERGE_FLAG}}`, `{{MERGE_ALLOWED}}` y los del conjunto de revisores) por
    los del PR objetivo.
+   Al invocar el usuario directamente esta skill con Codex activo, guardá
+   `explicitCodexReview: true` en el estado del PR tras inicializarlo o migrarlo, también al
+   unirte a un loop vivo. Ejecutá la vuelta de inmediato en ese único loop con el paso (5-a)
+   actualizado. Solo un nuevo pedido del usuario activa la marca. El arranque automático,
+   un evento, un cron o retomar la sesión conservan el valor existente (ausente equivale a
+   `false`).
 2. **Si ya hay un loop vivo para el PR** (cron, `Monitor` o watcher con su número), no armes otro:
    unite a él. Sumá a `reviewers` del JSON los perfiles de `{{REVIEWERS}}` que falten, inicializá su
    `reviewerState` (`{"lastReviewedSha":null,"reviewRequestedAt":null,"reviewTimeoutRetries":0,"reviewTimedOut":false,"dropped":false}`),

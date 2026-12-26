@@ -18,7 +18,7 @@ setup() {
 
 # A claude that answers the provider check like the real one and, for a trigger run (stream-json),
 # emits the init event and one tool call: the copy of the skill for a query with TRIGGER, Bash for one
-# with IGNORE, and an init without the copy for one with NOLOAD. FLIP alternates between both.
+# with IGNORE, and an init without the copy for one with NOLOAD. FLIP genera una respuesta de cada tipo.
 install_trigger_stub() {
     cat > "${STUB_BIN}/claude" <<'CLAUDE_STUB'
 #!/bin/bash
@@ -36,12 +36,18 @@ name=$(basename "$stub_dir")
 } >> "$STUB_LOG"
 query="$*"
 case "$query" in
-  *FLIPLOAD*)
-    calls_file="${STUB_LOG}.calls"; call=$(( $(cat "$calls_file" 2>/dev/null || echo 0) + 1 )); echo "$call" > "$calls_file"
-    [ $((call % 2)) -eq 1 ] && query="TRIGGER" || query="NOLOAD TRIGGER" ;;
   *FLIP*)
-    calls_file="${STUB_LOG}.calls"; call=$(( $(cat "$calls_file" 2>/dev/null || echo 0) + 1 )); echo "$call" > "$calls_file"
-    [ $((call % 2)) -eq 1 ] && query="TRIGGER" || query="IGNORE" ;;
+    # Las dos repeticiones corren en paralelo. Solo una puede crear el directorio.
+    if mkdir "${STUB_LOG}.first" 2>/dev/null; then
+      query="TRIGGER"
+    elif [[ ! -d ${STUB_LOG}.first ]]; then
+      echo "No se pudo registrar la primera ejecución de FLIP" >&2
+      exit 1
+    elif [[ $query == *FLIPLOAD* ]]; then
+      query="NOLOAD TRIGGER"
+    else
+      query="IGNORE"
+    fi ;;
 esac
 case "$query" in
   *NOLOAD*) jq -nc '{type: "system", subtype: "init", skills: ["other-skill"]}' ;;
