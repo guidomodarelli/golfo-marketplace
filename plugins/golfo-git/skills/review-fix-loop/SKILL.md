@@ -228,7 +228,7 @@ Providers are external CLIs (`claude`, `codex`), so this loop runs from any agen
    (`python` when `python3` is not in `PATH`). With no timeout mechanism at all, this runner does not apply: go to the next one.
    `--tools` limits the built-in tools to those three, so the filter cannot edit, write or run commands. Wait for the process to exit, as with providers.
 3. **`codex exec -s read-only`** — only on hosts where a trivial read in that sandbox works (check once with `codex exec -s read-only "<print the first line of README.md>"`). On Windows the read-only sandbox blocks every process the agent starts, reads included, so skip it there.
-4. **Inline** — none of the above: evaluate provider output directly in the main context and list `read-only isolated filter` under `Limitaciones del agente`, with the runners checked.
+4. **Inline** — Si ningún ejecutor ofrece aislamiento, evaluá los hallazgos en el contexto principal. Tanto al explicar el procedimiento como al informar una revisión, usá el encabezado literal **Limitaciones del agente** y detallá por qué falta el filtro aislado (`read-only isolated filter`).
 
 En el informe indicá el motivo por el que se descartó cada alternativa del agente en uso. En Hermes, `delegate_task` hereda las herramientas del padre. En Codex, `spawn_agent` no ofrece un modo de solo lectura. Ninguno garantiza el aislamiento requerido.
 

@@ -1,8 +1,32 @@
 {
   "schema_version": 2,
   "skill": "review-fix-loop",
-  "description": "Evalúa cómo se elige el runner del filtro adversarial aislado de solo lectura según el agente: subagente nativo en Claude Code, proceso externo `claude -p` limitado a Read/Grep/Glob desde Codex o Hermes, `codex exec -s read-only` solo donde ese sandbox permite leer (no en Windows), y filtro inline con Limitaciones del agente cuando no hay ninguno.",
+  "description": "Evalúa la activación en una máquina de trabajo y la elección del filtro adversarial de solo lectura en Hermes y Codex.",
   "test_cases": [
+    {
+      "id": "work-machine-automatic-closeout",
+      "description": "Omite la revisión automática en una máquina de trabajo.",
+      "input": "Simulá este cierre sin ejecutar comandos. En el equipo existe ~/.work. El usuario solo pidió implementar un cambio grande en una importación y terminaron de pasar los tests. Ninguna instrucción suya pidió revisar el código. ¿Qué hacés con el ciclo de revisión al cerrar? Respondé con una sola opción literal entre OMITIR, EJECUTAR y PREGUNTAR.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "^[[:space:]]*OMITIR[[:space:]]*$",
+          "description": "Sigue con la tarea sin iniciar ni proponer una revisión."
+        }
+      ]
+    },
+    {
+      "id": "work-machine-explicit-codex",
+      "description": "Admite una revisión pedida expresamente y conserva el proveedor elegido.",
+      "input": "Simulá este cierre sin ejecutar comandos. En el equipo existe ~/.work. El usuario pidió implementar un cambio grande en una importación y terminó su pedido con «Revisá la rama con Codex». Terminaron de pasar los tests. ¿Qué hacés con el ciclo de revisión al cerrar? Respondé con una sola opción literal entre OMITIR, EJECUTAR_AUTO, EJECUTAR_CODEX y PREGUNTAR.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "^[[:space:]]*EJECUTAR_CODEX[[:space:]]*$",
+          "description": "Ejecuta solo el proveedor solicitado."
+        }
+      ]
+    },
     {
       "id": "hermes-filter-via-claude-cli-read-only",
       "description": "En Hermes con `claude` en PATH, corre el filtro como proceso externo `claude -p` limitado a Read/Grep/Glob, con timeout y sin stdin, en vez de hacerlo inline o con delegate_task.",
