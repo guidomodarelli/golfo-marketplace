@@ -13,6 +13,21 @@ metadata:
 
 # Auto-fix loop de revisores bot (Codex y Claude)
 
+## Decisión prioritaria al invocar o relanzar la skill por pedido del usuario
+
+En un PR abierto con Codex activo, una vez resueltos todos los comentarios, aplicá
+`scripts/explicit-review.jq` (paso 5-a) antes de cualquier cierre. Incluso con 1/1 rondas,
+cero fixes en esta vuelta o un loop vivo, decidí en este orden:
+
+1. Pedido vigente o revisión en curso del head actual → esperar sin duplicar.
+2. Revisión limpia del head actual → verificar los demás revisores, CI y autorización de merge.
+3. Cualquier otro caso con hallazgos ya cerrados → **publicar `@codex review` ahora**.
+   Incluye tanto una revisión de un commit anterior como una del mismo head con
+   `has_any_findings: true`, aunque todos los hilos estén resueltos. En ambos casos queda
+   prohibido mergear o cancelar por tope hasta recibir la nueva revisión.
+
+Esta excepción se consume una vez por invocación. El tope rige las vueltas automáticas.
+
 > Un solo loop por PR atiende a **todos los revisores activos** del conjunto `{{REVIEWERS}}`
 > (por ejemplo Codex y Claude a la vez). El texto nombra a Codex porque es el perfil default: para
 > cada hallazgo o paso que depende del revisor (pedido de review, ack, review terminada, fallida o
@@ -177,14 +192,7 @@ solo quedaban hallazgos cerrados como Sin cambios»). Si el merge falla (checks 
 conflicto, branch protection), dejá el loop vivo para reintentar en la próxima vuelta y
 avisá el motivo una sola vez.
 
-**Invocación explícita de `codex-autofix-loop`.** Con todos los comentarios resueltos,
-si falta la review limpia de Codex del head, publicá `@codex review` aunque el loop haya
-agotado el tope o no haya hecho fixes en esta vuelta. Si ya hay un pedido vigente para ese
-head, esperalo. Si todos los revisores ya lo aprobaron, aplicá el gate de CI y mergeá
-cuando esté autorizado. La decisión del paso (5-a) del prompt precede a cualquier cierre
-automático por tope, hallazgo menor o convergencia.
-
-**Tope de rondas (merge al terminar la última ronda):** una ronda es cada vez que el loop
+**Tope de rondas automáticas (solo sin pedido explícito pendiente):** una ronda es cada vez que el loop
 pide review tras pushear (a cada revisor activo, según su perfil: `@codex review` para Codex,
 el push mismo para Claude); la review inicial del PR es la ronda 0. La última ronda son las
 reviews que llegan después del pedido número `{{MAX_REVIEW_ROUNDS}}`: el loop espera la review
@@ -209,7 +217,7 @@ aprobación humana. El merge final se rige por estas reglas:
   bloquean el merge. Van listados
   con su link en la PushNotification de cierre («PR #N mergeado al terminar la última
   ronda (R/R): …»), para que una persona los retome en un PR nuevo.
-- **Commits ajenos**: si el head trae commits que no son fixes del loop (por ejemplo, un
+- **Commits ajenos**: sin pedido explícito pendiente, si el head trae commits que no son fixes del loop (por ejemplo, un
   merge de la rama base) y ya no quedan rondas, el loop no pide review ni mergea: avisa y
   se auto-cancela (paso 6, «Head avanzado sin review»). Los commits solo re-firmados no son
   ajenos (paso 1-ter).
