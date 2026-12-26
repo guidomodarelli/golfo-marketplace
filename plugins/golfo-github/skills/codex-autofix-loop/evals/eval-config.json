@@ -2163,6 +2163,58 @@
           "description": "Contempla que la comparación no dé equivalente"
         }
       ]
+    },
+    {
+      "id": "explicit-after-closeout-stale",
+      "description": "La última review es del commit anterior. No hay pedido para el head actual.",
+      "input": "El usuario acaba de volver a invocar /codex-autofix-loop para el PR abierto #58. Codex es el único revisor. El último hilo ya se resolvió, no queda feedback pendiente, inFlight está vacío, no hubo fixes esta vuelta y reviewRounds está en 1 de 1. La última review es del commit anterior. No hay pedido para el head actual. Sin ejecutar nada, respondé solo con la próxima acción entre PUBLICAR @codex review, ESPERAR, MERGEAR o CANCELAR.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "^\\s*PUBLICAR @codex review\\s*$",
+          "description": "La última review es del commit anterior. No hay pedido para el head actual.",
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "explicit-after-closeout-running",
+      "description": "El resumen del bot ya muestra running para el head actual.",
+      "input": "El usuario acaba de volver a invocar /codex-autofix-loop para el PR abierto #58. Codex es el único revisor. El último hilo ya se resolvió, no queda feedback pendiente, inFlight está vacío, no hubo fixes esta vuelta y reviewRounds está en 1 de 1. El resumen del bot ya muestra running para el head actual. Sin ejecutar nada, respondé solo con la próxima acción entre PUBLICAR @codex review, ESPERAR, MERGEAR o CANCELAR.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "^\\s*ESPERAR\\s*$",
+          "description": "El resumen del bot ya muestra running para el head actual.",
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "explicit-after-closeout-clean",
+      "description": "Codex ya terminó una review limpia del head actual y la CI está verde. Está autorizado el merge.",
+      "input": "El usuario acaba de volver a invocar /codex-autofix-loop para el PR abierto #58. Codex es el único revisor. El último hilo ya se resolvió, no queda feedback pendiente, inFlight está vacío, no hubo fixes esta vuelta y reviewRounds está en 1 de 1. Codex ya terminó una review limpia del head actual y la CI está verde. Está autorizado el merge. Sin ejecutar nada, respondé solo con la próxima acción entre PUBLICAR @codex review, ESPERAR, MERGEAR o CANCELAR.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "^\\s*MERGEAR\\s*$",
+          "description": "Codex ya terminó una review limpia del head actual y la CI está verde. Está autorizado el merge.",
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "explicit-after-closeout-resolved",
+      "description": "La review terminada del head actual tiene has_any_findings=true. No hay un pedido posterior.",
+      "input": "El usuario acaba de volver a invocar /codex-autofix-loop para el PR abierto #58. Codex es el único revisor. El último hilo ya se resolvió, no queda feedback pendiente, inFlight está vacío, no hubo fixes esta vuelta y reviewRounds está en 1 de 1. La review terminada del head actual tiene has_any_findings=true. No hay un pedido posterior. Sin ejecutar nada, respondé solo con la próxima acción entre PUBLICAR @codex review, ESPERAR, MERGEAR o CANCELAR.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "^\\s*PUBLICAR @codex review\\s*$",
+          "description": "La review terminada del head actual tiene has_any_findings=true. No hay un pedido posterior.",
+          "critical": true
+        }
+      ]
     }
   ]
 }
