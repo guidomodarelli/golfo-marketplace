@@ -3,9 +3,9 @@ def result($action): {action: $action, state: .state};
 def clear: del(.state.explicitCodexReview, .state.awaitingExplicitReview);
 def timestamp: fromdateiso8601;
 # Los comentarios de revisión limpia muestran el SHA abreviado a diez dígitos.
-def current_receipt:
+def requested_receipt($requested):
   .receipt.commit as $commit
-  | $commit == .head or (($commit // "" | test("^[0-9a-f]{10,40}$")) and (.head | startswith($commit)));
+  | $commit == $requested or (($commit // "" | test("^[0-9a-f]{10,40}$")) and ($requested | startswith($commit)));
 def requested($when):
   ($when | timestamp) as $start
   | .state.reviewerState.codex as $agent
@@ -24,10 +24,10 @@ def requested($when):
 | if ($waiting == null and .state.explicitCodexReview != true) then result("normal")
   elif (.head | type) != "string" or .head == "" or (.state | type) != "object" then error("Falta el head o el estado del PR")
   elif .state.reviewerState.codex.dropped then clear | result("normal")
-  elif $waiting != null and $waiting.head == .head then
+  elif $waiting != null then
     # Un resumen anterior del mismo SHA no acredita el pedido ni su reintento.
-    ([ $waiting.since, .state.reviewerState.codex.reviewRequestedAt ] | map(select(. != null) | timestamp) | max) as $since
-    | if current_receipt and .receipt.at != null and (.receipt.at | timestamp) > $since
+    ([ $waiting.since, (.state.reviewerState.codex | select(.lastReviewedSha == $waiting.head) | .reviewRequestedAt) ] | map(select(. != null) | timestamp) | max) as $since
+    | if requested_receipt($waiting.head) and .receipt.at != null and (.receipt.at | timestamp) > $since
       then clear | result("normal")
       else result("wait") end
   elif .postedAt != null then requested(.postedAt)

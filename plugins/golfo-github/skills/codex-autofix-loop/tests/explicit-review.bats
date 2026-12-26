@@ -25,7 +25,7 @@ decide() { jq -e -f "$helper" <<< "$1"; }
   fresh=$(jq '.receipt.at="2026-12-26T20:00:01Z"' <<< "$pending")
   decide "$(jq '.receipt.commit="otro"' <<< "$fresh")" | jq -e '.action=="wait"'
   decide "$(jq '.head="0123456789abcdef" | .state.awaitingExplicitReview.head=.head | .receipt.commit="0123456789"' <<< "$fresh")" | jq -e '.action=="normal"'
-  decide "$(jq '.state.reviewerState.codex.reviewRequestedAt="2026-12-26T20:00:03Z"' <<< "$fresh")" | jq -e '.action=="wait"'
+  decide "$(jq '.state.reviewerState.codex={lastReviewedSha:.head,reviewRequestedAt:"2026-12-26T20:00:03Z"}' <<< "$fresh")" | jq -e '.action=="wait"'
   decide "$fresh" | jq -e '.action=="normal" and (.state.awaitingExplicitReview==null) and (.state.explicitCodexReview==null)'
 }
 
@@ -33,4 +33,11 @@ decide() { jq -e -f "$helper" <<< "$1"; }
   decide "$(jq '.state.inFlight={"42":{}}' <<< "$input")" | jq -e '.action=="resolve"'
   decide "$(jq '.clean=true' <<< "$input")" | jq -e '.action=="normal" and .state.explicitCodexReview==null'
   decide "$(jq 'del(.state.explicitCodexReview)' <<< "$input")" | jq -e '.action=="normal"'
+}
+
+@test "los fixes de la revisión pedida no habilitan otra excepción" {
+  advanced=$(jq 'del(.state.explicitCodexReview) | .state.reviewRounds=2 | .state.awaitingExplicitReview={head:.head,since:"2026-12-26T20:00:00Z"} | .head="nuevo"' <<< "$input")
+  decide "$advanced" | jq -e '.action=="wait"'
+  decide "$(jq '.receipt={commit:"abc",at:"2026-12-26T20:01:00Z"}' <<< "$advanced")" |
+    jq -e '.action=="normal" and .state.reviewRounds==2 and .state.awaitingExplicitReview==null'
 }
