@@ -20,7 +20,14 @@ def requested($when):
   | del(.state.explicitCodexReview)
   | result("wait");
 
-.state.awaitingExplicitReview as $waiting
+# Un push por sí solo no cambia el pedido. Un reintento confirmado sí.
+.state.reviewerState.codex as $agent
+| if .state.awaitingExplicitReview != null and ($agent.reviewTimeoutRetries // 0) > 0
+     and ($agent.lastReviewedSha // "") != "" and $agent.reviewRequestedAt != null
+     and ($agent.reviewRequestedAt | timestamp) > (.state.awaitingExplicitReview.since | timestamp)
+  then .state.awaitingExplicitReview = {head: $agent.lastReviewedSha, since: $agent.reviewRequestedAt}
+  else . end
+| .state.awaitingExplicitReview as $waiting
 | if ($waiting == null and .state.explicitCodexReview != true) then result("normal")
   elif (.head | type) != "string" or .head == "" or (.state | type) != "object" then error("Falta el head o el estado del PR")
   elif .state.reviewerState.codex.dropped then clear | result("normal")
@@ -32,7 +39,7 @@ def requested($when):
       else result("wait") end
   elif .postedAt != null then requested(.postedAt)
   elif .blocked != false or ((.state.inFlight // {}) | length) > 0 then result("resolve")
+  elif .pendingAt != null then requested(.pendingAt)
   elif .hadFindings == false or .clean == true then clear | result("normal")
   elif .hadFindings != true or .clean != false or (has("pendingAt") | not) then error("Falta comprobar la revisión de Codex")
-  elif .pendingAt != null then requested(.pendingAt)
   else result("publish") end

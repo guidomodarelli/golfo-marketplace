@@ -41,3 +41,14 @@ decide() { jq -e -f "$helper" <<< "$1"; }
   decide "$(jq '.receipt={commit:"abc",at:"2026-12-26T20:01:00Z"}' <<< "$advanced")" |
     jq -e '.action=="normal" and .state.reviewRounds==2 and .state.awaitingExplicitReview==null'
 }
+
+@test "adopta el pedido manual aunque el resumen anterior esté limpio" {
+  decide "$(jq '.clean=true | .hadFindings=false | .pendingAt="2026-12-26T20:00:00Z"' <<< "$input")" |
+    jq -e '.action=="wait" and .state.awaitingExplicitReview.head=="abc" and .state.finalMergePending==false'
+}
+
+@test "el reintento reemplaza el commit esperado sin sumar rondas" {
+  retry=$(jq 'del(.state.explicitCodexReview) | .state.awaitingExplicitReview={head:"anterior",since:"2026-12-26T20:00:00Z"} | .state.reviewerState.codex={lastReviewedSha:.head,reviewRequestedAt:"2026-12-26T20:05:00Z",reviewTimeoutRetries:1} | .receipt={commit:"anterior",at:"2026-12-26T20:05:01Z"}' <<< "$input")
+  decide "$retry" | jq -e '.action=="wait" and .state.awaitingExplicitReview=={head:"abc",since:"2026-12-26T20:05:00Z"} and .state.reviewRounds==1'
+  decide "$(jq '.receipt.commit=.head' <<< "$retry")" | jq -e '.action=="normal" and .state.awaitingExplicitReview==null and .state.reviewRounds==1'
+}
