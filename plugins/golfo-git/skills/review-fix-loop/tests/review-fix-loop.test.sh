@@ -183,6 +183,44 @@ test_quota_failure_falls_back_to_codex() {
   assert_contains "$STDOUT_FILE" 'code-review completed by provider: codex'
 }
 
+test_claude_hour_limit_falls_back_to_codex() {
+  setup_fixture
+  trap teardown_fixture EXIT
+  export FAKE_CLAUDE_STATUS=1
+  export FAKE_CLAUDE_OUTPUT="You've hit your 5-hour limit · resets 1am (America/Argentina/Buenos_Aires)"
+
+  run_helper || fail 'Se interrumpió la revisión al agotarse la cuota de Claude'
+  assert_calls 'claude claude codex'
+  assert_contains "$STDERR_FILE" 'claude (quota_exceeded, exit 1)'
+  assert_contains "$STDOUT_FILE" 'code-review completed by provider: codex'
+}
+
+test_explicit_claude_reports_hour_limit_without_fallback() {
+  setup_fixture
+  trap teardown_fixture EXIT
+  export FAKE_CLAUDE_STATUS=1
+  export FAKE_CLAUDE_OUTPUT="You've hit your 5-hour limit"
+
+  local status=0
+  run_helper -p claude || status=$?
+  [[ "$status" -eq 10 ]] || fail "Se esperaba la salida 10 de Claude, se obtuvo $status"
+  assert_calls 'claude'
+  assert_contains "$STDERR_FILE" 'quota_exceeded'
+}
+
+test_unrelated_hour_limit_never_falls_back() {
+  setup_fixture
+  trap teardown_fixture EXIT
+  export FAKE_CLAUDE_STATUS=1
+  export FAKE_CLAUDE_OUTPUT="Build failed: you've hit your 5-hour limit for this job."
+
+  if run_helper; then
+    fail 'Se confundió un límite del trabajo con la cuota de Claude'
+  fi
+  assert_calls 'claude'
+  assert_contains "$STDERR_FILE" 'unknown_provider_error'
+}
+
 test_timeout_falls_back_to_codex() {
   setup_fixture
   trap teardown_fixture EXIT
@@ -469,6 +507,9 @@ run_test 'Claude Copilot uses configured profile' test_claude_copilot_uses_confi
 run_test 'Claude direct bypasses Copilot API' test_claude_direct_bypasses_copilot_api
 run_test 'short provider flag selects Codex only' test_short_provider_selects_codex_only
 run_test 'quota failure falls back to Codex' test_quota_failure_falls_back_to_codex
+run_test 'el límite horario de Claude permite continuar con Codex' test_claude_hour_limit_falls_back_to_codex
+run_test 'Claude explícito informa el límite horario y se detiene' test_explicit_claude_reports_hour_limit_without_fallback
+run_test 'un límite horario ajeno a la cuota detiene la revisión' test_unrelated_hour_limit_never_falls_back
 run_test 'timeout falls back to Codex' test_timeout_falls_back_to_codex
 run_test 'missing Claude falls back to Codex' test_missing_claude_falls_back_to_codex
 run_test 'auth failure reaches Codex' test_auth_failure_reaches_codex

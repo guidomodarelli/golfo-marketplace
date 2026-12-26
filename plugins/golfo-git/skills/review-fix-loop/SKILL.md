@@ -1,9 +1,9 @@
 ---
 name: review-fix-loop
-description: "Multi-provider review and fix loop: Claude Code, then Codex fallback; local or PR targets; reruns after accepted findings. Use when the user asks for a Codex review, autoreview, second-model review or review-and-fix loop, after non-trivial code edits as a closeout check before final/commit/ship, or when reviewing a local branch or PR branch after fixes."
+description: "Revisa cambios locales o de un PR con Claude y, si el proveedor no está disponible, con Codex. Repite la revisión tras corregir hallazgos. Usar al pedir una revisión de Codex, autorrevisión, segunda opinión o un ciclo de revisión y corrección. También al cerrar cambios de código no triviales o revisar una rama después de corregirla (con `~/.work`, solo a pedido)."
 license: MIT
 metadata:
-  version: "1.2.0"
+  version: "1.2.1"
   author: "Guido Modarelli"
   category: "code-review"
   tags: "code-review, review-loop, codex, claude, convergence"
@@ -11,6 +11,12 @@ metadata:
 ---
 
 # Review Fix Loop
+
+## Gate de máquina de trabajo (`~/.work`)
+
+Primero aplicá el [control de máquina de trabajo](../../references/work-machine-gate.md). «Revisá la rama con Codex» y «revisá y corregí hasta que quede limpio» son pedidos explícitos.
+
+## Selección del proveedor
 
 Run a code review as a closeout check. Select the first available provider in this order:
 
@@ -222,9 +228,9 @@ Providers are external CLIs (`claude`, `codex`), so this loop runs from any agen
    (`python` when `python3` is not in `PATH`). With no timeout mechanism at all, this runner does not apply: go to the next one.
    `--tools` limits the built-in tools to those three, so the filter cannot edit, write or run commands. Wait for the process to exit, as with providers.
 3. **`codex exec -s read-only`** — only on hosts where a trivial read in that sandbox works (check once with `codex exec -s read-only "<print the first line of README.md>"`). On Windows the read-only sandbox blocks every process the agent starts, reads included, so skip it there.
-4. **Inline** — none of the above: evaluate provider output directly in the main context and list `read-only isolated filter` under `Limitaciones del agente`, with the runners checked.
+4. **Inline** — Si ningún ejecutor ofrece aislamiento, evaluá los hallazgos en el contexto principal. Tanto al explicar el procedimiento como al informar una revisión, usá el encabezado literal **Limitaciones del agente** y detallá por qué falta el filtro aislado (`read-only isolated filter`).
 
-Hermes `delegate_task` children inherit the parent's toolsets and Codex `spawn_agent` has no read-only mode, so neither counts as an isolated read-only filter.
+En el informe indicá el motivo por el que se descartó cada alternativa del agente en uso. En Hermes, `delegate_task` hereda las herramientas del padre. En Codex, `spawn_agent` no ofrece un modo de solo lectura. Ninguno garantiza el aislamiento requerido.
 
 ## Context Efficiency
 

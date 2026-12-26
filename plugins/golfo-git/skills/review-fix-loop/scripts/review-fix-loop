@@ -373,7 +373,10 @@ classify_provider_failure() {
     return 0
   fi
 
-  if grep -Eiq 'spend cap|quota|rate[ _-]?limit|credits? (exhausted|depleted)|usage limit|billing limit|budget exceeded|(^|[^0-9])429([^0-9]|$)' "$attempt_output"; then
+  if grep -Eiq \
+    -e 'spend cap|quota|rate[ _-]?limit|credits? (exhausted|depleted)|usage limit|billing limit|budget exceeded|(^|[^0-9])429([^0-9]|$)' \
+    -e "^[[:space:]]*you('ve|’ve) hit your [0-9]+-hour limit([[:space:]]+·.*)?[[:space:]]*$" \
+    "$attempt_output"; then
     printf 'quota_exceeded\n'
     return 0
   fi
