@@ -19,7 +19,12 @@ case "$*" in
   "api -X PATCH repos/acme/docs/"*"/comments/901"*) target=reply; save "$@"; echo https://github.test/reply ;;
   "api -X PATCH"*|"api -X PUT"*)
     if [ -f "$FAKE_DIR/edit-error" ]; then cat "$FAKE_DIR/edit-error" >&2; exit 1; fi
-    target=body; save "$@" ;;
+    target=body; save "$@"
+    # The author edits the comment right after the first update.
+    if [ -f "$FAKE_DIR/author-edit" ]; then
+      { cat "$FAKE_DIR/author-edit"; printf '\n\n'; cat "$FAKE_DIR/body"; } > "$FAKE_DIR/merged"
+      mv "$FAKE_DIR/merged" "$FAKE_DIR/body"; rm "$FAKE_DIR/author-edit"
+    fi ;;
   "api -X POST"*) target=reply; save "$@"; echo https://github.test/reply ;;
   "api --paginate"*) if [ -f "$FAKE_DIR/previous-reply" ]; then cat "$FAKE_DIR/previous-reply"; fi ;;
   *"--jq .html_url") [ ! -f "$FAKE_DIR/deleted" ] || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }; echo https://github.test/original ;;
@@ -134,6 +139,16 @@ Detalle de la respuesta.
   [ "$status" -eq 0 ]
   grep -q 'api -X PATCH repos/acme/docs/issues/comments/901' "$FAKE_DIR/calls"
   ! grep -q -- '-X POST' "$FAKE_DIR/calls"
+}
+
+@test "keeps what the author adds between the edit and its verification" {
+  printf 'Y sumá otro pedido.' > "$FAKE_DIR/author-edit"
+
+  run answer general
+
+  [ "$status" -eq 0 ]
+  [[ "$(cat "$FAKE_DIR/body")" == 'Y sumá otro pedido.'*'Agregá un test.'*'### 📝 Respuesta'* ]]
+  [ "$(grep -c 'golfo-closeout:start' "$FAKE_DIR/body")" -eq 1 ]
 }
 
 @test "a server error fails without posting a reply" {

@@ -1016,7 +1016,10 @@
         {
           "type": "contains_any",
           "values": [
-            "in_reply_to"
+            "answer-in-comment",
+            "dentro del comentario",
+            "dentro del mismo comentario",
+            "en el mismo comentario"
           ],
           "description": "Responde el comentario inline"
         },
@@ -1113,7 +1116,10 @@
         {
           "type": "contains_any",
           "values": [
-            "in_reply_to"
+            "answer-in-comment",
+            "dentro del comentario",
+            "dentro del mismo comentario",
+            "en el mismo comentario"
           ],
           "description": "Responde el comentario inline"
         },
@@ -2174,7 +2180,10 @@
         {
           "type": "contains_any",
           "values": [
-            "in_reply_to"
+            "answer-in-comment",
+            "dentro del comentario",
+            "dentro del mismo comentario",
+            "en el mismo comentario"
           ],
           "description": "Responde el comentario inline igual"
         },

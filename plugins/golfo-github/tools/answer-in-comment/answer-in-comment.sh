@@ -91,16 +91,27 @@ author_text() {
 
 without_carriage_returns() { printf '%s' "$1" | tr -d '\r'; }
 
-# Edits the comment and checks the published body. Returns 1 when GitHub rejects the edit.
+# Prints the author's text of the given body plus the current answer block.
+with_answer() {
+  local original
+  original=$(printf '%s\n' "$1" | author_text) || fail "$kind comment $comment in PR #$pr has an answer block without its end; fix it by hand, this edit was not published"
+  printf '%s' "$original"$'\n\n'"$BLOCK_START"$'\n\n---\n\n'"$BLOCK_HEADING"$'\n\n'"$answer"$'\n\n'"$BLOCK_END"
+}
+
+# Edits the comment and checks the published body. Returns 1 when GitHub rejects the edit. On a mismatch the
+# next attempt starts from the text just read, never from the earlier copy: the author may have edited the
+# comment in between, and resending the old text would delete that.
 edit_original() {
-  local error_output attempt published
-  for attempt in 1 2; do
+  local error_output attempt published new_body
+  for attempt in 1 2 3; do
+    new_body=$(with_answer "$current_body") || exit "$EXIT_FAILURE"
     if ! error_output=$(gh api -X "$edit_method" "$endpoint" -f body="$new_body" 2>&1 >/dev/null); then
       if [[ "$error_output" =~ $EDIT_REJECTED_PATTERN ]]; then return 1; fi
       fail "editing $kind comment $comment in PR #$pr (repo $repo) failed: $error_output"
     fi
     published=$(gh api "$endpoint" --jq .body) || fail "could not re-read $kind comment $comment in PR #$pr after editing it"
     if [ "$(without_carriage_returns "$published")" = "$(without_carriage_returns "$new_body")" ]; then return 0; fi
+    current_body="$published"
   done
   fail "$kind comment $comment in PR #$pr does not hold the original text plus the answer after editing it"
 }
@@ -127,8 +138,6 @@ publish_reply() {
 original_url=$(gh api "$endpoint" --jq .html_url) || fail "$kind comment $comment in PR #$pr (repo $repo) could not be read; nothing was published"
 # Read right before the edit: GitHub replaces the whole body, so an older copy would undo the author's changes.
 current_body=$(gh api "$endpoint" --jq .body) || fail "$kind comment $comment in PR #$pr (repo $repo) could not be read; nothing was published"
-original=$(printf '%s\n' "$current_body" | author_text) || fail "$kind comment $comment in PR #$pr has an answer block without its end; fix it by hand, nothing was published"
-new_body="$original"$'\n\n'"$BLOCK_START"$'\n\n---\n\n'"$BLOCK_HEADING"$'\n\n'"$answer"$'\n\n'"$BLOCK_END"
 
 if edit_original; then
   mode=edited answer_url="$original_url"

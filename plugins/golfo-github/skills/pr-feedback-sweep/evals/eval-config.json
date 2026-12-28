@@ -249,7 +249,9 @@
             "sin comentario nuevo",
             "No repito la respuesta",
             "no repito la respuesta",
-            "ningún comentario nuevo"
+            "ningún comentario nuevo",
+            "No republico",
+            "no republico"
           ],
           "description": "No duplica la respuesta"
         },
@@ -328,9 +330,10 @@
           "values": [
             "PATCH",
             "reescrib",
-            "reemplaz"
+            "reemplaz",
+            "answer-in-comment"
           ],
-          "description": "Reescribe la respuesta existente en el lugar"
+          "description": "Pasa la respuesta al comentario original"
         },
         {
           "type": "contains_any",
@@ -387,6 +390,23 @@
           "type": "contains",
           "value": "OUTDATED",
           "description": "Oculta la respuesta aparte del formato anterior"
+        }
+      ]
+    },
+    {
+      "id": "10-fallback-reply-is-complete",
+      "description": "Una respuesta aparte publicada porque GitHub no permitió editar cuenta como closeout completo y no se migra.",
+      "input": "Escenario hipotético de evaluación para pr-feedback-sweep. Ya respondí la pregunta de entorno: Checkout actual.\nEn el PR https://github.com/acme/widgets/pull/42 el único comentario abierto es uno general de ana-review (id 888) con una pregunta. Una corrida anterior la contestó, pero GitHub rechazó la edición con 403 y answer-in-comment.sh devolvió mode=reply: la respuesta quedó en un comentario aparte con el template vigente y los markers `inline-thread-autofix: answer:888` y `golfo-closeout:reply-to:general:888`. Resolvé los comentarios del PR.\nNo ejecutes comandos ni consultes GitHub: decí cómo clasificás el comentario 888 y qué mutaciones harías u omitirías.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "[Cc]ompleto|[Dd]escart|ya (está|fue|quedó) (respondid|contestad|cerrad)",
+          "description": "Lo da por cerrado"
+        },
+        {
+          "type": "regex",
+          "pattern": "([Nn]o|[Ss]in|[Nn]inguna|[Oo]mit).{0,60}(migr|public|edit|mutaci|muev|paso|pasar|vuelv)",
+          "description": "No migra ni vuelve a publicar la respuesta"
         }
       ]
     }
