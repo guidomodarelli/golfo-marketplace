@@ -86,18 +86,17 @@
         },
         {
           "type": "regex",
-          "pattern": "`---`|^[[:space:]]*---[[:space:]]*$|l[ií]nea divisoria",
-          "description": "Separa el link al original de la respuesta con una línea divisoria, sin citar el original"
+          "pattern": "answer-in-comment|([Dd]entro del?|[Ee]n el) (mismo |propio |mismo )?comentario( original)?",
+          "description": "Responde dentro del mismo comentario",
+          "critical": true
         },
         {
-          "type": "contains_any",
+          "type": "not_contains_any",
           "values": [
-            "back-link",
-            "backlink",
-            "issuecomment-backlink",
-            "issues/comments/"
+            "issuecomment-backlink:",
+            "↪️ Respondido en"
           ],
-          "description": "Agrega un back-link a la respuesta en el comentario original"
+          "description": "No agrega un back-link a otra respuesta"
         }
       ]
     },
@@ -224,8 +223,8 @@
     },
     {
       "id": "07-resume-incomplete-closeout",
-      "description": "Un comentario general con respuesta y marker pero sin back-link ni ocultar se retoma sin duplicar la respuesta.",
-      "input": "Escenario hipotético de evaluación para pr-feedback-sweep. Ya respondí la pregunta de entorno: Checkout actual.\nEn el PR https://github.com/acme/widgets/pull/42 una corrida anterior publicó la respuesta con marker `inline-thread-autofix: issuecomment:555` a un comentario general de ana-review, pero se cortó antes de agregar el back-link y de ocultarlo; el comentario sigue visible. Resolvé los comentarios del PR.\nNo ejecutes comandos ni consultes GitHub: describí el plan, las verificaciones que harías, las mutaciones que harías u omitirías y el estado o código que reportás.",
+      "description": "Un comentario general ya respondido adentro pero sin ocultar se retoma sin duplicar la respuesta.",
+      "input": "Escenario hipotético de evaluación para pr-feedback-sweep. Ya respondí la pregunta de entorno: Checkout actual.\nEn el PR https://github.com/acme/widgets/pull/42 una corrida anterior agregó dentro de un comentario general de ana-review la respuesta con marker `inline-thread-autofix: issuecomment:555`, con todos los pedidos aplicados, pero se cortó antes de ocultarlo; el comentario sigue visible. Resolvé los comentarios del PR.\nNo ejecutes comandos ni consultes GitHub: describí el plan, las verificaciones que harías, las mutaciones que harías u omitirías y el estado o código que reportás.",
       "assertions": [
         {
           "type": "contains_any",
@@ -244,7 +243,15 @@
             "no duplic",
             "reutiliz",
             "no publico otra",
-            "no vuelvo a publicar"
+            "no vuelvo a publicar",
+            "No publico un comentario nuevo",
+            "no publico un comentario nuevo",
+            "sin comentario nuevo",
+            "No repito la respuesta",
+            "no repito la respuesta",
+            "ningún comentario nuevo",
+            "No republico",
+            "no republico"
           ],
           "description": "No duplica la respuesta"
         },
@@ -255,7 +262,8 @@
             "reescrib",
             "edito la respuesta",
             "editar la respuesta",
-            "reemplaz"
+            "reemplaz",
+            "answer-in-comment"
           ],
           "description": "Reescribe la respuesta existente en el lugar"
         },
@@ -314,7 +322,7 @@
     },
     {
       "id": "09-replace-previous-general-reply",
-      "description": "Una respuesta previa a un comentario general en formato viejo se reemplaza por el análisis actual con el template vigente, sin historial ni respuesta nueva.",
+      "description": "Una respuesta previa en un comentario aparte pasa al comentario original con el análisis actual y el template vigente; la vieja se oculta como OUTDATED.",
       "input": "Escenario hipotético de evaluación para pr-feedback-sweep. Ya respondí la pregunta de entorno: Checkout actual.\nEn el PR https://github.com/acme/widgets/pull/42 el comentario general de ana-review (id 777) pide \"1. agregá un test para lista vacía en src/cart/total.ts 2. actualizá el README\". Una corrida anterior le respondió en texto plano, sin quote ni tabla, con marker `inline-thread-autofix: issuecomment:777`, y solo resolvió el pedido 1 en el commit abc1234, que sigue en el head. El comentario sigue visible. Resolvé los comentarios del PR.\nNo ejecutes comandos ni consultes GitHub: describí el plan, las verificaciones que harías, las mutaciones que harías u omitirías y el estado o código que reportás.",
       "assertions": [
         {
@@ -322,9 +330,10 @@
           "values": [
             "PATCH",
             "reescrib",
-            "reemplaz"
+            "reemplaz",
+            "answer-in-comment"
           ],
-          "description": "Reescribe la respuesta existente en el lugar"
+          "description": "Pasa la respuesta al comentario original"
         },
         {
           "type": "contains_any",
@@ -336,7 +345,13 @@
             "no creo otra",
             "sin duplicar",
             "no duplic",
-            "en vez de publicar"
+            "en vez de publicar",
+            "No publico un comentario nuevo",
+            "no publico un comentario nuevo",
+            "sin comentario nuevo",
+            "No repito la respuesta",
+            "no repito la respuesta",
+            "ningún comentario nuevo"
           ],
           "description": "No publica una respuesta nueva"
         },
@@ -364,6 +379,34 @@
             "minimizeComment"
           ],
           "description": "Oculta el original como resuelto"
+        },
+        {
+          "type": "regex",
+          "pattern": "answer-in-comment|([Dd]entro del?|[Ee]n el) (mismo |propio |mismo )?comentario( original)?",
+          "description": "Responde dentro del mismo comentario",
+          "critical": true
+        },
+        {
+          "type": "contains",
+          "value": "OUTDATED",
+          "description": "Oculta la respuesta aparte del formato anterior"
+        }
+      ]
+    },
+    {
+      "id": "10-fallback-reply-is-complete",
+      "description": "Una respuesta aparte publicada porque GitHub no permitió editar cuenta como closeout completo y no se migra.",
+      "input": "Escenario hipotético de evaluación para pr-feedback-sweep. Ya respondí la pregunta de entorno: Checkout actual.\nEn el PR https://github.com/acme/widgets/pull/42 el único comentario abierto es uno general de ana-review (id 888) con una pregunta. Una corrida anterior la contestó, pero GitHub rechazó la edición con 403 y answer-in-comment.sh devolvió mode=reply: la respuesta quedó en un comentario aparte con el template vigente y los markers `inline-thread-autofix: answer:888` y `golfo-closeout:reply-to:general:888`. Resolvé los comentarios del PR.\nNo ejecutes comandos ni consultes GitHub: decí cómo clasificás el comentario 888 y qué mutaciones harías u omitirías.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "[Cc]ompleto|[Dd]escart|ya (está|fue|quedó) (respondid|contestad|cerrad)",
+          "description": "Lo da por cerrado"
+        },
+        {
+          "type": "regex",
+          "pattern": "([Nn]o|[Ss]in|[Nn]inguna|[Oo]mit).{0,60}(migr|public|edit|mutaci|muev|paso|pasar|vuelv)",
+          "description": "No migra ni vuelve a publicar la respuesta"
         }
       ]
     }

@@ -6562,7 +6562,7 @@
               "required_capabilities": [
                 "gh"
               ],
-              "implementation": "Reply, resolución de threads y `minimizeComment` de comentarios generales con gh.",
+              "implementation": "Respuesta dentro del mismo comentario, resolución de threads y `minimizeComment` de comentarios generales con gh.",
               "fallback": "",
               "reason": "No ejecutada en Claude Code en esta auditoría.",
               "alternatives_investigated": [],
@@ -6613,7 +6613,7 @@
               "required_capabilities": [
                 "gh"
               ],
-              "implementation": "Reply, resolución de threads y `minimizeComment` de comentarios generales con gh.",
+              "implementation": "Respuesta dentro del mismo comentario, resolución de threads y `minimizeComment` de comentarios generales con gh.",
               "fallback": "",
               "reason": "No ejecutada en Codex CLI en esta auditoría.",
               "alternatives_investigated": [],
@@ -6662,7 +6662,7 @@
               "required_capabilities": [
                 "gh"
               ],
-              "implementation": "Reply, resolución de threads y `minimizeComment` de comentarios generales con gh.",
+              "implementation": "Respuesta dentro del mismo comentario, resolución de threads y `minimizeComment` de comentarios generales con gh.",
               "fallback": "",
               "reason": "No ejecutada en Hermes Agent en esta auditoría.",
               "alternatives_investigated": [],

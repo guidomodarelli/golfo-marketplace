@@ -22,10 +22,6 @@ const RESOLVED_BODY = [
   `✅ **Resuelto** en [\`07820cc\`](${COMMIT_URL}).`,
   '',
   '**Qué cambió:** el menú conserva los flags globales al elegir el subcomando.',
-  '',
-  '<sub>🤖 Fix automático en respuesta a este comentario de Codex</sub>',
-  '',
-  APP_ATTRIBUTION,
 ].join('\n');
 const FREE_FORM_BODY = `Corregido en 07820cc: el menú conserva los flags globales.\n\n${APP_ATTRIBUTION}`;
 
@@ -112,13 +108,6 @@ describe('respuestas a hilos de review', () => {
     assert.equal(decide(`gh api ${REPLIES_ENDPOINT} -f body=${shellQuote(RESOLVED_BODY)}`).decision, 'allow');
   });
 
-  test('frena un encabezado de template sin su pie', () => {
-    const bodyWithoutFooter = `✅ **Resuelto** en [\`07820cc\`](${COMMIT_URL}).\n\n**Qué cambió:** algo.`;
-    const { decision, reason } = decide(`gh api ${REPLIES_ENDPOINT} -f body=${shellQuote(bodyWithoutFooter)}`);
-    assert.equal(decision, 'deny');
-    assert.match(reason, /le falta el pie/);
-  });
-
   test('lee el body de un archivo pasado con -F body=@ruta', () => {
     const templatePath = writeBodyFile('reply-template.md', RESOLVED_BODY);
     const freeFormPath = writeBodyFile('reply-free.md', FREE_FORM_BODY);
@@ -134,7 +123,7 @@ describe('respuestas a hilos de review', () => {
   });
 
   test('acepta el emoji sin el selector de variación U+FE0F', () => {
-    const noChangeBody = 'ℹ **Sin cambios.** Revisé la sugerencia pero no requería cambios de código.\n\n<sub>🤖 Auto-fix de Codex</sub>';
+    const noChangeBody = 'ℹ **Sin cambios.** Revisé la sugerencia pero no requería cambios de código.';
     assert.equal(decide(`gh api ${REPLIES_ENDPOINT} -f body=${shellQuote(noChangeBody)}`).decision, 'allow');
   });
 
@@ -169,9 +158,15 @@ describe('comentarios generales y ediciones', () => {
     assert.equal(decide(command).decision, 'deny');
   });
 
-  test('deja pasar el back-link que se agrega al comentario original', () => {
-    const backLinkBody = 'Texto original del autor.\n\n---\n↪️ Respondido en [este comentario](https://github.com/acme/widgets/pull/7#issuecomment-123).\n\n<!-- inline-thread-autofix: issuecomment-backlink:99 -->';
+  test('frena el back-link a una respuesta aparte, que ya no se usa', () => {
+    const backLinkBody = 'Texto original del autor.\n\n---\n↪️ Respondido en [este comentario](https://github.com/acme/widgets/pull/7#issuecomment-123).';
     const command = `gh api -X PATCH repos/acme/widgets/issues/comments/99 -f body=${shellQuote(backLinkBody)}`;
+    assert.equal(decide(command).decision, 'deny');
+  });
+
+  test('deja pasar la respuesta con template agregada dentro del comentario original', () => {
+    const answeredBody = `Seguí lo de https://github.com/acme/widgets/pull/7#issuecomment-55.\n\n---\n\n### 📝 Respuesta\n\n${RESOLVED_BODY}`;
+    const command = `gh api -X PATCH repos/acme/widgets/issues/comments/99 -f body=${shellQuote(answeredBody)}`;
     assert.equal(decide(command).decision, 'allow');
   });
 

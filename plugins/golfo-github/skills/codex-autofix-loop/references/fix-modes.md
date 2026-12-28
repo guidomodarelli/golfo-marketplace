@@ -34,7 +34,7 @@ Reglas del pedido a Codex:
   `@codex fix este hallazgo con el diff mínimo, sin ampliar el alcance a casos vecinos, y pusheá el commit a la rama {{BRANCH}}.`
   Para generales y review-bodies, agregá el link al comentario o resumen original.
 - **No es un cierre**: el pedido no usa la plantilla de cierre ni reacciona. El cierre
-  (👍 + reply con plantilla + resolver hilo) lo hace el loop recién cuando verifica el
+  (👍 + respuesta con plantilla en el mismo comentario + resolver hilo) lo hace el loop recién cuando verifica el
   commit de Codex en el head del PR (paso 4).
 - **Respuestas de Codex al pedido**: Codex reacciona 👀 al pedido y suele contestar en el
   mismo hilo o en el PR. Esas respuestas NO son hallazgos nuevos: se registran en

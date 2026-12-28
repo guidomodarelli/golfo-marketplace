@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 
 # closeout.sh only talks to GitHub through `gh`: a fake `gh` on PATH answers from files and logs every
-# call, so the tests check what would be published (reaction, reply, edit, thread resolution).
+# call, so the tests check what would be published (reaction, answer inside the comment, thread resolution).
 
 setup() {
   CLOSEOUT="${BATS_TEST_DIRNAME}/../scripts/closeout.sh"
@@ -11,6 +11,7 @@ setup() {
   printf 'abcdef1234567890abcdef1234567890abcdef12\n' > "${FAKE_DIR}/head"
   printf 'identical\n' > "${FAKE_DIR}/compare"
   : > "${FAKE_DIR}/calls"
+  printf 'Hallazgo del revisor.' > "${FAKE_DIR}/published"
   echo THREAD_1 > "${FAKE_DIR}/threads"
   cat > "${FAKE_DIR}/bin/gh" <<'FAKE_GH'
 #!/usr/bin/env bash
@@ -19,13 +20,10 @@ case "$*" in
   "pr view"*) cat "$FAKE_DIR/head" ;;
   "api repos/acme/docs/compare/"*) head -n 1 "$FAKE_DIR/compare"; tail -n +2 "$FAKE_DIR/compare" > "$FAKE_DIR/compare.next"; [ -s "$FAKE_DIR/compare.next" ] && mv "$FAKE_DIR/compare.next" "$FAKE_DIR/compare" || true ;;
   *"/reactions"*) echo '{}' ;;
-  "api -X POST repos/acme/docs/pulls/7/comments/"*"/replies"*|"api -X POST repos/acme/docs/issues/7/comments"*)
-    for argument in "$@"; do case "$argument" in body=*) printf '%s' "${argument#body=}" > "$FAKE_DIR/published" ;; esac; done
-    echo 900 ;;
-  "api -X PATCH"*)
+  "api -X PATCH"*|"api -X PUT"*)
     for argument in "$@"; do case "$argument" in body=*) printf '%s' "${argument#body=}" > "$FAKE_DIR/published" ;; esac; done ;;
-  "api repos/acme/docs/pulls/comments/900"*|"api repos/acme/docs/issues/comments/900"*)
-    if [ -f "$FAKE_DIR/mangle" ]; then rm "$FAKE_DIR/mangle"; echo 'Corregido.'; else cat "$FAKE_DIR/published"; fi ;;
+  "api repos/acme/docs/"*"--jq .html_url") echo https://github.test/original ;;
+  "api repos/acme/docs/"*"--jq .body") cat "$FAKE_DIR/published" ;;
   "api graphql"*"resolveReviewThread"*) echo true ;;
   "api graphql"*"reviewThreads"*) cat "$FAKE_DIR/threads" ;;
   "api graphql"*) echo '{}' ;;
@@ -37,26 +35,32 @@ FAKE_GH
   SHA=abcdef1234567890abcdef1234567890abcdef12
 }
 
-@test "closes an inline comment as resolved: 👍, template reply with the commit and resolved thread" {
+@test "closes an inline comment as resolved: 👍, the answer inside the comment and resolved thread" {
   run bash "$CLOSEOUT" --repo acme/docs --pr 7 --comment 55 --kind inline --variant resolved --sha "$SHA" --summary "el enlace usa la URL pública." --verification "test de regresión \`tests/share-link.test.ts\`, falla sin el fix."
 
   [ "$status" -eq 0 ]
-  [[ "$output" == *"closeout: comment 55 resolved reply=900 resolved=true"* ]]
+  [[ "$output" == *"closeout: comment 55 resolved resolved=true mode=edited url=https://github.test/original"* ]]
   grep -q 'repos/acme/docs/pulls/comments/55/reactions -f content=+1' "$FAKE_DIR/calls"
   grep -q 'resolveReviewThread' "$FAKE_DIR/calls"
   published=$(cat "$FAKE_DIR/published")
-  [[ "$published" == '✅ **Resuelto** en [`abcdef1`](https://github.com/acme/docs/commit/'"$SHA"').'* ]]
-  [[ "$published" == *'**Qué cambió:** el enlace usa la URL pública.'* ]]
-  [[ "$published" == *'**Verificación:** test de regresión `tests/share-link.test.ts`, falla sin el fix.'* ]]
-  [[ "$published" == *'<sub>🤖 Fix automático en respuesta a este comentario de Codex</sub>' ]]
+  [[ "$published" == 'Hallazgo del revisor.'*'### 📝 Respuesta'* ]]
+  [[ "$published" == *'✅ **Resuelto** en [`abcdef1`](https://github.com/acme/docs/commit/'"$SHA"'), por el hallazgo de Codex.'* ]]
+  [[ "$published" == *'#### 🔧 Qué cambió
+
+el enlace usa la URL pública.'* ]]
+  [[ "$published" == *'#### 🧪 Verificación
+
+test de regresión `tests/share-link.test.ts`, falla sin el fix.'* ]]
+  [[ "$published" != *'<sub>'* ]]
+  [[ "$published" != *'🤖'* ]]
 }
 
-@test "names Claude in the footer when the closed comment comes from the Claude reviewer" {
+@test "names Claude in the answer when the closed comment comes from the Claude reviewer" {
   run bash "$CLOSEOUT" --repo acme/docs --pr 7 --comment 55 --kind inline --variant resolved --sha "$SHA" --summary "fix" --verification "no aplica: test" --reviewer claude
 
   [ "$status" -eq 0 ]
   published=$(cat "$FAKE_DIR/published")
-  [[ "$published" == *'<sub>🤖 Fix automático en respuesta a este comentario de Claude</sub>' ]]
+  [[ "$published" == *'por el hallazgo de Claude.'* ]]
   [[ "$published" != *'Codex'* ]]
 }
 
@@ -84,7 +88,7 @@ FAKE_GH
 
   [ "$status" -eq 1 ]
   [[ "$output" == *"commit abcdef1 is not in the head of PR #7 after 3 attempts"* ]]
-  ! grep -q 'replies\|reactions' "$FAKE_DIR/calls"
+  ! grep -q -- 'reactions\|-X P' "$FAKE_DIR/calls"
 }
 
 @test "closes a general comment without changes: 👎, reason and no thread resolution" {
@@ -94,8 +98,10 @@ FAKE_GH
   grep -q 'repos/acme/docs/issues/comments/66/reactions -f content=-1' "$FAKE_DIR/calls"
   ! grep -q 'resolveReviewThread' "$FAKE_DIR/calls"
   published=$(cat "$FAKE_DIR/published")
-  [[ "$published" == 'ℹ️ **Sin cambios.**'* ]]
-  [[ "$published" == *'**Motivo:** defecto preexistente: ya estaba en la base.'* ]]
+  [[ "$published" == *'ℹ️ **Sin cambios.**'* ]]
+  [[ "$published" == *'#### 💭 Motivo
+
+defecto preexistente: ya estaba en la base.'* ]]
 }
 
 @test "a failed fix gets no reaction and no resolution" {
@@ -103,17 +109,28 @@ FAKE_GH
 
   [ "$status" -eq 0 ]
   ! grep -q 'reactions\|resolveReviewThread' "$FAKE_DIR/calls"
-  [[ "$(cat "$FAKE_DIR/published")" == '⚠️ **No pude aplicar el fix**'* ]]
+  [[ "$(cat "$FAKE_DIR/published")" == *'⚠️ **No pude aplicar el fix**'* ]]
 }
 
-@test "edits a reply whose published body lost the template instead of posting another" {
-  touch "$FAKE_DIR/mangle"
-
-  run bash "$CLOSEOUT" --repo acme/docs --pr 7 --comment 55 --kind inline --variant resolved --sha "$SHA" --summary "fix" --verification "no aplica: test"
+@test "answers a review by editing its body, without quoting it" {
+  run bash "$CLOSEOUT" --repo acme/docs --pr 7 --comment 88 --kind review --review-node-id PRR_1 --variant resolved --sha "$SHA" --summary "fix" --verification "no aplica: test"
 
   [ "$status" -eq 0 ]
-  grep -q 'api -X PATCH repos/acme/docs/pulls/comments/900' "$FAKE_DIR/calls"
-  [ "$(grep -c '/replies' "$FAKE_DIR/calls")" -eq 1 ]
+  grep -q 'api -X PUT repos/acme/docs/pulls/7/reviews/88' "$FAKE_DIR/calls"
+  [ "$(grep -c 'Hallazgo del revisor' "$FAKE_DIR/published")" -eq 1 ]
+}
+
+@test "puts the details in a collapsible section and drops it when there are none" {
+  printf -- '- `src/a.ts`\n  - valida el valor vacío\n' > "$FAKE_DIR/details.md"
+  run bash "$CLOSEOUT" --repo acme/docs --pr 7 --comment 66 --kind general --variant no-change --reason "ya está cubierto" --details-file "$FAKE_DIR/details.md"
+
+  [ "$status" -eq 0 ]
+  [[ "$(cat "$FAKE_DIR/published")" == *$'<details>\n<summary>📎 Más detalles</summary>\n\n- `src/a.ts`\n  - valida el valor vacío\n\n</details>'* ]]
+
+  run bash "$CLOSEOUT" --repo acme/docs --pr 7 --comment 66 --kind general --variant no-change --reason "ya está cubierto"
+
+  [ "$status" -eq 0 ]
+  ! grep -q 'details>' "$FAKE_DIR/published"
 }
 
 @test "rejects incomplete usage before calling GitHub" {
@@ -137,19 +154,25 @@ FAKE_GH
   run bash "$CLOSEOUT" --repo acme/docs --pr 7 --comment 55 --kind inline --variant resolved --sha "$SHA" --summary "corrige el texto del aviso." --verification "no aplica: cambio de redacción sin comportamiento que automatizar."
 
   [ "$status" -eq 0 ]
-  [[ "$(cat "$FAKE_DIR/published")" == *$'**Qué cambió:** corrige el texto del aviso.
+  [[ "$(cat "$FAKE_DIR/published")" == *$'#### 🔧 Qué cambió
 
-**Verificación:** no aplica: cambio de redacción sin comportamiento que automatizar.
+corrige el texto del aviso.
 
-<sub>'* ]]
+#### 🧪 Verificación
+
+no aplica: cambio de redacción sin comportamiento que automatizar.
+
+<!-- golfo-closeout:end -->'* ]]
 }
 
 @test "renders the reply from the skill templates, so editing a template changes what is published" {
-  local copy="${BATS_TEST_TMPDIR}/closeout-copy"
-  mkdir -p "$copy/scripts"
+  local plugin="${BATS_TEST_TMPDIR}/plugin"
+  local copy="$plugin/skills/closeout-copy"
+  mkdir -p "$copy/scripts" "$plugin/tools"
+  cp -r "${BATS_TEST_DIRNAME}/../../../tools/answer-in-comment" "$plugin/tools/"
   cp "$CLOSEOUT" "$copy/scripts/closeout.sh"
   cp -r "${BATS_TEST_DIRNAME}/../templates" "$copy/templates"
-  printf '%s\n' 'ℹ️ **Sin cambios.** Texto editado en la plantilla.' '' '<sub>🤖 Auto-fix de Codex · [run]({{run_url}})</sub>' > "$copy/templates/no-change.md"
+  printf '%s\n' 'ℹ️ **Sin cambios.** Texto editado en la plantilla.' > "$copy/templates/no-change.md"
 
   run bash "$copy/scripts/closeout.sh" --repo acme/docs --pr 7 --comment 66 --kind general --variant no-change
 
@@ -157,20 +180,20 @@ FAKE_GH
   [[ "$(cat "$FAKE_DIR/published")" == *'Texto editado en la plantilla.'* ]]
 }
 
-@test "drops the reason line and its blank line when there is no reason" {
+@test "drops the reason section when there is no reason" {
   run bash "$CLOSEOUT" --repo acme/docs --pr 7 --comment 66 --kind general --variant no-change
 
   [ "$status" -eq 0 ]
   published=$(cat "$FAKE_DIR/published")
   [[ "$published" != *'Motivo'* ]]
-  [ "$published" = $'ℹ️ **Sin cambios.** Revisé la sugerencia pero no requería cambios de código.\n\n<sub>🤖 Auto-fix de Codex</sub>' ]
+  [[ "$published" == *$'ℹ️ **Sin cambios.** Revisé la sugerencia de Codex pero no requería cambios de código.\n\n<!-- golfo-closeout:end -->'* ]]
 }
 
 @test "keeps the run link only when a run URL is given" {
   CLOSEOUT_RUN_URL="https://github.com/acme/docs/actions/runs/1" run bash "$CLOSEOUT" --repo acme/docs --pr 7 --comment 55 --kind inline --variant failed
 
   [ "$status" -eq 0 ]
-  [[ "$(cat "$FAKE_DIR/published")" == *'<sub>🤖 Auto-fix de Codex · [run](https://github.com/acme/docs/actions/runs/1)</sub>' ]]
+  [[ "$(cat "$FAKE_DIR/published")" == *'🔗 [Ver la ejecución](https://github.com/acme/docs/actions/runs/1)'* ]]
 }
 
 @test "fails before publishing anything when no review thread holds the comment" {
@@ -180,7 +203,7 @@ FAKE_GH
 
   [ "$status" -eq 1 ]
   [[ "$output" == *"no review thread holds comment 55 in PR #7 (repo acme/docs); nothing was published"* ]]
-  ! grep -q 'reactions\|/replies' "$FAKE_DIR/calls"
+  ! grep -q -- 'reactions\|-X P' "$FAKE_DIR/calls"
 }
 
 @test "resolves the first thread the paginated lookup returns" {
@@ -197,11 +220,17 @@ FAKE_GH
   run timeout 10 bash "$CLOSEOUT" --repo acme/docs --pr 7 --comment 66 --kind general --variant no-change --reason 'El placeholder {{motivo}} ya se completa y {{run_url}} queda igual.'
 
   [ "$status" -eq 0 ]
-  [[ "$(cat "$FAKE_DIR/published")" == *'**Motivo:** El placeholder {{motivo}} ya se completa y {{run_url}} queda igual.'* ]]
+  [[ "$(cat "$FAKE_DIR/published")" == *'#### 💭 Motivo
+
+El placeholder {{motivo}} ya se completa y {{run_url}} queda igual.'* ]]
 
   run timeout 10 bash "$CLOSEOUT" --repo acme/docs --pr 7 --comment 55 --kind inline --variant resolved --sha "$SHA" --summary 'el texto {{resumen}} y {{sha_corto}} no se reemplazan.' --verification 'no aplica: {{verificacion}} queda literal.'
 
   [ "$status" -eq 0 ]
-  [[ "$(cat "$FAKE_DIR/published")" == *'**Qué cambió:** el texto {{resumen}} y {{sha_corto}} no se reemplazan.'* ]]
-  [[ "$(cat "$FAKE_DIR/published")" == *'**Verificación:** no aplica: {{verificacion}} queda literal.'* ]]
+  [[ "$(cat "$FAKE_DIR/published")" == *'#### 🔧 Qué cambió
+
+el texto {{resumen}} y {{sha_corto}} no se reemplazan.'* ]]
+  [[ "$(cat "$FAKE_DIR/published")" == *'#### 🧪 Verificación
+
+no aplica: {{verificacion}} queda literal.'* ]]
 }

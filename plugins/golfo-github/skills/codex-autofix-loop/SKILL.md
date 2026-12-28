@@ -44,8 +44,8 @@ Cada grupo usa un clone aislado. Ante non-fast-forward, reintegrá los cambios r
 resolvé conflictos y revalidá el conjunto antes de volver a pushear
 hasta el límite de `fix-in-ephemeral-clone` (máximo 3 ciclos non-fast-forward;
 al agotarlo reporta `CONCURRENT_PUSH_RETRY_EXHAUSTED`).
-Después el loop principal hace el closeout en el hilo (reacción 👍 + reply con link
-al commit + resolver el hilo inline).
+Después el loop principal hace el closeout en el hilo (reacción 👍 + respuesta con link
+al commit dentro del mismo comentario + resolver el hilo inline).
 
 Además del trabajo local, el loop puede **delegar el fix al propio Codex**
 ([Act on review findings](https://learn.chatgpt.com/docs/third-party/github#act-on-review-findings)):
@@ -54,9 +54,9 @@ no hay hilo), Codex abre una tarea cloud con el PR como contexto y pushea el fix
 rama si tiene permiso. Qué camino se usa lo decide `{{FIX_MODE}}` (ver «Modo de fix» y `references/fix-modes.md`).
 
 Cubre **tres fuentes** de comentarios de cada revisor (descritas con Codex; cada perfil dice cuáles cuentan como hallazgo):
-1. **Inline** (`pulls/{pr}/comments`): atados a un `path` + `line`; closeout = 👍 + reply en el hilo + resolver el hilo.
-2. **Generales** (`issues/{pr}/comments`): comentarios sueltos del PR; closeout = 👍 + reply.
-3. **Review-body de primer nivel** (`pulls/{pr}/reviews`, anchor `#pullrequestreview-…`): el resumen que Codex postea al enviar una review. Se procesa **solo cuando el body trae una sugerencia accionable real** (no un mero resumen). Closeout = 👍 + **quote reply** (citando el body). Cuando el review-body **y todos sus comments inline** quedan resueltos, se **minimiza la review con estado `RESOLVED`** (queda oculta/colapsada). `PullRequestReview` implementa `Reactable` y `Minimizable`, así que reacción y minimize van por GraphQL sobre su `node_id`.
+1. **Inline** (`pulls/{pr}/comments`): atados a un `path` + `line`; closeout = 👍 + respuesta en el mismo comentario + resolver el hilo.
+2. **Generales** (`issues/{pr}/comments`): comentarios sueltos del PR; closeout = 👍 + respuesta en el mismo comentario.
+3. **Review-body de primer nivel** (`pulls/{pr}/reviews`, anchor `#pullrequestreview-…`): el resumen que Codex postea al enviar una review. Se procesa **solo cuando el body trae una sugerencia accionable real** (no un mero resumen). Closeout = 👍 + respuesta dentro de la misma review. Cuando el review-body **y todos sus comments inline** quedan resueltos, se **minimiza la review con estado `RESOLVED`** (queda oculta/colapsada). `PullRequestReview` implementa `Reactable` y `Minimizable`, así que reacción y minimize van por GraphQL sobre su `node_id`.
 
 ## Gate de máquina de trabajo (`~/.work`)
 
