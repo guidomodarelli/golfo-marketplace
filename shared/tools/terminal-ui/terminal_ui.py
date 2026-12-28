@@ -473,9 +473,9 @@ def AppTitle(name, version, *, gap=1, **props):
 
 
 def BriefTitle(name, version, description, **props):
-    """Presentación de una salida breve en un solo renglón: nombre, versión y qué hace."""
+    """Nombre, versión y descripción en un renglón, con ajuste al ancho disponible."""
     title = AppTitle(name, version) if version else Text(name, tone="strong")
-    return Detail(title, Text(description, tone="muted") if description else None, **props)
+    return Wrap(Detail(title, Text(description, tone="muted") if description else None, **props))
 
 
 def CountLabel(count, singular, plural, **props):

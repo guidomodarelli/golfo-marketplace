@@ -28,6 +28,7 @@ function help() {
     [Flag('no-input'), 'Exige ambos valores sin preguntar.'],
     [Flag('json'), 'Devuelve JSON sin interacción.'],
     [Flag('version'), 'Muestra la versión.'],
+    [Flag('fixed-header'), 'Fija el encabezado y habilita sus selectores.'],
     [Flag('help', { short: 'h' }), 'Muestra esta ayuda.'],
   ], {
     indent: 2, intro: Paragraph(COMMAND + ' --start 2:15 --pause 15:30', { tone: 'accent', margin: { bottom: 1 } }),
@@ -45,12 +46,13 @@ async function main() {
   let flags;
   try {
     const options = Object.fromEntries(QUESTIONS.map(({ name }) => [name, { type: 'string' }]));
-    flags = parseArgs({ options: { ...options, 'no-input': { type: 'boolean' }, json: { type: 'boolean' },
+    flags = parseArgs({ options: { ...options, 'fixed-header': { type: 'boolean' }, 'no-input': { type: 'boolean' }, json: { type: 'boolean' },
       version: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } }).values;
   } catch (error) {
     return usageError(error.message);
   }
-  if (flags.help) return showHelp(help(), TOOL);
+  const presentation = { ...TOOL, fixedHeader: flags['fixed-header'] };
+  if (flags.help) return showHelp(help(), presentation);
   if (flags.version) return void process.stdout.write(TOOL.version + '\n');
 
   const values = {};
@@ -65,7 +67,7 @@ async function main() {
     }
   }
   if (missing.length) {
-    const session = createPromptSession({ ...TOOL, noInput: flags['no-input'] || flags.json });
+    const session = createPromptSession({ ...presentation, noInput: flags['no-input'] || flags.json });
     try {
       if (!session.canPrompt) {
         return usageError('Pasá ' + missing.map(({ name }) => '--' + name).join(' y ') + ' o usá --help.');

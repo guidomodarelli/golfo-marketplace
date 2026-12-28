@@ -68,9 +68,9 @@ class PtyScenarios:
                 self.assertIn("Archivo con el token de despliegue", process.visible)
                 self.assertIn("-h, --help", process.visible)
                 if color:
-                    self.assertIn("Ctrl+E", process.visible)
-                    self.assertIn("Ctrl+P", process.visible)
-                    self.assertIn("Ctrl+F", process.visible)
+                    self.assertNotIn("Ctrl+E", process.visible)
+                    self.assertNotIn("Ctrl+P", process.visible)
+                    self.assertNotIn("Ctrl+F", process.visible)
                     self.assertIn("--tag <etiqueta>         Etiqueta de las imágenes.", process.visible)
                 else:
                     self.assertNotIn("\x1b", process.raw)
@@ -661,7 +661,22 @@ class TimeScenarios(unittest.TestCase):
                 self.assertIn("horas de 0 a 23", run("--start", "24:00", status=2).stderr)
 
     @unittest.skipIf(PTY_UNAVAILABLE_REASON, PTY_UNAVAILABLE_REASON or "")
-    def test_help_pins_the_header_and_a_report_uses_one_line(self):
+    def test_questions_and_help_default_to_one_line_even_in_truecolor(self):
+        for command in TIME_DEMOS:
+            for arguments in ([], ["--help"]):
+                with self.subTest(command=command, arguments=arguments):
+                    process = self.start(command, *arguments, FORCE_COLOR="3")
+                    if not arguments:
+                        process.expect("[ 2 h ] [ 15 m ]")
+                        process.send("enter", "enter")
+                    self.assertEqual(process.wait(), 0)
+                    self.assertEqual(process.visible.count("tiempo v1.0.0 · "), 1)
+                    self.assertNotIn("\x1b[?1049h", process.raw)
+                    for shortcut in ("Ctrl+E", "Ctrl+P", "Ctrl+F"):
+                        self.assertNotIn(shortcut, process.visible)
+
+    @unittest.skipIf(PTY_UNAVAILABLE_REASON, PTY_UNAVAILABLE_REASON or "")
+    def test_help_pins_the_requested_header_and_a_report_uses_one_line(self):
         flags = ["--start", "2:15", "--pause", "15:30"]
         for command in TIME_DEMOS:
             with self.subTest(command=command, output="informe"):
@@ -672,7 +687,7 @@ class TimeScenarios(unittest.TestCase):
                 self.assertNotIn("Ctrl+E", process.visible)
                 if sys.platform != "win32":
                     self.assertNotIn("\x1b[?1049h", process.raw)
-            for arguments, content in [(["--help"], "--start <h:m>")]:
+            for arguments, content in [(["--help", "--fixed-header"], "--start <h:m>")]:
                 with self.subTest(command=command, arguments=arguments):
                     process = self.start(command, *arguments)
                     self.assertEqual(process.wait(), 0)
@@ -698,7 +713,7 @@ class TimeScenarios(unittest.TestCase):
     def test_time_edit_and_header_survive_a_resize_and_restore_terminal(self):
         for command in TIME_DEMOS:
             with self.subTest(command=command):
-                process = self.start(command)
+                process = self.start(command, "--fixed-header")
                 process.expect("[ 2 h ] [ 15 m ]")
                 before = ScreenEmulator(32, 92).feed(process.raw).viewport()
                 self.assertEqual(before.count("Ctrl+E"), 1)
@@ -740,7 +755,7 @@ class TimeScenarios(unittest.TestCase):
             env = environment(VIVID_LAUNCHER_CONFIG_DIR=directory, GOLFO_LAUNCHER_READ_ONLY="0")
             for command in [*TIME_DEMOS, TIME_DEMOS[0]]:
                 with self.subTest(command=command):
-                    process = PtyProcess(command, env=env, cwd=PROMPTS_DIRECTORY, rows=28, columns=90)
+                    process = PtyProcess([*command, "--fixed-header"], env=env, cwd=PROMPTS_DIRECTORY, rows=28, columns=90)
                     try:
                         process.expect("[ 2 h ] [ 15 m ]")
                         previous = preferences.read_bytes() if preferences.exists() else None

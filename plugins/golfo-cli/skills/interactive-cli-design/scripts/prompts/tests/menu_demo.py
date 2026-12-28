@@ -20,6 +20,6 @@ def next_step(answers):
     return None
 
 
-with PromptSession("menu-demo") as session:
+with PromptSession("menu-demo", fixed_header=True) as session:
     result = session.capture(next_step)
 print("RESULTADO " + json.dumps(result))

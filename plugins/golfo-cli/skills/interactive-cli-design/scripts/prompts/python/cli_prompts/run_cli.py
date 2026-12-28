@@ -124,7 +124,7 @@ def run_cli(definition, run, *, prepare=None, argv=None, session=None):
     parsed = parse_command_line(definition, sys.argv[1:] if argv is None else argv)
     command, as_json, options = parsed.command, parsed.json, dict(session or {})
     tool = {"tool_name": definition.name, "version": definition.version, "description": definition.description,
-            **{name: options[name] for name in ("short_name", "effect", "font", "palette") if name in options}}
+            **{name: options[name] for name in ("short_name", "effect", "font", "palette", "fixed_header") if name in options}}
 
     def report(component):
         sys.stderr.write(TerminalUI().text(component, MAXIMUM_REPORT_COLUMNS) + "\n")
@@ -154,8 +154,6 @@ def run_cli(definition, run, *, prepare=None, argv=None, session=None):
         return fail_usage(UsageError([{"code": "missing_command", "message": f"Falta el subcomando. Usá {', '.join(names)}.", "values": names}]))
 
     scope = scope_of(definition, command)
-    # El encabezado se fija si va a preguntar. Con todo resuelto por flags alcanza con un renglón.
-    fixed_header = bool(missing_parameters(scope, with_defaults(scope, parsed.values)))
     progress = SimpleNamespace(done=[], resume_command=None)
     secrets = []
     cancellation = SimpleNamespace(happened=False, notice=None)
@@ -171,7 +169,7 @@ def run_cli(definition, run, *, prepare=None, argv=None, session=None):
         if pending:
             report(pending)
 
-    prompt_session = PromptSession(no_input=parsed.no_input, **{"fixed_header": fixed_header, **tool, **options, "on_interrupt": on_interrupt})
+    prompt_session = PromptSession(no_input=parsed.no_input, **{**tool, **options, "on_interrupt": on_interrupt})
     if not prompt_session.can_prompt:
         missing = missing_error(definition, with_defaults(scope, parsed.values), command,
                                 f"No puedo preguntar: {prompt_session.blocker_description}.")

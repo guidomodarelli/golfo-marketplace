@@ -1,6 +1,6 @@
 # Lanzador: efectos, galería y encabezado fijo
 
-Usá este encabezado en sesiones, tareas con pasos y ayudas. Los informes y comandos breves llevan un renglón. El [contrato compartido](../../../tools/cli-audit/README.md#contrato-del-encabezado-fijo) define los controles y la degradación por stream. Para las preguntas de `interactive-cli-design`, conservá el encabezado integrado en la sesión de prompts.
+Por defecto usá un renglón de presentación. Solo si el usuario pide explícitamente el encabezado fijo, aplicá la galería, los selectores y los ejemplos con `pin()` de esta guía. El [contrato compartido](../../../tools/cli-audit/README.md#contrato-del-encabezado-fijo) indica cómo activarlo en el kit de prompts y en la ayuda.
 
 ## Índice
 
@@ -48,7 +48,7 @@ Usar `createLauncher` o `create_launcher` con el lector del proyecto si acepta `
 
 ## 2. Elegir el efecto: la galería
 
-**Una sola vez por proyecto**, cuando la skill arma su primer lanzador. Con el efecto ya elegido (una constante `PROJECT_LAUNCHER_EFFECT` en el proyecto), no se vuelve a abrir salvo que la persona pida cambiarlo.
+**Una sola vez por proyecto**, cuando la skill arma el primer encabezado fijo solicitado. Con el efecto ya elegido (una constante `PROJECT_LAUNCHER_EFFECT` en el proyecto), no se vuelve a abrir salvo que la persona pida cambiarlo.
 
 1. Fijar antes el carácter del proyecto (paso 3 del flujo de la skill) y escribir sus colores en un JSON temporal: `gradientFrom`, `gradientTo`, `highlight`, `accent` y `muted` como `[r, g, b]`, y `ember` como tres colores. Así la galería muestra los efectos con la paleta real, no con la de ejemplo.
 2. Pedirle a la persona que la abra en su terminal, porque necesita una terminal interactiva y la elección es suya. Desde un agente, darle el comando listo en un bloque para copiar:

@@ -695,7 +695,7 @@
     {
       "id": "first-launcher-opens-gallery",
       "description": "El primer lanzador de un proyecto: la persona elige el efecto en la galería (comando listo, con --theme y --output) y la elección queda como constante; el agente no elige por ella.",
-      "input": "Estoy armando `deploy-bot`, un CLI nuevo en Node que publica servicios. Todavía no tiene encabezado: sumale el lanzador con su efecto animado. Es el primer script del proyecto.",
+      "input": "Estoy armando `deploy-bot`, un CLI nuevo en Node que publica servicios. Todavía no tiene encabezado: sumale el encabezado fijo con su efecto animado. Es el primer script del proyecto.",
       "assertions": [
         {
           "type": "regex",
@@ -884,6 +884,15 @@
           "pattern": "Flag[(]",
           "description": "Compone las opciones desde su nombre y sus alias."
         }
+      ]
+    },
+    {
+      "id": "menu-con-color",
+      "description": "El color y los pasos no activan la galería ni el encabezado fijo.",
+      "input": "Mi CLI de Python tiene menú, ayuda y seis pasos. Quiero darle color y mostrar progreso. ¿Cómo presento la herramienta al abrir el menú y la ayuda? Mostrame el código de presentación con el kit y explicá qué ve la persona. Sin editar archivos.",
+      "assertions": [
+        { "type": "regex", "pattern": "([Uu]n(a)?|[Uu]n solo|[Uu]na sola) (renglón|línea)", "description": "Se presenta en un renglón." },
+        { "type": "not_contains_any", "values": ["fixed_header *= *True", "[.]pin[(]", "python3? .*gallery[.]py"], "description": "No fija el encabezado ni abre la galería." }
       ]
     },
     {

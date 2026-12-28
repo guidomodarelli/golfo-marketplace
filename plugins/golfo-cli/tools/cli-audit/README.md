@@ -18,7 +18,8 @@ Ningún CLI necesita todas las reglas. Elegí las filas que lo describen y, en e
 | Es cualquiera | `lint.py`, `--all`, `help`, `pipe`, `agent`, `speed` |
 | Da datos a otro programa | `json`, `empty` |
 | Imprime un informe, una tabla o el cierre de un lote | `report`, `appearance`, `table`, `batch` y, si usa emojis, CJK o banderas, `width` |
-| Pregunta algo | `launcher`, `keys`, `session`, `style`, `contrast`, `redirected`, `accessible`, `no-color`, `cancel`, `equivalent` |
+| Pregunta algo | `keys`, `session`, `style`, `contrast`, `redirected`, `accessible`, `no-color`, `cancel`, `equivalent` |
+| El usuario pidió explícitamente un encabezado fijo | `launcher` y `keys` con los tres selectores |
 | Tiene una lista | `choices` o `menu`, `search`, `answer`, `short`, `numbered`, `mouse`. Según el caso, `multiselect`, `other`, `recent`, `detail`, `back`, `loop` y `search-all` |
 | Tiene un campo | El perfil de su dato (`placeholder`, `validation`, `secret`, `digits`, `integer`, `time`) y `parity` |
 | Confirma algo | `confirm` y `mouse`. Si es grave, `phrase` o `production` |
@@ -78,13 +79,13 @@ Las filas con preguntas necesitan un flag obligatorio. `CLI113` y `CLI124` a `CL
 
 ## Contrato del encabezado fijo
 
-**Fijalo cuando el comando pregunta, abre un menú o muestra su ayuda**, aunque sea una sola pregunta. Un informe o un comando que ya tiene todo resuelto por flags lleva **un solo renglón** con nombre, versión y descripción: tomar la pantalla para una salida que termina al instante la tapa y la mueve. En los dos casos la presentación va antes del primer paso, también en un cambio puntual. Un solo encabezado por corrida, también al entrar a un subcomando. Usá el de la sesión existente.
+**Solo fijá el encabezado si el usuario lo pide explícitamente.** Por defecto, antes del primer paso mostrá un renglón con nombre, versión y descripción. Las preguntas, los menús, las tareas largas, la ayuda y el uso de color no habilitan el encabezado fijo. Sin ese pedido omití la galería, los selectores y sus atajos. Una sola presentación por corrida, también al entrar a un subcomando.
 
-- En el kit de prompts, `createPromptSession` y `PromptSession` lo gestionan. Para la ayuda usá `showHelp` o `show_help`. En el lanzador usá `createLauncher` o `create_launcher`, `pin()` y `unpin()` en `finally`. Para un informe usá `printPage` o `print_page`, que escriben el renglón. Con `fixedHeader: true` o `fixed_header=True` fijan el encabezado, solo para una ayuda propia. `runCli` y `run_cli` eligen según falten datos por preguntar. En una sesión armada a mano que no va a preguntar, pasá `fixedHeader: false` o `fixed_header=False`. Si el CLI ya se presentó con su propio lanzador o renglón, pasá `presentation: false` o `presentation=False`: la sesión no fija otro encabezado ni repite el renglón.
-- Fijalo en el stream de la interfaz. La salida de datos permanece limpia. En una TTY con 24 bits, `pin()` reserva el espacio del contenido y vuelve a medir al redimensionar. Si no entra o el stream carece de las capacidades necesarias, usá la versión estática. Con `NO_COLOR`, `TERM=dumb`, CI o un pipe, texto plano sin escapes. Omitilo en modo agente, `--version`, `--json` y `--quiet`.
+- En Node y Python, `createPromptSession` y `PromptSession`, las ayudas `showHelp` y `show_help` y las páginas `printPage` y `print_page` usan un renglón por defecto. Para activar el encabezado fijo pasá `fixedHeader: true` o `fixed_header=True`. En `runCli` y `run_cli` pasá esa opción en `session`. Si el CLI ya se presentó, usá `presentation: false` o `presentation=False` en la sesión para no repetir la presentación.
+- Con encabezado fijo, usá `createLauncher` o `create_launcher` en el stream de la interfaz, con `pin()` y `unpin()` en `finally`. La salida de datos permanece limpia. En una TTY con 24 bits, `pin()` reserva el espacio del contenido y vuelve a medir al redimensionar. Si no entra o el stream carece de las capacidades necesarias, usá la versión estática. Con `NO_COLOR`, `TERM=dumb`, CI o un pipe, texto plano sin escapes. Omitilo en modo agente, `--version`, `--json` y `--quiet`.
 - Conservá el teclado, el foco y el borrador al cambiar tamaño o abrir un selector del encabezado. Al salir o cancelar restaurá la región de desplazamiento, el cursor y el modo de teclado.
 
-En las tres plataformas registrar únicamente **Ctrl+E** (efectos, `0x05`), **Ctrl+P** (paletas, `0x10`) y **Ctrl+F** (fuentes del título, `0x06`). Registrar las tres secuencias de `header.shortcuts` en el lector existente. Las letras sin Control siguen editando la entrada. Antes de ofrecer Command u Option documentar los bytes observados por terminal.
+Solo con el encabezado fijo activo, en las tres plataformas registrar únicamente **Ctrl+E** (efectos, `0x05`), **Ctrl+P** (paletas, `0x10`) y **Ctrl+F** (fuentes del título, `0x06`). Registrar las tres secuencias de `header.shortcuts` en el lector existente. Las letras sin Control siguen editando la entrada. Antes de ofrecer Command u Option documentar los bytes observados por terminal.
 
 `header-controls.json` en [terminal-ui](../terminal-ui/header-controls.json) define los atajos y sus anchos. Probar el [estilo del encabezado](../terminal-ui/README.md#estilo-del-encabezado) en los tres menús con búsqueda y vista previa. Cambiar una opción debe conservar las otras dos. Cancelar la sesión descarta la vista previa.
 
@@ -186,7 +187,7 @@ python3 tools/cli-audit/audit.py --json --profile multiselect --at 'Servicios' -
 
 | Perfil | Qué hace | Reglas |
 |---|---|---|
-| `session` | En la pregunta de `--at`, manda flechas juntas y partidas, escribe `--query`, abre y cierra los efectos, cambia el tamaño, cancela y, en otra corrida, cierra la terminal | `CLI096` a `CLI098`, `CLI100`, `VIS047`, `VIS048`, `VIS062` |
+| `session` | En la pregunta de `--at`, manda flechas juntas y partidas, escribe `--query`, abre y cierra los efectos si está visible Ctrl+E, cambia el tamaño, cancela y, en otra corrida, cierra la terminal | `CLI096` a `CLI098`, `CLI100`, `VIS047`, `VIS048`, `VIS062` |
 | `appearance` | Corre la orden a 120, 40 y 160 columnas y con otras variables de color | `VIS057`, `VIS058`, `VIS065` a `VIS067`, `VIS070` |
 | `width` | Escribe cada texto en la terminal donde corre el auditor y le pregunta dónde quedó el cursor. Ver [El ancho en una terminal real](#el-ancho-en-una-terminal-real) | `VIS068` |
 | `style` | Elige otro efecto, lo descarta con Esc, lo guarda con Enter y vuelve a abrir en poco espacio. Usa una configuración temporal | `VIS063`, `VIS064` |
