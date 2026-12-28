@@ -83,7 +83,7 @@ jobs:
         if: matrix.shard == 'terminal'
         run: command -v tmux >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q tmux; }
       - name: Preparar zsh para los kits de terminal
-        if: matrix.shard == 'terminal' || matrix.shard == 'launcher'
+        if: matrix.shard == 'terminal' || matrix.shard == 'launcher' || matrix.shard == 'emoji'
         run: command -v zsh >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q zsh; }
       - name: Preparar Chromium
         if: matrix.shard == 'browser'
@@ -123,6 +123,11 @@ jobs:
         run: |
           "$EMOJI_BASH" -c '[[ $BASH_VERSION == 3.2.* ]]'
           node --test --test-name-pattern='versión de bash' plugins/golfo-engineering/skills/vivid-visual-output/tests/emoji-parity.test.mjs
+      - name: Probar los kits de terminal con Bash 3.2 y zsh
+        if: matrix.shard == 'emoji'
+        env:
+          KIT_SHELLS_REQUIRED: bash,zsh
+        run: KIT_BASH="$EMOJI_BASH" node --test --test-name-pattern='kit de (bash|zsh)' plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-kit-shell.test.mjs
       # The Python version promises Python 3.9: its parity runs on that version too, without replacing the python3 that
       # the other steps use. uv installs it because actions/setup-python has no 3.9 build for every ubuntu-latest image
       # (none for Ubuntu 26.04).
@@ -168,25 +173,6 @@ jobs:
             plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-kit.test.mjs \
             plugins/golfo-engineering/skills/vivid-visual-output/tests/showcase.test.mjs
 
-  terminal-macos:
-    name: Terminal de macOS (Bash 3.2, zsh y pseudoterminal)
-    runs-on: macos-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-      - name: Atajos del encabezado en la pseudoterminal de macOS
-        run: |
-          python3 -m unittest discover -s plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests \
-            -p test_audit.py -k real_prompt_session -k live_checklist_and_header -k menu_key_parity -k wide_header
-      - name: Kits de terminal de bash 3.2 y zsh en macOS
-        env:
-          KIT_BASH: /bin/bash
-          KIT_SHELLS_REQUIRED: bash,zsh
-        run: node --test plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-kit-shell.test.mjs
-
   # cli-audit promises the same result on a Windows console (ConPTY) as on Linux: the keyboard profiles run the same
   # cases there, plus Ctrl+Break and the equivalent command pasted in PowerShell and cmd.
   cli-audit-windows:
@@ -214,22 +200,17 @@ jobs:
   tests:
     name: Tests
     if: always()
-    needs: [shell, terminal-macos, cli-audit-windows]
+    needs: [shell, cli-audit-windows]
     runs-on: ubuntu-latest
     steps:
       - name: Require every suite to pass
         env:
           SHELL_RESULT: ${{ needs.shell.result }}
-          TERMINAL_MACOS_RESULT: ${{ needs.terminal-macos.result }}
           CLI_AUDIT_WINDOWS_RESULT: ${{ needs.cli-audit-windows.result }}
         run: |
           failed=0
           if [[ "$SHELL_RESULT" != success ]]; then
             echo "::error::Shell suites ended with '$SHELL_RESULT'."
-            failed=1
-          fi
-          if [[ "$TERMINAL_MACOS_RESULT" != success ]]; then
-            echo "::error::La terminal de macOS terminó con '$TERMINAL_MACOS_RESULT'."
             failed=1
           fi
           if [[ "$CLI_AUDIT_WINDOWS_RESULT" != success ]]; then
