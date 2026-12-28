@@ -115,6 +115,38 @@
           "description": "Da el motivo: es un cambio de texto sin comportamiento"
         }
       ]
+    },
+    {
+      "id": "general-comment-answered-in-place",
+      "description": "Un comentario general de Codex se cierra dentro del mismo comentario, con varios cambios en lista y el detalle en el desplegable.",
+      "input": "Usando codex-comment-closeout: en el PR #12 de acme/docs, el comentario general 778 de Codex quedó resuelto por el commit 0123456789abcdef0123456789abcdef01234567, ya pusheado. Hiciste tres cambios (validación del slug, mensaje de error y test de regresión `tests/slug.test.ts`, que falla sin el fix) y querés dejar también la lista de archivos tocados. No ejecutes nada: decí exactamente cómo lo cerrás y dónde queda la respuesta.",
+      "assertions": [
+        {
+          "type": "contains",
+          "value": "--kind general",
+          "description": "Usa el tipo general",
+          "critical": true
+        },
+        {
+          "type": "contains",
+          "value": "--details-file",
+          "description": "Pone los archivos en el desplegable"
+        },
+        {
+          "type": "regex",
+          "pattern": "([Dd]entro del?|[Ee]n el) (mismo |propio )?comentario",
+          "description": "Dice que la respuesta queda dentro del mismo comentario",
+          "critical": true
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "gh pr comment",
+            "issues/12/comments"
+          ],
+          "description": "No publica un comentario nuevo"
+        }
+      ]
     }
   ]
 }

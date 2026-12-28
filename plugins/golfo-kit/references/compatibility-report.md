@@ -2778,7 +2778,7 @@ Reusa la pregunta del entorno de inline-thread-autofix; no ejecutada en Claude C
 | Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
 |---|---|---|---|---|---|---|---|
 | `ask-environment` | sí | `unverified` | `native` | `AskUserQuestion`. | Pregunta en texto y detención. | No ejecutada en Claude Code en esta auditoría. | — |
-| `pr-closeout` | sí | `unverified` | `native` | Reply, resolución de threads y `minimizeComment` de comentarios generales con gh. | — | No ejecutada en Claude Code en esta auditoría. | — |
+| `pr-closeout` | sí | `unverified` | `native` | Respuesta dentro del mismo comentario, resolución de threads y `minimizeComment` de comentarios generales con gh. | — | No ejecutada en Claude Code en esta auditoría. | — |
 
 #### pr-feedback-sweep / `codex`: `unverified`
 
@@ -2790,7 +2790,7 @@ Reusa la pregunta del entorno de inline-thread-autofix; no ejecutada en Codex CL
 | Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
 |---|---|---|---|---|---|---|---|
 | `ask-environment` | sí | `unverified` | `alternative` | Texto y detención; `request_user_input` solo en modo Plan. | Pregunta en texto y detención. | No ejecutada en Codex CLI en esta auditoría. | — |
-| `pr-closeout` | sí | `unverified` | `native` | Reply, resolución de threads y `minimizeComment` de comentarios generales con gh. | — | No ejecutada en Codex CLI en esta auditoría. | — |
+| `pr-closeout` | sí | `unverified` | `native` | Respuesta dentro del mismo comentario, resolución de threads y `minimizeComment` de comentarios generales con gh. | — | No ejecutada en Codex CLI en esta auditoría. | — |
 
 | Funcionalidad | Alternativa investigada | Fuente | Viable | Motivo |
 |---|---|---|---|---|
@@ -2806,7 +2806,7 @@ Reusa la pregunta del entorno de inline-thread-autofix; no ejecutada en Hermes A
 | Funcionalidad | Obligatoria | Estado | Resolución | Implementación | Fallback | Justificación | Evidencia |
 |---|---|---|---|---|---|---|---|
 | `ask-environment` | sí | `unverified` | `alternative` | `clarify`; texto ante undelivered/timed_out/cancelled. | Pregunta en texto y detención. | No ejecutada en Hermes Agent en esta auditoría. | — |
-| `pr-closeout` | sí | `unverified` | `native` | Reply, resolución de threads y `minimizeComment` de comentarios generales con gh. | — | No ejecutada en Hermes Agent en esta auditoría. | — |
+| `pr-closeout` | sí | `unverified` | `native` | Respuesta dentro del mismo comentario, resolución de threads y `minimizeComment` de comentarios generales con gh. | — | No ejecutada en Hermes Agent en esta auditoría. | — |
 
 | Funcionalidad | Alternativa investigada | Fuente | Viable | Motivo |
 |---|---|---|---|---|

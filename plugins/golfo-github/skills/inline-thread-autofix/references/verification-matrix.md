@@ -70,14 +70,14 @@
 | Saltos de línea | `\\n` de JSON serializado interpretado una sola vez; secuencias literales del autor preservadas |
 | Thread | `thread.id` exacto; `isResolved: false` para implementación, `true` solo habilita fast path con closeout/evidencia verificados |
 | Estado | `isOutdated` evaluado sin invalidación automática |
-| Duplicados | no existe reply previo del usuario para comment ID |
-| Reply | creado en endpoint de comments con `in_reply_to` exacto; body enlaza SHA de `implementation_pr` y lleva marker `comment:<comment_id>`, haya o no issue; `commit_id` devuelto puede conservar commit de ancla |
+| Duplicados | el comentario no tiene una respuesta vigente con marker `comment:<comment_id>`, ni existe un reply previo del usuario |
+| Respuesta | dentro del mismo comentario (`mode=edited`), con el texto del autor intacto, SHA de `implementation_pr` y marker `comment:<comment_id>`, haya o no issue; `mode=reply` solo si GitHub rechazó la edición |
 | Resolve | `resolveReviewThread` confirma `isResolved: true` |
 | Issue reply | solo con issue validada: comentario en `issues/<issue_number>/comments` incluye comment URL original, PR de implementación, SHA y marker único |
 | Issue close | solo con issue validada: `PATCH` seguido de releer confirma `state == closed`; nunca reabre issue |
 | PR alternativo | cuando `implementation_pr != source_pr`, comentario general en `issues/<implementation_pr>/comments` incluye link al comment original y a la issue si existe, sin `in_reply_to` |
 | Cadena | `implementation_pr → issue → source_comment` con issue, o `implementation_pr → source_comment` con `issue: none`, verificable con URLs canónicas |
-| Salida | `Thread: resuelto`, URL de reply e `Issue: resuelta y cerrada` o `Issue: sin issue asociada`; agregar `PR destino: comentario publicado` si aplica |
+| Salida | `Thread: resuelto`, URL de la respuesta e `Issue: resuelta y cerrada` o `Issue: sin issue asociada`; agregar `PR destino: comentario publicado` si aplica |
 
 ## Destino review-body (`#pullrequestreview-<review_id>`)
 
@@ -102,12 +102,12 @@
 | Pertenencia | `issue_url` termina en `/repos/<owner>/<repo>/issues/<PR>` del PR indicado |
 | Pedidos | cada pedido separado con su anchor; los ambiguos quedan `FINDING_ANCHOR_AMBIGUOUS` sin bloquear al resto |
 | Alcance | pedidos que no son código del PR (labels, merge, reviewers, otro PR) quedan `⏸️ Pendiente` hasta confirmación del usuario |
-| Duplicados | a lo sumo una respuesta propia con marker `issuecomment:<comment_id>`; si ya existía, se reescribió en el lugar (`PATCH`) con el análisis actual y el template vigente, sin conservar el texto previo |
-| Respuesta | comentario nuevo en `issues/<PR>/comments` cuya primera línea enlaza el original, seguida de una línea divisoria (`---`) sin citar su texto, tabla de pedidos, SHA si hubo commit y marker |
-| Original | no borrado; la única edición es el back-link agregado al final, con el body previo completo al principio y marker `issuecomment-backlink:<comment_id>` sin duplicar; si el `PATCH` falla se reporta `back-link: no agregado` |
-| Ocultar | tras verificar la respuesta, `minimizeComment` `classifier: RESOLVED` solo sobre el `node_id` del original; releer `isMinimized: true` y `minimizedReason` `resolved`; si el autor es el usuario autenticado, no se oculta |
+| Duplicados | un solo bloque de respuesta, con el análisis actual; una respuesta aparte del formato anterior queda oculta como `OUTDATED` |
+| Respuesta | dentro del mismo comentario: línea divisoria, `### 📝 Respuesta`, tabla de pedidos, SHA si hubo commit y marker `issuecomment:<comment_id>`; sin comentario nuevo ni back-link, salvo `mode=reply` |
+| Original | no borrado; el texto del autor queda completo y sin cambios antes del bloque |
+| Ocultar | solo con todos los pedidos `✅ Aplicado` y autor distinto del usuario autenticado: `minimizeComment` `classifier: RESOLVED` sobre el `node_id` del comentario; releer `isMinimized: true` y `minimizedReason` `resolved`. Con pendientes, sin cambios o preguntas queda visible |
 | Resolución | no usar `resolveReviewThread` ni la palabra `Resuelto` |
-| Salida | `Comentario general: respondido (<URL>) y ocultado como resuelto`, `respondido, visible (comentario propio)` o `NOT_ACTIONABLE` sin mutación |
+| Salida | `Comentario general: respondido y ocultado como resuelto`, `respondido, visible (<motivo>)` o `NOT_ACTIONABLE` sin mutación |
 
 ## Reglas de parada
 

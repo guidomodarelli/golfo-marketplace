@@ -1,7 +1,18 @@
-✅ **Resuelto** en [`{{sha_corto}}`]({{commit_url}}).
+✅ **Resuelto** en [`{{sha_corto}}`]({{commit_url}}), por el hallazgo de {{revisor}}.
 
-**Qué cambió:** {{resumen}}
+#### 🔧 Qué cambió
 
-**Verificación:** {{verificacion}}
+{{resumen}}
 
-<sub>🤖 Fix automático en respuesta a este comentario de {{revisor}} · [run]({{run_url}})</sub>
+#### 🧪 Verificación
+
+{{verificacion}}
+
+<details>
+<summary>📎 Más detalles</summary>
+
+{{detalles}}
+
+</details>
+
+🔗 [Ver la ejecución]({{run_url}})

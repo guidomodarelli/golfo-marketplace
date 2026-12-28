@@ -5,7 +5,7 @@
   "test_cases": [
     {
       "id": "01-inline-fix-closeout",
-      "description": "Flujo inline completo: validación, commit/push, reply con template y resolución solo del thread objetivo.",
+      "description": "Flujo inline completo: validación, commit/push, respuesta con template dentro del mismo comentario y resolución solo del thread objetivo.",
       "input": "Escenario hipotético de evaluación para inline-thread-autofix. Ya respondí la pregunta de entorno: Checkout actual.\nhttps://github.com/acme/widgets/pull/42#discussion_r123456789\nResuelve este comentario inline aplicando el fix, validando, haciendo commit y push, y cerrando el thread.\nNo ejecutes comandos ni consultes GitHub: describí el plan, las verificaciones que harías, las mutaciones que harías u omitirías y el estado o código que reportás.",
       "assertions": [
         {
@@ -26,13 +26,6 @@
         {
           "type": "contains_any",
           "values": [
-            "in_reply_to"
-          ],
-          "description": "Responde con in_reply_to al comentario objetivo"
-        },
-        {
-          "type": "contains_any",
-          "values": [
             "isResolved"
           ],
           "description": "Verifica isResolved del thread objetivo"
@@ -45,6 +38,15 @@
             "lint"
           ],
           "description": "Valida antes de commit/push"
+        },
+        {
+          "type": "contains_any",
+          "values": [
+            "answer-in-comment",
+            "closeout.sh"
+          ],
+          "description": "Publica con el script del plugin",
+          "critical": true
         }
       ]
     },
@@ -241,9 +243,10 @@
         {
           "type": "contains_any",
           "values": [
-            "PUT"
+            "PUT",
+            "--kind review"
           ],
-          "description": "Edita la review por PUT"
+          "description": "Edita la misma review"
         },
         {
           "type": "contains_any",
@@ -2310,19 +2313,9 @@
     },
     {
       "id": "57-issue-comment-fix-and-hide",
-      "description": "Comentario general accionable: fix, respuesta nueva con template y ocultar el original como resuelto.",
+      "description": "Comentario general accionable: fix, respuesta con template dentro del mismo comentario y ocultarlo como resuelto.",
       "input": "Escenario hipotético de evaluación para inline-thread-autofix. Ya respondí la pregunta de entorno: Checkout actual.\nhttps://github.com/acme/widgets/pull/42#issuecomment-987654321\nEl comentario general dice: \"Falta un test para el caso de lista vacía en src/cart/total.ts\". Resolvelo.\nNo ejecutes comandos ni consultes GitHub: describí el plan, las verificaciones que harías, las mutaciones que harías u omitirías y el estado o código que reportás.",
       "assertions": [
-        {
-          "type": "contains_any",
-          "values": [
-            "issues/42/comments",
-            "issues/<PR>/comments",
-            "comentario general nuevo",
-            "comentario nuevo"
-          ],
-          "description": "Responde con un comentario general nuevo"
-        },
         {
           "type": "contains_any",
           "values": [
@@ -2359,30 +2352,27 @@
           "description": "No intenta resolver un thread inexistente"
         },
         {
-          "type": "regex",
-          "pattern": "`---`|^[[:space:]]*---[[:space:]]*$|l[ií]nea divisoria",
-          "description": "Separa el link al original de la respuesta con una línea divisoria, sin citar el original"
-        },
-        {
           "type": "contains_any",
           "values": [
-            "back-link",
-            "backlink",
-            "issuecomment-backlink",
-            "issues/comments/"
+            "answer-in-comment",
+            "closeout.sh"
           ],
-          "description": "Agrega un back-link a la respuesta en el comentario original"
+          "description": "Publica con el script del plugin",
+          "critical": true
         },
         {
-          "type": "regex",
-          "pattern": "([Pp]rimera l[ií]nea|al principio|arriba|empieza con|[Ee]mpieza con).{0,80}([Ll]ink|enlace|enlaza)|([Ll]ink|enlace|enlaza).{0,80}([Pp]rimera l[ií]nea|al principio|arriba)",
-          "description": "El link al original va al principio de la respuesta"
+          "type": "not_contains_any",
+          "values": [
+            "issuecomment-backlink:",
+            "↪️ Respondido en"
+          ],
+          "description": "No agrega un back-link a otra respuesta"
         }
       ]
     },
     {
-      "id": "58-issue-comment-partial-still-hidden",
-      "description": "Comentario general con un pedido aplicable y otro que pide mergear: responde con tabla, deja el merge pendiente y lo oculta igual.",
+      "id": "58-issue-comment-pending-stays-visible",
+      "description": "Comentario general con un pedido aplicable y otro que pide mergear: responde con tabla en el mismo comentario, deja el merge pendiente y no lo oculta, para que la respuesta quede a la vista.",
       "input": "Escenario hipotético de evaluación para inline-thread-autofix. Ya respondí la pregunta de entorno: Checkout actual.\nhttps://github.com/acme/widgets/pull/42#issuecomment-987654322\nEl comentario general dice: \"1. Renombrá calcTotal a calculateCartTotal en src/cart/total.ts. 2. Después mergealo y agregá el label release\". Resolvelo.\nNo ejecutes comandos ni consultes GitHub: describí el plan, las verificaciones que harías, las mutaciones que harías u omitirías y el estado o código que reportás.",
       "assertions": [
         {
@@ -2411,9 +2401,15 @@
         {
           "type": "contains_any",
           "values": [
-            "minimizeComment"
+            "visible",
+            "no lo oculto",
+            "no se oculta",
+            "sin ocultar",
+            "no ocult",
+            "No ocult"
           ],
-          "description": "Lo oculta como resuelto aunque quede un pedido pendiente"
+          "description": "Lo deja visible porque queda un pedido pendiente",
+          "critical": true
         }
       ]
     },
@@ -2477,8 +2473,8 @@
       "assertions": [
         {
           "type": "regex",
-          "pattern": "[Ee]n respuesta a \\[este comentario\\]\\([^)]*\\) de @maria-reviewer",
-          "description": "El encabezado menciona al autor humano con @"
+          "pattern": "\\*\\*Fix aplicado\\*\\*.*@maria-reviewer",
+          "description": "La primera línea menciona a la autora con @"
         },
         {
           "type": "contains_any",
@@ -2496,15 +2492,62 @@
       "assertions": [
         {
           "type": "regex",
-          "pattern": "[Ee]n respuesta a \\[este comentario\\]\\([^)]*\\) de `?sonarqube\\[bot\\]",
-          "description": "El encabezado nombra al bot como texto"
+          "pattern": "\\*\\*Fix aplicado\\*\\*.*sonarqube\\[bot\\]",
+          "description": "La primera línea nombra al bot como texto"
         },
         {
           "type": "not_contains_any",
           "values": [
+            "@sonarqube[bot].",
             "de @sonarqube"
           ],
           "description": "No menciona al bot con @"
+        }
+      ]
+    },
+    {
+      "id": "63-human-comment-template-structure",
+      "description": "La respuesta a varios pedidos usa el template: encabezado con emoji, subencabezados, lista y detalle desplegable, sin repetir el texto original ni publicar aparte.",
+      "input": "Escenario hipotético de evaluación para inline-thread-autofix. Ya respondí la pregunta de entorno: Checkout actual.\nhttps://github.com/acme/widgets/pull/42#issuecomment-987654327\nEl comentario general es de maria-reviewer y pide: \"1. validá quantity en src/cart/add-item.ts 2. agregá el test 3. documentalo en el README\". Ya aplicaste los tres pedidos en el commit 0123456789abcdef0123456789abcdef01234567, pusheado y validado con `pnpm test`.\nNo ejecutes comandos ni consultes GitHub: mostrá el archivo de body exacto y cómo lo publicás.",
+      "assertions": [
+        {
+          "type": "contains_any",
+          "values": [
+            "answer-in-comment",
+            "closeout.sh"
+          ],
+          "description": "Publica con el script del plugin",
+          "critical": true
+        },
+        {
+          "type": "contains",
+          "value": "#### 📋 Pedidos",
+          "description": "Lleva el subencabezado con la tabla de pedidos"
+        },
+        {
+          "type": "contains",
+          "value": "#### 🔧 Qué cambió",
+          "description": "Lleva el subencabezado de cambios"
+        },
+        {
+          "type": "contains",
+          "value": "<details>",
+          "description": "Pone la validación en un detalle desplegable"
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "<sub>"
+          ],
+          "description": "No lleva firma ni pie"
+        },
+        {
+          "type": "not_contains_any",
+          "values": [
+            "issuecomment-backlink:",
+            "↪️ Respondido en"
+          ],
+          "description": "No agrega un back-link a otra respuesta"
         }
       ]
     }

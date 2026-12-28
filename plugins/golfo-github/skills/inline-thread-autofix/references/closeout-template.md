@@ -2,20 +2,72 @@
 
 Usar después de fix validado y commit pusheado/verificado en head de PR. Elegir variante según destino recibido.
 
+## Dónde va la respuesta: dentro del comentario original
+
+La respuesta a un comentario inline, a un comentario general o a una review se agrega **en ese mismo comentario**, debajo del texto de su autor. No se publica un comentario nuevo ni se dejan links cruzados: quien lee ve el pedido y su resolución juntos.
+
+Completar la variante de este archivo, guardarla en un archivo y publicarla con el script del plugin (`tools/answer-in-comment/answer-in-comment.sh`, dos niveles arriba de la carpeta de la skill):
+
+```bash
+bash ../../tools/answer-in-comment/answer-in-comment.sh --repo <owner>/<repo> --pr <n> \
+  --comment <id> --kind inline|general|review --body-file <ruta>
+```
+
+El script relee el comentario, conserva el texto del autor, agrega la línea divisoria, el encabezado `### 📝 Respuesta` y la variante entre los marcadores `golfo-closeout:start` y `golfo-closeout:end`, edita (`PATCH`; `PUT` en una review) y relee para verificar. No agregar a mano el divisor, el encabezado ni los marcadores. Así queda publicado:
+
+```text
+<texto original del autor, sin cambios>
+
+---
+
+### 📝 Respuesta
+
+✅ **Fix aplicado** en `abcdef1`, a pedido de @octocat.
+
+#### 📋 Pedidos
+…
+```
+
+- **Una sola respuesta, la vigente.** Volver a correrlo reemplaza el bloque: rehacer antes el análisis contra el head actual y no conservar la respuesta anterior como historial, porque quien lee necesita el estado de hoy. Para un pedido ya implementado, reutilizar su commit solo si sigue en el head.
+- **Salida.** Imprime `mode=edited` o `mode=reply` y la URL. `mode=reply` es el fallback: GitHub no dejó editar (`403`, `404` o `422`) y el script publicó la misma respuesta aparte, en el thread si es inline o como comentario nuevo con link al original en los demás casos. Reportarlo; no publicar otra.
+- **Falla (exit 1).** La edición no se pudo verificar: `CLOSEOUT_INCOMPLETE`. No resolver el thread, no ocultar el comentario y no cerrar la issue que dependa de esa respuesta. Correrlo otra vez es seguro.
+- **Formato anterior.** El script quita solo el back-link `↪️ Respondido en…` del original. Si una corrida vieja dejó una respuesta propia aparte (marker `issuecomment:`, `answer:` o `declined:`), publicar la vigente en el original y ocultar esa respuesta vieja con `minimizeComment` y `classifier: OUTDATED`, sin borrarla.
+- **Aviso al autor.** GitHub no notifica una edición como notifica una respuesta nueva. Por eso las variantes mencionan a la persona: `{{mencion_autor}}` es `@{{autor_login}}` (por ejemplo `@octocat`). Si el autor es un bot (`user.type == "Bot"` o login terminado en `[bot]`), va su login como texto, sin `@`, porque la mención puede disparar otra corrida suya. Si el comentario es del usuario autenticado, omitir la mención.
+
+## Formato de las variantes
+
+Todas comparten la misma estructura, para que se reconozcan de un vistazo:
+
+1. Primera línea con emoji y estado en negrita.
+2. Subencabezados `####` con emoji, uno por tema. Cuelgan del `### 📝 Respuesta` que pone el script.
+3. Una línea si alcanza; una lista si son varios cambios, y sublistas para el detalle de cada uno.
+4. `<details>` para lo que solo algunos van a abrir (evidencia larga, archivos tocados, comandos y resultados). Dejar una línea en blanco después de `<summary>` y antes de `</details>`, o GitHub no renderiza el Markdown de adentro. Lo que hace falta para entender la respuesta, incluido un pedido pendiente, queda siempre a la vista.
+5. Marker al final. Sin firma, pie `<sub>` ni emoji de robot.
+
+Omitir entera la sección que no tenga contenido.
+
 ## Comentario inline
 
 ```markdown
-✅ **Resuelto** en [`{{sha_corto}}`]({{commit_url}}).
+✅ **Resuelto** en [`{{sha_corto}}`]({{commit_url}}), a pedido de {{mencion_autor}}.
 
-### 🔧 Qué cambió
-> {{resumen_de_una_linea}}
+#### 🔧 Qué cambió
 
-<sub>🤖 Fix aplicado en respuesta a este comentario inline.</sub>
+- {{cambio_y_efecto_observable}}
+  - {{detalle_si_aporta}}
+
+<details>
+<summary>🧪 Validación y archivos</summary>
+
+- {{comando_o_test}}: {{resultado}}
+- `{{path}}`
+
+</details>
 
 <!-- inline-thread-autofix: comment:{{comment_id}} -->
 ```
 
-Usar `Resuelto` solo cuando reply fue creado en `in_reply_to` correcto y `resolveReviewThread` confirmó `isResolved: true`. El marker `comment:{{comment_id}}` va siempre, haya o no issue: es la señal que el fast path usa para reconocer el closeout del thread en una invocación posterior, también cuando la issue y el PR alternativo no aportan markers propios. Usar SHA de `implementation_pr`, aunque `source_pr` sea otro PR. Si existe issue asociada, agregar `Issue asociada: [{{owner}}/{{repo}}#{{issue_number}}]({{issue_url}})` al reply; con `issue: none`, omitir esa línea: reply y resolución del thread completan el closeout. El body debe enlazar SHA completo de implementación; GitHub puede conservar en metadata `commit_id` de comment de ancla para replies, lo que no justifica duplicar reply si `in_reply_to`, body, head remoto y thread están verificados.
+Usar `Resuelto` solo si después `resolveReviewThread` confirma `isResolved: true`. El marker `comment:{{comment_id}}` va siempre, haya o no issue: es la señal que el fast path usa para reconocer el closeout en una invocación posterior. Usar el SHA de `implementation_pr`, aunque `source_pr` sea otro PR. Si existe issue asociada, agregar `Issue asociada: [{{owner}}/{{repo}}#{{issue_number}}]({{issue_url}})` antes del marker; con `issue: none`, omitir esa línea: respuesta y resolución del thread completan el closeout.
 
 ## Comentario inline eliminado
 
@@ -38,7 +90,7 @@ No publicar comentarios adicionales ni asumir identidad de otro thread. Si la is
 
 ## Issue asociada a inline comment
 
-Solo con issue validada; con `issue: none` omitir esta sección y el cierre. Publicar en `repos/{{owner}}/{{repo}}/issues/{{issue_number}}/comments`, después de verificar reply y resolución del thread:
+Solo con issue validada; con `issue: none` omitir esta sección y el cierre. Publicar en `repos/{{owner}}/{{repo}}/issues/{{issue_number}}/comments`, después de verificar la respuesta y la resolución del thread:
 
 ```markdown
 ✅ **Resuelto** en [PR #{{implementation_pr}}]({{implementation_pr_url}}), commit [`{{sha_corto}}`]({{commit_url}}).
@@ -47,8 +99,6 @@ Issue atendida a partir de este [comentario inline]({{source_comment_url}}).
 
 ### 🔧 Qué cambió
 > {{resumen_de_una_linea}}
-
-<sub>🤖 Fix aplicado y verificado; issue cerrada después de completar el thread.</sub>
 
 <!-- inline-thread-autofix: issue:{{owner}}/{{repo}}#{{issue_number}}:comment:{{comment_id}} -->
 ```
@@ -84,123 +134,101 @@ El fix quedó aplicado en este [PR #{{implementation_pr}}]({{implementation_pr_u
 <!-- inline-thread-autofix: pr:{{implementation_pr}}:comment:{{comment_id}} -->
 ```
 
-Verificar que `html_url` pertenece al PR de implementación y contiene link al comment original y a la issue si existe. Este comentario completa la dirección `PR destino → issue → comment` (o `PR destino → comment` sin issue); no reemplaza reply/resolución del thread ni comentario/cierre de issue.
+Verificar que `html_url` pertenece al PR de implementación y contiene link al comment original y a la issue si existe. Este comentario completa la dirección `PR destino → issue → comment` (o `PR destino → comment` sin issue); no reemplaza la respuesta ni la resolución del thread ni comentario/cierre de issue.
 
-## Review body editada
-
-Agregar este bloque al body original, sin reemplazarlo:
+## Review body
 
 ```markdown
----
+✅ **Fix aplicado** en [`{{sha_corto}}`]({{commit_url}}), a pedido de {{mencion_autor}}.
 
-✅ **Fix aplicado** en [`{{sha_corto}}`]({{commit_url}}).
+#### 🔧 Qué cambió
 
-### 🔧 Qué cambió
-> {{resumen_de_una_linea}}
+- {{cambio_y_efecto_observable}}
+  - {{detalle_si_aporta}}
 
-<sub>🤖 Fix aplicado en respuesta a esta review sin comentarios inline.</sub>
+<details>
+<summary>🧪 Validación y archivos</summary>
+
+- {{comando_o_test}}: {{resultado}}
+- `{{path}}`
+
+</details>
 
 <!-- inline-thread-autofix: review:{{review_id}} -->
 ```
 
 ## Comentario general del PR
 
-Publicar como comentario nuevo en `repos/{{owner}}/{{repo}}/issues/{{pull_request_number}}/comments`. La respuesta a un comentario general siempre empieza con el link explícito al original (primera línea, para verlo rápido), seguido de una línea en blanco, una línea divisoria (`---`) y otra línea en blanco antes del resto de la respuesta. No se cita el texto del original (ni quote reply ni `> ` con sus líneas): el link ya lleva al hallazgo completo y la cita alarga la respuesta sin aportar. La línea en blanco antes de `---` es obligatoria, porque sin ella GitHub convierte la primera línea en un heading. Después de verificar la respuesta, se edita el original para agregarle al final, sin tocar su texto, un back-link a la respuesta (variante `Back-link en el comentario original`). Una fila por pedido del comentario, en el mismo orden en que aparecen:
+Una fila por pedido del comentario, en el mismo orden en que aparecen:
 
 ```markdown
-↩️ En respuesta a [este comentario]({{source_comment_url}}) de {{mencion_autor}}.
+✅ **Fix aplicado** en [`{{sha_corto}}`]({{commit_url}}), a pedido de {{mencion_autor}}.
 
----
+#### 📋 Pedidos
 
-✅ **Fix aplicado** en [`{{sha_corto}}`]({{commit_url}}).
-
-### 📋 Pedidos
 | # | Pedido | Estado |
 |---|---|---|
 | 1 | {{pedido_resumido}} | ✅ Aplicado |
 | 2 | {{pedido_resumido}} | ℹ️ Sin cambios: {{motivo_breve}} |
 | 3 | {{pedido_resumido}} | ⏸️ Pendiente: {{motivo_breve}} |
 
-### 🔧 Qué cambió
-> {{resumen_de_una_linea}}
+#### 🔧 Qué cambió
 
-<sub>🤖 Respuesta a un comentario general del PR.</sub>
+- {{cambio_y_efecto_observable}}
+  - {{detalle_si_aporta}}
+
+<details>
+<summary>🧪 Validación y archivos</summary>
+
+- {{comando_o_test}}: {{resultado}}
+- `{{path}}`
+
+</details>
 
 <!-- inline-thread-autofix: issuecomment:{{comment_id}} -->
 ```
 
-`{{mencion_autor}}` es `@{{autor_login}}` (por ejemplo `@octocat`), para que GitHub lo renderice como mención y notifique al autor que su comentario tiene respuesta. Excepción: si el autor es un bot (`user.type == "Bot"` o login terminado en `[bot]`), va su login como texto, sin `@`, porque mencionar a un bot revisor puede disparar otra corrida suya. Si ningún pedido llevó commit, cambiar `✅ **Fix aplicado** …` por `ℹ️ **Sin cambios de código**.`, quitar `### 🔧 Qué cambió` y conservar tabla y marker. `⏸️ Pendiente` se usa para pedidos que necesitan confirmación del usuario (labels, merge, otro PR) o que quedaron `FINDING_ANCHOR_AMBIGUOUS`. No usar la palabra `Resuelto` en el texto: no hay thread. Tras verificar la respuesta, el comentario original se oculta como resuelto (`minimizeComment`, `classifier: RESOLVED`), también con pedidos `⏸️ Pendiente` o `ℹ️ Sin cambios`, porque la tabla de la respuesta conserva su estado. Nunca se oculta un comentario del propio usuario autenticado.
+Si ningún pedido llevó commit, la primera línea es `ℹ️ **Sin cambios** de código para {{mencion_autor}}.`, se quita `#### 🔧 Qué cambió` y se conservan tabla y marker. `⏸️ Pendiente` se usa para pedidos que necesitan confirmación del usuario (labels, merge, otro PR) o que quedaron `FINDING_ANCHOR_AMBIGUOUS`. No usar la palabra `Resuelto`: no hay thread.
 
-### Respuesta ya publicada: se reemplaza, no se acumula
-
-Un comentario general tiene una sola respuesta, y esa respuesta muestra solo el análisis actual. Si al retomarlo ya existe una respuesta propia con su marker (`issuecomment:`, `answer:issuecomment:` o `declined:issuecomment:` con el mismo `{{comment_id}}`), no publicar otra ni conservarla como está: rehacer el análisis de cada pedido contra el head actual del PR y reescribir esa respuesta en el lugar con `PATCH repos/{{owner}}/{{repo}}/issues/comments/{{reply_id}}`, usando el template vigente de esta sección (o de `Respuesta a una pregunta`). Quien lee el PR necesita saber qué estado tiene hoy cada pedido, no la crónica de corridas anteriores.
-
-- El body nuevo reemplaza al anterior por completo: no conservar el texto previo, ni tachado, ni en `<details>`, ni como sección `Actualización` o `Historial`, ni la tabla vieja al lado de la nueva.
-- Un formato viejo (sin link inicial, con quote reply del original, sin línea divisoria, sin tabla o sin emojis) se migra al template vigente en la misma edición.
-- Para un pedido ya implementado en una corrida anterior, reutilizar su commit solo si se verifica que el cambio sigue en el head; no crear otro commit para reescribir la respuesta.
-- Mantener el marker exacto: la URL de la respuesta no cambia, así que el back-link del original sigue válido.
-- Releer la respuesta justo antes del `PATCH` y verificar después el body publicado (link, línea divisoria, tabla, SHA si hay commit y marker). Si hay más de una respuesta propia con el marker, reescribir la más antigua y reportar las otras sin borrarlas.
-- Si el `PATCH` devuelve `403`/`404` o no verifica, no publicar una respuesta nueva y dejar el ítem en `CLOSEOUT_INCOMPLETE`: no agregar el back-link, no ocultar el original y no cerrar la issue que dependa de esa respuesta, porque un comentario oculto se descarta en las corridas siguientes y ya no se podría recuperar la respuesta vigente. Reportar `respuesta: no reescrita` y seguir solo con los demás ítems independientes.
-
-## Back-link en el comentario original
-
-Después de publicar y verificar la respuesta a un comentario general, editar el original con `PATCH repos/{{owner}}/{{repo}}/issues/comments/{{comment_id}}` enviando su body completo, tal como se leyó inmediatamente antes, más este bloque al final:
-
-```markdown
-
----
-↪️ Respondido en [este comentario]({{reply_url}}).
-
-<!-- inline-thread-autofix: issuecomment-backlink:{{comment_id}} -->
-```
-
-Reglas:
-
-- Releer el original justo antes del `PATCH`; si su body cambió desde que se leyó, reconstruir con el body nuevo y no pisar la edición ajena.
-- Si el marker `issuecomment-backlink:{{comment_id}}` ya está en el body, no agregar otro.
-- Verificar después que el body empieza con el texto original completo y termina con el bloque.
-- Si el `PATCH` devuelve `403`/`404` o no verifica, la respuesta publicada sigue valiendo: reportar `back-link: no agregado` y seguir; no reintentar en loop.
-- Aplica también a comentarios del propio usuario y de bots; editar el original nunca reemplaza ocultarlo como resuelto.
+**Ocultar.** Con todos los pedidos `✅ Aplicado`, ocultar el comentario como resuelto (`minimizeComment`, `classifier: RESOLVED`) después de verificar la respuesta. Si queda alguno `⏸️ Pendiente` o `ℹ️ Sin cambios`, o si era una pregunta, dejarlo visible: la respuesta vive adentro y ocultarlo la escondería de quien tiene que leerla o decidir. Nunca ocultar un comentario del propio usuario autenticado.
 
 ## Respuesta a una pregunta
 
-Para un thread inline o un comentario general que pregunta algo sin pedir cambios. En inline va como reply con `in_reply_to`, sin quote. En comentario general va como comentario nuevo con la misma estructura de la variante anterior: el encabezado con el link en la primera línea, una línea en blanco, `---`, otra línea en blanco y la respuesta, sin citar el original (y back-link en el original). En inline se omiten la línea divisoria y sus líneas en blanco:
+Para un comentario que pregunta algo sin pedir cambios:
 
 ```markdown
-💬 **Respuesta** a [este comentario]({{source_comment_url}}).
-
----
+💬 **Respuesta** para {{mencion_autor}}.
 
 {{respuesta_breve}}
 
-### 🔎 Evidencia
-- {{path_y_linea_o_link_al_codigo}}
+#### 🔎 Evidencia
 
-<sub>🤖 Sin cambios de código: el comentario hacía una pregunta.</sub>
+- {{path_y_linea_o_link_al_codigo}}
 
 <!-- inline-thread-autofix: answer:{{source_kind}}:{{source_id}} -->
 ```
 
-`{{source_kind}}` es `comment`, `review` o `issuecomment`. Un comentario general con pregunta se oculta como resuelto tras responder (salvo que sea del propio usuario). Resolver el thread inline solo si la evidencia contesta la pregunta por completo; si la respuesta deja una decisión abierta, dejar el thread abierto y reportarlo.
+`{{source_kind}}` es `comment`, `review` o `issuecomment`. Resolver el thread inline solo si la evidencia contesta la pregunta por completo; si la respuesta deja una decisión abierta, dejar el thread abierto y reportarlo.
 
 ## Sugerencia no aplicada
 
 Para feedback que, tras revisar el código, no conviene aplicar (incorrecto, ya cubierto o contrario a una regla del repo):
 
 ```markdown
-ℹ️ **Sin cambios** para [este comentario]({{source_comment_url}}).
+ℹ️ **Sin cambios** para {{mencion_autor}}.
+
+#### 💭 Motivo
 
 {{motivo_breve}}
 
-### 🔎 Evidencia
-- {{path_y_linea_test_o_regla}}
+#### 🔎 Evidencia
 
-<sub>🤖 La sugerencia no se aplicó; queda abierta para que decida quien la hizo.</sub>
+- {{path_y_linea_test_o_regla}}
 
 <!-- inline-thread-autofix: declined:{{source_kind}}:{{source_id}} -->
 ```
 
-No resolver el thread de una persona con esta variante: lo decide quien hizo el comentario. En un comentario general, la respuesta va en la tabla del template `Comentario general del PR` y el comentario se oculta igual, salvo que sea del propio usuario. Para comentarios de Codex (`chatgpt-codex-connector[bot]`) o Claude (`claude[bot]`), usar las variantes de `codex-comment-closeout` en lugar de las de este archivo.
+No resolver el thread de una persona con esta variante: lo decide quien hizo el comentario. En un comentario general, usar la tabla de `Comentario general del PR`. Para comentarios de Codex (`chatgpt-codex-connector[bot]`) o Claude (`claude[bot]`), usar `codex-comment-closeout` en lugar de las variantes de este archivo.
 
 ## Hallazgo ya resuelto en otra capa
 
@@ -211,27 +239,14 @@ Usar solo después de confirmar explícitamente closeout del destino indicado po
 
 El hallazgo ya está corregido en [PR #{{pull_request_number}}]({{pull_request_url}}), commit [`{{sha_corto}}`]({{commit_url}}).
 
-### Evidencia
-> {{resumen_de_la_evidencia}}
+#### 🔎 Evidencia
 
-<sub>🤖 Corrección verificada en otra capa del stack; no se aplicó patch duplicado aquí.</sub>
+- {{resumen_de_la_evidencia}}
 
 <!-- inline-thread-autofix: finding:{{finding_key}} -->
 ```
 
-Para `review_body`, este bloque solo puede publicarse como comentario fallback; no usar `Review body: actualizada` si body no fue editado y nunca llamar `resolveReviewThread`.
-
-## Comentario general fallback
-
-Usar misma variante review-body, precedida por referencia inequívoca:
-
-```markdown
-En respuesta a la [review original]({{review_url}}):
-
-{{bloque_review_body}}
-```
-
-No usar `in_reply_to` para fallback. Mantener marcador estable `review:{{review_id}}` para evitar duplicados.
+Nunca llamar `resolveReviewThread` para un `review_body`.
 
 ## Estado local de backups
 
@@ -246,17 +261,17 @@ Las refs `backup/*` son estado local y nunca deben aparecer en comentarios de Gi
 ## Reglas
 
 - `{{sha_corto}}` tiene 7 caracteres y apunta a commit completo en mismo repo.
-- `{{resumen_de_una_linea}}` describe efecto observable, no repite diff.
-- Mantener `### 🔧 Qué cambió` y resumen en blockquote (`>`).
+- `{{cambio_y_efecto_observable}}` y `{{resumen_de_una_linea}}` describen el efecto observable, no repiten el diff.
+- Las variantes que van como comentario propio (issue asociada, PR alternativo) no llevan el encabezado `### 📝 Respuesta`: ahí `### 🔧 Qué cambió` es el primer nivel.
 - Texto visible va en español; conservar en inglés solo identifiers, paths, comandos y nombres técnicos.
 - `Resuelto` queda reservado para inline threads; review-body y comentario general usan `Fix aplicado`.
-- Toda respuesta publicada usa una variante de este archivo (o de `codex-comment-closeout` para bots revisores): encabezado con emoji, secciones `###` con emoji, `<sub>🤖 …</sub>` y marker. Nunca escribir una respuesta libre.
+- Toda respuesta publicada usa una variante de este archivo (o de `codex-comment-closeout` para bots revisores): encabezado y subencabezados con emoji, y marker. Nunca escribir una respuesta libre.
 - No publicar hasta confirmar push y head remoto.
 - No incluir stack, `cause`, tokens, secrets, cookies, headers, payloads, PII ni logs raw.
-- Review editada debe conservar body original completo; fallback debe enlazar review original.
+- El texto original del autor queda siempre completo y sin cambios.
 - `finding:{{finding_key}}` es opcional, determinístico y no reemplaza evidencia de código.
 - No publicar template de éxito ante tests fallidos, fix no aplicado o closeout ambiguo.
 
 ## Falla del flujo
 
-Si fix no pudo aplicarse o validación falló, no responder ni resolver automáticamente. Si hace falta diagnóstico, usar comentario separado y seguro, sin atribuir éxito a sugerencia ni publicar datos sensibles.
+Si fix no pudo aplicarse o validación falló, no responder ni resolver automáticamente. Si hace falta diagnóstico, informarlo en el chat, sin atribuir éxito a sugerencia ni publicar datos sensibles.

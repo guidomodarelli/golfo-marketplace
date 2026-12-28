@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { COMMAND_KIND, analyzeCommand } from './lib/pr-reply-command.mjs';
 import { SHELL } from './lib/shell-segments.mjs';
-import { FOOTER_MARK, loadReplyTemplates, normalizeForComparison } from './lib/reply-templates.mjs';
+import { loadReplyTemplates, normalizeForComparison } from './lib/reply-templates.mjs';
 
 /** Variable de entorno de Claude Code que apaga el chequeo; solo la puede definir la persona. */
 export const DISABLE_ENVIRONMENT_VARIABLE = 'GOLFO_PR_REPLY_TEMPLATE_CHECK';
@@ -26,33 +26,18 @@ const KIND_DESCRIPTIONS = {
 };
 
 /**
- * Busca los templates cuyo encabezado aparece en alguno de los textos del comando.
- *
- * @param {{ signature: string, requiresFooter: boolean }[]} templates Firmas cargadas.
- * @param {string} normalizedText Textos del comando, ya normalizados y unidos.
- * @returns {{ signature: string, requiresFooter: boolean }[]} Los templates encontrados.
- */
-function findMatchingTemplates(templates, normalizedText) {
-  return templates.filter((template) => normalizedText.includes(normalizeForComparison(template.signature)));
-}
-
-/**
  * Revisa una invocación que responde en un PR contra los templates.
  *
  * @param {{ kind: string, label: string, texts: string[], unreadablePaths: string[] }} reply Invocación analizada.
- * @param {{ signature: string, requiresFooter: boolean }[]} templates Firmas cargadas.
+ * @param {{ signature: string }[]} templates Firmas cargadas.
  * @returns {{ problem: string, unreadablePaths: string[] } | null} El problema, o `null` si cumple.
  */
 function findReplyProblem(reply, templates) {
   const normalizedText = normalizeForComparison(reply.texts.join('\n'));
-  const matchingTemplates = findMatchingTemplates(templates, normalizedText);
-  const hasFooter = normalizedText.includes(normalizeForComparison(FOOTER_MARK));
-  if (matchingTemplates.some((template) => !template.requiresFooter || hasFooter)) {
+  if (templates.some((template) => normalizedText.includes(normalizeForComparison(template.signature)))) {
     return null;
   }
-  const problem = matchingTemplates.length > 0
-    ? `${KIND_DESCRIPTIONS[reply.kind]} tiene el encabezado «${matchingTemplates[0].signature}» pero le falta el pie ${FOOTER_MARK} …</sub> de su template`
-    : `${KIND_DESCRIPTIONS[reply.kind]} no usa ninguno de los templates de respuesta`;
+  const problem = `${KIND_DESCRIPTIONS[reply.kind]} no usa ninguno de los templates de respuesta`;
   return { problem: `${problem}: \`${reply.label}\``, unreadablePaths: reply.unreadablePaths };
 }
 
@@ -74,13 +59,14 @@ function buildDenyReason({ problems, replyCount, signatures }) {
     `${LOG_PREFIX}: ${summary}`,
     ...problems.map((problem) => `- ${problem.problem}.`),
     'Antes de publicar, cargá la skill `codex-comment-closeout` si el comentario es de Codex o de Claude (chatgpt-codex-connector[bot], claude[bot]), o `inline-thread-autofix` si es de una persona, y armá el body con su variante.',
-    `El body tiene que llevar uno de estos encabezados y, salvo «Closeout realizado sin reply», el pie ${FOOTER_MARK} …</sub>:`,
+    'El body tiene que llevar uno de estos encabezados:',
     ...signatures.map((signature) => `- ${signature}`),
   ];
   if (unreadablePaths.length > 0) {
     lines.push(`No pude leer el body de: ${unreadablePaths.join(', ')}. Escribilo en un archivo con ruta literal y pasalo con \`-F body=@<ruta>\` o \`--body-file <ruta>\`, sin variables en la ruta.`);
   }
   lines.push(
+    'La respuesta va dentro del comentario original: publicala con `scripts/closeout.sh` (Codex o Claude) o `tools/answer-in-comment/answer-in-comment.sh` (personas), no como un comentario nuevo.',
     'Si ya publicaste una respuesta libre, editala con PATCH en lugar de publicar otra.',
     `Si la persona pidió a propósito un texto libre, avisale: puede apagar este chequeo con ${DISABLE_ENVIRONMENT_VARIABLE}=${DISABLED_VALUE} en el env de Claude Code.`,
   );

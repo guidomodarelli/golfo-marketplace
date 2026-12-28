@@ -20,9 +20,6 @@ export const TEMPLATE_SOURCES = [
   { format: 'markdown-blocks', path: 'skills/inline-thread-autofix/references/closeout-template.md' },
 ];
 
-/** Comienzo del pie que llevan los templates: `<sub>🤖 …</sub>`. */
-export const FOOTER_MARK = '<sub>🤖';
-
 const MARKDOWN_BLOCK_PATTERN = /```markdown\r?\n([\s\S]*?)\r?\n```/g;
 const VARIATION_SELECTOR_PATTERN = /️/g;
 const HORIZONTAL_RULE = '---';
@@ -104,10 +101,10 @@ function readTemplateVariants(source, pluginRoot) {
 
 /**
  * Carga las firmas de todos los templates de respuesta del plugin.
- * Dos variantes con la misma firma se juntan, y el pie solo es obligatorio si todas lo llevan.
+ * Dos variantes con la misma firma se juntan.
  *
  * @param {string} [pluginRoot] Raíz del plugin; por defecto, la de este archivo.
- * @returns {{ templates: { signature: string, requiresFooter: boolean, origins: string[] }[], errors: string[] }}
+ * @returns {{ templates: { signature: string, origins: string[] }[], errors: string[] }}
  *   Las firmas encontradas y un error legible por cada fuente que no se pudo leer.
  */
 export function loadReplyTemplates(pluginRoot = PLUGIN_ROOT) {
@@ -126,15 +123,13 @@ export function loadReplyTemplates(pluginRoot = PLUGIN_ROOT) {
       if (signature === null) {
         continue;
       }
-      const requiresFooter = variant.text.includes(FOOTER_MARK);
       const existing = templatesBySignature.get(signature);
       if (existing) {
-        existing.requiresFooter &&= requiresFooter;
         if (!existing.origins.includes(variant.origin)) {
           existing.origins.push(variant.origin);
         }
       } else {
-        templatesBySignature.set(signature, { signature, requiresFooter, origins: [variant.origin] });
+        templatesBySignature.set(signature, { signature, origins: [variant.origin] });
       }
     }
   }

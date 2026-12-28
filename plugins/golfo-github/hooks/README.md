@@ -25,7 +25,7 @@ El body de cada invocación se busca en su propio texto, en los archivos que lee
 
 ## Cuándo deja pasar
 
-El body tiene que contener el encabezado de alguna variante, por ejemplo `✅ **Resuelto**` o `💬 **Respuesta**`. También tiene que llevar el pie `<sub>🤖 …</sub>`, salvo en las variantes que no lo tienen. Los encabezados no están copiados en el hook: los saca de los templates cada vez que corre, así que una variante nueva o cambiada vale sin tocar el hook. La comparación ignora el selector de variación U+FE0F de emojis como «ℹ️».
+El body tiene que contener el encabezado de alguna variante, por ejemplo `✅ **Resuelto**` o `💬 **Respuesta**`. Los encabezados no están copiados en el hook: los saca de los templates cada vez que corre, así que una variante nueva o cambiada vale sin tocar el hook. La comparación ignora el selector de variación U+FE0F de emojis como «ℹ️».
 
 Cuando frena, el agente recibe el motivo: qué skill cargar, los encabezados válidos y que edite con `PATCH` una respuesta libre ya publicada en lugar de publicar otra.
 
@@ -37,7 +37,7 @@ Definí `GOLFO_PR_REPLY_TEMPLATE_CHECK=off` en el `env` de la configuración de 
 
 - Solo Claude Code: los plugins de Codex no pueden traer hooks, y el paquete portable que usa Hermes tampoco.
 - Necesita `node` en el `PATH`. Sin `node`, o si el hook falla, Claude Code sigue con el comando: el hook nunca traba un comando por un error propio, y avisa con `systemMessage` cuando no pudo revisar.
-- No ve lo que corre adentro de un script: `bash scripts/closeout.sh …` no se revisa, porque ese script ya arma la respuesta con los templates.
+- No ve lo que corre adentro de un script: `bash scripts/closeout.sh …` no se revisa, porque ese script ya arma la respuesta con los templates. `tools/answer-in-comment/answer-in-comment.sh` tampoco: rechaza por su cuenta un body que no empiece con el encabezado de una variante.
 - Es una revisión de texto: no ejecuta ni expande el comando.
 
 ## Tests
