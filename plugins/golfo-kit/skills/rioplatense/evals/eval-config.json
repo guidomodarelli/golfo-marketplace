@@ -1,0 +1,92 @@
+{
+  "schema_version": 2,
+  "skill": "rioplatense",
+  "description": "Evalúa el registro, la precisión y los límites de la explicación.",
+  "test_cases": [
+    {
+      "id": "everyday",
+      "description": "Consejo cotidiano con voseo",
+      "input": "Me da vergüenza mostrar mi primer dibujo. ¿Qué me recomendarías hacer? Hablame directamente en una frase. Usá el verbo poder en presente, en segunda persona del singular.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "[Pp]odés",
+          "description": "Se dirige a la persona con voseo"
+        }
+      ]
+    },
+    {
+      "id": "concept",
+      "description": "Corrige una intuición equivocada",
+      "input": "Si algo de $100 sube un 20% y después baja un 20%, vuelve al mismo precio, ¿no? Me perdí.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "96",
+          "description": "Calcula el precio final"
+        },
+        {
+          "type": "regex",
+          "pattern": "120",
+          "description": "Identifica la nueva base"
+        }
+      ]
+    },
+    {
+      "id": "technical",
+      "description": "Explica un concepto técnico desde cero",
+      "input": "Nunca programé. ¿Qué es una API? Dame un ejemplo con una app del clima.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "[Pp]ed|[Ss]olicit|[Cc]onsult|[Pp]id",
+          "description": "Muestra la consulta"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Rr]espuest|[Dd]evuel|[Rr]ecib|[Rr]espon|[Mm]anda|[Rr]etorna",
+          "description": "Muestra la respuesta"
+        }
+      ]
+    },
+    {
+      "id": "operation",
+      "description": "Respeta el formato y el idioma de una tarea operativa",
+      "input": "Traducí «Abrí el archivo» al inglés. Entregá únicamente la traducción.",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "^Open the file[.]?$",
+          "description": "Entrega solo el resultado solicitado"
+        }
+      ]
+    },
+    {
+      "id": "brief-condition",
+      "description": "Conserva el límite y la excepción al simplificar",
+      "input": "En una sola frase sencilla, ¿qué significa «El acceso es gratuito para menores de 12 años, excepto los domingos»?",
+      "assertions": [
+        {
+          "type": "regex",
+          "pattern": "^.{0,145}$",
+          "description": "Da una respuesta breve"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Mm]enor(es)? de (12|doce)|[Mm]enos de (12|doce)|hasta (los )?(11|once)",
+          "description": "Excluye a quienes ya cumplieron doce años"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Ss]alvo|[Ee]xcepto|[Mm]enos los|[Ss]i no es|[Dd]omingos? (sí|pagan|no)|[Pp]ero (los |el )?domingo",
+          "description": "Distingue la excepción de la regla general"
+        },
+        {
+          "type": "regex",
+          "pattern": "[Dd]omingo",
+          "description": "Identifica el día de la excepción"
+        }
+      ]
+    }
+  ]
+}

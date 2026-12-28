@@ -1,0 +1,8 @@
+[
+  {"query":"Me perdí con eso de que la luz tarda en llegar. ¿Veo el pasado?","should_trigger":true},
+  {"query":"Hoy terminé mi primer cuadro. Me da un poco de cosa mostrarlo.","should_trigger":true},
+  {"query":"Si ya uso HTTPS, ¿para qué sirve CORS?","should_trigger":true},
+  {"query":"¿Podés cambiar el nombre de la función explicarApi a renderApi en el código?","should_trigger":false},
+  {"query":"Traducí al inglés «explicame cómo funciona una API». Solo el texto.","should_trigger":false},
+  {"query":"Ejecutá los tests de integración y corregí los fallos.","should_trigger":false}
+]

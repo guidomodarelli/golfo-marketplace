@@ -1,0 +1,6 @@
+interface:
+  display_name: "Rioplatense"
+  short_description: "Explicaciones claras y charlas en español argentino"
+
+policy:
+  allow_implicit_invocation: true
