@@ -83,7 +83,7 @@ jobs:
         if: matrix.shard == 'terminal'
         run: command -v tmux >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q tmux; }
       - name: Preparar zsh para los kits de terminal
-        if: matrix.shard == 'terminal' || matrix.shard == 'launcher'
+        if: matrix.shard == 'terminal' || matrix.shard == 'launcher' || matrix.shard == 'emoji'
         run: command -v zsh >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q zsh; }
       - name: Preparar Chromium
         if: matrix.shard == 'browser'
@@ -102,6 +102,32 @@ jobs:
             pnpm run "test:$suite"
             echo "::endgroup::"
           done
+      # El generador de Bash 3.2 también necesita el dialecto anterior a C23.
+      # -fwrapv evita que GCC elimine la salida de la prueba de mktime de configure.
+      - name: Compilar Bash 3.2.57 para la paridad en Linux
+        if: matrix.shard == 'emoji'
+        run: |
+          source_dir=$(mktemp -d)
+          cd "$source_dir"
+          curl --fail --silent --show-error --location --retry 3 https://ftp.gnu.org/gnu/bash/bash-3.2.57.tar.gz -o bash.tar.gz
+          echo "3fa9daf85ebf35068f090ce51283ddeeb3c75eb5bc70b1a4a7cb05868bfe06a4  bash.tar.gz" | sha256sum --check
+          tar -xzf bash.tar.gz --strip-components=1
+          CC="gcc -std=gnu89 -fwrapv -fcommon" ./configure --quiet --disable-nls --without-bash-malloc
+          make -s -j2 bash
+          ./bash --version
+          echo "EMOJI_BASH=$source_dir/bash" >> "$GITHUB_ENV"
+      - name: Comparar el catálogo y el verificador de Bash 3.2 con Node
+        if: matrix.shard == 'emoji'
+        env:
+          EMOJI_PORTS_REQUIRED: bash
+        run: |
+          "$EMOJI_BASH" -c '[[ $BASH_VERSION == 3.2.* ]]'
+          node --test --test-name-pattern='versión de bash' plugins/golfo-engineering/skills/vivid-visual-output/tests/emoji-parity.test.mjs
+      - name: Probar los kits de terminal con Bash 3.2 y zsh
+        if: matrix.shard == 'emoji'
+        env:
+          KIT_SHELLS_REQUIRED: bash,zsh
+        run: KIT_BASH="$EMOJI_BASH" node --test --test-name-pattern='kit de (bash|zsh)' plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-kit-shell.test.mjs
       # The Python version promises Python 3.9: its parity runs on that version too, without replacing the python3 that
       # the other steps use. uv installs it because actions/setup-python has no 3.9 build for every ubuntu-latest image
       # (none for Ubuntu 26.04).
@@ -146,47 +172,6 @@ jobs:
             plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-kit-parity.test.mjs \
             plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-kit.test.mjs \
             plugins/golfo-engineering/skills/vivid-visual-output/tests/showcase.test.mjs
-  # The bash version of the vivid-visual-output emoji catalog promises Bash 3.2, the /bin/bash of macOS: its parity
-  # with Node runs there too, with the Python version on the runner's python3. It only needs Node, without installing
-  # the repository dependencies.
-  emoji-ports-macos:
-    name: Emoji ports (macOS, Bash 3.2) · ${{ matrix.shard }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - shard: drivers
-            filter: --test-name-pattern
-          - shard: cli-unicode
-            filter: --test-skip-pattern
-    runs-on: macos-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-      - name: Atajos del encabezado en la pseudoterminal de macOS
-        if: matrix.shard == 'cli-unicode'
-        run: |
-          python3 -m unittest discover -s plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests \
-            -p test_audit.py -k real_prompt_session -k live_checklist_and_header -k menu_key_parity -k wide_header
-      - name: Kits de terminal de bash 3.2 y zsh en macOS
-        if: matrix.shard == 'cli-unicode'
-        env:
-          KIT_BASH: /bin/bash
-          KIT_SHELLS_REQUIRED: bash,zsh
-        run: node --test plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-kit-shell.test.mjs
-      - name: Parity of the bash and Python emoji catalog and verifier with Node, on /bin/bash and python3
-        env:
-          FILTER: ${{ matrix.filter }}
-          DRIVER_PATTERN: el driver da byte a byte
-          EMOJI_BASH: /bin/bash
-          EMOJI_PORTS_REQUIRED: bash,python
-        run: |
-          /bin/bash --version | head -1
-          python3 --version
-          node --test "$FILTER=$DRIVER_PATTERN" plugins/golfo-engineering/skills/vivid-visual-output/tests/emoji-parity.test.mjs
 
   # cli-audit promises the same result on a Windows console (ConPTY) as on Linux: the keyboard profiles run the same
   # cases there, plus Ctrl+Break and the equivalent command pasted in PowerShell and cmd.
@@ -215,22 +200,17 @@ jobs:
   tests:
     name: Tests
     if: always()
-    needs: [shell, emoji-ports-macos, cli-audit-windows]
+    needs: [shell, cli-audit-windows]
     runs-on: ubuntu-latest
     steps:
       - name: Require every suite to pass
         env:
           SHELL_RESULT: ${{ needs.shell.result }}
-          EMOJI_PORTS_MACOS_RESULT: ${{ needs.emoji-ports-macos.result }}
           CLI_AUDIT_WINDOWS_RESULT: ${{ needs.cli-audit-windows.result }}
         run: |
           failed=0
           if [[ "$SHELL_RESULT" != success ]]; then
             echo "::error::Shell suites ended with '$SHELL_RESULT'."
-            failed=1
-          fi
-          if [[ "$EMOJI_PORTS_MACOS_RESULT" != success ]]; then
-            echo "::error::Emoji ports (macOS, Bash 3.2) ended with '$EMOJI_PORTS_MACOS_RESULT'."
             failed=1
           fi
           if [[ "$CLI_AUDIT_WINDOWS_RESULT" != success ]]; then

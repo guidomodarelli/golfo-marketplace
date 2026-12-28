@@ -377,9 +377,17 @@ La matriz de Linux distribuye las suites de `package.json` por duración y depen
 sin `test:` al campo `suites` de un solo shard. `pnpm run test:ci-shards` valida el reparto y la separación de los tests de emojis.
 El lanzador y el catálogo de emojis se prueban por separado, también localmente.
 
-En macOS se ejecutan en paralelo los drivers de paridad y el resto de la suite. Ambos usan el mismo patrón con filtros
-complementarios sobre el mismo archivo. Se conserva `/bin/bash` 3.2. El check agregado `Tests` exige que todas las partes
-de ambas matrices pasen aunque una falle o se cancele.
+En Linux, el grupo `emoji` compara los resultados de Bash y Python con Node. Además compila Bash 3.2.57
+y repite las pruebas de Bash con esa versión, incluidos los kits de terminal de Bash y zsh. El grupo
+`terminal` cubre los atajos y la pseudoterminal con `test:cli-prompts`. El control `Tests` exige Linux y Windows.
+
+Para comprobar también la terminal nativa en una Mac, ejecutá desde la raíz del repo
+
+```bash
+KIT_BASH=/bin/bash KIT_SHELLS_REQUIRED=bash,zsh node --test plugins/golfo-engineering/skills/vivid-visual-output/tests/terminal-kit-shell.test.mjs
+python3 -m unittest discover -s plugins/golfo-cli/skills/interactive-cli-design/scripts/prompts/tests \
+  -p test_audit.py -k real_prompt_session -k live_checklist_and_header -k menu_key_parity -k wide_header
+```
 
 ### Qué suite correr según el cambio
 
