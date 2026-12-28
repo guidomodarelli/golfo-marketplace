@@ -377,9 +377,9 @@ La matriz de Linux distribuye las suites de `package.json` por duración y depen
 sin `test:` al campo `suites` de un solo shard. `pnpm run test:ci-shards` valida el reparto y la separación de los tests de emojis.
 El lanzador y el catálogo de emojis se prueban por separado, también localmente.
 
-En macOS se ejecutan en paralelo los drivers de paridad y el resto de la suite. Ambos usan el mismo patrón con filtros
-complementarios sobre el mismo archivo. Se conserva `/bin/bash` 3.2. El check agregado `Tests` exige que todas las partes
-de ambas matrices pasen aunque una falle o se cancele.
+En Linux, el grupo `emoji` compara los resultados de Bash y Python con Node. Además compila Bash 3.2.57
+y repite las pruebas de Bash con esa versión. En macOS, un solo job prueba los atajos en una pseudoterminal
+y los kits de terminal con `/bin/bash` 3.2 y zsh. El control `Tests` exige que pasen Linux, macOS y Windows.
 
 ### Qué suite correr según el cambio
 

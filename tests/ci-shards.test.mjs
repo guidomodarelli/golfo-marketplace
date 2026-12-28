@@ -23,20 +23,30 @@ test('el lanzador y el catálogo particionan todos los archivos de vivid sin rep
   assert.deepEqual(selected.sort(), globSync(`${directory}/*.test.mjs`).sort());
 });
 
-test('macOS divide la misma suite en dos grupos complementarios', () => {
-  const filters = jobs['emoji-ports-macos'].strategy.matrix.include.map(({ filter }) => filter);
-  assert.deepEqual(filters.sort(), ['--test-name-pattern', '--test-skip-pattern']);
+test('la paridad corre en Linux y una sola máquina macOS cubre los shells nativos', () => {
+  assert.equal(jobs.shell['runs-on'], 'ubuntu-latest');
+  const [parity] = jobs.shell.steps.filter(({ env }) => env?.EMOJI_PORTS_REQUIRED === 'bash');
+  assert.equal(parity.if, "matrix.shard == 'emoji'");
+  const native = jobs['terminal-macos'];
+  assert.equal(native['runs-on'], 'macos-latest');
+  assert.equal(native.strategy?.matrix, undefined);
+  const shells = native.steps.find(({ env }) => env?.KIT_BASH);
+  assert.equal(shells.env.KIT_BASH, '/bin/bash');
+  assert.equal(shells.env.KIT_SHELLS_REQUIRED, 'bash,zsh');
+  const commands = native.steps.filter(({ run }) => run);
+  assert.equal(commands.length, 2);
+  assert.ok(commands.every((step) => !step.if));
 });
 
 test('el check agregado falla si cualquier matriz falla, se cancela o se omite', () => {
   const aggregate = jobs.tests;
-  assert.deepEqual(aggregate.needs.sort(), ['cli-audit-windows', 'emoji-ports-macos', 'shell']);
+  assert.deepEqual(aggregate.needs.sort(), ['cli-audit-windows', 'shell', 'terminal-macos']);
   const outcomes = ['success', 'failure', 'cancelled', 'skipped'];
   for (const shell of outcomes) {
     for (const macos of outcomes) {
       for (const windows of outcomes) {
         const result = spawnSync('bash', ['-ec', aggregate.steps[0].run], {
-          env: { ...process.env, SHELL_RESULT: shell, EMOJI_PORTS_MACOS_RESULT: macos, CLI_AUDIT_WINDOWS_RESULT: windows },
+          env: { ...process.env, SHELL_RESULT: shell, TERMINAL_MACOS_RESULT: macos, CLI_AUDIT_WINDOWS_RESULT: windows },
         });
         const everyPassed = [shell, macos, windows].every((outcome) => outcome === 'success');
         assert.equal(result.status, everyPassed ? 0 : 1, `${shell} / ${macos} / ${windows}`);
