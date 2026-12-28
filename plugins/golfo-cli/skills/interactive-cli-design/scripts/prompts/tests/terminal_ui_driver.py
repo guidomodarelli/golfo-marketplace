@@ -9,7 +9,7 @@ from cli_prompts import Painter
 from cli_prompts.terminal_controls import (Checklist, CloseLegend, ConfirmButtons, ConfirmLegend, EquivalentCommand, Filter, FilterSelect, Flag, Help,
                                          History, IconLabel, InlineQuestion, InputGuide, InputLabel, ListHeading, More, NumberedList, PromptFooter,
                                          TextPrompt, detail_panel, menu_page, selection_page)
-from cli_prompts.terminal_ui import (Answer, AppTitle, Button, Checkbox, Columns, Command, CountLabel, Counter, Detail, EmptyState, Favorite, Feedback, Key, Layout, Legend,
+from cli_prompts.terminal_ui import (Answer, AppTitle, BriefTitle, Button, Checkbox, Columns, Command, CountLabel, Counter, Detail, EmptyState, Favorite, Feedback, Key, Layout, Legend,
                                    Lines, Metadata, Notice, Option, Paragraph, Progress, Question, ResultTitle, Search, Shortcut, Spinner, Stack, Step, StepDetails, Text,
                                    Wrap, prompt_ui)
 
@@ -45,7 +45,7 @@ def draw(case):
             More(4, tone="done"), Favorite(True, tone="strong"), Button("api", True, tone="done"),
             Checkbox(True, tone="muted"), Checkbox(False, tone="strong"),
         ),
-        CountLabel(focus, "lugar", "lugares"), AppTitle(word, "1"), ResultTitle("Listo"),
+        CountLabel(focus, "lugar", "lugares"), AppTitle(word, "1"), BriefTitle(word, "1", "Publica servicios en el entorno elegido."), ResultTitle("Listo"),
         Legend([localized, Shortcut("F1", "ayuda")], gap=2), CloseLegend(paged=True), Key("Enter"),
         Columns(IconLabel(word, "demo"), Counter(1, 8), at=10),
         Layout(lambda _ui, inner: Text(inner), margin={"top": 1, "left": 2, "right": 1}),

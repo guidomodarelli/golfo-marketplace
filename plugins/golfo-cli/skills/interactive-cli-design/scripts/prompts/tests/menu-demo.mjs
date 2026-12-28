@@ -13,7 +13,7 @@ const sections = [
     { value: 'quitar', label: 'Quitar acceso', task: 'Eliminar' },
     { value: 'ver', label: 'Ver documentación del recurso', task: 'Consultar' }] },
 ];
-const session = createPromptSession({ toolName: 'menu-demo' });
+const session = createPromptSession({ toolName: 'menu-demo', fixedHeader: true });
 const steps = [() => session.menu({ message: '¿Qué querés hacer?', sections }), () => session.text({ message: 'Nombre' })];
 const result = await session.capture(answers => steps[answers.length]?.());
 session.close();

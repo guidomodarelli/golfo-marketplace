@@ -31,30 +31,35 @@ class TimeParser(argparse.ArgumentParser):
             print(UI.text(Feedback(message)), file=sys.stderr)
         self.exit(EXIT_USAGE)
 
-    def print_help(self, file=None):
+    def print_help(self, file=None, *, fixed_header=False):
         options = [(Flag(name, argument=time_pattern(initial)), f"{message} (inicial {time_input(initial)}).")
                    for name, message, initial in QUESTIONS]
         options.extend([
             (Flag("no-input"), "Exige ambos valores sin preguntar."),
             (Flag("json"), "Devuelve JSON sin interacción."),
             (Flag("version"), "Muestra la versión."),
+            (Flag("fixed-header"), "Fija el encabezado y habilita sus selectores."),
             (Flag("help", short="h"), "Muestra esta ayuda."),
         ])
         intro = Paragraph(COMMAND + " --start 2:15 --pause 15:30", tone="accent", margin={"bottom": 1})
         footer = Paragraph("Sin flags pregunta ambos valores. Horas de 0 a 23, minutos y segundos de 0 a 59. "
                            "Salida 0 al confirmar, 2 por uso incorrecto y 130 al cancelar.", margin={"top": 1})
         show_help(Help(COMMAND + " [opciones]", options, indent=2, intro=intro, footer=footer),
-                  output_stream=file, **TOOL)
+                  output_stream=file, fixed_header=fixed_header, **TOOL)
 
 
 def main():
-    parser = TimeParser(allow_abbrev=False)
+    parser = TimeParser(allow_abbrev=False, add_help=False)
+    parser.add_argument("-h", "--help", action="store_true")
+    parser.add_argument("--fixed-header", action="store_true")
     for name, _, _ in QUESTIONS:
         parser.add_argument("--" + name)
     parser.add_argument("--no-input", action="store_true")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--version", action="version", version=TOOL["version"])
     flags = parser.parse_args()
+    if flags.help:
+        return parser.print_help(fixed_header=flags.fixed_header)
     values = {}
     missing = []
     for name, message, initial in QUESTIONS:
@@ -68,7 +73,7 @@ def main():
             parser.error(f"--{name} · {error}")
 
     if missing:
-        with PromptSession(**TOOL, no_input=flags.no_input or flags.json) as session:
+        with PromptSession(**TOOL, fixed_header=flags.fixed_header, no_input=flags.no_input or flags.json) as session:
             if not session.can_prompt:
                 parser.error("Pasá " + " y ".join("--" + name for name, _, _ in missing) + " o usá --help.")
 

@@ -178,9 +178,9 @@ export class PromptUnavailableError extends Error {
  * @param {object} options - Tool identity and optional output stream.
  * @returns {void}
  */
-export function showHelp(component, { toolName, version, description, shortName, effect, font, palette, output = process.stdout }) {
+export function showHelp(component, { toolName, version, description, shortName, effect, font, palette, fixedHeader = false, output = process.stdout }) {
   const ui = promptUI(createPainter(detectColorDepth(output, { toolName })));
-  printPage(component, { name: toolName, version, description, shortName, effect, font, palette, stream: output, ui, fixedHeader: true });
+  printPage(component, { name: toolName, version, description, shortName, effect, font, palette, stream: output, ui, fixedHeader });
 }
 
 /**
@@ -200,7 +200,7 @@ export function showHelp(component, { toolName, version, description, shortName,
  * @param {{live: (lines: string[]) => void, print: (text: string) => void}} [options.surface] Superficie compartida con los modales del encabezado.
  * @param {(key: string) => boolean} [options.interceptKey] Consume teclas mientras se usa un selector del encabezado.
  * @param {object} [options.theme] Tema con la forma de `DEFAULT_THEME` (el carácter del proyecto).
- * @param {boolean} [options.fixedHeader] Con `false`, una línea de presentación en lugar del encabezado, para una corrida sin preguntas.
+ * @param {boolean} [options.fixedHeader] Solo con `true` fija el encabezado y activa sus selectores.
  * @param {boolean} [options.presentation] Con `false`, ni encabezado ni línea de presentación: el CLI ya se presentó con su lanzador.
  * @param {number} [options.reservedRows] Filas ocupadas arriba (un encabezado fijo), para la ventana.
  * @param {() => string | void} [options.onInterrupt] Antes de salir con 130 o 143: limpia y puede devolver el
@@ -228,7 +228,7 @@ export function createPromptSession({
   surface = interceptKey?.surface,
   theme = DEFAULT_THEME,
   reservedRows = 0,
-  fixedHeader = true,
+  fixedHeader = false,
   presentation = true,
   onInterrupt,
   messages: customMessages = {},

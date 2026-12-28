@@ -78,10 +78,10 @@ class AuditTest(unittest.TestCase):
             self.assertIn("VIS015", [item["rule"] for item in report["findings"]])
 
     @needs_pty
-    def test_time_picker_and_default_prompt_header(self):
+    def test_time_picker_and_explicit_prompt_header(self):
         for program, script in [("node", "node/time-demo.mjs"), (sys.executable, "python/time_demo.py")]:
             command = [program, PROMPTS / script]
-            header = self.run_audit("--profile", "launcher", "--at", "Hora de inicio", "--", *command)
+            header = self.run_audit("--profile", "launcher", "--at", "Hora de inicio", "--", *command, "--fixed-header")
             self.assertTrue({"VIS007", "VIS014", "VIS021", "VIS022", "VIS038"} <= set(header["passed"]))
             for arguments, question in [([], "Hora de inicio"), (["--start", "2:15"], "Duración de la pausa")]:
                 report = self.run_audit("--profile", "time", "--at", question, "--", *command, *arguments)
@@ -477,7 +477,7 @@ finally:
         program = """import sys
 sys.path.insert(0, sys.argv[1])
 from cli_prompts import PromptSession
-with PromptSession('prompts-demo', version='1.0.0', description='Prueba', effect='espiral', palette='nord', font='arcade') as session:
+with PromptSession('prompts-demo', fixed_header=True, version='1.0.0', description='Prueba', effect='espiral', palette='nord', font='arcade') as session:
     session.confirm('¿Continuar?')
 """
         command = ("--at", "¿Continuar?", "--", sys.executable, "-c", program, PROMPTS / "python")
@@ -501,7 +501,7 @@ with PromptSession('prompts-demo', version='1.0.0', description='Prueba', effect
                                           env=dict(os.environ, VIVID_LAUNCHER_CONFIG_DIR=directory, PROMPTS_DEMO_AGENT="0", PYTHONPATH=str(PROMPTS / "python")))
                 self.assertEqual(audit("--profile", "json", "--", sys.executable, "-c", "print('{}')").returncode, 0)
                 if os.name != "nt":
-                    program = ("from cli_prompts import PromptSession\nwith PromptSession('prompts-demo', version='1.0.0', description='Prueba') as session:\n"
+                    program = ("from cli_prompts import PromptSession\nwith PromptSession('prompts-demo', fixed_header=True, version='1.0.0', description='Prueba') as session:\n"
                                "    session.confirm('¿Continuar?')")
                     command = ("--profile", "launcher", "--at", "¿Continuar?", "--", sys.executable, "-c", program)
                     current = audit(*command)

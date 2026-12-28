@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { createPainter } from '../node/style.mjs';
-import { Answer, AppTitle, Button, Checkbox, Columns, Command, CountLabel, Counter, createTerminalUI, Detail, EmptyState, Favorite, Feedback, Key, Layout, Legend,
+import { Answer, AppTitle, BriefTitle, Button, Checkbox, Columns, Command, CountLabel, Counter, createTerminalUI, Detail, EmptyState, Favorite, Feedback, Key, Layout, Legend,
   Lines, Metadata, Notice, Option, Paragraph, Progress, promptUI, Question, ResultTitle, Search, Shortcut, Spinner, Stack, Step, StepDetails, Text, Wrap } from '../node/terminal-ui.mjs';
 import { Checklist, CloseLegend, ConfirmButtons, ConfirmLegend, detailPanel, EquivalentCommand, Filter, FilterSelect, Flag, Help, History, IconLabel,
   InlineQuestion, InputGuide, InputLabel, ListHeading, menuPage, More, NumberedList, PromptFooter, selectionPage, TextPrompt } from '../node/terminal-controls.mjs';
@@ -45,7 +45,7 @@ function draw({ width, rows, word, focus, depth }) {
       More(4, { tone: 'done' }), Favorite(true, { tone: 'strong' }), Button('api', { selected: true, tone: 'done' }),
       Checkbox(true, null, { tone: 'muted' }), Checkbox(false, null, { tone: 'strong' }),
     ]),
-    CountLabel(focus, 'lugar', 'lugares'), AppTitle(word, '1'), ResultTitle('Listo'),
+    CountLabel(focus, 'lugar', 'lugares'), AppTitle(word, '1'), BriefTitle(word, '1', 'Publica servicios en el entorno elegido.'), ResultTitle('Listo'),
     Legend([localized, Shortcut('F1', 'ayuda')], { gap: 2 }), CloseLegend({ paged: true }), Key('Enter'),
     Columns(IconLabel(word, 'demo'), Counter(1, 8), { at: 10 }),
     Layout((_ui, inner) => Text(inner), { margin: { top: 1, left: 2, right: 1 } }),

@@ -188,7 +188,7 @@ pause = session.time("Pausa", initial={"minutes": 15, "seconds": 30})
 
 ## Estilo del encabezado
 
-En el encabezado fijo podés combinar los tres ajustes. Cada menú permite escribir parte del nombre para filtrar y usar ↑/↓ para ver el resultado en el título. `Enter` guarda la elección en `launcher.json` para esa herramienta. `Esc` vuelve al estado anterior. Cambiar de estilo conserva la pregunta, el foco y cualquier valor en edición.
+Solo si el usuario pidió el encabezado fijo, podés combinar los tres ajustes. Cada menú permite escribir parte del nombre para filtrar y usar ↑/↓ para ver el resultado en el título. `Enter` guarda la elección en `launcher.json` para esa herramienta. `Esc` vuelve al estado anterior. Cambiar de estilo conserva la pregunta, el foco y cualquier valor en edición.
 
 | Atajo | Qué cambia | Para probar |
 |---|---|---|
@@ -215,14 +215,14 @@ En el tamaño más chico, las fuentes con trama o sombra usan la letra lisa: ah�
 
 ### Definir el estilo inicial en código
 
-La sesión de prompts y el encabezado admiten `font`, `effect` y `palette`. Cada opción explícita tiene prioridad al abrir. Omitila para respetar la preferencia guardada. `palette` acepta un nombre como `aurora` o una lista de colores. Estos ejemplos se ejecutan junto a los módulos de prompts de cada lenguaje en una terminal interactiva.
+Los estilos no activan el encabezado. La sesión de prompts y el encabezado admiten `font`, `effect` y `palette`. Cada opción explícita tiene prioridad al abrir. Omitila para respetar la preferencia guardada. `palette` acepta un nombre como `aurora` o una lista de colores. Estos ejemplos se ejecutan junto a los módulos de prompts de cada lenguaje en una terminal interactiva.
 
 ```js
 import { createPromptSession } from './index.mjs';
 
 const session = createPromptSession({
   toolName: 'tiempo', version: '1.0.0', description: 'Elegí la hora de inicio.',
-  font: 'arcade', effect: 'espiral', palette: ['#5cf', '#0fd', '#fb7185'],
+  fixedHeader: true, font: 'arcade', effect: 'espiral', palette: ['#5cf', '#0fd', '#fb7185'],
 });
 try {
   const start = await session.time({ message: 'Inicio', initial: { hours: 2, minutes: 15 } });
@@ -236,7 +236,7 @@ from cli_prompts import PromptSession
 
 with PromptSession(
     "tiempo", version="1.0.0", description="Elegí la hora de inicio.",
-    font="arcade", effect="espiral", palette=["#5cf", "#0fd", "#fb7185"],
+    fixed_header=True, font="arcade", effect="espiral", palette=["#5cf", "#0fd", "#fb7185"],
 ) as session:
     start = session.time("Inicio", initial={"hours": 2, "minutes": 15})
 ```

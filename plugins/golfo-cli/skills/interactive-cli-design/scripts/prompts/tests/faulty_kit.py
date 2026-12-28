@@ -105,7 +105,7 @@ if "--code" in sys.argv:
 break_kit()
 # La leyenda promete otra cosa con una combinación que la terminal se queda.
 shortcuts = [Shortcut(("f9",), lambda _session: None, ("Ctrl+Z", "ocultar"))] if FAULT == "atajo" else []
-with PromptSession("faulty-kit", version="1.0.0", description="Pregunta una cosa", shortcuts=shortcuts, theme=DEFAULT_THEME, mouse=True) as current:
+with PromptSession("faulty-kit", fixed_header=True, version="1.0.0", description="Pregunta una cosa", shortcuts=shortcuts, theme=DEFAULT_THEME, mouse=True) as current:
     if FAULT == "dos-encabezados":
         current.print(Text("faulty-kit 1.0.0 · Pregunta otra vez"))
     if FAULT == "sin-version" and current.columns <= 40:

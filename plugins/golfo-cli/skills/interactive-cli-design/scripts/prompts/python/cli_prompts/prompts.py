@@ -150,13 +150,13 @@ def _edit(current: str, key: Key) -> str:
     return current + key.text if key.text else edited_text(current, key.name)
 
 
-def show_help(component, *, tool_name, version, description, short_name=None, effect=None, font=None, palette=None, output_stream=None):
+def show_help(component, *, tool_name, version, description, short_name=None, effect=None, font=None, palette=None, fixed_header=False, output_stream=None):
     """Imprime la ayuda declarativa en stdout con el mismo encabezado que el comando."""
     stream = output_stream or sys.stdout
     enable_windows_virtual_terminal(stream)
     ui = prompt_ui(Painter(detect_color_depth(stream, tool_name)))
     print_page(component, name=tool_name, version=version, description=description,
-               short_name=short_name, effect=effect, font=font, palette=palette, stream=stream, ui=ui, fixed_header=True)
+               short_name=short_name, effect=effect, font=font, palette=palette, stream=stream, ui=ui, fixed_header=fixed_header)
 
 
 class TextField:
@@ -221,7 +221,7 @@ class PromptSession:
                  theme: Optional[Dict] = None, reserved_rows: int = 0,
                  on_interrupt: Optional[Callable[[], Optional[str]]] = None, messages: Optional[Dict] = None,
                  input_stream=None, output_stream=None, environment=None, intercept_key: Optional[Callable[[str], bool]] = None, surface=None,
-                 *, version=None, description=None, short_name=None, effect=None, font=None, palette=None, fixed_header=True,
+                 *, version=None, description=None, short_name=None, effect=None, font=None, palette=None, fixed_header=False,
                  navigation_keys: Optional[Dict[str, str]] = None, mouse=True, presentation=True):
         if not tool_name:
             raise TypeError("PromptSession: falta tool_name, que decide la variable <TOOL>_AGENT")
