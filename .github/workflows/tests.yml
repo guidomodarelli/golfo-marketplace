@@ -26,7 +26,7 @@ jobs:
           - shard: shell
             suites: ci-shards shell
           - shard: git
-            suites: review-fix-loop sibling-worktree skill-coverage pr-reply-hook cross-language-parity jira-ticket
+            suites: review-fix-loop sibling-worktree skill-coverage pr-reply-hook cross-language-parity suite-reports jira-ticket
           - shard: terminal
             suites: cli-prompts
           - shard: launcher

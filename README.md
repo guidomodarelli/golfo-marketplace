@@ -55,8 +55,8 @@ Cada plugin tiene un ámbito: una plataforma o una tecnología. Una skill va al 
 |---|---|---|
 | `golfo-kit` | Núcleo para trabajar con agentes | skill-optimizer, be-ambitious, deepen-prompt, repensar, kiss, explain-in-layers, cross-agent-skill-portability, windows-git-bash-agent-gotchas |
 | `golfo-engineering` | Cualquier lenguaje, front, back o CLI | constants-refactor, refactor-modularize-code, simplify-code, systematic-debugging, async-operation-error-handling, error-observability-diagnostics, review-maintainability, review-performance, review-security, vivid-visual-output, undocumented-protocol-client, cross-language-parity |
-| `golfo-javascript` | Solo JavaScript y TypeScript, front o back | typed-errors-refactor, enforce-jsdoc-tsdoc, test-best-practices, mock-first-testing-design, golfo-lint-adoption, golfo-npm-package-release |
-| `golfo-testing` | Testing en cualquier lenguaje | test-planning, fix-tests-intelligently |
+| `golfo-javascript` | Solo JavaScript y TypeScript, front o back | typed-errors-refactor, enforce-jsdoc-tsdoc, mock-first-testing-design, golfo-lint-adoption, golfo-npm-package-release |
+| `golfo-testing` | Testing: planificación y diagnóstico en cualquier lenguaje, y escritura y velocidad de suites con Vitest | test-planning, fix-tests-intelligently, test-best-practices |
 | `golfo-frontend` | Cualquier tecnología de UI (web, mobile nativo o React) | ui-ux-flow-patterns, optimistic-action-mutations, ui-simplification, widget-ui-proposals |
 | `golfo-react` | Solo React, web y React Native | react-render-performance-patterns |
 | `golfo-web` | Solo web, cualquier framework | measured-performance-optimization, semantic-html-a11y, mobile-first-responsive-layout, user-manual, installed-pwa-platform-quirks, device-visual-bug-repro |
@@ -357,6 +357,9 @@ por grupo, las reglas de ancho y los exit codes del CLI. Sin dependencias. Tambi
 compara byte a byte con Node las versiones de bash (`catalog.sh` y `verify.sh`) y de Python (`catalog.py` y `verify.py`), en `tests/emoji-parity.test.mjs`: casos fijos, fuzz con semilla fija que cambia `EMOJI_FUZZ_SEED`, UTF-8 inválido, cada modo de color y las tablas de `catalog-data.sh` en todos los code points. Saltea
 la versión cuyo intérprete no está (`bash`, `python3`), salvo con `EMOJI_PORTS_REQUIRED=bash,python`, como en la CI;
 `EMOJI_BASH` elige otro bash (en macOS, `EMOJI_BASH=/bin/bash` prueba el 3.2) y `EMOJI_PYTHON` otro Python.
+`pnpm run test:suite-reports` corre con `node --test` la suite de los verificadores de `test-best-practices`
+(`scripts/check-suite-parity.mjs` y `scripts/find-hidden-waits.mjs`): tests perdidos, duplicados, salteados o rotos,
+esperas ocultas y exit codes. Sin dependencias.
 `pnpm run test:cross-language-parity` corre con `node --test` la suite de `check-parity-diff.mjs`, el
 verificador de `cross-language-parity`, sobre repos git temporales: grupos inferidos y declarados en
 `parity.json`, cambios en una sola versión con y sin la suite de paridad, borrados, ports nuevos y exit codes.
@@ -398,6 +401,7 @@ Durante una tarea, corré solo lo que cubre el cambio y dejá la suite completa 
 | Verificador de tablas de decisión de `kiss` (`scripts/`) | `pnpm run test:kiss` |
 | Medidor y contador de piezas de `ui-simplification` (`scripts/`) | `pnpm run test:ui-simplification` (con Playwright) |
 | Emojis de `vivid-visual-output` (`scripts/emoji/`) | `pnpm run test:vivid-emoji` |
+| Verificadores de `test-best-practices` (`scripts/`) | `pnpm run test:suite-reports` |
 | Verificador de `cross-language-parity` (`scripts/check-parity-diff.mjs`) | `pnpm run test:cross-language-parity` |
 | Componentes compartidos de terminal (`shared/tools/terminal-ui/`) | `pnpm run test:cli-prompts` y `pnpm run test:vivid-launcher` |
 | Módulos de prompts de `interactive-cli-design` (`scripts/prompts/`) | `pnpm run test:cli-prompts` (lógica en Node y Python y escenarios en una pseudoconsola real; en Windows, los de PTY necesitan `pip install pywinpty` y si no se saltean) |

@@ -3,7 +3,7 @@ name: golfo-lint-adoption
 description: "Adopts and tunes @golfo/lint (golfo-lint) in a JavaScript or TypeScript repo: installs exact versions, configures the ESLint preset, inventories every analysis (lint, styles, duplicates, unused, architecture, workflows, secrets, react), triages findings into real defects vs false positives, fixes false positives inside golfo-lint instead of disabling rules in the consumer, fixes the consumer in parallel batches, speeds up slow ESLint runs (cache, per-rule cost, bun lint) and gates golfo-lint all in CI. Use whenever someone asks to add, adopt, install, upgrade or tune golfo-lint or @golfo/lint in a project, fix what golfo-lint reports, turn its rules off or on, make its ESLint run faster, or add the golfo-lint job to CI."
 license: MIT
 metadata:
-  version: "1.1.0"
+  version: "1.1.1"
   author: "Guido Modarelli"
   category: "code-quality"
   tags: "golfo-lint, eslint, lint, knip, dependency-cruiser, jscpd, ci, false-positives"

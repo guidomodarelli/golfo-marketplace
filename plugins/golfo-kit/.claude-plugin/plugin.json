@@ -1,7 +1,7 @@
 {
   "name": "golfo-kit",
   "description": "Núcleo de los plugins golfo: skills para trabajar con agentes (optimizar skills, profundizar prompts, repensar decisiones desde cero, simplificar ideas y lógica (KISS), explicar de menos a más, máxima ambición, portabilidad entre agentes). El setup Agent Ready vive en su propio repositorio, golfo-agent-ready, y las demás skills en los plugins golfo-* por plataforma y tecnología.",
-  "version": "0.137.0",
+  "version": "0.137.1",
   "author": {
     "name": "Guido Modarelli"
   },
