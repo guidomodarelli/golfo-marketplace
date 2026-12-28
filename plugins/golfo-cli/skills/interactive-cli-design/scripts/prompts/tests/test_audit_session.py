@@ -105,21 +105,24 @@ class SessionAuditTest(unittest.TestCase):
         self.check(("appearance",), REPORT_FAULTS, "informe")
 
     def test_both_kits_keep_the_session(self):
-        posix = {"CLI097", "CLI100"}  # el modo de entrada y el cierre de la terminal
-        rules = {"CLI098", "VIS047", "VIS048", "VIS062"} | ({"CLI146"} if sys.platform == "win32" else posix)
+        # Sin encabezado no hay región de scroll. En ConPTY tampoco hay mouse ni termios.
+        posix = {"CLI097", "CLI100", "VIS048"}
+        rules = {"CLI098", "VIS047", "VIS062"} | ({"CLI146"} if sys.platform == "win32" else posix)
         with ThreadPoolExecutor(WORKERS) as pool:
             reports = pool.map(lambda kit: self.run_audit("--profile", "session", "--query", "o", "--at", "¿A qué entorno", "--timeout", "15", "--", *kit), KITS)
             for kit, report in zip(KITS, reports):
                 with self.subTest(kit=kit[0]):
                     self.assertLessEqual(rules, set(report["passed"]))
                     self.assertIn("CLI096", report["unchecked"])
+                    if sys.platform == "win32":
+                        self.assertIn("VIS048", report["unchecked"])
 
     def test_effect_picker_restores_the_filter_with_an_explicit_header(self):
         for program, script in ((sys.executable, "mouse_demo.py"), ("node", "mouse-demo.mjs")):
             with self.subTest(kit=program):
                 report = self.run_audit("--profile", "session", "--query", "o", "--at", "Acción", "--timeout", "15",
                                         "--", program, TESTS / script, env={"FIXED_HEADER": "1"})
-                self.assertIn("CLI096", report["passed"])
+                self.assertLessEqual({"CLI096", "VIS048"}, set(report["passed"]))
 
 
 if __name__ == "__main__":
